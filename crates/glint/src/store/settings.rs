@@ -2,13 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-enum LegacyEffects {
-    Full,
-    Light,
-    Off,
-}
-
 /// Which of the two looks is showing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ThemeMode {
@@ -213,11 +206,6 @@ pub struct Settings {
     pub lang: Option<String>,
     /// Index into `theme::ACCENTS`; 0 follows the cover art.
     pub accent: usize,
-    /// Custom GPU shaders (pre-rendered when on, off when false).
-    pub shaders: bool,
-    /// Legacy 3-tier effects field migrated once into `shaders`.
-    #[serde(default, skip_serializing)]
-    effects: Option<LegacyEffects>,
     pub theme: ThemeMode,
     pub reduce_motion: bool,
     pub quality: QualityPref,
@@ -295,8 +283,6 @@ impl Default for Settings {
         Settings {
             lang: None,
             accent: 0,
-            shaders: true,
-            effects: None,
             theme: ThemeMode::Dark,
             reduce_motion: false,
             quality: QualityPref::Balanced,
@@ -339,9 +325,6 @@ impl Default for Settings {
 impl Settings {
     /// Pulls every value into its valid range, so a hand-edited file cannot break the app.
     pub fn sanitized(mut self) -> Settings {
-        if let Some(old) = self.effects.take() {
-            self.shaders = old != LegacyEffects::Off;
-        }
         self.accent = self.accent.min(crate::theme::ACCENTS.len() - 1);
         self.butterfly_count = self.butterfly_count.clamp(1, 10);
         self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.8 };

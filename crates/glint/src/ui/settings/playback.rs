@@ -75,13 +75,12 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         item(S::PlayerStyle.get(lang), None, style),
         item(S::PlayerLayout.get(lang), None, layout),
     ];
-    if s.shaders_active() {
-        let stage_fx = toggle(k, s.settings.stage.effects > 0, S::Effects.get(lang), |s| {
-            s.settings.stage.effects = u8::from(s.settings.stage.effects == 0);
-            s.mark_settings_dirty();
-        });
-        screen.push(item(S::Effects.get(lang), None, stage_fx));
-    }
+    // The player backdrop shader keeps its own switch; it is not the removed global one.
+    let stage_fx = toggle(k, s.settings.stage.effects > 0, S::Effects.get(lang), |s| {
+        s.settings.stage.effects = u8::from(s.settings.stage.effects == 0);
+        s.mark_settings_dirty();
+    });
+    screen.push(item(S::Effects.get(lang), None, stage_fx));
     screen.extend(backdrop_rows(s, k));
 
     vec![

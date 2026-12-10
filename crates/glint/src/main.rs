@@ -77,7 +77,6 @@ fn main() {
     // Where the window was last closed, if that is still on a display.
     let store = if headless { Store::none() } else { Store::open() };
     let settings = store.load();
-    fx::set_effects_off(!settings.shaders);
     rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
     rune::prewarm_gpu();
     if !headless {

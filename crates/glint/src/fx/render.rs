@@ -43,7 +43,7 @@ fn look_of(f: &Frame<'_, State>, limit: usize) -> u64 {
     };
     let st = &f.rt.state;
     eat(u64::from(f.size.0) << 32 | u64::from(f.size.1));
-    eat(u64::from(st.settings.shaders) | u64::from(st.settings.reduce_motion) << 8 | u64::from(theme::light()) << 9);
+    eat(u64::from(st.settings.reduce_motion) << 8 | u64::from(theme::light()) << 9);
     for (n, instance) in f.rt.instances.iter().take(limit).enumerate() {
         if instance.rect[2] <= 0.0 || instance.rect[3] <= 0.0 {
             continue;
@@ -65,36 +65,6 @@ impl Gfx {
         let (device, queue, size) = (f.device, f.queue, f.size);
         let pass_size = [size.0, size.1];
         let st = &f.rt.state;
-        let shaders = st.shaders_active();
-        if !shaders {
-            // Shaders are completely off: drop compositor GPU state and use RUNE's default frame
-            // path so Windows partial-frame dirty-rect rendering stays active.
-            self.gpu = None;
-            self.fx = None;
-            self.prof = None;
-            self.jobs.clear();
-            self.snaps.clear();
-            self.at.clear();
-            self.layers.clear();
-            self.placements.clear();
-            READY.store(false, Ordering::Relaxed);
-            GLASS_READY.store(false, Ordering::Relaxed);
-            WAVE_READY.store(false, Ordering::Relaxed);
-            STAGE_READY.store(false, Ordering::Relaxed);
-            BARS_READY.store(false, Ordering::Relaxed);
-            MOOD_READY.store(false, Ordering::Relaxed);
-            RIBBON_READY.store(false, Ordering::Relaxed);
-            self.was_building = false;
-            self.prev_frame_at = None;
-            STAT_PYR_COUNT.store(0, Ordering::Relaxed);
-            STAT_PYR_BYTES.store(0, Ordering::Relaxed);
-            STAT_UBUFS.store(0, Ordering::Relaxed);
-            WANTS_TICK.store(false, Ordering::Relaxed);
-            self.animating = st.ui_animating || st.menu_moving() || st.scroll_restore.is_some();
-            self.drew_own = false;
-            f.draw_ui();
-            return;
-        }
         let reduced = st.settings.reduce_motion;
         let accent = theme::accent_srgb(st.settings.accent, self.smooth.accent);
         // Use real wall-clock elapsed time on live windows so shader speed stays identical
@@ -252,7 +222,7 @@ impl Gfx {
         }
 
         let cover_rect = if st.np_open || st.np.t > 0.001 { find_cover_rect(&f.rt.instances, &f.rt.marks) } else { None };
-        let ctx = FrameCtx { device, queue, st, pass_size, srgb, dt, t, shaders, reduced, playing_level, song_live, flow, cover_mix, canvas, ink, accent, bars_were_up, cover_rect };
+        let ctx = FrameCtx { device, queue, st, pass_size, srgb, dt, t, reduced, playing_level, song_live, flow, cover_mix, canvas, ink, accent, bars_were_up, cover_rect };
         let summary = self.prepare_slots(&mut gpu, &f.rt.instances, &f.rt.marks, &ctx);
         for (_, job) in &self.jobs {
             gpu.ensure_pipe(device, f.format, job.pipe);

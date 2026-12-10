@@ -352,13 +352,12 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::General, S::Theme, Some(S::SetAppearance)),
         set(SetTab::General, S::Accent, Some(S::SetAppearance)),
         set(SetTab::General, S::Language, Some(S::SetAppearance)),
-        set(SetTab::General, S::Shaders, Some(S::SetGraphics)),
         set(SetTab::General, S::Butterflies, Some(S::SetGraphics)),
         set(SetTab::General, S::ReduceMotion, Some(S::SetGraphics)),
         set(SetTab::General, S::Autostart, Some(S::SetSystem)),
         set(SetTab::General, S::TrayIcon, Some(S::SetSystem)),
     ];
-    if s.settings.butterflies && s.settings.shaders && !s.settings.reduce_motion {
+    if s.settings.butterflies && !s.settings.reduce_motion {
         v.push(set(SetTab::General, S::ButterflyCount, Some(S::SetGraphics)));
     }
     if s.settings.show_tray {

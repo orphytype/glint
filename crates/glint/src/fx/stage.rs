@@ -133,9 +133,6 @@ pub(super) fn find_cover_rect(instances: &[Instance], marks: &[u32]) -> Option<[
 impl Gfx {
     pub(super) fn stage_player(&mut self, gpu: &mut Gpu, slot_ref: SlotRef<'_>, ctx: &FrameCtx<'_>, summary: &mut SlotSummary) {
         let SlotRef { idx: slot_idx, inst: i, scale: k, data: d } = slot_ref;
-        if !ctx.shaders {
-            return;
-        }
         let song = &mut self.song;
         let look = ctx.st.settings.stage;
         let mut live = [[0.0f32; 4]; 11];
@@ -194,7 +191,7 @@ impl Gfx {
     pub(super) fn stage_shape(&mut self, gpu: &mut Gpu, slot_ref: SlotRef<'_>, ctx: &FrameCtx<'_>, summary: &mut SlotSummary) {
         let SlotRef { idx: slot_idx, inst: i, scale: k, data: d } = slot_ref;
         summary.shapes_present = true;
-        let still = ctx.reduced || !ctx.shaders;
+        let still = ctx.reduced;
         let flags = d[3].max(0.0) as u32;
         let id = d[1].to_bits() ^ (d[0] as u32).wrapping_mul(0x9e37_79b9);
         let m = self.shapes.entry(id).or_insert([-1.0, -1.0, 0.0, 0.0]);

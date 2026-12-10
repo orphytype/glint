@@ -185,9 +185,6 @@ impl State {
         let keep = self.current().and_then(|t| State::cover_key(t.cover_template()));
         self.art.trim_hidden(keep.as_deref());
         crate::ui::blobs::clear_cache();
-        if !crate::fx::shaders_enabled() {
-            self.waveforms.clear();
-        }
         if !self.settings.backdrop.on {
             self.backdrop = None;
         }
@@ -360,10 +357,6 @@ impl State {
     }
 
     /// Whether custom GPU shaders are active right now (off when disabled in Settings).
-    pub fn shaders_active(&self) -> bool {
-        self.settings.shaders
-    }
-
     /// Whether the Home butterflies should animate this frame.
     pub fn bugs_alive(&self) -> bool {
         self.page == Page::Home
@@ -371,7 +364,6 @@ impl State {
             && self.session != Session::LoggedOut
             && self.settings.butterflies
             && !self.settings.reduce_motion
-            && self.shaders_active()
     }
 
     /// Advances all per-frame state. Returns true when the view needs a rebuild.
@@ -489,7 +481,7 @@ impl State {
                 self.startup_trim_at = Some(self.now + 1.5);
             }
         }
-        if !self.menu_moving() && !self.is_resizing() && self.startup_trim_at.is_some_and(|at| self.now >= at) && (!self.shaders_active() || crate::fx::ready()) {
+        if !self.menu_moving() && !self.is_resizing() && self.startup_trim_at.is_some_and(|at| self.now >= at) && crate::fx::ready() {
             self.startup_trim_at = None;
             crate::diag_log::trim_working_set();
             self.ws_trimmed_at = self.now;

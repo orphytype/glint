@@ -396,7 +396,6 @@ strings! {
     Accent => "Accent colour", "Цвет акцента";
     AccentAdaptive => "From cover", "В цвет обложки";
     Effects => "Background effects", "Эффекты фона";
-    Shaders => "Shaders", "Шейдеры";
     Butterflies => "Butterflies on Home", "Бабочки на главной";
     ButterflyCount => "Butterfly count", "Количество бабочек";
     ReduceMotion => "Disable animations", "Отключить анимации";

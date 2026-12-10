@@ -33,7 +33,7 @@ impl Image {
     }
 }
 
-/// Decodes `bytes` and builds a mipmap chain only when GPU shaders are enabled.
+/// Decodes `bytes` and builds a mipmap chain for the GPU shaders.
 pub fn build(bytes: &[u8]) -> Option<Image> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let max_side = MAX_SIDE;
@@ -45,21 +45,16 @@ pub fn build(bytes: &[u8]) -> Option<Image> {
         return None;
     }
     let pixels = rune::Pixels::new();
-    let build_mips = crate::fx::shaders_enabled();
     let mut levels = Vec::new();
-    if build_mips {
-        pixels.set(width, height, cur.as_raw().clone());
-        loop {
-            let (w, h) = cur.dimensions();
-            let next = (w > 1 || h > 1).then(|| image::imageops::resize(&cur, (w / 2).max(1), (h / 2).max(1), image::imageops::FilterType::Triangle));
-            levels.push((w, h, cur.into_raw()));
-            match next {
-                Some(n) => cur = n,
-                None => break,
-            }
+    pixels.set(width, height, cur.as_raw().clone());
+    loop {
+        let (w, h) = cur.dimensions();
+        let next = (w > 1 || h > 1).then(|| image::imageops::resize(&cur, (w / 2).max(1), (h / 2).max(1), image::imageops::FilterType::Triangle));
+        levels.push((w, h, cur.into_raw()));
+        match next {
+            Some(n) => cur = n,
+            None => break,
         }
-    } else {
-        pixels.set(width, height, cur.into_raw());
     }
     Some(Image { id: NEXT.fetch_add(1, Ordering::Relaxed), width, height, levels, pixels })
 }

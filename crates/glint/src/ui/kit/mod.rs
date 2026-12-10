@@ -132,7 +132,7 @@ fn attach_glow_press(mut el: El, radius: f32, solid: bool) -> El {
     let press_key = key.clone();
     el = el.on_any_press(move |s: &mut State, btn, p, _| s.trigger_ripple(&press_key, btn, p, solid));
     let now = RIPPLE_NOW.with(Cell::get);
-    let use_shader = fx::shaders_enabled() && fx::ready();
+    let use_shader = fx::ready();
     // Always mount a single keyed overlay host so starting/ending a ripple never inserts or
     // removes a sibling before unkeyed children (which previously shifted child paths and made
     // icons/text jump or ghost on click).

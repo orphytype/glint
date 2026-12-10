@@ -88,7 +88,6 @@ pub(super) struct FrameCtx<'a> {
     pub(super) srgb: bool,
     pub(super) dt: f32,
     pub(super) t: f32,
-    pub(super) shaders: bool,
     pub(super) reduced: bool,
     pub(super) playing_level: bool,
     pub(super) song_live: bool,
@@ -190,9 +189,6 @@ impl Gfx {
             let d = i.uv;
             match kind {
                 FIELD => {
-                    if !ctx.shaders {
-                        continue;
-                    }
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
                     u.misc[2] = self.field_t;
                     u.p0 = [if theme::light() { 0.09 } else { 0.12 }, 1.0, self.smooth.level, self.smooth.beat];
@@ -211,7 +207,7 @@ impl Gfx {
                     }
                     let has_snap = !self.snaps.is_empty();
                     let is_light = theme::light();
-                    let (mut refr, mut chroma, mut blur) = if has_snap { (s.refr, s.chroma, s.blur) } else { (0.0, 0.0, 0.0) };
+                    let (refr, chroma, blur) = if has_snap { (s.refr, s.chroma, s.blur) } else { (0.0, 0.0, 0.0) };
                     let base_tint = if is_light {
                         match variant {
                             0 => 0.74,
@@ -222,11 +218,7 @@ impl Gfx {
                     } else {
                         s.tint
                     };
-                    let mut tint = base_tint + 0.07 * hover + 0.12 * press;
-                    if !ctx.shaders {
-                        (refr, chroma, blur) = (0.0, 0.0, 0.0);
-                        tint += 0.25;
-                    }
+                    let tint = base_tint + 0.07 * hover + 0.12 * press;
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.t, 0.0, false);
                     let reach = (refr + blur * 0.55).min(42.0) * k + 8.0 * k;
                     let [x, y, w, h] = i.rect;
@@ -273,7 +265,7 @@ impl Gfx {
                     self.jobs.push((n as u32, Job { pipe: Pipe::Glass, u, region, tag, shared }));
                 }
                 VEIL => {
-                    if !ctx.shaders || (d[0] == 0.0 && d[1] == 0.0) {
+                    if d[0] == 0.0 && d[1] == 0.0 {
                         continue;
                     }
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.t, 0.0, true);
@@ -292,12 +284,12 @@ impl Gfx {
                     self.jobs.push((n as u32, Job { pipe: Pipe::Veil, u, region, tag, shared: false }));
                 }
                 MORPH => {
-                    let run = d[0] > 0.5 && !ctx.reduced && ctx.shaders;
+                    let run = d[0] > 0.5 && !ctx.reduced;
                     let want = if run { 1.0 } else { 0.0 };
                     if !morph_stepped {
                         morph_stepped = true;
                         self.marker_run += (want - self.marker_run) * (1.0 - (-ctx.dt * 6.5).exp());
-                        if ctx.reduced || !ctx.shaders {
+                        if ctx.reduced {
                             self.marker_run = want;
                         }
                         let swell = self.smooth.beat * 0.18;
@@ -313,7 +305,7 @@ impl Gfx {
                     }
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
                     let live = if ctx.playing_level { 1.0 } else { 0.0 };
-                    u.p0 = [self.morph_t, MORPH_SECS, if ctx.reduced || !ctx.shaders { 0.0 } else { self.marker_run }, live];
+                    u.p0 = [self.morph_t, MORPH_SECS, if ctx.reduced { 0.0 } else { self.marker_run }, live];
                     u.p1 = [self.morph_bars[0], self.morph_bars[1], self.morph_bars[2], self.smooth.beat];
                     summary.moving |= (self.marker_run - want).abs() > 0.002;
                     u.tint = rgb4(if d[1] > 0.5 { [1.0, 1.0, 1.0] } else { ctx.accent }, 1.0);
@@ -327,9 +319,6 @@ impl Gfx {
                 SHAPE => self.stage_shape(gpu, SlotRef { idx: n as u32, inst: i, scale: k, data: d }, ctx, &mut summary),
                 BUTTERFLY => self.stage_butterfly(gpu, SlotRef { idx: n as u32, inst: i, scale: k, data: d }, ctx, &mut summary),
                 RIPPLE => {
-                    if !ctx.shaders {
-                        continue;
-                    }
                     let age = d[2].max(0.0);
                     let dur = 0.56f32;
                     if age >= dur {
@@ -357,9 +346,6 @@ impl Gfx {
                     self.snaps.push(n as u32);
                 }
                 _ => {
-                    if !ctx.shaders && kind == SPARKLES {
-                        continue;
-                    }
                     let [x, y, w, h] = i.rect.map(|v| v / k);
                     let r = i.radii.iter().fold(0.0f32, |a, v| a.max(v.abs())) / k;
                     let Some(l) = layer(kind, d, Shape::rounded(x, y, w, h, r), ctx.t, ctx.accent) else { continue };
@@ -380,7 +366,7 @@ impl Gfx {
         let m = &mut self.bars[slot];
         let p = &ctx.st.player;
         let target = if p.dur_ms > 0 { (p.pos_ms as f32 / p.dur_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
-        let still = ctx.reduced || !ctx.shaders;
+        let still = ctx.reduced;
         if m.seed < 0.0 || still {
             let age = if m.seed < 0.0 && ctx.bars_were_up { APPEAR_S } else { m.age };
             *m = BarMem { seed: d[0], from: d[0], swap: 1.0, shown: target, age, gone: 0.0, real: self.wave_mix };

@@ -209,14 +209,10 @@ impl State {
                     self.player.dur_ms = d.as_millis() as u64;
                 }
             }
-            if crate::fx::shaders_enabled() {
-                e.spectrum(&mut self.spectrum);
-                self.level = e.level();
-                self.tone = e.tone();
-                self.drive = e.drive();
-            } else {
-                self.level = 0.0;
-            }
+            e.spectrum(&mut self.spectrum);
+            self.level = e.level();
+            self.tone = e.tone();
+            self.drive = e.drive();
             // Defer prefetching the next track until the final 18 s so two live streams never
             // compete for bandwidth or hold extra temporary files for the whole track.
             if playing

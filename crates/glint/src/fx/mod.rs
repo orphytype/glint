@@ -136,7 +136,6 @@ pub(super) static TICK_ARMED: AtomicBool = AtomicBool::new(false);
 /// Compositor tick interval in microseconds (33_333 = 30 Hz default, 41_667 = 24 Hz when only
 /// the Now Playing My Wave ribbon is animating).
 pub(super) static TICK_STEP_US: AtomicU32 = AtomicU32::new(33_333);
-pub(super) static EFFECTS_OFF: AtomicBool = AtomicBool::new(false);
 /// Last frame RUNE reported as actually shown on the display, from `on_frame_presented`.
 static LAST_PRESENT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 pub(super) static STAT_PYR_COUNT: AtomicU32 = AtomicU32::new(0);
@@ -181,20 +180,12 @@ pub fn present_stale(secs: f64) -> bool {
         .is_some_and(|at| at.elapsed().as_secs_f64() > secs)
 }
 
-pub fn set_effects_off(off: bool) {
-    EFFECTS_OFF.store(off, Ordering::Relaxed);
-}
-
-pub fn shaders_enabled() -> bool {
-    !EFFECTS_OFF.load(Ordering::Relaxed)
-}
-
 pub fn ready() -> bool {
-    shaders_enabled() && READY.load(Ordering::Relaxed)
+    READY.load(Ordering::Relaxed)
 }
 
 pub fn glass_ready() -> bool {
-    shaders_enabled() && GLASS_READY.load(Ordering::Relaxed)
+    GLASS_READY.load(Ordering::Relaxed)
 }
 
 /// True whenever the GPU glass pipeline is ready. Keeps live backdrop blur active during window
@@ -204,34 +195,34 @@ pub fn glass_enabled() -> bool {
 }
 
 pub fn wave_ready() -> bool {
-    shaders_enabled() && off_mask() & OFF_SHAPES == 0 && WAVE_READY.load(Ordering::Relaxed)
+    off_mask() & OFF_SHAPES == 0 && WAVE_READY.load(Ordering::Relaxed)
 }
 
 /// Whether the wave needs no more waiting: its pipeline is up, or the shapes are turned off.
 /// For the launch screen, which must not sit out the full timeout over an effect that is off.
 pub fn wave_settled() -> bool {
-    shaders_enabled() && (off_mask() & OFF_SHAPES != 0 || WAVE_READY.load(Ordering::Relaxed))
+    off_mask() & OFF_SHAPES != 0 || WAVE_READY.load(Ordering::Relaxed)
 }
 
 /// Whether the glass needs no more waiting: its pipeline is up, or glass is turned off.
 pub fn glass_settled() -> bool {
-    shaders_enabled() && (off_mask() & OFF_GLASS != 0 || GLASS_READY.load(Ordering::Relaxed))
+    off_mask() & OFF_GLASS != 0 || GLASS_READY.load(Ordering::Relaxed)
 }
 
 pub fn stage_ready() -> bool {
-    shaders_enabled() && off_mask() & OFF_STAGE == 0 && STAGE_READY.load(Ordering::Relaxed)
+    off_mask() & OFF_STAGE == 0 && STAGE_READY.load(Ordering::Relaxed)
 }
 
 pub fn bars_ready() -> bool {
-    shaders_enabled() && off_mask() & OFF_BARS == 0 && BARS_READY.load(Ordering::Relaxed)
+    off_mask() & OFF_BARS == 0 && BARS_READY.load(Ordering::Relaxed)
 }
 
 pub fn mood_ready() -> bool {
-    shaders_enabled() && off_mask() & OFF_SHAPES == 0 && MOOD_READY.load(Ordering::Relaxed)
+    off_mask() & OFF_SHAPES == 0 && MOOD_READY.load(Ordering::Relaxed)
 }
 
 pub fn ribbon_ready() -> bool {
-    shaders_enabled() && off_mask() & OFF_SHAPES == 0 && RIBBON_READY.load(Ordering::Relaxed)
+    off_mask() & OFF_SHAPES == 0 && RIBBON_READY.load(Ordering::Relaxed)
 }
 
 pub fn pipes_settled_gen() -> u64 {

@@ -59,7 +59,7 @@ pub fn waiting(s: &State) -> bool {
 
 /// The launch screen holds its static mark while the CPU window waits to hand over to the GPU.
 pub fn awaiting_gpu(s: &State) -> bool {
-    s.launch.is_some() && !s.headless && fx::shaders_enabled() && !fx::gpu_up() && window_shown(s)
+    s.launch.is_some() && !s.headless && !fx::gpu_up() && window_shown(s)
 }
 
 /// Moves the launch screen on. Returns whether it is still on screen, so the next frame comes.
@@ -70,7 +70,7 @@ pub fn step(s: &mut State) -> bool {
     if s.launch.is_none() {
         return false;
     }
-    let need_gpu = !s.headless && fx::shaders_enabled();
+    let need_gpu = !s.headless;
     let gpu_up = !need_gpu || fx::gpu_up();
     if !gpu_up {
         if s.now >= GIVE_UP {

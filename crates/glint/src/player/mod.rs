@@ -268,7 +268,7 @@ impl State {
                 {
                     e.load(token, a.data.clone(), hint(a.ext, dur), playing, Duration::from_millis(start_ms));
                 }
-                if crate::fx::shaders_enabled() && self.settings.stage.waveform {
+                if self.settings.stage.waveform {
                     self.measure_waveform(a.data, a.ext, dur);
                 }
                 self.player.sim_started = true;

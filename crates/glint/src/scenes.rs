@@ -80,8 +80,6 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("settings-storage", settings_storage),
     ("light", light),
     ("light-np", light_np),
-    ("effects-light", effects_light),
-    ("effects-off", effects_off),
     ("amber", amber),
     ("nowplaying-feat", nowplaying_feat),
     ("lyrics-none", lyrics_none),
@@ -791,16 +789,6 @@ fn light(s: &mut State) {
 fn light_np(s: &mut State) {
     nowplaying(s);
     s.settings.theme = crate::store::ThemeMode::Light;
-}
-
-fn effects_light(s: &mut State) {
-    nowplaying(s);
-    s.settings.shaders = false;
-}
-
-fn effects_off(s: &mut State) {
-    home(s);
-    s.settings.shaders = false;
 }
 
 fn amber(s: &mut State) {
