@@ -525,7 +525,7 @@ strings! {
     StorageUsed => "Used on disk", "Занято на диске";
     Version => "Version", "Версия";
     UpdateIdleNote => "Check for updates", "Проверить обновления";
-    SetKeys => "Shortcuts", "Клавиши";
+    SetKeys => "Shortcuts", "Сочетания клавиш";
     ScPlay => "Play or pause", "Пауза и воспроизведение";
     ScSeekBack => "Back 5 seconds", "Назад на 5 секунд";
     ScSeekForward => "Forward 5 seconds", "Вперёд на 5 секунд";
