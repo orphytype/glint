@@ -1,7 +1,7 @@
 
 Mustica Pro SemiBold
 
-Author: Alifinart Studio
+Copyright (c) 2021 Alifinart (Alifinart Studio)
 Source: https://www.fonts.uprock.ru/fonts/mustica-pro-semibold
 
 License terms as listed at the source:
@@ -15,3 +15,14 @@ Permitted:
 Restrictions:
 - Limitation of liability
 - No warranties
+
+Distribution terms from the font package:
+
+If you distribute this work, you MUST include the name of the foundry
+"Alifinart Studio" and include a link to the portfolio
+(behance.net/alifinart), unless you have received permission from them.
+
+Premium version and full package: https://www.myfonts.com/fonts/alifinart-studio/mustica-pro/
+Portfolio: https://www.behance.net/alifinart/
+Gumroad: https://gumroad.com/alifinart
+Contact: alifinart@gmail.com
