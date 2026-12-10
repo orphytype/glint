@@ -77,19 +77,9 @@ fn main() {
     // Where the window was last closed, if that is still on a display.
     let store = if headless { Store::none() } else { Store::open() };
     let settings = store.load();
-    let cpu_mode = !headless && (settings.cpu_mode || std::env::var_os("GLINT_CPU").is_some_and(|v| v != "0" && !v.is_empty()));
-    fx::set_cpu_mode(cpu_mode);
-    fx::set_effects_off(cpu_mode || !settings.shaders);
+    fx::set_effects_off(!settings.shaders);
     rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
-    if cpu_mode {
-        #[cfg(any(windows, target_os = "linux"))]
-        if std::env::var_os("RUNE_CPU_FIRST").is_none() {
-            // SAFETY: called once on the main thread during startup before any worker threads spawn.
-            unsafe { std::env::set_var("RUNE_CPU_FIRST", "only") };
-        }
-    } else {
-        rune::prewarm_gpu();
-    }
+    rune::prewarm_gpu();
     if !headless {
         net::sweep_temp_streams();
         diag_log::init(store.logs_dir(), settings.logging);
@@ -129,10 +119,8 @@ fn main() {
         .release_gpu_when_closed()
         .srgb_blend(true);
     let (mini_handle, mini_win) = if !headless {
-        // Transparent windows bypass RUNE's CPU-only renderer and spin up a full GPU device,
-        // so keep the mini player opaque in CPU mode to stay 100% CPU-rendered and low-RAM.
         let mut mini_opts = rune::WindowOptions::default()
-            .transparent(!cpu_mode)
+            .transparent(true)
             .borderless(true)
             .always_on_top(settings.mini_always_on_top)
             .visible(false)
@@ -156,8 +144,7 @@ fn main() {
                 if let Some(md) = State::cover_key(Some(tpl)) {
                     keep.push(md);
                 }
-                if !fx::cpu_mode()
-                    && let Some(lg) = State::cover_key_px(Some(tpl), art::COVER_LG)
+                if let Some(lg) = State::cover_key_px(Some(tpl), art::COVER_LG)
                 {
                     keep.push(lg);
                 }
@@ -179,7 +166,7 @@ fn main() {
             s.log_mem("rest");
             false
         });
-    let app = if cpu_mode { app } else { app.compositor(fx::Gfx::new()) };
+    let app = app.compositor(fx::Gfx::new());
     let app = app
         .srgb_blend(true)
         .wheel_line(app::WHEEL_STEP)
@@ -253,25 +240,6 @@ fn main() {
 
 /// Runs at the start of every frame: advances the player and turns what it found into requests.
 fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
-    if s.restart_pending && !s.headless {
-        s.restart_pending = false;
-        if let Some(win) = &s.mini_win
-            && let Some(p) = win.placement()
-        {
-            s.settings.mini_pos = Some(p.position);
-        }
-        s.save_settings_now();
-        desktop::place::save(&s.store);
-        s.shutdown_desktop();
-        rune::release_instance();
-        if let Ok(exe) = std::env::current_exe() {
-            let mut cmd = std::process::Command::new(exe);
-            cmd.env_remove("RUNE_CPU_FIRST");
-            let _ = cmd.spawn();
-        }
-        tx.quit();
-        return false;
-    }
     let was = s.track_mark();
     let mut changed = s.tick(t);
     s.animate_if_moved(tx, &was);
@@ -374,7 +342,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     // Compositor shaders run at 24 Hz when only the My Wave ribbon is active, else 30 Hz.
     // Word-by-word lyrics rebuild on a lighter 18 Hz (GPU) / 12 Hz (CPU) cadence.
     let fx_step = fx::tick_step_s();
-    let lyric_step = if fx::cpu_mode() { 1.0 / 12.0 } else { 1.0 / 18.0 };
+    let lyric_step = 1.0 / 18.0;
     let resizing = s.is_resizing();
     // Rebuild the glass once the last size holds, even on a paused or otherwise idle page.
     if resizing {
@@ -437,7 +405,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             if wiping_now {
                 use std::sync::atomic::{AtomicU32, Ordering};
                 static LAST_LYRIC_BUCKET: AtomicU32 = AtomicU32::new(u32::MAX);
-                let div = if fx::cpu_mode() { 80 } else { 55 };
+                let div = 55;
                 let bucket = s.lyric_ms() / div;
                 if LAST_LYRIC_BUCKET.swap(bucket, Ordering::Relaxed) != bucket || ui::np::counting(s) {
                     changed = true;

@@ -18,7 +18,7 @@ pub type Result<T> = std::result::Result<T, ym_api::Error>;
 pub fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {
-        let cap = if crate::fx::cpu_mode() { 2 } else { 4 };
+        let cap = 4;
         let workers = std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(2, cap);
         tokio::runtime::Builder::new_multi_thread().worker_threads(workers).enable_all().thread_name("glint-net").build().expect("tokio runtime")
     })

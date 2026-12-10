@@ -96,14 +96,11 @@ pub fn playing_cover(s: &State, t: &Track, pt: f32, radius: f32, track_key: &str
         .child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
 }
 
-/// Playing track hero cover loaded at 600x600 ONLY when Now Playing is open and settled (200x200
-/// in CPU mode). Uses `SurfaceFit::Fill` (aspect-preserving cover crop in RUNE) so shorter card
+/// Playing track hero cover loaded at 600x600 ONLY when Now Playing is open and settled. Uses
+/// `SurfaceFit::Fill` (aspect-preserving cover crop in RUNE) so shorter card
 /// heights on compact windows crop cleanly without stretching the artwork.
 #[expect(clippy::too_many_arguments, reason = "explicit cover dimensions, corner radii, and transition flags")]
 pub fn playing_cover_lg(s: &State, t: &Track, w: f32, h: f32, corners: [f32; 4], track_key: &str, settled: bool, edged: bool) -> El {
-    if fx::cpu_mode() {
-        return playing_cover(s, t, w.min(h), corners[0], track_key);
-    }
     // Put the placeholder fill as a child (not on `base`) so `clip_fade` on the cover fades both
     // the artwork and placeholder smoothly to zero alpha with no faint horizontal edge at the seam.
     let base = el().w(w).h(h).corners(corners).transition(Transition::none());

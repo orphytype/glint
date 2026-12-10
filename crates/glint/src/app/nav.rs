@@ -32,7 +32,7 @@ impl State {
     /// Starts an interruptible critically damped page transition (`0.0` = root dissolve,
     /// `+1.0` = drill-in/forward, `-1.0` = back).
     pub(crate) fn kick_page_transition(&mut self, dir: f32) {
-        if self.headless || self.settings.reduce_motion || crate::fx::cpu_mode() {
+        if self.headless || self.settings.reduce_motion {
             self.page_pop = super::Pop { t: 1.0, v: 0.0 };
             self.page_dir = 0.0;
             return;
@@ -65,7 +65,7 @@ impl State {
         }
         self.forward.clear();
         self.np_open = false;
-        if self.settings.reduce_motion || crate::fx::cpu_mode() {
+        if self.settings.reduce_motion {
             self.np = super::Pop::default();
         }
         self.glide.active = false;
@@ -178,7 +178,7 @@ impl State {
             crate::diag_log::event("ui", if np { "np open" } else { "np close" });
             self.log_mem(if np { "np:open" } else { "np:close" });
             self.np_open = np;
-            if self.settings.reduce_motion || crate::fx::cpu_mode() {
+            if self.settings.reduce_motion {
                 self.np = super::Pop { t: if np { 1.0 } else { 0.0 }, v: 0.0 };
             }
         }

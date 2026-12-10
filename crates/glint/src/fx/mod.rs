@@ -137,7 +137,6 @@ pub(super) static TICK_ARMED: AtomicBool = AtomicBool::new(false);
 /// the Now Playing My Wave ribbon is animating).
 pub(super) static TICK_STEP_US: AtomicU32 = AtomicU32::new(33_333);
 pub(super) static EFFECTS_OFF: AtomicBool = AtomicBool::new(false);
-pub(super) static CPU_MODE: AtomicBool = AtomicBool::new(false);
 /// Last frame RUNE reported as actually shown on the display, from `on_frame_presented`.
 static LAST_PRESENT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 pub(super) static STAT_PYR_COUNT: AtomicU32 = AtomicU32::new(0);
@@ -182,20 +181,12 @@ pub fn present_stale(secs: f64) -> bool {
         .is_some_and(|at| at.elapsed().as_secs_f64() > secs)
 }
 
-pub fn set_cpu_mode(on: bool) {
-    CPU_MODE.store(on, Ordering::Relaxed);
-}
-
-pub fn cpu_mode() -> bool {
-    CPU_MODE.load(Ordering::Relaxed)
-}
-
 pub fn set_effects_off(off: bool) {
     EFFECTS_OFF.store(off, Ordering::Relaxed);
 }
 
 pub fn shaders_enabled() -> bool {
-    !CPU_MODE.load(Ordering::Relaxed) && !EFFECTS_OFF.load(Ordering::Relaxed)
+    !EFFECTS_OFF.load(Ordering::Relaxed)
 }
 
 pub fn ready() -> bool {

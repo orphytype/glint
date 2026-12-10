@@ -399,8 +399,6 @@ strings! {
     Shaders => "Shaders", "Шейдеры";
     Butterflies => "Butterflies on Home", "Бабочки на главной";
     ButterflyCount => "Butterfly count", "Количество бабочек";
-    CpuMode => "CPU mode", "Режим процессора";
-    CpuModeNote => "Draws on the CPU to use less RAM. Restarts Glint.", "Рисует на процессоре и экономит память. Перезапустит Glint.";
     ReduceMotion => "Disable animations", "Отключить анимации";
     Language => "Language", "Язык";
     Quality => "Audio quality", "Качество звука";

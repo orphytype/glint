@@ -465,7 +465,7 @@ pub(super) fn garden(s: &State, cw: f32, h: f32) -> El {
                 .child(kit::playing_cover(s, t, cover_side, cover_r, "hm-cover-mark"))
                 .child(expand_hint)
                 .glow_press(cover_r);
-            if fx::cpu_mode() { cov } else { cov.matched("np-cover").matched_motion(th::FLIGHT_CLOSE).animated_changes().motion(th::FLIGHT_CLOSE) }
+            cov.matched("np-cover").matched_motion(th::FLIGHT_CLOSE).animated_changes().motion(th::FLIGHT_CLOSE)
         };
 
         let text_max_w = (stage_w - (48.0 * u).clamp(24.0, 64.0)).clamp(200.0, 460.0);
@@ -808,7 +808,7 @@ pub(super) fn garden(s: &State, cw: f32, h: f32) -> El {
             }
             let delta = if e.precise { -e.dy / 64.0 } else { -(e.dy / 40.0).clamp(-1.5, 1.5) * 0.9 };
             s.wave_arc_to += delta;
-            if s.settings.reduce_motion || fx::cpu_mode() {
+            if s.settings.reduce_motion {
                 s.wave_arc = s.wave_arc_to;
                 s.wave_arc_vel = 0.0;
             } else {
@@ -951,7 +951,7 @@ pub(super) fn garden(s: &State, cw: f32, h: f32) -> El {
                 .instant_changes()
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     s.wave_arc_to = slot as f32;
-                    if s.settings.reduce_motion || fx::cpu_mode() {
+                    if s.settings.reduce_motion {
                         s.wave_arc = s.wave_arc_to;
                         s.wave_arc_vel = 0.0;
                     } else {

@@ -81,9 +81,6 @@ fn detail_facts(s: &State) -> Option<El> {
 }
 
 fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
-    if crate::fx::cpu_mode() {
-        return None;
-    }
     let tpl = s.detail.cover.as_deref()?;
     // `head_picture` loads `COVER_CARD` (200px) for 140-160 pt headers; read that key first so
     // the backdrop reliably appears on every album, playlist, and artist page without waiting on

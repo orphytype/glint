@@ -106,11 +106,7 @@ pub fn page(s: &State) -> El {
         }),
     );
 
-    let card_tr = if crate::fx::cpu_mode() {
-        Transition::none()
-    } else {
-        Transition::asymmetric(Transition::offset(0.0, 14.0), Transition::none()).springs(th::PAGE_IN)
-    };
+    let card_tr = Transition::asymmetric(Transition::offset(0.0, 14.0), Transition::none()).springs(th::PAGE_IN);
     let mut card = col().key("login-card").w(420.0).padding(28.0).transition(card_tr).child(kit::glass(Glass::Card, 28.0));
     if !wide {
         card = card

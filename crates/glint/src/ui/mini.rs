@@ -430,7 +430,7 @@ fn mini_wheel(m: &mut MiniState, e: WheelEvent, _tx: &mut Tx) -> bool {
 }
 
 fn base_opacity(m: &MiniState) -> f32 {
-    if crate::fx::cpu_mode() { 1.0 } else { m.opacity.clamp(0.65, 1.0) }
+    m.opacity.clamp(0.65, 1.0)
 }
 
 fn surface_rgb(m: &MiniState) -> Color {
@@ -965,7 +965,7 @@ pub fn view(m: &MiniState, cx: &mut rune::Cx<MiniState>) -> El {
     // style size is the layout size. Measuring the previous frame here kept the old style's
     // height alive after a switch and stretched the content with huge empty padding.
     let (w, h) = m.style.size();
-    let corner = if crate::fx::cpu_mode() { 0.0 } else { 18.0 };
+    let corner = 18.0;
     let body = match m.style {
         MiniStyle::Compact => view_compact(m, w, h, corner),
         MiniStyle::Standard => view_standard(m, w, h, corner),

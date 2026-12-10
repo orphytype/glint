@@ -322,7 +322,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let cover_r = (cover_h * 0.075).clamp(14.0, 26.0).round();
         let cover_slot = if front {
             let cov = kit::playing_cover_lg(s, t, cover_h, cover_h, [cover_r; 4], "np-cover-mark", settled, true).key("np-cover");
-            if fx::cpu_mode() { cov } else { cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT) }
+            cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT)
         } else {
             el().key("np-cover-gap").w(cover_h).h(cover_h)
         };
@@ -614,11 +614,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             if feather > 1.0 {
                 cov = cov.clip_fade(0.0, 0.0, 0.0, feather);
             }
-            if fx::cpu_mode() {
-                cov
-            } else {
-                cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT)
-            }
+            cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT)
         } else {
             el().key("np-cover-gap").w(side).h(cover_h)
         };

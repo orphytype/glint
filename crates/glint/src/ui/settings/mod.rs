@@ -59,7 +59,7 @@ impl State {
         self.close_popover();
         self.blur_edits();
         self.settings_open = true;
-        if self.settings.reduce_motion || crate::fx::cpu_mode() {
+        if self.settings.reduce_motion {
             self.settings_pop = crate::app::Pop { t: 1.0, v: 0.0 };
         }
         crate::diag_log::event("ui", &format!("settings open tab={:?}", self.settings_tab));
@@ -68,7 +68,7 @@ impl State {
 
     pub fn close_settings(&mut self) {
         self.settings_open = false;
-        if self.settings.reduce_motion || crate::fx::cpu_mode() {
+        if self.settings.reduce_motion {
             self.settings_pop = crate::app::Pop::default();
         }
         self.settings_find.clear();
@@ -354,12 +354,11 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::General, S::Language, Some(S::SetAppearance)),
         set(SetTab::General, S::Shaders, Some(S::SetGraphics)),
         set(SetTab::General, S::Butterflies, Some(S::SetGraphics)),
-        set(SetTab::General, S::CpuMode, Some(S::CpuModeNote)),
         set(SetTab::General, S::ReduceMotion, Some(S::SetGraphics)),
         set(SetTab::General, S::Autostart, Some(S::SetSystem)),
         set(SetTab::General, S::TrayIcon, Some(S::SetSystem)),
     ];
-    if s.settings.butterflies && s.settings.shaders && !crate::fx::cpu_mode() && !s.settings.reduce_motion {
+    if s.settings.butterflies && s.settings.shaders && !s.settings.reduce_motion {
         v.push(set(SetTab::General, S::ButterflyCount, Some(S::SetGraphics)));
     }
     if s.settings.show_tray {

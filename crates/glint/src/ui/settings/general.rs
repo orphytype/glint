@@ -100,25 +100,18 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let langs = [Lang::En, Lang::Ru];
     let language = segmented(k, &["English", "Русский"], langs.iter().position(|l| *l == s.lang).unwrap_or(0), move |s, i| s.set_lang(langs[i]));
 
-    let cpu_running = crate::fx::cpu_mode();
-    let shaders_on = s.settings.shaders && !cpu_running;
-    let shaders = toggle_enabled(k, shaders_on, !cpu_running, S::Shaders.get(lang), |s| {
-        if !crate::fx::cpu_mode() {
-            s.settings.shaders = !s.settings.shaders;
-            if !s.settings.shaders {
-                crate::fx::release_gpu();
-            }
-            s.mark_settings_dirty();
+    let shaders_on = s.settings.shaders;
+    let shaders = toggle_enabled(k, shaders_on, true, S::Shaders.get(lang), |s| {
+        s.settings.shaders = !s.settings.shaders;
+        if !s.settings.shaders {
+            crate::fx::release_gpu();
         }
+        s.mark_settings_dirty();
     });
     let bugs_ok = shaders_on && !s.settings.reduce_motion;
     let butterflies = toggle_enabled(k, s.settings.butterflies && bugs_ok, bugs_ok, S::Butterflies.get(lang), |s| {
         s.settings.butterflies = !s.settings.butterflies;
         s.mark_settings_dirty();
-    });
-    let cpu = toggle(k, s.settings.cpu_mode, S::CpuMode.get(lang), |s| {
-        s.settings.cpu_mode = !s.settings.cpu_mode;
-        s.restart_now();
     });
     let motion = toggle(k, s.settings.reduce_motion, S::ReduceMotion.get(lang), |s| {
         s.settings.reduce_motion = !s.settings.reduce_motion;
@@ -148,7 +141,7 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     }
 
     let mut gfx_rows = vec![
-        item_enabled(S::Shaders.get(lang), None, shaders, !cpu_running),
+        item(S::Shaders.get(lang), None, shaders),
         item_enabled(S::Butterflies.get(lang), None, butterflies, bugs_ok),
     ];
     if s.settings.butterflies && bugs_ok {
@@ -168,7 +161,6 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             }));
         gfx_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
     }
-    gfx_rows.push(item(S::CpuMode.get(lang), Some(S::CpuModeNote.get(lang)), cpu));
     gfx_rows.push(item(S::ReduceMotion.get(lang), None, motion));
 
     vec![

@@ -22,7 +22,7 @@ impl State {
 
     /// Steps every menu, popover, sheet, settings modal, dock bar, and Now Playing spring.
     pub(crate) fn tick_menu(&mut self, dt: f32) -> bool {
-        let instant = self.settings.reduce_motion || crate::fx::cpu_mode();
+        let instant = self.settings.reduce_motion;
         let np_target = self.np_open && self.current().is_some();
         let bar_target = self.session != super::Session::LoggedOut && self.current().is_some() && self.page != super::Page::Home;
         let sheet_drag_moved = if !self.sheet_dragging {

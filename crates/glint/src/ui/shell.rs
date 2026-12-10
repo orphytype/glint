@@ -47,9 +47,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     fx::set_effects_off(!s.shaders_active());
     s.win_w.set(w);
     // Until the GPU takes over (only when shaders are active on GPU), the launch screen covers the
-    // whole window so the page under it is left out. In CPU mode or with shaders off, draw at once.
+    // whole window so the page under it is left out. With shaders off, draw at once.
     if !s.headless
-        && !fx::cpu_mode()
         && fx::shaders_enabled()
         && !fx::gpu_up()
         && let Some(launch) = super::splash::view(s)

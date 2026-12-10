@@ -218,8 +218,6 @@ pub struct Settings {
     /// Legacy 3-tier effects field migrated once into `shaders`.
     #[serde(default, skip_serializing)]
     effects: Option<LegacyEffects>,
-    /// CPU-only renderer with lower RAM use (applies on next launch).
-    pub cpu_mode: bool,
     pub theme: ThemeMode,
     pub reduce_motion: bool,
     pub quality: QualityPref,
@@ -299,7 +297,6 @@ impl Default for Settings {
             accent: 0,
             shaders: true,
             effects: None,
-            cpu_mode: false,
             theme: ThemeMode::Dark,
             reduce_motion: false,
             quality: QualityPref::Balanced,

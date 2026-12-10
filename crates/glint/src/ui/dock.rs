@@ -529,7 +529,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         (width * 0.36).clamp(296.0, 360.0)
     };
     let side_w = ((width - mid_w) * 0.5 - 14.0).max(120.0);
-    let can_match = !fx::cpu_mode() && s.page != Page::Home;
+    let can_match = s.page != Page::Home;
 
     let mut now_text = col()
         .grow(1.0)

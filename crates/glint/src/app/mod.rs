@@ -265,7 +265,6 @@ pub struct State {
     pub mini_win: Option<rune::WindowHandle>,
     pub mini_open: bool,
     pub mini_sync_key: u64,
-    pub restart_pending: bool,
 }
 
 impl State {
@@ -508,7 +507,6 @@ impl State {
             mini_win: None,
             mini_open: false,
             mini_sync_key: 0,
-            restart_pending: false,
             settings,
             store,
         }

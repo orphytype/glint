@@ -130,7 +130,6 @@ struct LineCtx {
     synced: bool,
     align: u8,
     reduce: bool,
-    cpu: bool,
     resizing: bool,
     hover: bool,
     user_scrolling: bool,
@@ -209,9 +208,8 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     let timed = !line.words.is_empty();
     let main = if timed { join_words(&line.words) } else { line.text.clone() };
     let target_opacity = if !ctx.synced { 0.95 } else { stepped_opacity(delta, ctx.hover, ctx.user_scrolling) };
-    // Only animate lines close to the active line on GPU; CPU mode skips scale transforms &
-    // spring allocations completely so lyrics stay ultra-lightweight.
-    let anim: rune::Anim = if ctx.reduce || ctx.cpu || ctx.resizing || !near {
+    // Only animate lines close to the active line.
+    let anim: rune::Anim = if ctx.reduce || ctx.resizing || !near {
         rune::Anim::INSTANT
     } else {
         rune::Spring::new(0.28, 0.0).into()
@@ -231,10 +229,8 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
         text = text.spans(sung_spans(&line.words, ctx.pos_ms));
     }
     let mut block = col().key(format!("ly-row-{i}")).w_full().gap(6.0).transition(rune::Transition::none()).motion(rune::Spring::NONE).child(text);
-    if !ctx.cpu {
-        let target_scale = if !ctx.synced || active { 1.0 } else { 0.92 };
-        block = block.animated_changes().origin(ox, 0.5).scale(target_scale).scale_motion(anim);
-    }
+    let target_scale = if !ctx.synced || active { 1.0 } else { 0.92 };
+    block = block.animated_changes().origin(ox, 0.5).scale(target_scale).scale_motion(anim);
     if !line.backing.is_empty() {
         let mut back = label(line.backing_text(), ctx.aside_style, th::veil(0.64))
             .w_full()
@@ -364,8 +360,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 };
                 lines = lines.child(count_note(first, pos, block_w, look.align, s.settings.reduce_motion, TargetLine { text: &target_text, style: target_style, font: look.font, top_y }));
             }
-            let cpu = crate::fx::cpu_mode();
-            let pos_bucket = pos / if cpu { 80 } else { 55 };
+            let pos_bucket = pos / 55;
             let hover = s.lyrics.hover;
             let user_scrolling = s.lyrics.user_scroll_at.is_some_and(|at| s.now - at < 4.0);
             let ctx = LineCtx {
@@ -375,7 +370,6 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 synced: l.synced,
                 align: look.align,
                 reduce: s.settings.reduce_motion,
-                cpu,
                 resizing: s.is_resizing(),
                 hover,
                 user_scrolling,
@@ -407,7 +401,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 let is_active = l.synced && active == Some(i);
                 let near = active.is_none_or(|a| i.abs_diff(a) <= 6);
                 let row_el = if is_active && !ctx.reduce && (!line.words.is_empty() || !line.backing.is_empty()) {
-                    let version = (s.lyrics_gen, pos_bucket, look.size, look.align, look.font, scale_key, ctx.cpu, ctx.resizing, th::light());
+                    let version = (s.lyrics_gen, pos_bucket, look.size, look.align, look.font, scale_key, ctx.resizing, th::light());
                     rune::memo(format!("ly-memo-{i}"), version, || lyric_line(i, line, true, 0, true, &ctx))
                 } else {
                     let delta_bucket = delta.clamp(-5, 5);
@@ -416,7 +410,6 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                         | (u16::from(near) << 2)
                         | (u16::from(l.synced) << 3)
                         | (u16::from(ctx.reduce) << 4)
-                        | (u16::from(ctx.cpu) << 5)
                         | (u16::from(ctx.resizing) << 6)
                         | (u16::from(th::light()) << 7)
                         | (u16::from(user_scrolling) << 8);

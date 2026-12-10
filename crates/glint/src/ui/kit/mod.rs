@@ -237,23 +237,14 @@ pub fn measure_w(s: &str, style: TextStyle) -> f32 {
     w
 }
 
-/// Animates a loading spinner without creating a rotated layer in CPU mode (which would trigger
-/// a GPU handover in RUNE's CPU renderer).
+/// Animates a loading spinner by rotating it.
 pub fn spin(e: El) -> El {
-    if fx::cpu_mode() {
-        e.looping(rune::LoopSpec::opacity(1.1, 0.0, 0.35, 1.0))
-    } else {
-        e.looping(rune::LoopSpec::rotation(0.9))
-    }
+    e.looping(rune::LoopSpec::rotation(0.9))
 }
 
-/// A downward chevron that flips upward when `open`, swapping glyph instead of rotating in CPU mode.
+/// A downward chevron that flips upward when `open`.
 pub fn chevron(size: f32, open: bool, color: Color) -> El {
-    if fx::cpu_mode() {
-        rune::icon(if open { &super::icons::CHEVRON_UP } else { &super::icons::CHEVRON_DOWN }, size).color(color)
-    } else {
-        rune::icon(&super::icons::CHEVRON_DOWN, size).color(color).rotate(if open { std::f32::consts::PI } else { 0.0 })
-    }
+    rune::icon(&super::icons::CHEVRON_DOWN, size).color(color).rotate(if open { std::f32::consts::PI } else { 0.0 })
 }
 
 /// Small sentence-case label for section headings, metadata kinds, and badges.
@@ -336,15 +327,11 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
             .child(b),
         None => label(title.to_owned(), title_style, th::text()).wrap(),
     };
-    let card_tr = if fx::cpu_mode() {
-        Transition::none()
-    } else {
-        Transition::asymmetric(
-            Transition::scale(0.95).combined(Transition::offset(0.0, 10.0)).combined(Transition::opacity()),
-            Transition::scale(0.97).combined(Transition::offset(0.0, 4.0)).combined(Transition::opacity()),
-        )
-        .springs(th::RISE)
-    };
+    let card_tr = Transition::asymmetric(
+        Transition::scale(0.95).combined(Transition::offset(0.0, 10.0)).combined(Transition::opacity()),
+        Transition::scale(0.97).combined(Transition::offset(0.0, 4.0)).combined(Transition::opacity()),
+    )
+    .springs(th::RISE);
     let card = col()
         .key(format!("{key}-card"))
         .role("dialog")
@@ -361,7 +348,7 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
         .child(head.focusable(true).tab_index(-1).autofocus())
         .children(body)
         .child(row().w_full().pt(8.0).gap(10.0).justify_end().children(buttons));
-    let scrim_tr = if fx::cpu_mode() { Transition::none() } else { Transition::opacity().springs(th::RISE) };
+    let scrim_tr = Transition::opacity().springs(th::RISE);
     el().key(key.to_owned())
         .absolute(0.0, 0.0)
         .w_full()

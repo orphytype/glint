@@ -44,7 +44,7 @@ pub fn counting(s: &State) -> bool {
     let Load::Ready(l) = &s.lyrics.lyrics else { return false };
     let Some(first) = count_start(l) else { return false };
     let left = i64::from(first) - i64::from(s.lyric_ms());
-    let tail = if crate::fx::cpu_mode() || s.settings.reduce_motion { 0 } else { (GRAIN_S * 1000.0) as i64 + 100 };
+    let tail = if s.settings.reduce_motion { 0 } else { (GRAIN_S * 1000.0) as i64 + 100 };
     s.player.playing && left > -tail
 }
 
@@ -364,7 +364,7 @@ pub(super) fn count_note(first: u32, pos: u32, w: f32, align: u8, reduce: bool, 
     let ring = unit_dot();
 
     if since >= COUNT_MS {
-        if crate::fx::cpu_mode() || reduce {
+        if reduce {
             return wrap;
         }
         let gone = (since - COUNT_MS) as f32 / 1000.0;

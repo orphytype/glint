@@ -195,7 +195,7 @@ pub fn clear_cache() {
 }
 
 /// Pre-rendered CPU fallback for the soft ragged layered fluid morph behind Stage Home when GPU
-/// shaders are off or in CPU mode. Compact (220x220 = ~193 KB) and cached.
+/// shaders are off. Compact (220x220 = ~193 KB) and cached.
 fn cpu_wave_aura_pixels(seed: f32, form: u8, hue: f32, hovered: bool) -> Pixels {
     let light = th::light();
     let hue_q = (hue.rem_euclid(360.0) * 2.0).round() as u32;
@@ -310,8 +310,8 @@ fn cpu_wave_aura_pixels(seed: f32, form: u8, hue: f32, hovered: bool) -> Pixels 
     pixels
 }
 
-/// Pre-renders a Home garden shape into a cached CPU `Pixels` texture when GPU shaders are off
-/// (or in CPU mode), reusing the exact SDFs from `ui::outline`.
+/// Pre-renders a Home garden shape into a cached CPU `Pixels` texture when GPU shaders are off,
+/// reusing the exact SDFs from `ui::outline`.
 fn cpu_shape_pixels(family: Family, form: u8, seed: f32, hue: f32, look: Look, side: f32) -> Pixels {
     let light = th::light();
     let px_side = (side.round() as u32).clamp(48, 220);

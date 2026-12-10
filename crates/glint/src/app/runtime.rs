@@ -108,7 +108,7 @@ impl State {
             // Drop Now Playing's 600x600 hero texture shortly after the collapse spring finishes.
             self.art_trim_at = Some(self.now + 0.4);
         }
-        if self.settings.reduce_motion || crate::fx::cpu_mode() {
+        if self.settings.reduce_motion {
             self.np = super::Pop { t: if open { 1.0 } else { 0.0 }, v: 0.0 };
         }
     }
@@ -275,18 +275,6 @@ impl State {
         self.save_playback_now();
     }
 
-    /// Saves current settings and queues an immediate process relaunch on the next poll turn.
-    pub fn restart_now(&mut self) {
-        self.save_settings_now();
-        if self.headless {
-            return;
-        }
-        self.restart_pending = true;
-        if let Some(app) = &self.app {
-            app.wake();
-        }
-    }
-
     pub fn save_settings_async(&mut self) {
         self.sync_settings_fields();
         self.store.save_settings_async(self.settings.clone());
@@ -371,9 +359,9 @@ impl State {
         }
     }
 
-    /// Whether custom GPU shaders are active right now (off in CPU mode or when disabled in Settings).
+    /// Whether custom GPU shaders are active right now (off when disabled in Settings).
     pub fn shaders_active(&self) -> bool {
-        self.settings.shaders && !crate::fx::cpu_mode()
+        self.settings.shaders
     }
 
     /// Whether the Home butterflies should animate this frame.
@@ -413,7 +401,7 @@ impl State {
         changed |= self.tick_menu(anim_dt);
         let arc_diff = self.wave_arc_to - self.wave_arc;
         if arc_diff.abs() > 0.0005 || self.wave_arc_vel.abs() > 0.002 {
-            if self.settings.reduce_motion || crate::fx::cpu_mode() {
+            if self.settings.reduce_motion {
                 self.wave_arc = self.wave_arc_to;
                 self.wave_arc_vel = 0.0;
             } else {
@@ -501,7 +489,7 @@ impl State {
                 self.startup_trim_at = Some(self.now + 1.5);
             }
         }
-        if !self.menu_moving() && !self.is_resizing() && self.startup_trim_at.is_some_and(|at| self.now >= at) && (crate::fx::cpu_mode() || !self.shaders_active() || crate::fx::ready()) {
+        if !self.menu_moving() && !self.is_resizing() && self.startup_trim_at.is_some_and(|at| self.now >= at) && (!self.shaders_active() || crate::fx::ready()) {
             self.startup_trim_at = None;
             crate::diag_log::trim_working_set();
             self.ws_trimmed_at = self.now;
@@ -517,7 +505,6 @@ impl State {
                     v.push(card);
                 }
                 if self.np_open
-                    && !crate::fx::cpu_mode()
                     && let Some(lg) = State::cover_key_px(Some(tpl), crate::art::COVER_LG)
                 {
                     v.push(lg);

@@ -20,10 +20,8 @@ pub const COVER_LG: u32 = 600;
 pub const COVER_PX: u32 = COVER_CARD;
 
 /// Target decoded side derived from a cover URL's trailing `WxH` segment (`100`, `200`, or `600`).
-/// Capped at `200` in CPU mode to keep software-rendered RAM minimal.
 pub fn decode_px_for_key(key: &str) -> u32 {
-    let cpu = crate::fx::cpu_mode();
-    let max_px = if cpu { COVER_CARD } else { COVER_LG };
+    let max_px = COVER_LG;
     let path = key.split(['?', '#']).next().unwrap_or(key);
     let seg = path.rsplit('/').next().unwrap_or("");
     if let Some((w, h)) = seg.split_once('x')
@@ -32,9 +30,6 @@ pub fn decode_px_for_key(key: &str) -> u32 {
         && h > 0
     {
         let side = w.max(h);
-        if cpu && side == COVER_CARD {
-            return 160;
-        }
         return side.clamp(64, max_px);
     }
     COVER_CARD.min(max_px)
@@ -186,17 +181,17 @@ pub struct Decoded {
 /// Hard ceiling for offscreen decoded covers while actively scrolling (mounted covers are never
 /// evicted so visible rows never flash or reload).
 fn keep_limits() -> (usize, usize) {
-    if crate::fx::cpu_mode() { (48, 4_500_000) } else { (96, 12_000_000) }
+    (96, 12_000_000)
 }
 
 /// Warm offscreen cushion retained after scrolling away or changing page so navigating back or
 /// switching tracks never reloads visible covers.
 fn offscreen_limits() -> (usize, usize) {
-    if crate::fx::cpu_mode() { (16, 1_500_000) } else { (40, 5_000_000) }
+    (40, 5_000_000)
 }
 
 fn raw_limits() -> (usize, usize) {
-    if crate::fx::cpu_mode() { (64, 1_500_000) } else { (160, 4_000_000) }
+    (160, 4_000_000)
 }
 
 /// Protects covers seen in the current or previous view pass (eliminating the race between
@@ -430,7 +425,7 @@ impl ArtCache {
     }
 
     /// Drops all decoded covers except `keep_key` when the main window hides to tray or mini player,
-    /// and trims compressed raw bytes in both GPU and CPU modes so hidden RAM stays minimal.
+    /// and trims compressed raw bytes so hidden RAM stays minimal.
     pub fn trim_hidden(&self, keep_key: Option<&str>) {
         let mut g = self.lock();
         g.map.retain(|k, e| !e.ready || keep_key == Some(k.as_str()));

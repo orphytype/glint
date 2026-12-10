@@ -175,7 +175,7 @@ fn build_system_info(settings: &Settings, method: glint_update::Method, win_size
          gpu_adapter = {}\n\
          display = {}\n\
          window = {}x{}\n\
-         settings = theme:{:?} shaders:{} cpu_mode:{} reduce_motion:{} quality:{:?} layout:{:?} butterflies:{}\n",
+         settings = theme:{:?} shaders:{} reduce_motion:{} quality:{:?} layout:{:?} butterflies:{}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
         method,
@@ -189,7 +189,6 @@ fn build_system_info(settings: &Settings, method: glint_update::Method, win_size
         h,
         settings.theme,
         settings.shaders,
-        settings.cpu_mode,
         settings.reduce_motion,
         settings.quality,
         settings.player_layout,
