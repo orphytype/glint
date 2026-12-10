@@ -23,6 +23,7 @@ Licence files shipped with release builds live in the `licenses/` directory.
 | [Commissioner](https://fonts.google.com/specimen/Commissioner) | Primary UI sans-serif font | OFL 1.1 (`licenses/Commissioner-OFL-1.1.txt`) |
 | [Cormorant](https://fonts.google.com/specimen/Cormorant) | Display serif font for lyrics and wave names | OFL 1.1 (`licenses/Cormorant-OFL-1.1.txt`) |
 | [Inter](https://github.com/rsms/inter) | Fallback sans-serif glyphs (bundled via RUNE) | OFL 1.1 (`licenses/Inter-OFL-1.1.txt`) |
+| [Mustica Pro](https://www.fonts.uprock.ru/fonts/mustica-pro-semibold) | Primary UI sans-serif font (SemiBold, bundled in `assets/fonts`) | Free for personal and commercial use (`licenses/MusticaPro-Free.txt`) |
 | [LRCLIB](https://lrclib.net) | Fallback line-synced lyrics (queried by artist, title and duration) | Public service (see site terms) |
 | [lrc.red](https://lrc.red) | Optional word-synced lyrics (toggleable in Settings; sends track title, artist and Glint's GitHub URL as contact; credited on Now Playing) | Public service ([API terms](https://lrc.red/api)) |
 | [FckCensor](https://github.com/Hazzz895/FckCensor) | Reference behaviour for clean-track replacement (no code bundled) | MIT |
