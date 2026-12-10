@@ -1336,7 +1336,7 @@ dependencies = [
 
 [[package]]
 name = "glint"
-version = "0.13.1"
+version = "0.13.2"
 dependencies = [
  "block2 0.6.2",
  "bytemuck",
@@ -1367,7 +1367,7 @@ dependencies = [
 
 [[package]]
 name = "glint-update"
-version = "0.13.1"
+version = "0.13.2"
 dependencies = [
  "reqwest",
  "serde",
@@ -6005,7 +6005,7 @@ dependencies = [
 
 [[package]]
 name = "ym-api"
-version = "0.13.1"
+version = "0.13.2"
 dependencies = [
  "base64",
  "hmac",
@@ -6020,7 +6020,7 @@ dependencies = [
 
 [[package]]
 name = "ym-audio"
-version = "0.13.1"
+version = "0.13.2"
 dependencies = [
  "rodio",
  "rustfft",

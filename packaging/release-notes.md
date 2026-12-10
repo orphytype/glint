@@ -1,25 +1,22 @@
-Glint 0.13.1 stops duplicate tracks in playlists, keeps any queue topped up ahead, and adds media key and Now Playing support on macOS.
+Glint 0.13.2 fixes the track menu submenu and the mini player size, removes the CPU rendering mode, and adds downloads for ARM64 Windows and Linux.
 
 New:
 
-- On macOS, the media keys, AirPods and headset buttons, and the Now Playing card in Control Center and the menu bar now control Glint ([#3](https://github.com/orphytype/glint/pull/3)). Thanks @kRawler for the contribution.
-- In the track menu, the "Add to playlist" submenu now opens beside the menu on hover. Clicking the row pins it open, and the chevron sits at the right edge of the row.
-- Clicking the wave that is already playing on Home starts it again with a new queue instead of pausing.
+- Downloads for Windows on ARM64 and Linux on ARM64 (aarch64) are published next to the x64 and x86_64 ones.
 
 Fixed:
 
-- The same track can no longer be added to one of your playlists twice ([#1](https://github.com/orphytype/glint/issues/1)). The app checks the playlist first and shows "Already in" instead.
-- Disliking the playing track now skips it, also at the end of the queue. Before, the last track in a queue kept playing to the end.
-- Every queue now keeps at least ten tracks ready ahead. Waves fetch the next batch early. Other queues continue with a wave by the playing track when they run low. Clearing the upcoming queue still stops the refill.
-- Switching the mini player layout no longer stretches its contents with huge empty padding.
-- The source plate above the cover in the open player is now narrower than the cover, and the player column stays centered with or without it.
-- Updated RUNE to commit `4ea92d0`.
+- The "Add to playlist" submenu in the track menu no longer flickers and closes while the pointer moves across to it. The gap between the menu and the submenu is covered, and a short delay keeps it open on the way.
+- Switching the mini player layout no longer leaves the window bigger than the layout, with empty space under the controls.
+- On a cold start, the launch screen now stays until the GPU effects are ready, for up to 5 seconds. Before, it could lift early and show white outlines and flat surfaces without blur.
+- The CPU rendering mode is removed. Glint always draws on the GPU now.
+- Updated RUNE to commit `f9a9ae85`, with its rendering and memory improvements.
 
 Which file to download:
 
-- Windows: `Glint-0.13.1-windows-x64-setup.exe` (installs for the current user, no administrator rights needed) or `Glint-0.13.1-windows-x64-portable.zip` (data stays next to the program while a `glint.portable` file sits next to `glint.exe`).
-- macOS 11 and newer: `Glint-0.13.1-macos.dmg`. Open the image and drag Glint to Applications. The app is not signed with an Apple certificate, so on first launch right-click Glint, choose Open and confirm. If there is no Open button, allow it in System Settings -> Privacy & Security.
-- Linux: `.AppImage` (run `chmod +x`, then the file), `.deb`, `.rpm` or `.tar.gz` with `install.sh`. You need a Vulkan driver and glibc 2.31 or newer.
+- Windows: `Glint-0.13.2-windows-x64-setup.exe` or `Glint-0.13.2-windows-arm64-setup.exe` for the installer (installs for the current user, no administrator rights needed), and the matching `-portable.zip` in each architecture (data stays next to the program while a `glint.portable` file sits next to `glint.exe`).
+- macOS 11 and newer: `Glint-0.13.2-macos.dmg`. Open the image and drag Glint to Applications. The app is not signed with an Apple certificate, so on first launch right-click Glint, choose Open and confirm. If there is no Open button, allow it in System Settings -> Privacy & Security.
+- Linux: pick the file for your architecture, `x86_64` or `aarch64`: `.AppImage` (run `chmod +x`, then the file), `.deb`, `.rpm` or `.tar.gz` with `install.sh`. You need a Vulkan driver and glibc 2.31 or newer.
 
 The Windows installer and the AppImage update from inside the app: Settings -> About.
 
