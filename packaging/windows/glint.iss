@@ -16,6 +16,10 @@
 #ifndef Arch
   #define Arch "x64"
 #endif
+; Inno calls the ARM64 identifier plain "arm64"; the x64 one is "x64compatible".
+#ifndef ArchAllowed
+  #define ArchAllowed "x64compatible"
+#endif
 
 [Setup]
 ; Never change this id: it is how an update finds the installed copy.
@@ -34,8 +38,8 @@ DisableReadyPage=yes
 DisableFinishedPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed={#Arch}compatible
-ArchitecturesInstallIn64BitMode={#Arch}compatible
+ArchitecturesAllowed={#ArchAllowed}
+ArchitecturesInstallIn64BitMode={#ArchAllowed}
 MinVersion=10.0
 SetupIconFile=..\..\crates\glint\assets\glint.ico
 UninstallDisplayIcon={app}\glint.exe

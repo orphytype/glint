@@ -55,7 +55,8 @@ if ($Only -in "all", "setup") {
         }
     }
     if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found: install it, or run with -Only portable" }
-    & $iscc /Q "/DAppVersion=$version" "/DArch=$Arch" "/DSourceExe=$exe" "/DOutDir=$dist" "packaging\windows\glint.iss"
+    $archAllowed = if ($Arch -eq "arm64") { "arm64" } else { "x64compatible" }
+    & $iscc /Q "/DAppVersion=$version" "/DArch=$Arch" "/DArchAllowed=$archAllowed" "/DSourceExe=$exe" "/DOutDir=$dist" "packaging\windows\glint.iss"
     if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
     Write-Host "setup: $(Join-Path $dist "Glint-$version-windows-$Arch-setup.exe")"
 }
