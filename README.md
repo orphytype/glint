@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/glint.png" width="112" alt="Glint">
+<img src="assets/glint.png" width="112" alt="Glint">
 
 # Glint
 
 An unofficial Yandex Music desktop client for Windows, macOS and Linux, written in Rust.
 
-<img src="docs/screenshots/home.jpg" width="860" alt="The home screen">
+<img src="assets/home.jpg" width="860" alt="The home screen">
 
 </div>
 

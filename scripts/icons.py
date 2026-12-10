@@ -4,7 +4,7 @@ the light pebble with its glint cut out, on a dark rounded tile.
     pip install resvg-py pillow fonttools
     python scripts/icons.py
 
-Writes brand/svg/app-icon.svg, docs/glint.png (the README's picture), crates/glint/assets/glint.ico (16 to 128 px as 32-bit bitmaps, 256 px
+Writes brand/svg/app-icon.svg, assets/glint.png (the README's picture), crates/glint/assets/glint.ico (16 to 128 px as 32-bit bitmaps, 256 px
 as PNG, which the app cuts out for its window and tray), packaging/linux/icons/*.png and
 packaging/macos/glint.iconset/*.png. Change the numbers here and in mark.rs together.
 
@@ -173,7 +173,7 @@ def main():
         f.write(src)
     with open(os.path.join(ROOT, "crates/glint/assets/glint.ico"), "wb") as f:
         f.write(ico(src, [16, 20, 24, 32, 40, 48, 64, 128, 256]))
-    render(src, 160).save(os.path.join(ROOT, "docs/glint.png"))
+    render(src, 160).save(os.path.join(ROOT, "assets/glint.png"))
     for px in (32, 48, 64, 128, 256):
         render(src, px).save(os.path.join(ROOT, f"packaging/linux/icons/{px}.png"))
     for px in (16, 32, 128, 256, 512):
