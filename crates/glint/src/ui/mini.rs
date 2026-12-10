@@ -222,7 +222,9 @@ impl State {
         if open {
             self.sync_mini();
             if let Some(win) = &self.mini_win {
-                win.resize(self.settings.mini_style.size());
+                // Instant, not animated: a spring resize advances on drawn frames and this
+                // window draws none at rest, so it stalled halfway between style sizes.
+                win.resize_instant(self.settings.mini_style.size());
                 win.set_always_on_top(self.settings.mini_always_on_top);
                 // The window is made again on every open: put it back where it was left.
                 match self.settings.mini_pos {
@@ -277,7 +279,20 @@ impl State {
         self.settings.mini_style = style;
         self.mark_settings_dirty();
         if let Some(win) = &self.mini_win {
-            win.resize(style.size());
+            if self.mini_open {
+                // A resize on the visible window lands bigger than asked (the frame borders
+                // are added to the client area), leaving empty space under the content.
+                // Closing first makes the resize land at the exact style size, as on open.
+                let pos = win.placement().map(|p| p.position);
+                win.close();
+                win.resize_instant(style.size());
+                if let Some(pos) = pos {
+                    win.set_position(pos);
+                }
+                win.open();
+            } else {
+                win.resize_instant(style.size());
+            }
         }
         self.mini_sync_key = 0;
         self.sync_mini();
