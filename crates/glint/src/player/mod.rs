@@ -113,6 +113,13 @@ impl State {
         self.playing_from = None;
         self.player.resume_ms = None;
         self.player.wave_advance_pending = false;
+        // A new queue: batches fetched for the previous one must not land in this one.
+        // Clearing the fetching flag here matters: the stale completion returns early on the
+        // generation mismatch and would otherwise leave it set, wedging every later refill.
+        self.player.wave_gen += 1;
+        self.player.wave_fetching = false;
+        self.player.queue_cleared = false;
+        self.player.queue_empty_streak = 0;
         self.player.original = tracks.clone();
         self.player.source = source;
         if self.player.shuffle {
@@ -266,6 +273,8 @@ impl State {
                 }
                 self.player.sim_started = true;
                 self.wave_event(WaveEvent::TrackStarted, 0.0);
+                // Keep the queue topped up from the start of the track, not only near its end.
+                self.top_up_queue();
                 // Short tracks prefetch immediately; longer tracks defer until the final 18 s in
                 // `tick_player` so two streams do not compete for bandwidth.
                 if self.player.dur_ms == 0 || self.player.dur_ms.saturating_sub(start_ms) <= 18_000 {
@@ -358,13 +367,19 @@ impl State {
     }
 
     pub(super) fn prefetch_next(&mut self) {
+        // Top the queue up even when the next track is already prefetched or this one
+        // still has a while to play: the queue depth does not wait for the 18 s window.
+        self.top_up_queue();
+        self.prefetch_next_inner();
+    }
+
+    pub(super) fn prefetch_next_inner(&mut self) {
         if self.player.engine.is_none() || self.player.next.is_some() || self.player.next_loading.is_some() || !self.player.sim_started {
             return;
         }
         if self.player.dur_ms > 0 && self.player.dur_ms.saturating_sub(self.player.pos_ms) > 18_000 {
             return;
         }
-        self.top_up_wave();
         let Some(ni) = self.next_index() else { return };
         let Some(track) = self.player.queue.get(ni).cloned() else { return };
         if !self.track_playable(&track) {
@@ -450,9 +465,9 @@ impl State {
         match self.next_index() {
             Some(i) => self.play_index(i),
             None => {
-                if matches!(self.player.source, Source::Wave { .. }) && !self.player.wave_fetching {
+                if !self.player.queue_cleared && !self.player.wave_fetching {
                     self.player.playing = false;
-                    self.top_up_wave();
+                    self.top_up_queue();
                 } else {
                     self.player.playing = false;
                     self.player.pos_ms = 0;

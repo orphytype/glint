@@ -850,11 +850,16 @@ impl Backend {
             Backend::Live(c) => {
                 if let Some(sid) = session.filter(|s| !s.is_empty())
                     && !queue.is_empty()
-                    && let Ok(rs) = c.rotor_session_tracks(sid, queue).await
-                    && !rs.tracks.is_empty()
                 {
-                    let next_sid = if rs.id.is_empty() { Some(sid.to_owned()) } else { Some(rs.id) };
-                    return Ok(WaveBatch { session: next_sid, batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks } });
+                    match c.rotor_session_tracks(sid, queue).await {
+                        Ok(rs) if !rs.tracks.is_empty() => {
+                            let next_sid = if rs.id.is_empty() { Some(sid.to_owned()) } else { Some(rs.id) };
+                            crate::diag_log::event("wave", &format!("session_tracks ok={}", rs.tracks.len()));
+                            return Ok(WaveBatch { session: next_sid, batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks } });
+                        }
+                        Ok(_) => crate::diag_log::event("wave", "session_tracks empty"),
+                        Err(e) => crate::diag_log::event("wave", &format!("session_tracks err: {e}")),
+                    }
                 }
 
                 let seeds: Vec<String> = if let Some(k) = knobs {
@@ -872,6 +877,7 @@ impl Backend {
                 if let Ok(rs) = c.rotor_session_new(&seeds, queue).await
                     && !rs.tracks.is_empty()
                 {
+                    crate::diag_log::event("wave", &format!("session_new ok={}", rs.tracks.len()));
                     return Ok(WaveBatch {
                         session: (!rs.id.is_empty()).then_some(rs.id),
                         batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks },

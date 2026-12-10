@@ -152,6 +152,13 @@ pub struct Player {
     pub wave_advance_pending: bool,
     /// Incremented on every wave start so stale batches from replaced waves are ignored.
     pub wave_gen: u64,
+    /// The user cleared the upcoming queue. While set, the queue is not refilled ahead.
+    pub queue_cleared: bool,
+    /// App time before which a failed or empty queue refill is not retried.
+    pub queue_retry_at: f64,
+    /// Consecutive refill batches that brought no new tracks. A few in a row are retried
+    /// (the session advances per call); more than that pauses refills briefly.
+    pub queue_empty_streak: u32,
     pub sim_started: bool,
     pub eq: EqSettings,
     /// Start position for the restored track when its audio first arrives.

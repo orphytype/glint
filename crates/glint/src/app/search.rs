@@ -223,8 +223,8 @@ impl State {
         });
         let text = self.tr(S::Disliked);
         self.toast(text);
-        if self.current().is_some_and(|c| c.id == track.id) {
-            self.next();
+        if self.current().is_some_and(|c| c.same_track(track)) {
+            self.skip_current();
         }
     }
 }
