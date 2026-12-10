@@ -152,8 +152,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Only the finished downloads: the macos-* binaries are build intermediates.
       - uses: actions/download-artifact@v8
         with:
+          pattern: windows-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: linux-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos
           path: dist
           merge-multiple: true
       - name: Publish
