@@ -137,14 +137,6 @@ struct ApiAsset {
 }
 
 fn http() -> Result<reqwest::Client> {
-    // rustls needs its crypto chosen once per process (Windows uses SChannel instead).
-    #[cfg(not(windows))]
-    {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        });
-    }
     Ok(reqwest::Client::builder()
         .user_agent(concat!("Glint/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))

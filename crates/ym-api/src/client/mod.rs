@@ -80,14 +80,6 @@ pub struct Client {
 
 impl Client {
     pub fn new() -> Result<Client> {
-        // rustls needs its crypto chosen once per process (Windows uses SChannel instead).
-        #[cfg(not(windows))]
-        {
-            static PROVIDER: std::sync::Once = std::sync::Once::new();
-            PROVIDER.call_once(|| {
-                let _ = rustls::crypto::ring::default_provider().install_default();
-            });
-        }
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(30))

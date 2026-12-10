@@ -25,9 +25,8 @@ base64 = "0.23"
 [target.'cfg(windows)'.dependencies]
 reqwest = { workspace = true, features = ["native-tls"] }
 
-# Everywhere else: rustls with ring, checked against the system's certificates. Not OpenSSL, whose
+# Everywhere else: rustls (aws-lc-rs, installed by reqwest), checked against the system's certificates. Not OpenSSL, whose
 # library differs from one Linux to the next (1.1 or 3, and named differently), which would tie a
 # build to the distribution it was made on.
 [target.'cfg(not(windows))'.dependencies]
-reqwest = { workspace = true, features = ["rustls-no-provider"] }
-rustls.workspace = true
+reqwest = { workspace = true, features = ["rustls"] }
