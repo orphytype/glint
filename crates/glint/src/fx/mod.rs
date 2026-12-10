@@ -207,6 +207,17 @@ pub fn wave_ready() -> bool {
     shaders_enabled() && off_mask() & OFF_SHAPES == 0 && WAVE_READY.load(Ordering::Relaxed)
 }
 
+/// Whether the wave needs no more waiting: its pipeline is up, or the shapes are turned off.
+/// For the launch screen, which must not sit out the full timeout over an effect that is off.
+pub fn wave_settled() -> bool {
+    shaders_enabled() && (off_mask() & OFF_SHAPES != 0 || WAVE_READY.load(Ordering::Relaxed))
+}
+
+/// Whether the glass needs no more waiting: its pipeline is up, or glass is turned off.
+pub fn glass_settled() -> bool {
+    shaders_enabled() && (off_mask() & OFF_GLASS != 0 || GLASS_READY.load(Ordering::Relaxed))
+}
+
 pub fn stage_ready() -> bool {
     shaders_enabled() && off_mask() & OFF_STAGE == 0 && STAGE_READY.load(Ordering::Relaxed)
 }

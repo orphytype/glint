@@ -31,7 +31,7 @@ const MOVE_AT: f64 = 0.02;
 const MOVE: f64 = 0.20;
 const HOLD: f64 = 0.20;
 const SETTLE: f64 = 0.02;
-const GIVE_UP: f64 = 5.0;
+const GIVE_UP: f64 = 10.0;
 const FADE: f64 = 0.16;
 
 /// Where the launch screen is, in the app's clock.
@@ -79,12 +79,15 @@ pub fn step(s: &mut State) -> bool {
         }
         return false;
     }
+    // Home lifts on the wave alone today, but its glass compiles only after the wave is up, so
+    // the pane strokes would sit flat with a hard rim for as long as the glass takes. Wait for
+    // both where the screen shows glass.
     let screen_gpu_ready = if !need_gpu {
         true
     } else if s.session == Session::Live && s.page == Page::Home {
-        fx::wave_ready()
+        fx::wave_settled() && fx::glass_settled()
     } else {
-        fx::glass_ready()
+        fx::glass_settled()
     };
     let steady = screen_gpu_ready && (s.session == Session::LoggedOut || s.page == Page::Home || !matches!(s.home, Load::Loading));
     let now = s.now;

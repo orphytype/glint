@@ -274,10 +274,13 @@ pub fn glass_alpha(kind: Glass, radius: f32, alpha: f32) -> El {
     if fx::glass_enabled() {
         return pane.effect(fx::glass(kind)).fx_data([1.0 - alpha, 0.0, 0.0, 0.0]);
     }
+    // Interim look while the glass pipeline is still compiling (the launch screen normally
+    // hides this): a softer fill and a hairline edge, so the pane blends into the backdrop
+    // instead of sitting on it as a flat card with a bright rim.
     let (fill, edge, bw) = match kind {
-        Glass::Dock | Glass::Card => (th::pop().alpha(0.94 * alpha), th::glass_border().alpha(alpha), 1.0),
-        Glass::Chip => (th::pop().alpha((if th::light() { 0.86 } else { 0.78 }) * alpha), th::glass_border().alpha(alpha), 1.0),
-        Glass::Menu => (th::pop().alpha(0.95 * alpha), th::glass_border().alpha(alpha), 1.0),
+        Glass::Dock | Glass::Card => (th::pop().alpha(0.88 * alpha), th::hairline().alpha(alpha), 1.0),
+        Glass::Chip => (th::pop().alpha((if th::light() { 0.84 } else { 0.74 }) * alpha), th::hairline().alpha(alpha), 1.0),
+        Glass::Menu => (th::pop().alpha(0.90 * alpha), th::hairline().alpha(alpha), 1.0),
     };
     let pane = pane.fill(fill);
     if bw > 0.0 { pane.border(bw, edge) } else { pane }
@@ -293,8 +296,8 @@ pub fn frost(radius: f32, skin: f32) -> [El; 2] {
         ]
     } else {
         [
-            el().absolute(0.0, 0.0).w_full().h_full().radius(radius).fill(th::pop().alpha(0.95 * skin)).transition(Transition::none()),
-            el().absolute(0.0, 0.0).w_full().h_full().radius(radius).border(1.0, th::glass_border().alpha(skin)).transition(Transition::none()),
+            el().absolute(0.0, 0.0).w_full().h_full().radius(radius).fill(th::pop().alpha(0.90 * skin)).transition(Transition::none()),
+            el().absolute(0.0, 0.0).w_full().h_full().radius(radius).border(1.0, th::hairline().alpha(skin)).transition(Transition::none()),
         ]
     }
 }
