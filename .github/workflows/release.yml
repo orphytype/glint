@@ -78,17 +78,50 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
+  # Each architecture builds in its own job with its own cache: one job building both put
+  # both targets in a single cache entry, which kept missing and recompiled everything.
+  macos-build:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: aarch64
+            target: aarch64-apple-darwin
+          - label: x86_64
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust target
+        run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-${{ matrix.label }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build
+        run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked -p glint --no-default-features --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.label }}
+          path: target/${{ matrix.target }}/release/glint
+          if-no-files-found: error
+
   macos:
+    needs: macos-build
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Rust targets
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v8
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          pattern: macos-*
+          path: artifacts
       - name: Package
-        run: scripts/dist-macos.sh
+        run: |
+          mkdir -p target/aarch64-apple-darwin/release target/x86_64-apple-darwin/release
+          cp artifacts/macos-aarch64/glint target/aarch64-apple-darwin/release/glint
+          cp artifacts/macos-x86_64/glint target/x86_64-apple-darwin/release/glint
+          chmod +x target/aarch64-apple-darwin/release/glint target/x86_64-apple-darwin/release/glint
+          NO_BUILD=1 scripts/dist-macos.sh
       - uses: actions/upload-artifact@v7
         with:
           name: macos
