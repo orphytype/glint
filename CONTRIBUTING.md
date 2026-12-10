@@ -75,7 +75,7 @@ When you change anything on screen, inspect the relevant scene snapshots and att
 | `crates/glint/src/net.rs` | Async runtime and backend bridge between UI state and `ym-api` or fixtures |
 | `crates/glint/src/art.rs` | Cover art cache (300x300 single-size cache, decode throttling, PNG encoding) |
 | `crates/glint/src/fx/`, `shaders/` | Custom wgpu compositor passes, blur pyramids, audio-reactive visuals and WGSL shaders |
-| `crates/glint/src/desktop/` | Windows SMTC, Linux MPRIS, tray integration, window placement and resize throttling |
+| `crates/glint/src/desktop/` | Windows SMTC, Linux MPRIS, macOS Now Playing, tray integration, window placement and resize throttling |
 | `crates/glint/src/ui/pages/` | Main screens: Home, mood garden, Search, Library, Album, Artist and Playlist |
 | `crates/glint/src/ui/np/` | Now Playing overlay: cover stage, synced lyrics, countdown animation and queue |
 | `crates/glint/src/ui/details/` | Details modal, metadata sections and artist social link matching |

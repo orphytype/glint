@@ -129,7 +129,7 @@ impl State {
                 tokio::task::spawn_blocking(move || super::cover_png(img.width, img.height, img.rgba, crate::art::COVER_PX)).await.ok().flatten()
             },
             move |s, _, png| {
-                if let (Some(png), Some(desktop)) = (png, s.desktop.as_ref()) {
+                if let (Some(png), Some(desktop)) = (png, s.desktop.as_mut()) {
                     desktop.set_cover(&id, png);
                 }
             },

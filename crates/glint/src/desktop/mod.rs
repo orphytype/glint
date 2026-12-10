@@ -1,5 +1,6 @@
 //! What Glint shows outside its window: the media keys and the "now playing" card (the System
-//! Media Transport Controls, SMTC, on Windows; MPRIS over D-Bus on Linux) and a tray icon.
+//! Media Transport Controls, SMTC, on Windows; MPRIS over D-Bus on Linux; MediaPlayer's remote
+//! commands and Now Playing on macOS) and a tray icon.
 //!
 //! Neither lives on the UI thread. The tray owns a thread (RUNE's `Tray`), and the media session
 //! runs on one of ours, because its calls can block and its button events arrive elsewhere. So nothing
@@ -26,6 +27,8 @@ macro_rules! dlog {
 
 pub mod glue;
 mod icon;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "linux")]
 mod mpris;
 pub mod place;
@@ -35,6 +38,8 @@ mod resize;
 mod smtc;
 
 /// The platform's media session: one type with the same few calls on each OS.
+#[cfg(target_os = "macos")]
+use macos::NowPlaying as Session;
 #[cfg(target_os = "linux")]
 use mpris::Mpris as Session;
 #[cfg(windows)]
@@ -94,8 +99,6 @@ pub fn debug_on() -> bool {
 }
 
 /// Something the user asked of the player from outside the window.
-// SMTC and MPRIS are the only senders of the four transport commands below; macOS has neither.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Play,
@@ -358,7 +361,7 @@ fn clip_utf16(s: &str, max: usize) -> String {
 pub struct Desktop {
     on_command: Arc<dyn Fn(Command) + Send + Sync>,
     tray: Option<Tray>,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     session: Option<Session>,
     sent: Sent,
 }
@@ -369,7 +372,7 @@ impl Desktop {
     pub fn start(lang: Lang, want_tray: bool, on_command: impl Fn(Command) + Send + Sync + 'static) -> Desktop {
         let on_command: Arc<dyn Fn(Command) + Send + Sync> = Arc::new(on_command);
         let mut d = Desktop {
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             session: Session::start(on_command.clone()),
             on_command,
             tray: None,
@@ -430,8 +433,8 @@ impl Desktop {
         if plan == Plan::default() {
             return false;
         }
-        #[cfg(any(windows, target_os = "linux"))]
-        if let Some(session) = &self.session {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        if let Some(session) = &mut self.session {
             if plan.meta {
                 match now.track {
                     Some(t) => session.track(t),
@@ -455,18 +458,18 @@ impl Desktop {
             tray.set_menu(menu(lang, &self.sent.head, self.sent.menu));
             tray.set_tooltip(self.sent.tip.clone());
         }
-        // Only the Windows card takes a picture; MPRIS gets the cover by URL with the track.
-        cfg!(windows) && plan.meta && now.track.is_some()
+        // The Windows and macOS cards take a picture; MPRIS gets the cover by URL with the track.
+        cfg!(any(windows, target_os = "macos")) && plan.meta && now.track.is_some()
     }
 
     /// The cover of `track_id` as a PNG for the media card. It is dropped when that track is no
     /// longer the one playing by the time it arrives.
-    pub fn set_cover(&self, track_id: &str, png: Vec<u8>) {
-        #[cfg(windows)]
-        if let Some(session) = &self.session {
+    pub fn set_cover(&mut self, track_id: &str, png: Vec<u8>) {
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(session) = &mut self.session {
             session.cover(track_id, png);
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         let _ = (track_id, png);
     }
 

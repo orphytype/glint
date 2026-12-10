@@ -51,6 +51,27 @@ libc = "0.2"
 # the session bus. RUNE's tray already brings zbus 6 in with these features, so this adds nothing.
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The media keys and the "Now Playing" card of Control Center (MediaPlayer's remote commands and
+# now-playing info). objc2 and these framework crates are already in the build through winit and
+# cpal; MediaPlayer is the only new one.
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDictionary", "NSObject", "NSString", "NSValue"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSImage"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-media-player = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+    "MPMediaItem",
+    "MPNowPlayingInfoCenter",
+    "MPRemoteCommand",
+    "MPRemoteCommandCenter",
+    "MPRemoteCommandEvent",
+] }
+
 [features]
 # RUNE's headless tools (`--snap`, `--scene`, `--script` and the rest), which the scenes and the
 # screenshot checks use. Release packages are built without them (`--no-default-features`).
