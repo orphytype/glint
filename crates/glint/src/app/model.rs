@@ -309,6 +309,10 @@ pub struct TrackMenu {
     pub pl_hover: bool,
     /// Hover over the "Add to playlist" submenu panel itself.
     pub pl_panel_hover: bool,
+    /// Hover over the gap bridge between the row and the submenu panel. Each surface keeps
+    /// its own flag: the row, bridge and panel hand hover to each other, and a shared flag
+    /// would let a leave event from the previous surface clear the next surface's hover.
+    pub pl_bridge_hover: bool,
     /// The submenu was pinned open by clicking its row (for touch and keyboard users).
     pub pl_pinned: bool,
 }

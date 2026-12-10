@@ -101,7 +101,7 @@ impl State {
     pub fn open_track_menu(&mut self, track: Track, queue_index: Option<usize>, anchor: PopupAnchor) {
         self.menu_open = false;
         self.close_volume();
-        self.track_menu = Some(TrackMenu { track, queue_index, anchor, player: false, pl_hover: false, pl_panel_hover: false, pl_pinned: false });
+        self.track_menu = Some(TrackMenu { track, queue_index, anchor, player: false, pl_hover: false, pl_panel_hover: false, pl_bridge_hover: false, pl_pinned: false });
         self.tmenu_open = true;
     }
 

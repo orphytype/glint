@@ -116,7 +116,8 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
         row_of("tm-add-pl", &icons::PLAYLIST_ADD, S::AddToPlaylist.get(lang))
             .child(row().grow(1.0))
             .child(icon(&icons::CHEVRON_RIGHT, 13.0).color(th::text3()))
-            .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
+            .hover_delays(std::time::Duration::ZERO, std::time::Duration::from_millis(300))
+        .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
                 if let Some(m) = &mut s.track_menu {
                     m.pl_hover = over;
                 }
@@ -237,9 +238,25 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let (list, add_at) = track_entries(s, m);
     let flow = place(cx, &m.anchor, height(&list), w, h);
     let row_off = add_at.map(|idx| PAD + list[..idx].iter().map(Entry::height).sum::<f32>());
-    let main = flow_menu("tmenu", s.tmenu.t, s.tmenu_open, &flow, list, State::close_track_menu);
-    let show_sub = (m.pl_hover || m.pl_panel_hover || m.pl_pinned) && s.tmenu_open;
-    let Some(row_off) = row_off.filter(|_| show_sub) else { return main };
+    // Not open here: the modal and dismissal live on the root below, which holds the main
+    // menu and the submenu together. A modal card plus a modal submenu would each make the
+    // other inert, and the row would lose hover in a loop.
+    let main = flow_menu("tmenu", s.tmenu.t, false, &flow, list, State::close_track_menu);
+    let show_sub = (m.pl_hover || m.pl_panel_hover || m.pl_bridge_hover || m.pl_pinned) && s.tmenu_open;
+    // The root wraps the main menu whether or not the submenu is shown. Reparenting the main
+    // menu when the submenu appears would drop the row's hover and reopen it in a loop.
+    let mut root = el()
+        .key("tmenu-root")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .transition(rune::Transition::none())
+        .instant_changes()
+        .child(main);
+    if s.tmenu_open {
+        root = root.modal(true, State::close_track_menu);
+    }
+    let Some(row_off) = row_off.filter(|_| show_sub) else { return root };
     let sub = playlist_choices(s, &m.track);
     let sub_h = height(&sub);
     let [tx, ty, tw, _] = flow.to;
@@ -266,23 +283,30 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         .shadow(14.0, 36.0, shadow_col)
         .children(frost(RADIUS, 1.0))
         .transition(rune::Transition::none())
-        .modal(true, |_s: &mut State| {})
+        .hover_delays(std::time::Duration::ZERO, std::time::Duration::from_millis(300))
         .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
             if let Some(m) = &mut s.track_menu {
                 m.pl_panel_hover = over;
             }
         })
         .child(items);
+    // Safe zone across the gap: it spans both panels' heights, so a diagonal move from the
+    // row to any submenu item crosses hovered ground instead of the gap between the panels.
+    // The leave delays on the row, bridge and panel cover the part of the path that runs
+    // over the main menu's other rows on the way to the gap.
+    let bridge_y = row_y.min(sub_y);
+    let bridge_h = (row_y + MENU_ROW).max(sub_y + sub_h) - bridge_y;
     let bridge = el()
         .key("tm-sub-bridge")
-        .absolute(if on_right { tx + tw } else { sub_x + W }, row_y)
+        .absolute(if on_right { tx + tw } else { sub_x + W }, bridge_y)
         .w(8.0)
-        .h(MENU_ROW)
+        .h(bridge_h)
         .transition(rune::Transition::none())
+        .hover_delays(std::time::Duration::ZERO, std::time::Duration::from_millis(300))
         .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
             if let Some(m) = &mut s.track_menu {
-                m.pl_hover = over;
+                m.pl_bridge_hover = over;
             }
         });
-    el().key("tmenu-root").absolute(0.0, 0.0).w_full().h_full().transition(rune::Transition::none()).instant_changes().child(main).child(bridge).child(panel)
+    root.child(bridge).child(panel)
 }
