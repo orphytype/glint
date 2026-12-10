@@ -1,14 +1,14 @@
 //! Track context menu (row right-click / "..." button and player menu) and playlist picker.
 
-use rune::{Cx, El, Icon, PopupAnchor, el, icon, row};
+use rune::{Cx, El, Icon, PopupAnchor, col, el, icon, row};
 
-use super::{Entry, flow_menu, height, place};
+use super::{EDGE, Entry, PAD, RADIUS, W, divider, flow_menu, height, place};
 use crate::app::{DownloadState, NpTab, Page, Popover, Sheet, Source, State, Station, TrackMenu};
 use crate::i18n::S;
 use crate::theme as th;
 use crate::ui::{
     icons,
-    kit::{MENU_ROW, label, menu_row},
+    kit::{MENU_ROW, frost, label, menu_row},
     np_icons,
 };
 
@@ -26,10 +26,7 @@ pub fn track_line(t: &ym_api::Track) -> String {
     if who.is_empty() { t.full_title() } else { format!("{who} — {}", t.full_title()) }
 }
 
-fn track_entries(s: &State, m: &TrackMenu) -> Vec<Entry> {
-    if m.choosing {
-        return playlist_choices(s, &m.track);
-    }
+fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
     let lang = s.lang;
     let t = &m.track;
     let mut out: Vec<Entry> = Vec::new();
@@ -114,19 +111,29 @@ fn track_entries(s: &State, m: &TrackMenu) -> Vec<Entry> {
             s.toggle_dislike(&tr_bad);
         }),
     ));
+    let add_pl_at = Some(out.len());
     out.push(Entry::Row(
         row_of("tm-add-pl", &icons::PLAYLIST_ADD, S::AddToPlaylist.get(lang))
+            .child(row().grow(1.0))
             .child(icon(&icons::CHEVRON_RIGHT, 13.0).color(th::text3()))
+            .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
+                if let Some(m) = &mut s.track_menu {
+                    m.pl_hover = over;
+                }
+                if over {
+                    s.want_playlists();
+                }
+            })
             .on_press(|s: &mut State| {
                 s.want_playlists();
                 if let Some(m) = &mut s.track_menu {
-                    m.choosing = true;
+                    m.pl_pinned = !m.pl_pinned;
                 }
             }),
     ));
     if !m.player
         && let Some((uid, kind)) = s.open_own_playlist()
-        && s.detail.tracks.iter().any(|x| x.id == t.id)
+        && s.detail.tracks.iter().any(|x| x.same_track(t))
     {
         let tr = t.clone();
         out.push(Entry::Row(row_of("tm-rm-pl", &icons::TRASH, S::RemoveFromPlaylist.get(lang)).on_press(move |s: &mut State| s.remove_from_playlist(uid, kind, &tr))));
@@ -199,22 +206,18 @@ fn track_entries(s: &State, m: &TrackMenu) -> Vec<Entry> {
     }
     let tr = t.clone();
     out.push(Entry::Row(row_of("tm-details", &icons::INFO, S::AboutTrack.get(lang)).on_press(move |s: &mut State| s.open_sheet(Sheet::Track(Box::new(tr.clone()))))));
-    out
+    (out, add_pl_at)
 }
 
 fn playlist_choices(s: &State, t: &ym_api::Track) -> Vec<Entry> {
     let lang = s.lang;
-    let mut out = vec![Entry::Row(menu_row("tm-pl-back", &icons::CHEVRON_LEFT, S::AddToPlaylist.get(lang), false).on_press(|s: &mut State| {
-        if let Some(m) = &mut s.track_menu {
-            m.choosing = false;
-        }
-    }))];
-    out.push(Entry::Divider);
+    let mut out: Vec<Entry> = Vec::new();
     let tr = t.clone();
-    out.push(Entry::Row(menu_row("tm-pl-new", &icons::PLUS, S::NewPlaylist.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+    out.push(Entry::Row(menu_row("tm-pl-new", &icons::PLUS, S::NewPlaylist.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
         s.ask_new_playlist(Some(tr.clone()));
         tx.focus_when_shown("name-field", false);
     })));
+    out.push(Entry::Divider);
     let own = s.own_playlists();
     if own.is_empty() {
         out.push(Entry::Row(row().key("tm-pl-none").w_full().h(MENU_ROW).px(10.0).items_center().child(label(S::NoOwnPlaylists.get(lang), th::SMALL, th::text3()))));
@@ -227,10 +230,59 @@ fn playlist_choices(s: &State, t: &ym_api::Track) -> Vec<Entry> {
     out
 }
 
-/// Renders the open or closing track context menu.
+/// Renders the open or closing track context menu, with the "Add to playlist" submenu
+/// popped out beside it while its row (or the panel, or the bridge gap) is hovered.
 pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let Some(m) = &s.track_menu else { return el() };
-    let list = track_entries(s, m);
+    let (list, add_at) = track_entries(s, m);
     let flow = place(cx, &m.anchor, height(&list), w, h);
-    flow_menu("tmenu", s.tmenu.t, s.tmenu_open, &flow, list, State::close_track_menu)
+    let row_off = add_at.map(|idx| PAD + list[..idx].iter().map(Entry::height).sum::<f32>());
+    let main = flow_menu("tmenu", s.tmenu.t, s.tmenu_open, &flow, list, State::close_track_menu);
+    let show_sub = (m.pl_hover || m.pl_panel_hover || m.pl_pinned) && s.tmenu_open;
+    let Some(row_off) = row_off.filter(|_| show_sub) else { return main };
+    let sub = playlist_choices(s, &m.track);
+    let sub_h = height(&sub);
+    let [tx, ty, tw, _] = flow.to;
+    let row_y = ty + row_off;
+    let on_right = tx + tw + 8.0 + W + EDGE <= w;
+    let sub_x = if on_right { tx + tw + 8.0 } else { (tx - W - 8.0).clamp(EDGE, (w - W - EDGE).max(EDGE)) };
+    let sub_y = row_y.clamp(EDGE, (h - sub_h - EDGE).max(EDGE));
+    let mut items = col().key("tm-sub-items").w(W).h(sub_h).padding(PAD).transition(rune::Transition::none());
+    for entry in sub {
+        items = items.child(match entry {
+            Entry::Row(r) => r,
+            Entry::Divider => divider(),
+            Entry::Head(hd) => hd,
+            Entry::Block(b, _) => b,
+        });
+    }
+    let shadow_col = th::rgba(0x000000, if th::light() { 0.14 } else { 0.46 });
+    let panel = el()
+        .key("tm-sub-card")
+        .absolute(sub_x, sub_y)
+        .w(W)
+        .h(sub_h)
+        .radius(RADIUS)
+        .shadow(14.0, 36.0, shadow_col)
+        .children(frost(RADIUS, 1.0))
+        .transition(rune::Transition::none())
+        .modal(true, |_s: &mut State| {})
+        .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
+            if let Some(m) = &mut s.track_menu {
+                m.pl_panel_hover = over;
+            }
+        })
+        .child(items);
+    let bridge = el()
+        .key("tm-sub-bridge")
+        .absolute(if on_right { tx + tw } else { sub_x + W }, row_y)
+        .w(8.0)
+        .h(MENU_ROW)
+        .transition(rune::Transition::none())
+        .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
+            if let Some(m) = &mut s.track_menu {
+                m.pl_hover = over;
+            }
+        });
+    el().key("tmenu-root").absolute(0.0, 0.0).w_full().h_full().transition(rune::Transition::none()).instant_changes().child(main).child(bridge).child(panel)
 }

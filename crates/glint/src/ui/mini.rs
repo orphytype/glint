@@ -946,8 +946,10 @@ fn view_cover(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
 /// View function for the secondary `"mini"` window.
 pub fn view(m: &MiniState, cx: &mut rune::Cx<MiniState>) -> El {
     cx.help_look(super::kit::help_look(!m.light));
-    let (dw, dh) = m.style.size();
-    let [w, h] = cx.layout_size("mini-root").filter(|&[rw, rh]| rw > 40.0 && rh > 40.0).unwrap_or([dw, dh]);
+    // The window is resized to the style size by the app and is not user-resizable, so the
+    // style size is the layout size. Measuring the previous frame here kept the old style's
+    // height alive after a switch and stretched the content with huge empty padding.
+    let (w, h) = m.style.size();
     let corner = if crate::fx::cpu_mode() { 0.0 } else { 18.0 };
     let body = match m.style {
         MiniStyle::Compact => view_compact(m, w, h, corner),

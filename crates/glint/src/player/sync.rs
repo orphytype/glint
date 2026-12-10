@@ -4,7 +4,8 @@ use ym_api::Track;
 use ym_audio::Event;
 
 use super::write_time;
-use crate::app::{Load, Source, State};
+use crate::app::{FromName, Load, PlayingFrom, Source, State};
+use crate::i18n::S;
 use crate::store::PlaybackSnapshot;
 
 /// The track playing now, as the play report will tell it: how long it really played and where it stopped.
@@ -152,10 +153,16 @@ impl State {
         self.player.original = snap.queue.clone();
         self.player.queue = snap.queue;
         self.player.index = Some(snap.index);
+        let restored_wave = snap.wave.as_deref().and_then(|preset| preset.strip_prefix("track:"))
+            .and_then(|id| self.player.queue.iter().find(|t| t.id == id))
+            .map(Track::full_title);
         self.player.source = match snap.wave {
             Some(preset) => Source::Wave { preset, batch: None, session: None, round: 0 },
             None => Source::Manual,
         };
+        if let Some(name) = restored_wave {
+            self.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page: None });
+        }
         self.player.playing = false;
         self.player.loading = false;
         self.player.pos_ms = pos;

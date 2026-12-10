@@ -957,11 +957,9 @@ pub(super) fn garden(s: &State, cw: f32, h: f32) -> El {
                     } else {
                         tx.wake_after(std::time::Duration::from_millis(16));
                     }
-                    if !is_shake && dock::wave_playing(s) && s.wave_choice == click_id {
-                        s.toggle_pause();
-                    } else {
-                        start_wave_with(s, &click_id);
-                    }
+                    // Clicking the wave that is already playing starts it fresh with a new
+                    // queue instead of pausing: the user asked for this wave again.
+                    start_wave_with(s, &click_id);
                 })
                 .child(el().key("arc-ic").w(ic_box).h(ic_box).center().transition(Transition::none()).child(icon_el))
                 .child(text_el.key("arc-txt"))

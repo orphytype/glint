@@ -40,9 +40,7 @@ const CARD_MAX: f32 = 364.0;
 const CLASSIC_CONTROLS_W: f32 = 340.0;
 const CLASSIC_CONTROLS_MAX: f32 = 408.0;
 const CLASSIC_COVER_MIN: f32 = 148.0;
-const CLASSIC_REST_WAVE: f32 = 344.0;
-const CLASSIC_REST: f32 = 260.0;
-const CLASSIC_REST_TIGHT: f32 = 228.0;
+
 const QUEUE_MAX: f32 = 760.0;
 const LYRICS_MAX: f32 = QUEUE_MAX;
 
@@ -50,14 +48,28 @@ fn classic_has_wave(s: &State, h: f32) -> bool {
     h >= 660.0 && layout(s, h) == Layout::Standard
 }
 
-fn classic_rest(s: &State, h: f32) -> f32 {
-    if h < 660.0 {
-        CLASSIC_REST_TIGHT
-    } else if classic_has_wave(s, h) {
-        CLASSIC_REST_WAVE
-    } else {
-        CLASSIC_REST
+/// Height of the classic controls block below the cover, from the actual elements:
+/// top margin, title/artist lines, seek bar, times, transport, utility row, wave card.
+fn classic_controls_h(s: &State, h: f32) -> f32 {
+    let tight = h < 660.0;
+    let mut v = if tight { 14.0 } else { 18.0 }
+        + 56.0
+        + if tight { 8.0 } else { 12.0 } + 24.0
+        + 18.0
+        + if tight { 2.0 } else { 4.0 } + if tight { 52.0 } else { 60.0 }
+        + if tight { 6.0 } else { 10.0 } + 36.0;
+    if classic_has_wave(s, h) {
+        v += 16.0 + 58.0;
     }
+    v
+}
+
+/// Everything below the window top margin besides the cover: the source pill above the
+/// cover (when there is one) plus the controls. The column is centered by this total,
+/// so leaving the pill out made the bottom margin bigger than the top by its height.
+fn classic_rest(s: &State, h: f32) -> f32 {
+    let pill = if s.playing_from.is_some() { if h < 660.0 { 36.0 } else { 38.0 } } else { 0.0 };
+    classic_controls_h(s, h) + pill
 }
 
 /// Deterministic seek-bar pattern seed from a track id.
@@ -321,11 +333,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             let mut pill = row()
                 .key("np-source")
                 .h(26.0)
-                .px(11.0)
+                .pl(8.0)
+                .pr(10.0)
                 .gap(6.0)
                 .radius(13.0)
                 .items_center()
-                .max_w(ctl)
+                // Slightly narrower than the cover, whatever the text length.
+                .max_w((cover_h - 12.0).max(120.0))
                 .fill(if light { th::rgba(0x14151a, 0.065 * c_body) } else { th::rgba(0xffffff, 0.075 * c_body) })
                 .border(1.0, if light { th::rgba(0x1c1c1b, 0.09 * c_body) } else { th::rgba(0xffffff, 0.11 * c_body) })
                 .transition(Transition::none())
@@ -668,8 +682,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let (top_scrim, source_badge) = if let Some(from) = &s.playing_from {
             let src_text = from.line_for_track(lang, Some(t));
             let src_style = TextStyle::new(12.5, 580.0).family(th::SANS).lh(16.0);
-            let max_pw = if inner_close { (side - 104.0).clamp(92.0, 224.0) } else { (side - 36.0).clamp(112.0, 260.0) };
-            let overhead = 12.0 + 14.0 + 6.0 + 12.0;
+            let max_pw = if inner_close { (side - 104.0).clamp(92.0, 224.0) } else { (side - 36.0).clamp(112.0, 260.0) }.min((side - 12.0).max(80.0));
+            let overhead = 9.0 + 14.0 + 6.0 + 12.0;
             let tw = kit::measure_w(&src_text, src_style).ceil().min((max_pw - overhead).max(0.0));
             let pw = (overhead + tw + 4.0).min(max_pw);
             let px = ((side - pw) * 0.5).round();
@@ -683,7 +697,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .w(pw)
                 .max_w(max_pw)
                 .h(28.0)
-                .px(12.0)
+                .pl(9.0)
+                .pr(12.0)
                 .gap(6.0)
                 .radius(14.0)
                 .items_center()

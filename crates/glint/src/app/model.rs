@@ -304,8 +304,13 @@ pub struct TrackMenu {
     pub anchor: PopupAnchor,
     /// Opened from the player bar or Now Playing, which already expose play and queue controls.
     pub player: bool,
-    /// Showing the account's playlists to pick a target for "Add to playlist".
-    pub choosing: bool,
+    /// Hover over the "Add to playlist" row (the same flag follows the pointer across the
+    /// gap bridge into the submenu).
+    pub pl_hover: bool,
+    /// Hover over the "Add to playlist" submenu panel itself.
+    pub pl_panel_hover: bool,
+    /// The submenu was pinned open by clicking its row (for touch and keyboard users).
+    pub pl_pinned: bool,
 }
 
 /// A wave seeded by a single track, artist, album, or the user's collection.
