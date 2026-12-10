@@ -238,10 +238,13 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let (list, add_at) = track_entries(s, m);
     let flow = place(cx, &m.anchor, height(&list), w, h);
     let row_off = add_at.map(|idx| PAD + list[..idx].iter().map(Entry::height).sum::<f32>());
-    // Not open here: the modal and dismissal live on the root below, which holds the main
-    // menu and the submenu together. A modal card plus a modal submenu would each make the
-    // other inert, and the row would lose hover in a loop.
-    let main = flow_menu("tmenu", s.tmenu.t, false, &flow, list, State::close_track_menu);
+    // The card keeps its dismissal scrim (`open`) but is not modal itself: the modal lives on
+    // the root below, which holds the main menu and the submenu together. A modal card plus a
+    // modal submenu would each make the other inert, and the row would lose hover in a loop.
+    // The scrim matters because the root modal cannot dismiss on an outside click: the root
+    // spans the whole window, so no point is ever outside it. The scrim under the cards is
+    // what closes the menu when the press lands anywhere else.
+    let main = flow_menu("tmenu", s.tmenu.t, s.tmenu_open, false, &flow, list, State::close_track_menu);
     let show_sub = (m.pl_hover || m.pl_panel_hover || m.pl_bridge_hover || m.pl_pinned) && s.tmenu_open;
     // The root wraps the main menu whether or not the submenu is shown. Reparenting the main
     // menu when the submenu appears would drop the row's hover and reopen it in a loop.
@@ -289,6 +292,10 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
                 m.pl_panel_hover = over;
             }
         })
+        // Absorb presses on the panel's empty ground (padding between rows) so they do not
+        // fall through to the dismissal scrim under the cards and close the menu.
+        .on_press(|_s: &mut State| {})
+        .on_secondary_press(|_s: &mut State, _, _| {})
         .child(items);
     // Safe zone across the gap: it spans both panels' heights, so a diagonal move from the
     // row to any submenu item crosses hovered ground instead of the gap between the panels.
@@ -307,6 +314,9 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
             if let Some(m) = &mut s.track_menu {
                 m.pl_bridge_hover = over;
             }
-        });
+        })
+        // A click in the gap lands here, not on the scrim below: the menu stays open.
+        .on_press(|_s: &mut State| {})
+        .on_secondary_press(|_s: &mut State, _, _| {});
     root.child(bridge).child(panel)
 }

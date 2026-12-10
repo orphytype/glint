@@ -94,7 +94,7 @@ pub(super) fn place_w(cx: &Cx<State>, anchor: &PopupAnchor, card_w: f32, card_h:
     }
 }
 
-pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, flow: &Flow, entries: Vec<Entry>, close: fn(&mut State)) -> El {
+pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool, flow: &Flow, entries: Vec<Entry>, close: fn(&mut State)) -> El {
     let e = t.max(0.0);
     let lerp = |a: f32, b: f32| a + (b - a) * e;
     let [fx, fy, fw, fh] = flow.from;
@@ -138,7 +138,18 @@ pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, flow: &Flow, ent
         .children(kit::frost(radius, skin))
         .transition(Transition::none())
         .child(body);
-    let card = if open { card.modal(true, move |s: &mut State| close(s)) } else { card };
+    // `open` puts the dismissal scrim under the card. `modal_card` makes the card itself the
+    // modal surface, which the track menu cannot do: its modal lives on the root holding the
+    // submenu too, and a second modal on the card would make the submenu inert. Without the
+    // card modal, an empty press on the card is absorbed here so the scrim under it does not
+    // close the menu for a click on the card's padding or a divider.
+    let card = if modal_card {
+        card.modal(true, move |s: &mut State| close(s))
+    } else if open {
+        card.on_press(|_s: &mut State| {}).on_secondary_press(|_s: &mut State, _, _| {})
+    } else {
+        card
+    };
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
     layer = layer.child(kit::snapshot().key(format!("{name}-snap")));
@@ -176,7 +187,7 @@ pub fn popover(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         let (cover_x, cover) = np::cover_span(s, w, h);
         flow.to[0] = (cover_x + (cover - width) * 0.5).clamp(EDGE, (w - width - EDGE).max(EDGE));
     }
-    flow_menu("popover", s.pop.t, s.popover_open, &flow, list, State::close_popover)
+    flow_menu("popover", s.pop.t, s.popover_open, s.popover_open, &flow, list, State::close_popover)
 }
 
 const VOL_W: f32 = 44.0;
@@ -342,5 +353,5 @@ pub fn profile(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         }
         None => place(cx, &PopupAnchor::Key("profile".into()), card_h, w, h),
     };
-    flow_menu("menu", s.menu.t, s.menu_open, &flow, list, |s| s.menu_open = false)
+    flow_menu("menu", s.menu.t, s.menu_open, s.menu_open, &flow, list, |s| s.menu_open = false)
 }
