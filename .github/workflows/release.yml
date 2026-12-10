@@ -23,11 +23,20 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x64
+            runner: windows-latest
+          - label: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
         with:
+          key: windows-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Inno Setup
         run: if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
@@ -35,14 +44,22 @@ jobs:
         run: .\scripts\dist-windows.ps1
       - uses: actions/upload-artifact@v7
         with:
-          name: windows
+          name: windows-${{ matrix.label }}
           path: |
             dist/*.exe
             dist/*.zip
           if-no-files-found: error
 
   linux:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: x86_64
+            runner: ubuntu-latest
+          - label: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     # Built on Debian 11 (glibc 2.31), so the binary runs on that and anything newer.
     container: debian:bullseye
     steps:
@@ -52,7 +69,7 @@ jobs:
           sed -i 's|deb.debian.org/debian-security|archive.debian.org/debian-security|g; s|deb.debian.org/debian|archive.debian.org/debian|g; s|security.debian.org|archive.debian.org/debian-security|g' /etc/apt/sources.list
           apt-get -o Acquire::Check-Valid-Until=false update
           apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates git file dpkg-dev \
-            libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev gnupg
+            libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev gnupg cmake perl
       - uses: actions/checkout@v7
       - name: Rust
         run: |
@@ -61,6 +78,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@v2
         with:
+          key: linux-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Packaging tools
         run: |
@@ -70,7 +88,7 @@ jobs:
         run: scripts/dist-linux.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: linux
+          name: linux-${{ matrix.label }}
           path: |
             dist/*.AppImage
             dist/*.deb

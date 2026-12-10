@@ -1,6 +1,6 @@
-# Builds the Windows downloads into dist\:
-#   Glint-<version>-windows-x64-setup.exe     the installer (needs Inno Setup 6: `iscc`)
-#   Glint-<version>-windows-x64-portable.zip  glint.exe that keeps its data beside itself
+# Builds the Windows downloads into dist\ for the runner architecture (x64 or arm64):
+#   Glint-<version>-windows-<arch>-setup.exe     the installer (needs Inno Setup 6: `iscc`)
+#   Glint-<version>-windows-<arch>-portable.zip  glint.exe that keeps its data beside itself
 #
 #   .\scripts\dist-windows.ps1                  both
 #   .\scripts\dist-windows.ps1 -Only portable   just the zip (no Inno Setup needed)
@@ -11,11 +11,13 @@
 # (`cargo build --release`) keeps them.
 param(
     [ValidateSet("all", "setup", "portable")] [string] $Only = "all",
+    [ValidateSet("x64", "arm64")] [string] $Arch = "",
     [switch] $NoBuild
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+if (-not $Arch) { $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" } }
 
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 $exe = Join-Path $root "target\release\glint.exe"
@@ -38,7 +40,7 @@ if ($Only -in "all", "portable") {
     Set-Content -Path (Join-Path $stage "glint.portable") -Encoding ascii -Value "Glint keeps its data in the data folder next to glint.exe while this file is here."
     Copy-Item LICENSE (Join-Path $stage "LICENSE.txt")
     Copy-Item NOTICE.md $stage
-    $zip = Join-Path $dist "Glint-$version-windows-x64-portable.zip"
+    $zip = Join-Path $dist "Glint-$version-windows-$Arch-portable.zip"
     Remove-Item -Force $zip -ErrorAction SilentlyContinue
     Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
     Remove-Item -Recurse -Force $stage
@@ -53,7 +55,7 @@ if ($Only -in "all", "setup") {
         }
     }
     if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found: install it, or run with -Only portable" }
-    & $iscc /Q "/DAppVersion=$version" "/DSourceExe=$exe" "/DOutDir=$dist" "packaging\windows\glint.iss"
+    & $iscc /Q "/DAppVersion=$version" "/DArch=$Arch" "/DSourceExe=$exe" "/DOutDir=$dist" "packaging\windows\glint.iss"
     if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
-    Write-Host "setup: $(Join-Path $dist "Glint-$version-windows-x64-setup.exe")"
+    Write-Host "setup: $(Join-Path $dist "Glint-$version-windows-$Arch-setup.exe")"
 }

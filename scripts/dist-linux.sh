@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Linux downloads into dist/:
-#   Glint-<version>-x86_64.AppImage        runs as is on most distributions
-#   glint_<version>-1_amd64.deb            Debian, Ubuntu, Mint, Pop!_OS...
-#   glint-<version>-1.x86_64.rpm           Fedora, openSUSE, RHEL...
-#   glint-<version>-linux-x86_64.tar.gz    anything else: unpack and run ./install.sh
+# Builds the Linux downloads into dist/ for the machine architecture (x86_64 or aarch64):
+#   Glint-<version>-<arch>.AppImage        runs as is on most distributions
+#   glint_<version>-1_<deb-arch>.deb       Debian, Ubuntu, Mint, Pop!_OS...
+#   glint-<version>-1.<arch>.rpm           Fedora, openSUSE, RHEL...
+#   glint-<version>-linux-<arch>.tar.gz    anything else: unpack and run ./install.sh
 #
 #   scripts/dist-linux.sh                  all four
 #   scripts/dist-linux.sh tar deb          only those (any of: appimage deb rpm tar)
@@ -18,6 +18,7 @@ cd "$(dirname "$0")/.."
 root=$(pwd)
 
 version=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -1)
+arch=$(uname -m)
 dist="$root/dist"
 bin="$root/target/release/glint"
 mkdir -p "$dist"
@@ -49,9 +50,9 @@ if want tar; then
     install -Dm644 LICENSE "$stage/LICENSE"
     install -Dm644 README.md "$stage/README.md"
     install -Dm644 NOTICE.md "$stage/NOTICE.md"
-    tar -C "$dist" -czf "$dist/glint-$version-linux-x86_64.tar.gz" "glint-$version"
+    tar -C "$dist" -czf "$dist/glint-$version-linux-$arch.tar.gz" "glint-$version"
     rm -rf "$stage"
-    echo "tar: $dist/glint-$version-linux-x86_64.tar.gz"
+    echo "tar: $dist/glint-$version-linux-$arch.tar.gz"
 fi
 
 if want deb; then
@@ -65,9 +66,9 @@ if want rpm; then
 fi
 
 if want appimage; then
-    tool="$root/target/appimagetool-x86_64.AppImage"
+    tool="$root/target/appimagetool-$arch.AppImage"
     if [ ! -x "$tool" ]; then
-        curl -fsSL -o "$tool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+        curl -fsSL -o "$tool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$arch.AppImage
         chmod +x "$tool"
     fi
     app="$root/target/Glint.AppDir"
@@ -81,7 +82,7 @@ if want appimage; then
     ln -s glint.png "$app/.DirIcon"
     ln -s usr/bin/glint "$app/AppRun"
     # Without FUSE (a container, CI) the tool unpacks itself instead of mounting.
-    ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$app" "$dist/Glint-$version-x86_64.AppImage"
+    ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$app" "$dist/Glint-$version-$arch.AppImage"
     rm -rf "$app"
 fi
 

@@ -24,7 +24,7 @@ Get a build from the [releases page](https://github.com/orphytype/glint/releases
 
 - Windows 10 and 11: `setup.exe` (per-user install, no admin rights) or portable `.zip`.
 - macOS 11 and newer: `.dmg`. The app is not signed, so right-click it on first launch and choose Open.
-- Linux x86_64: AppImage, `.deb`, `.rpm` or `.tar.gz`. Requires a Vulkan driver and glibc 2.31 or newer.
+- Linux x86_64 and ARM64: AppImage, `.deb`, `.rpm` or `.tar.gz`. Requires a Vulkan driver and glibc 2.31 or newer.
 
 ## Sign in
 

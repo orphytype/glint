@@ -13,6 +13,9 @@
 #ifndef OutDir
   #define OutDir "..\..\dist"
 #endif
+#ifndef Arch
+  #define Arch "x64"
+#endif
 
 [Setup]
 ; Never change this id: it is how an update finds the installed copy.
@@ -31,14 +34,14 @@ DisableReadyPage=yes
 DisableFinishedPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Arch}compatible
+ArchitecturesInstallIn64BitMode={#Arch}compatible
 MinVersion=10.0
 SetupIconFile=..\..\crates\glint\assets\glint.ico
 UninstallDisplayIcon={app}\glint.exe
 UninstallDisplayName=Glint
 OutputDir={#OutDir}
-OutputBaseFilename=Glint-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=Glint-{#AppVersion}-windows-{#Arch}-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

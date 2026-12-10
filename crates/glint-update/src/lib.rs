@@ -83,9 +83,17 @@ impl Method {
     /// The end of the name of the release file that fits this method.
     fn asset_suffix(self) -> Option<&'static str> {
         match self {
-            Method::WindowsInstaller => Some("-windows-x64-setup.exe"),
-            Method::WindowsPortable => Some("-windows-x64-portable.zip"),
-            Method::AppImage => Some("-x86_64.AppImage"),
+            Method::WindowsInstaller => Some(if cfg!(target_arch = "aarch64") {
+                "-windows-arm64-setup.exe"
+            } else {
+                "-windows-x64-setup.exe"
+            }),
+            Method::WindowsPortable => Some(if cfg!(target_arch = "aarch64") {
+                "-windows-arm64-portable.zip"
+            } else {
+                "-windows-x64-portable.zip"
+            }),
+            Method::AppImage => Some(if cfg!(target_arch = "aarch64") { "-aarch64.AppImage" } else { "-x86_64.AppImage" }),
             Method::Manual => None,
         }
     }
