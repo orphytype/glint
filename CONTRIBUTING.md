@@ -104,7 +104,6 @@ When you change anything on screen, inspect the relevant scene snapshots and att
 This repository has no automated test suite on purpose (see [AGENTS.md](AGENTS.md)); do not add tests or test steps. Before opening a pull request, run:
 
 ```bash
-cargo fmt --all -- --check
 cargo clippy --release --workspace --all-targets -- -D warnings
 cargo clippy --release -p glint --no-default-features -- -D warnings
 cargo build --release

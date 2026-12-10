@@ -6,7 +6,7 @@
 
 An unofficial Yandex Music desktop client for Windows, macOS and Linux, written in Rust.
 
-<img src="docs/screenshots/player.jpg" width="860" alt="The player with lyrics">
+<img src="docs/screenshots/home.jpg" width="860" alt="The home screen">
 
 </div>
 
