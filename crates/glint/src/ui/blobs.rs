@@ -426,6 +426,7 @@ pub fn ribbon(key: impl Into<String>, seed: f32, hsl: [f32; 3], hovered: bool, o
 /// Same as [`ribbon`], multiplied by `alpha` (`0..1`) directly in the shader / fallback fills so
 /// fading a wave card never allocates an isolated offscreen compositing layer.
 pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 3], hovered: bool, on: bool, radius: f32, alpha: f32) -> El {
+    let key: String = key.into();
     let a = alpha.clamp(0.0, 1.0);
     let base = el().key(key).absolute(0.0, 0.0).w_full().h_full().radius(radius).transition(Transition::none());
     if a <= 0.002 {
@@ -469,6 +470,7 @@ pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 
 /// `fs_wave_stage` on GPU and cached aura texture on CPU / shaders-off).
 #[expect(clippy::too_many_arguments, reason = "explicit stage geometry and visual parameters")]
 pub fn wave_aura(key: impl Into<String>, seed: f32, fill: Fill, look: Look, wave: crate::store::WaveLook, w: f32, h: f32, radius: f32) -> El {
+    let key: String = key.into();
     let mut base = el().key(key).w(w).h(h).transition(Transition::none());
     if radius > 0.0 {
         base = base.radius(radius);
@@ -486,6 +488,7 @@ pub fn wave_aura(key: impl Into<String>, seed: f32, fill: Fill, look: Look, wave
 
 /// One shape filling a `w` by `h` box.
 pub fn shape(key: impl Into<String>, family: Family, seed: f32, fill: Fill, look: Look, w: f32, h: f32) -> El {
+    let key: String = key.into();
     let base = el().key(key).w(w).h(h).transition(Transition::none());
     if !fx::mood_ready() {
         let side = w.min(h);

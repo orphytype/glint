@@ -9,6 +9,7 @@ Fixed:
 - The track menu closes on a click outside it again. Moving the pointer away hides the "Add to playlist" submenu as before, and clicking the menu's empty ground does not close the menu.
 - On a cold start, the launch screen now stays up until the glass blur is ready, for up to 10 seconds. Before, it could lift early and leave flat panels with a bright rim while the shaders were still compiling. Panels drawn before the glass is ready now use a softer fill and edge.
 - The Shaders switch in Settings -> General is removed. Turn animations off there instead: the effects then stop stepping, which is what costs frame time on weak machines.
+- Updated RUNE to commit `1bfe71fc`.
 
 Which file to download:
 

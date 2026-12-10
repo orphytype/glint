@@ -204,6 +204,7 @@ pub fn help_look(dark: bool) -> rune::HelpLook {
 }
 
 pub fn label(s: impl Into<String>, style: TextStyle, color: Color) -> El {
+    let s: String = s.into();
     text(s).font(style).color(color)
 }
 
@@ -380,6 +381,7 @@ pub fn page_title(title: &str, lead: &str) -> El {
 }
 
 pub fn heading(key: impl Into<String>, title: &str, more: Option<El>) -> El {
+    let key: String = key.into();
     let mut r = row().key(key).w_full().h(36.0).items_center().gap(12.0).child(label(title.to_owned(), th::SECTION, th::text()).truncate().min_w(0.0)).child(el().grow(1.0));
     if let Some(m) = more {
         r = r.child(m);

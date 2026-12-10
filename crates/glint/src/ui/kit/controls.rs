@@ -30,6 +30,7 @@ pub(super) fn ibtn_gop(key: impl Into<String>, ic: &'static Icon, glyph: f32, si
 }
 
 fn ibtn_with(key: impl Into<String>, ic: &'static Icon, glyph: f32, size: f32, color: Color, name: &str, hover_only: bool) -> El {
+    let key: String = key.into();
     let mut g = icon(ic, glyph).color(color);
     let r = ctl_radius(size);
     let mut b = row()
@@ -59,6 +60,7 @@ pub(super) fn quiet_halo(size: f32) -> El {
 }
 
 pub fn quiet_btn(key: impl Into<String>, ic: &'static Icon, glyph: f32, size: f32, color: Color, name: &str) -> El {
+    let key: String = key.into();
     row()
         .key(key)
         .role("button")
@@ -80,6 +82,7 @@ pub fn quiet_toggle(key: impl Into<String>, ic: &'static Icon, glyph: f32, size:
 }
 
 pub fn quiet_off(key: impl Into<String>, ic: &'static Icon, glyph: f32, size: f32, name: &str) -> El {
+    let key: String = key.into();
     row().key(key).role("button").label(name).help(name).disabled(true).w(size).h(size).center().child(icon(ic, glyph).color(veil(0.16)))
 }
 
@@ -146,6 +149,7 @@ pub fn field_surface(base: El) -> El {
 /// A search box: the same surface and corners as the buttons beside it, a magnifier, the input,
 /// and a clear button once there is text. Pages differ only in height.
 pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>) -> El {
+    let key: String = key.into();
     let big = h > BTN_H;
     let r = ctl_radius(h);
     field_surface(row())
@@ -169,6 +173,7 @@ pub fn search_clear(key: impl Into<String>, lang: Lang) -> El {
 
 /// A square button on the same surface as a search field, for the controls next to one.
 pub fn field_icon_btn(key: impl Into<String>, ic: &'static Icon, name: &str) -> El {
+    let key: String = key.into();
     let r = ctl_radius(BTN_H);
     field_surface(row())
         .key(key)
@@ -245,6 +250,7 @@ fn ink_on(weight: Weight) -> Color {
 }
 
 pub fn button(key: impl Into<String>, weight: Weight, name: &str, ic: Option<&'static Icon>) -> El {
+    let key: String = key.into();
     let ink = ink_on(weight);
     let mut r = surface_pill(row().key(key).role("button").label(name).gap(8.0).center(), weight, button_width(name, ic.is_some()), BTN_H);
     r = if ic.is_some() { r.pl(12.0).pr(16.0) } else { r.px(16.0) };
@@ -264,10 +270,12 @@ pub fn bone_fill() -> Color {
 }
 
 pub fn text_bone(key: impl Into<String>, line: f32, ink: f32, w: f32) -> El {
+    let key: String = key.into();
     row().key(key).w_full().max_w(w).h(line).items_center().child(el().grow(1.0).h(ink).radius(ink * 0.5).fill(bone_fill()))
 }
 
 pub fn button_bone(key: impl Into<String>, w: f32) -> El {
+    let key: String = key.into();
     el().key(key).w(w).h(BTN_H).radius(ctl_radius(BTN_H)).fill(bone_fill())
 }
 
@@ -281,10 +289,12 @@ pub fn btn_soft(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -
 
 /// A square soft button with only an icon, as tall as the other buttons.
 pub fn btn_soft_icon(key: impl Into<String>, ic: &'static Icon, name: &str) -> El {
+    let key: String = key.into();
     surface_pill(row().key(key).role("button").label(name).help(name).center(), Weight::Soft, BTN_H, BTN_H).child(icon(ic, 16.0).color(th::text()))
 }
 
 pub fn btn_small(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
+    let key: String = key.into();
     let tw = super::measure_w(name, th::BODY_M).ceil();
     let w = if ic.is_some() { 10.0 + 15.0 + 7.0 + tw + 12.0 } else { 12.0 + tw + 12.0 };
     let mut r = surface_pill(row().key(key).role("button").label(name).gap(7.0).center(), Weight::Soft, w + 2.0, 32.0);
@@ -297,6 +307,7 @@ pub fn btn_small(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) 
 
 /// Disabled companion to `btn_small` styled with muted colors instead of group opacity.
 pub fn btn_small_disabled(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
+    let key: String = key.into();
     let tw = super::measure_w(name, th::BODY_M).ceil();
     let w = if ic.is_some() { 10.0 + 15.0 + 7.0 + tw + 12.0 } else { 12.0 + tw + 12.0 };
     let radius = ctl_radius(32.0);
@@ -310,6 +321,7 @@ pub fn btn_small_disabled(key: impl Into<String>, name: &str, ic: Option<&'stati
 }
 
 pub fn btn_select(key: impl Into<String>, current: &str, w: f32, open: bool) -> El {
+    let key: String = key.into();
     surface_pill(row().key(key).role("button").label(current).pl(12.0).pr(9.0).gap(8.0).items_center(), Weight::Soft, w, 32.0)
         .child(text(current.to_owned()).font(th::BODY_M).color(th::text()).truncate().grow(1.0).min_w(0.0))
         .child(super::chevron(15.0, open, th::text3()).gcol(th::text2()).motion(th::FLIGHT))
@@ -317,6 +329,7 @@ pub fn btn_select(key: impl Into<String>, current: &str, w: f32, open: bool) -> 
 
 /// Buttons that belong together, joined into one rounded-rectangle glass bar with subtle dividers.
 pub fn button_group(key: impl Into<String>, parts: Vec<El>) -> El {
+    let key: String = key.into();
     let r = ctl_radius(BTN_H);
     let light = th::light();
     let inner_r = ctl_radius(SEG_H);
@@ -341,11 +354,13 @@ pub fn button_group(key: impl Into<String>, parts: Vec<El>) -> El {
 
 /// A part of a `button_group` with only an icon.
 pub fn seg_icon(key: impl Into<String>, ic: &'static Icon, name: &str) -> El {
+    let key: String = key.into();
     seg(row().key(key).role("button").label(name).help(name).w(34.0).center()).child(icon(ic, 17.5).color(th::text()))
 }
 
 /// A part of a `button_group` with words, and an icon before them.
 pub fn seg_button(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
+    let key: String = key.into();
     let mut b = seg(row().key(key).role("button").label(name).gap(7.0).items_center());
     b = if ic.is_some() { b.pl(11.0).pr(13.0) } else { b.px(13.0) };
     if let Some(i) = ic {
@@ -451,6 +466,7 @@ pub fn sort_button_w(now: Option<&str>) -> f32 {
 }
 
 pub fn more_link(key: impl Into<String>, name: &str) -> El {
+    let key: String = key.into();
     row()
         .key(key)
         .role("link")
@@ -485,6 +501,7 @@ pub fn plus_badge(lang: Lang) -> El {
 }
 
 pub fn tab_body(key: impl Into<String>, body: El) -> El {
+    let key: String = key.into();
     el().key(key).w_full().transition(Transition::none()).child(body)
 }
 
@@ -497,6 +514,7 @@ pub fn tab_pill_w(name: &str, count: Option<usize>) -> f32 {
 }
 
 pub fn tab_pill_with_w(key: impl Into<String>, name: &str, count: Option<usize>, on: bool, width: f32) -> El {
+    let key: String = key.into();
     let ink = if on { th::text() } else { th::text2() };
     let mut r = row()
         .key(key)
@@ -539,6 +557,7 @@ pub fn tab_track(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El 
 }
 
 pub fn menu_row(key: impl Into<String>, ic: &'static Icon, text: &str, on: bool) -> El {
+    let key: String = key.into();
     row()
         .key(key)
         .role("button")
