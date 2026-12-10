@@ -153,7 +153,7 @@ fn elsewhere(s: &State, width: f32) -> Option<El> {
     if let Some(link) = &s.detail.bandlink {
         let url = link.url.clone();
         let pic = glyph_disc(&icons::QUEUE, th::rgb(0xe8394a));
-        c = c.child(lead_row("sheet-bandlink", pic, link.title.clone(), link.subtitle.clone(), true, width).help(link.url.as_str()).on_press_tx(
+        c = c.child(lead_row("sheet-bandlink", pic, link.title.clone(), link.subtitle.clone(), true, width).help(link.url.as_str()).on_press(
             move |_s: &mut State, tx: &mut Tx| {
                 let _ = tx.open_url(&url);
             },

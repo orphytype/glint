@@ -126,7 +126,7 @@ pub(super) fn row_arrows(s: &State, key: &str, n: usize, card: f32, w: f32) -> O
         if !on {
             return b.disabled(true);
         }
-        b.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(16.0).on_press_tx(move |_s: &mut State, tx: &mut Tx| {
+        b.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(16.0).on_press(move |_s: &mut State, tx: &mut Tx| {
             let [off, max, view] = row_at(&row_key).unwrap_or([0.0, f32::MAX, pitch]);
             let k = ((view + CARD_GAP) / pitch).floor().max(1.0);
             let to = (((off / pitch).round() + dir * k) * pitch).clamp(0.0, max);

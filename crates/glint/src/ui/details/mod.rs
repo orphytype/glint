@@ -272,7 +272,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
 
     let close = round_btn("sheet-close", &icons::CLOSE, S::Close.get(lang)).absolute(cw - 18.0 - ROUND, 18.0).on_press(|s: &mut State| s.sheet_open = false);
     let open_yandex = head.link.map(|link| {
-        round_btn("sheet-link", &icons::EXTERNAL, S::OpenInYandexMusic.get(lang)).absolute(cw - 18.0 - 2.0 * ROUND - 8.0, 18.0).on_press_tx(
+        round_btn("sheet-link", &icons::EXTERNAL, S::OpenInYandexMusic.get(lang)).absolute(cw - 18.0 - 2.0 * ROUND - 8.0, 18.0).on_press(
             move |_s: &mut State, tx: &mut Tx| {
                 let _ = tx.open_url(&link);
             },

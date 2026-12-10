@@ -199,7 +199,7 @@ fn head_buttons(s: &State) -> El {
     parts.push(more);
     bar = bar.child(kit::button_group("d-group", parts));
     if let Some(Page::Playlist(uid, kind)) = d.page {
-        let upload = kit::btn_soft("d-upload", S::UploadTrack.get(lang), Some(&icons::UPLOAD)).on_press_tx(move |_s: &mut State, tx: &mut Tx| {
+        let upload = kit::btn_soft("d-upload", S::UploadTrack.get(lang), Some(&icons::UPLOAD)).on_press(move |_s: &mut State, tx: &mut Tx| {
             let opts = FileDialogOptions { title: S::UploadTrack.get(lang).to_owned(), ..Default::default() }
                 .filter(S::AudioFiles.get(lang), &["mp3", "flac", "m4a", "wav", "ogg"]);
             tx.open_file(opts, move |s: &mut State, res, _tx: &mut Tx| {
@@ -448,7 +448,7 @@ pub(super) fn detail(s: &State, w: f32) -> El {
                     col().key("d-tracks").child(list)
                 } else {
                     let all = d.is_artist.then(|| {
-                        let mut m = kit::more_link("d-all", S::All.get(lang)).on_press_tx(|s: &mut State, tx: &mut Tx| {
+                        let mut m = kit::more_link("d-all", S::All.get(lang)).on_press(|s: &mut State, tx: &mut Tx| {
                             s.show_all_artist_tracks(true);
                             tx.scroll_to_y(s.page.key(), 0.0);
                         });

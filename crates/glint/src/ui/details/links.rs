@@ -190,7 +190,7 @@ pub(super) fn link_pill(key: &str, ic: &'static Icon, title: String, url: &str, 
         .border(1.0, if accent { th::rgba(0xff8a95, 0.28) } else { th::glass_border() })
         .hov(if accent { th::rgba(0xe8394a, 0.32) } else { th::glass_hover() })
         .glow_press(h * 0.5)
-        .on_press_tx(move |_s: &mut State, tx: &mut Tx| {
+        .on_press(move |_s: &mut State, tx: &mut Tx| {
             let _ = tx.open_url(&url);
         })
         .child(rune::icon(ic, 15.0).color(if accent { th::rgb(0xff8a95) } else { th::text2() }))

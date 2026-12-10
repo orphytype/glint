@@ -99,7 +99,7 @@ fn look_choice(s: &State, k: &rune_kit::Kit, i: usize, opts: [S; 3]) -> El {
 fn backdrop_rows(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let look = s.settings.backdrop;
-    let pick = |key: &str, name: &str| kit::btn_small(key.to_owned(), name, None).on_press_tx(|s: &mut State, tx: &mut Tx| s.pick_backdrop(tx));
+    let pick = |key: &str, name: &str| kit::btn_small(key.to_owned(), name, None).on_press(|s: &mut State, tx: &mut Tx| s.pick_backdrop(tx));
     if !look.on {
         return vec![item(S::Backdrop.get(lang), None, pick("bd-pick", S::BdPick.get(lang)))];
     }

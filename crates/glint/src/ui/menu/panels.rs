@@ -303,7 +303,7 @@ fn look_back(s: &State, pw: f32) -> (El, f32) {
         ),
     ];
     let bd = s.settings.backdrop;
-    let pick = |key: &str, name: &str| inline_btn(key, name).on_press_tx(|s: &mut State, tx: &mut rune::Tx| s.pick_backdrop(tx));
+    let pick = |key: &str, name: &str| inline_btn(key, name).on_press(|s: &mut State, tx: &mut rune::Tx| s.pick_backdrop(tx));
     let picture = if bd.on {
         row()
             .gap(4.0)

@@ -131,7 +131,7 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
     let lang = s.lang;
     let check = || kit::btn_small("update-check", S::CheckNow.get(lang), None).on_press(|s: &mut State| s.check_updates(true));
     let page = |url: String| {
-        kit::btn_small("update-page", S::UpdateReleasePage.get(lang), Some(&icons::EXTERNAL)).on_press_tx(move |_s: &mut State, tx: &mut Tx| {
+        kit::btn_small("update-page", S::UpdateReleasePage.get(lang), Some(&icons::EXTERNAL)).on_press(move |_s: &mut State, tx: &mut Tx| {
             let _ = tx.open_url(&url);
         })
     };
@@ -181,7 +181,7 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
         .hov(veil(0.04))
         .press(veil(0.07))
         .hov_group()
-        .on_press_tx(move |_s: &mut State, tx: &mut Tx| {
+        .on_press(move |_s: &mut State, tx: &mut Tx| {
             let _ = tx.open_url(url);
         })
         .children(found_mark(key))
@@ -227,7 +227,7 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             .gap(8.0)
             .items_center()
             .child(figure(size(log_bytes, lang)))
-            .child(kit::btn_small("logs-open", S::OpenLogs.get(lang), Some(&icons::FOLDER)).on_press_tx(|s: &mut State, tx: &mut Tx| s.open_logs_folder(tx)))
+            .child(kit::btn_small("logs-open", S::OpenLogs.get(lang), Some(&icons::FOLDER)).on_press(|s: &mut State, tx: &mut Tx| s.open_logs_folder(tx)))
             .children((log_bytes > 0).then(|| {
                 kit::btn_small("logs-clear", S::ClearShort.get(lang), Some(&icons::TRASH)).on_press(|s: &mut State| {
                     crate::diag_log::clear();

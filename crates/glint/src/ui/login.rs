@@ -48,7 +48,7 @@ pub fn page(s: &State) -> El {
         .fill(veil(0.05))
         .border(1.0, veil(0.11))
         .child(field.mr(4.0))
-        .child(kit::ibtn("paste-token", &icons::PASTE, 16.0, 32.0, th::text3(), S::Paste.get(lang)).on_press_tx(|_s: &mut State, tx: &mut Tx| {
+        .child(kit::ibtn("paste-token", &icons::PASTE, 16.0, 32.0, th::text3(), S::Paste.get(lang)).on_press(|_s: &mut State, tx: &mut Tx| {
             tx.read_clipboard(|s: &mut State, content, _| {
                 let pasted = content.text().trim();
                 if !pasted.is_empty() {
@@ -90,10 +90,10 @@ pub fn page(s: &State) -> El {
         .w_full()
         .gap(8.0)
         .items_center()
-        .child(kit::btn_primary("open-yandex", S::OpenYandex.get(lang), Some(&icons::EXTERNAL)).grow(1.0).min_w(0.0).on_press_tx(|_s: &mut State, tx: &mut Tx| {
+        .child(kit::btn_primary("open-yandex", S::OpenYandex.get(lang), Some(&icons::EXTERNAL)).grow(1.0).min_w(0.0).on_press(|_s: &mut State, tx: &mut Tx| {
             let _ = tx.open_url(&ym_api::auth::authorize_url());
         }))
-        .child(kit::btn_soft_icon("copy-yandex", &icons::COPY, S::CopyLoginLink.get(lang)).on_press_tx(|s: &mut State, tx: &mut Tx| {
+        .child(kit::btn_soft_icon("copy-yandex", &icons::COPY, S::CopyLoginLink.get(lang)).on_press(|s: &mut State, tx: &mut Tx| {
             tx.copy(ym_api::auth::authorize_url());
             let text = s.tr(S::LinkCopied);
             s.toast(text);

@@ -305,7 +305,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     };
     let panel_toggle = |key: &'static str, ic: &'static rune::Icon, glyph: f32, btn: f32, name: &str, which: NpTab| {
         let on = tab == which;
-        kit::quiet_toggle(key, ic, glyph, btn, on, name).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        kit::quiet_toggle(key, ic, glyph, btn, on, name).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             let next = if s.np_panel() == which { NpTab::Closed } else { which };
             s.set_np_tab(next);
             if next == NpTab::Queue && !s.player.queue.is_empty() {

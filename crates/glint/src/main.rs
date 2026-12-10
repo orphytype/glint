@@ -108,7 +108,7 @@ fn main() {
     // Started at login with "start in the tray" on: the window waits until the tray opens it.
     let hidden = !headless && autostart::started_at_login() && settings.autostart && settings.autostart_hidden && settings.show_tray;
     let mut app = rune::App::new(spec);
-    let mut options = rune::WindowOptions { visible: !hidden, ..Default::default() };
+    let mut options = rune::WindowOptions::default().visible(!hidden);
     if let Some(w) = &saved {
         (options.position, options.physical_size) = (Some(w.position), Some(w.size));
     }
@@ -129,18 +129,18 @@ fn main() {
         .release_gpu_when_closed()
         .srgb_blend(true);
     let (mini_handle, mini_win) = if !headless {
-        let mini_opts = rune::WindowOptions {
-            // Transparent windows bypass RUNE's CPU-only renderer and spin up a full GPU device,
-            // so keep the mini player opaque in CPU mode to stay 100% CPU-rendered and low-RAM.
-            transparent: !cpu_mode,
-            borderless: true,
-            always_on_top: settings.mini_always_on_top,
-            visible: false,
-            resizable: false,
-            min_size: Some((0.0, 0.0)),
-            position: settings.mini_pos,
-            ..Default::default()
-        };
+        // Transparent windows bypass RUNE's CPU-only renderer and spin up a full GPU device,
+        // so keep the mini player opaque in CPU mode to stay 100% CPU-rendered and low-RAM.
+        let mut mini_opts = rune::WindowOptions::default()
+            .transparent(!cpu_mode)
+            .borderless(true)
+            .always_on_top(settings.mini_always_on_top)
+            .visible(false)
+            .resizable(false)
+            .min_size((0.0, 0.0));
+        if let Some(pos) = settings.mini_pos {
+            mini_opts = mini_opts.position(pos);
+        }
         let (h, w) = app.window(rune::WindowSpec::from_app("mini", mini_sub).options(mini_opts));
         (Some(h), Some(w))
     } else {

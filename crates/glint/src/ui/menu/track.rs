@@ -155,14 +155,14 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
     // 4. Share / copy & navigate (Copy link · Copy title · Go to album · Go to artist)
     group(&mut out);
     let link = track_link(t);
-    out.push(Entry::Row(row_of("tm-share", &icons::COPY, S::CopyLink.get(lang)).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+    out.push(Entry::Row(row_of("tm-share", &icons::COPY, S::CopyLink.get(lang)).on_press(move |s: &mut State, tx: &mut rune::Tx| {
         s.close_track_menu();
         tx.copy(link.clone());
         let text = s.tr(S::LinkCopied);
         s.toast(text);
     })));
     let line = track_line(t);
-    out.push(Entry::Row(row_of("tm-copy", &icons::COPY, S::CopyTitle.get(lang)).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+    out.push(Entry::Row(row_of("tm-copy", &icons::COPY, S::CopyTitle.get(lang)).on_press(move |s: &mut State, tx: &mut rune::Tx| {
         s.close_track_menu();
         tx.copy(line.clone());
         let text = s.tr(S::TitleCopied);

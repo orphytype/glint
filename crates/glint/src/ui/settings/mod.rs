@@ -495,7 +495,7 @@ fn found_list(s: &State) -> El {
                 .fill(if on || lit { veil(0.08) } else { Color::TRANSPARENT })
                 .hov(veil(0.045))
                 .press(veil(0.08))
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| open_found(s, tab, key.clone(), tx))
+                .on_press(move |s: &mut State, tx: &mut Tx| open_found(s, tab, key.clone(), tx))
                 .child(tab_tile(tab, on || lit))
                 .child(words),
         );

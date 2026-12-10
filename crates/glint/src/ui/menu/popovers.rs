@@ -78,7 +78,7 @@ pub(super) fn liked_entries(s: &State) -> Vec<Entry> {
         s.toggle_pin_item(PinnedItem { page: Page::Library, title, cover, artist: false });
     })));
     if let Some(link) = s.liked_link() {
-        out.push(Entry::Row(menu_row("la-share", &icons::COPY, S::CopyLink.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        out.push(Entry::Row(menu_row("la-share", &icons::COPY, S::CopyLink.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.close_popover();
             tx.copy(link.clone());
             let text = s.tr(S::LinkCopied);
@@ -144,7 +144,7 @@ pub(super) fn card_entries(s: &State, item: &CardMenu) -> Vec<Entry> {
     })));
     if let Some(link) = item.link.clone() {
         group(&mut out);
-        out.push(Entry::Row(menu_row("card-share", &icons::COPY, S::CopyLink.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        out.push(Entry::Row(menu_row("card-share", &icons::COPY, S::CopyLink.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.close_popover();
             tx.copy(link.clone());
             let text = s.tr(S::LinkCopied);
@@ -222,7 +222,7 @@ pub(super) fn action_entries(s: &State) -> Vec<Entry> {
         })));
     }
     if let Some(link) = d.link.clone() {
-        out.push(Entry::Row(menu_row("da-share", &icons::COPY, S::CopyLink.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        out.push(Entry::Row(menu_row("da-share", &icons::COPY, S::CopyLink.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.close_popover();
             tx.copy(link.clone());
             let text = s.tr(S::LinkCopied);
@@ -231,7 +231,7 @@ pub(super) fn action_entries(s: &State) -> Vec<Entry> {
     }
     if let Some((uid, kind)) = s.open_own_playlist() {
         group(&mut out);
-        out.push(Entry::Row(menu_row("da-rename", &icons::EDIT, S::Rename.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        out.push(Entry::Row(menu_row("da-rename", &icons::EDIT, S::Rename.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.ask_rename_playlist(uid, kind);
             tx.focus_when_shown("name-field", false);
         })));
@@ -285,7 +285,7 @@ pub(super) fn action_entries(s: &State) -> Vec<Entry> {
         out.push(Entry::Row(menu_row("da-about", &icons::INFO, name.get(lang), false).on_press(|s: &mut State| s.open_sheet(Sheet::Page))));
     }
     if let Some(url) = d.donation.clone().filter(|_| d.is_artist) {
-        out.push(Entry::Row(menu_row("da-donate", &icons::HEART, S::SupportArtist.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        out.push(Entry::Row(menu_row("da-donate", &icons::HEART, S::SupportArtist.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.close_popover();
             let _ = tx.open_url(&url);
         })));
@@ -313,7 +313,7 @@ pub(super) fn pinned_entries(s: &State, item: &PinnedItem) -> Vec<Entry> {
                 s.start_station(&station, &t_wave);
             })));
             let link = format!("https://music.yandex.ru/album/{id}");
-            out.push(Entry::Row(menu_row("pinned-share", &icons::COPY, S::CopyLink.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+            out.push(Entry::Row(menu_row("pinned-share", &icons::COPY, S::CopyLink.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.close_popover();
                 tx.copy(link.clone());
                 let text = s.tr(S::LinkCopied);
@@ -328,7 +328,7 @@ pub(super) fn pinned_entries(s: &State, item: &PinnedItem) -> Vec<Entry> {
                 s.start_station(&station, &t_wave);
             })));
             let link = format!("https://music.yandex.ru/artist/{id}");
-            out.push(Entry::Row(menu_row("pinned-share", &icons::COPY, S::CopyLink.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+            out.push(Entry::Row(menu_row("pinned-share", &icons::COPY, S::CopyLink.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.close_popover();
                 tx.copy(link.clone());
                 let text = s.tr(S::LinkCopied);
@@ -451,7 +451,7 @@ fn download_row(s: &State, id: &str) -> El {
 }
 
 fn download_head(s: &State) -> Entry {
-    let folder = kit::ibtn("download-folder", &icons::FOLDER, 17.0, 30.0, th::text2(), S::OpenDownloads.get(s.lang)).on_press_tx(|s: &mut State, tx: &mut rune::Tx| s.open_download_folder(tx));
+    let folder = kit::ibtn("download-folder", &icons::FOLDER, 17.0, 30.0, th::text2(), S::OpenDownloads.get(s.lang)).on_press(|s: &mut State, tx: &mut rune::Tx| s.open_download_folder(tx));
     let clear = kit::ibtn("download-clear", &icons::TRASH, 17.0, 30.0, th::text2(), S::ClearDownloadHistory.get(s.lang)).on_press(|s: &mut State| s.clear_download_history());
     Entry::Head(
         row().h(HEAD).w_full().px(10.0).items_center().child(label(S::DownloadManager.get(s.lang), th::SECTION, th::text())).child(el().grow(1.0)).child(folder).child(clear),
@@ -721,7 +721,7 @@ pub(super) fn update_entries(s: &State) -> Vec<Entry> {
             })));
         }
         let url = r.page_url.clone();
-        out.push(Entry::Row(menu_row("upd-page", &icons::EXTERNAL, S::UpdateReleasePage.get(lang), false).on_press_tx(move |s: &mut State, tx: &mut rune::Tx| {
+        out.push(Entry::Row(menu_row("upd-page", &icons::EXTERNAL, S::UpdateReleasePage.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.close_popover();
             let _ = tx.open_url(&url);
         })));

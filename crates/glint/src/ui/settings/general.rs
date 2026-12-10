@@ -248,7 +248,7 @@ fn shortcut_row(s: &State, act: Act) -> El {
         .border(1.0, if waiting { th::text().alpha(0.4) } else { Color::TRANSPARENT })
         .hov(veil(0.055))
         .press(veil(0.095))
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+        .on_press(move |s: &mut State, tx: &mut Tx| {
             tx.blur();
             s.rebind = if s.rebind == Some(act) { None } else { Some(act) };
         })

@@ -77,7 +77,7 @@ fn credit(s: &State) -> Option<El> {
             .cursor(Cursor::Pointer)
             .radius(8.0)
             .glow_press(8.0)
-            .on_press_tx(move |_s: &mut State, tx: &mut Tx| {
+            .on_press(move |_s: &mut State, tx: &mut Tx| {
                 let _ = tx.open_url(&url);
             })
             .child(label(S::LyricsBy.get(s.lang), th::LABEL, th::text3()))

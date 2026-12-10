@@ -58,7 +58,7 @@ pub(super) fn bug_layer(s: &State) -> El {
                 .transition(Transition::none())
                 .fx(fx::BUTTERFLY)
                 .fx_data([i as f32, b.seed, b.hue, 0.0])
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+                .on_press(move |s: &mut State, tx: &mut Tx| {
                     s.swarm.scare(i, s.now);
                     tx.wake_after(std::time::Duration::from_millis(16));
                 }),
@@ -949,7 +949,7 @@ pub(super) fn garden(s: &State, cw: f32, h: f32) -> El {
                 .hov(th::glass_hover())
                 .transition(Transition::none())
                 .instant_changes()
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+                .on_press(move |s: &mut State, tx: &mut Tx| {
                     s.wave_arc_to = slot as f32;
                     if s.settings.reduce_motion || fx::cpu_mode() {
                         s.wave_arc = s.wave_arc_to;
