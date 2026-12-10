@@ -78,6 +78,9 @@ pub struct State {
     /// Cached maximum audio quality offered by Yandex per track id.
     pub track_max_quality: HashMap<String, crate::net::StreamQuality>,
     pub max_quality_jobs: HashSet<String>,
+    /// Playlist adds still in flight, as (uid, kind, track id). A second add of the same
+    /// track to the same playlist while one is running would duplicate it on the service.
+    pub playlist_add_jobs: HashSet<(i64, i64, String)>,
     /// Downloaded track IDs in newest-first order.
     pub download_order: Vec<String>,
     pub download_activity: Option<DownloadActivity>,
@@ -292,6 +295,7 @@ impl State {
             waveform_jobs: HashSet::new(),
             track_max_quality: HashMap::new(),
             max_quality_jobs: HashSet::new(),
+            playlist_add_jobs: HashSet::new(),
             download_order: Vec::new(),
             download_activity: None,
             backend: Backend::None,

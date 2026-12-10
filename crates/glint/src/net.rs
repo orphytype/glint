@@ -936,16 +936,28 @@ impl Backend {
     pub async fn playlist_add(&self, uid: i64, kind: i64, track: &Track) -> Result<bool> {
         match self {
             Backend::Live(c) => {
-                let list = c.playlist(uid, kind).await?;
-                if list.tracks.iter().any(|item| item.id == track.id || item.track.as_ref().is_some_and(|t| t.id == track.id)) {
-                    return Ok(false);
-                }
                 let album = track.albums.first().map(|a| a.id.clone()).unwrap_or_default();
-                c.playlist_insert(uid, kind, list.revision, 0, &[(track.id.clone(), album)]).await?;
-                Ok(true)
+                // One retry: if the insert fails, the playlist may have changed under us
+                // (a stale revision, or the track landed anyway). Fetch it again and decide
+                // from the fresh copy: already there means Ok(false), not a second insert.
+                for attempt in 0..2 {
+                    let list = c.playlist(uid, kind).await?;
+                    if list.tracks.iter().any(|item| item.matches(track)) {
+                        return Ok(false);
+                    }
+                    match c.playlist_insert(uid, kind, list.revision, 0, &[(track.id.clone(), album.clone())]).await {
+                        Ok(_) => return Ok(true),
+                        Err(_) if attempt == 0 => continue,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(false)
             }
             #[cfg(feature = "tooling")]
-            Backend::Fixture(_) => Ok(true),
+            Backend::Fixture(c) => Ok(match c.playlist(kind) {
+                Some(p) => !p.tracks.iter().any(|item| item.matches(track)),
+                None => true,
+            }),
             Backend::None => Err(no_session()),
         }
     }
@@ -986,7 +998,7 @@ impl Backend {
         match self {
             Backend::Live(c) => {
                 let list = c.playlist(uid, kind).await?;
-                let Some(at) = list.tracks.iter().position(|t| t.id == track_id || t.track.as_ref().is_some_and(|t| t.id == track_id)) else { return Ok(()) };
+                let Some(at) = list.tracks.iter().position(|t| t.matches_id(track_id)) else { return Ok(()) };
                 c.playlist_remove(uid, kind, list.revision, at, at + 1).await.map(drop)
             }
             #[cfg(feature = "tooling")]

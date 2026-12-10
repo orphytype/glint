@@ -188,31 +188,38 @@ impl State {
 
     pub fn add_to_playlist(&mut self, uid: i64, kind: i64, title: &str, track: &Track) {
         self.close_track_menu();
-        if self.page == Page::Playlist(uid, kind) && self.detail.tracks.iter().any(|x| x.id == track.id) {
+        let pending = (uid, kind, track.id.clone());
+        if self.playlist_add_jobs.contains(&pending)
+            || (self.page == Page::Playlist(uid, kind) && self.detail.tracks.iter().any(|x| x.same_track(track)))
+        {
             let text = format!("{} «{title}»", self.tr(S::AlreadyInPlaylist));
             self.toast(text);
             return;
         }
+        self.playlist_add_jobs.insert(pending.clone());
         let (b, t) = (self.backend.clone(), track.clone());
         let title = title.to_owned();
-        self.job(async move { b.playlist_add(uid, kind, &t).await.map(|added| (added, t)) }, move |s, _, res| match res {
-            Ok((true, t)) => {
-                if let Load::Ready(v) = &mut s.library.playlists
-                    && let Some(p) = v.iter_mut().find(|p| p.owner_uid() == uid && p.kind == kind)
-                {
-                    p.track_count = Some(p.track_count.unwrap_or(0) + 1);
+        self.job(async move { b.playlist_add(uid, kind, &t).await.map(|added| (added, t)) }, move |s, _, res| {
+            s.playlist_add_jobs.remove(&pending);
+            match res {
+                Ok((true, t)) => {
+                    if let Load::Ready(v) = &mut s.library.playlists
+                        && let Some(p) = v.iter_mut().find(|p| p.owner_uid() == uid && p.kind == kind)
+                    {
+                        p.track_count = Some(p.track_count.unwrap_or(0) + 1);
+                    }
+                    if s.page == Page::Playlist(uid, kind) && !s.detail.tracks.iter().any(|x| x.same_track(&t)) {
+                        s.push_detail_track(t);
+                    }
+                    let text = format!("{} «{title}»", s.tr(S::AddedToPlaylist));
+                    s.toast(text);
                 }
-                if s.page == Page::Playlist(uid, kind) && !s.detail.tracks.iter().any(|x| x.id == t.id) {
-                    s.push_detail_track(t);
+                Ok((false, _)) => {
+                    let text = format!("{} «{title}»", s.tr(S::AlreadyInPlaylist));
+                    s.toast(text);
                 }
-                let text = format!("{} «{title}»", s.tr(S::AddedToPlaylist));
-                s.toast(text);
+                Err(e) => s.error_toast(&e),
             }
-            Ok((false, _)) => {
-                let text = format!("{} «{title}»", s.tr(S::AlreadyInPlaylist));
-                s.toast(text);
-            }
-            Err(e) => s.error_toast(&e),
         });
     }
 

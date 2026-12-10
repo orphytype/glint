@@ -190,6 +190,11 @@ pub struct Track {
     pub track_parameters: Option<TrackParameters>,
 }
 
+/// A track id without its :album suffix. The plain id and the track:album form name the same track.
+pub(crate) fn id_base(id: &str) -> &str {
+    id.split(':').next().unwrap_or(id)
+}
+
 impl Track {
     /// `"Title (Version)"`.
     pub fn full_title(&self) -> String {
@@ -242,6 +247,14 @@ impl Track {
 
     pub fn has_synced_lyrics(&self) -> bool {
         self.lyrics_info.as_ref().is_some_and(|l| l.has_available_sync_lyrics)
+    }
+
+    /// Whether other is the same track as this one. Ids compare without the :album suffix,
+    /// and real_id counts too: the same recording can arrive under a different id.
+    pub fn same_track(&self, other: &Track) -> bool {
+        let mine = [id_base(&self.id), self.real_id.as_deref().map(id_base).unwrap_or_default()];
+        let theirs = [id_base(&other.id), other.real_id.as_deref().map(id_base).unwrap_or_default()];
+        mine.iter().any(|a| !a.is_empty() && theirs.contains(a))
     }
 }
 
@@ -360,6 +373,23 @@ pub struct PlaylistTrack {
     #[serde(deserialize_with = "de_id")]
     pub id: String,
     pub track: Option<Track>,
+}
+
+impl PlaylistTrack {
+    /// Whether this entry is track (see Track::same_track).
+    pub fn matches(&self, track: &Track) -> bool {
+        self.matches_id(&track.id) || track.real_id.as_deref().is_some_and(|id| self.matches_id(id))
+    }
+
+    /// Whether this entry carries the track with this id, in plain or track:album form.
+    pub fn matches_id(&self, id: &str) -> bool {
+        let id = id_base(id);
+        if id.is_empty() {
+            return false;
+        }
+        id_base(&self.id) == id
+            || self.track.as_ref().is_some_and(|t| id_base(&t.id) == id || t.real_id.as_deref().is_some_and(|r| id_base(r) == id))
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
