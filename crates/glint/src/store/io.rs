@@ -143,12 +143,15 @@ pub(super) fn unprotect(sealed: &[u8]) -> Option<Vec<u8>> {
 }
 
 // Elsewhere the file itself is the protection: `save_token` makes it readable by its owner only.
+// The `Option` stays to match the Windows DPAPI version, which can fail.
 #[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
 pub(super) fn protect(plain: &[u8]) -> Option<Vec<u8>> {
     Some(plain.to_vec())
 }
 
 #[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
 pub(super) fn unprotect(sealed: &[u8]) -> Option<Vec<u8>> {
     Some(sealed.to_vec())
 }
