@@ -231,11 +231,13 @@ jobs:
           echo "$HOME/.local/kotlinc/bin" >> "$GITHUB_PATH"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           COMPILE_SDK="${{ steps.meta.outputs.compile_sdk }}"
-          if [ ! -f "$ANDROID_HOME/platforms/android-${COMPILE_SDK}/android.jar" ]; then
-            yes | "$SDKMANAGER" "platforms;android-${COMPILE_SDK}" >/dev/null
-          fi
+          # sdkmanager exits once it has the licences it needs, which kills `yes`
+          # with SIGPIPE; the default `bash -eo pipefail` would fail the step.
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-${COMPILE_SDK}"
+          test -f "$ANDROID_HOME/platforms/android-${COMPILE_SDK}/android.jar"
           if ! find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | grep -Eq '/(3[5-9]|[4-9][0-9])\.'; then
-            yes | "$SDKMANAGER" "build-tools;35.0.0" >/dev/null
+            "$SDKMANAGER" "build-tools;35.0.0"
           fi
       - uses: Swatinem/rust-cache@v2
         with:
