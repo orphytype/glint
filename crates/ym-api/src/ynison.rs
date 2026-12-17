@@ -179,6 +179,7 @@ fn connect(auth: &str, device_id: &str, timeout: Duration) -> Result<(Socket, Va
     #[cfg(not(windows))]
     {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
+            #[allow(deprecated)]
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
     }

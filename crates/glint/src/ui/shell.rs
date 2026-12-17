@@ -491,6 +491,9 @@ fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool, np: bool,
             .fill(th::chrome_bg())
             .corners([0.0, 0.0, kit::STAGE_R, 0.0])
             .continuous_corners()
+            .transition(Transition::none())
+            .motion(rune::Spring::NONE)
+            .instant_changes()
             .window_drag()
             .child(back.build(&k).key("back").no_window_drag())
             .child(fwd.build(&k).key("forward").no_window_drag())
@@ -501,6 +504,9 @@ fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool, np: bool,
             .key("titlebar-ear")
             .h(TITLE_H)
             .items_start()
+            .transition(Transition::none())
+            .motion(rune::Spring::NONE)
+            .instant_changes()
             .offset(0.0, -(1.0 - nav_vis) * 6.0)
             .child(ear_body)
             .child(ear_fillet);
@@ -713,7 +719,28 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
             let clear = (!s.library.filter.text.trim().is_empty()).then(|| {
                 kit::search_clear("lib-top-search-clear", lang).on_press(|s: &mut State| s.library.filter.clear())
             });
-            r = r.child(kit::search_field("lib-top-search", 38.0, input, clear).grow(1.0).min_w(0.0));
+            let mut search_box = row()
+                .key("lib-top-search")
+                .grow(1.0)
+                .min_w(0.0)
+                .h(38.0)
+                .pl(12.0)
+                .pr(8.0)
+                .gap(8.0)
+                .radius(19.0)
+                .clip_rounded(19.0)
+                .items_center()
+                .transition(Transition::none());
+            if fx::glass_enabled() {
+                search_box = search_box.child(kit::glass(fx::Glass::Chip, 19.0));
+            } else {
+                search_box = search_box.fill(top_btn_fill).border(1.0, th::chip_border(1.0));
+            }
+            search_box = search_box
+                .child(icon(&icons::SEARCH, 16.0).color(th::text2()))
+                .child(input)
+                .children(clear);
+            r = r.child(search_box);
         } else {
             let spacer = el().grow(1.0).h_full();
             let spacer = if cfg!(target_os = "android") { spacer } else { spacer.window_drag() };
@@ -802,7 +829,6 @@ struct IslandSay {
     text: String,
     toast: Option<u64>,
     is_download: bool,
-    progress: Option<f32>,
 }
 
 fn island_say(s: &State) -> Option<IslandSay> {
@@ -815,15 +841,13 @@ fn island_say(s: &State) -> Option<IslandSay> {
         } else {
             (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18))
         };
-        return Some(IslandSay { glyph, tint, text: t.text.clone(), toast: Some(t.id), is_download: false, progress: None });
+        return Some(IslandSay { glyph, tint, text: t.text.clone(), toast: Some(t.id), is_download: false });
     }
     if !(s.page == Page::Downloads && !s.np_open)
         && let Some(activity) = s.download_activity
         && (activity.active > 0 || s.now - activity.changed_at <= 3.8)
     {
         let lang = s.lang;
-        let total = activity.done + activity.active + activity.failed;
-        let frac = if total > 0 { Some((activity.done as f32 / total as f32).clamp(0.0, 1.0)) } else { None };
         return Some(if activity.active > 0 {
             IslandSay {
                 glyph: kit::spin(icon(&icons::SPINNER, 13.5).color(th::rgb(0xffffff))),
@@ -831,7 +855,6 @@ fn island_say(s: &State) -> Option<IslandSay> {
                 text: format!("{}: {}", S::DownloadInProgress.get(lang), activity.active),
                 toast: None,
                 is_download: true,
-                progress: frac,
             }
         } else if activity.failed > 0 {
             IslandSay {
@@ -840,7 +863,6 @@ fn island_say(s: &State) -> Option<IslandSay> {
                 text: format!("{}: {}", S::DownloadFailed.get(lang), activity.failed),
                 toast: None,
                 is_download: true,
-                progress: None,
             }
         } else {
             IslandSay {
@@ -849,7 +871,6 @@ fn island_say(s: &State) -> Option<IslandSay> {
                 text: format!("{}: {}", S::DownloadDone.get(lang), activity.done),
                 toast: None,
                 is_download: true,
-                progress: Some(1.0),
             }
         });
     }
@@ -862,7 +883,7 @@ fn island_say(s: &State) -> Option<IslandSay> {
         } else {
             (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18))
         };
-        return Some(IslandSay { glyph, tint, text: text.clone(), toast: None, is_download: false, progress: None });
+        return Some(IslandSay { glyph, tint, text: text.clone(), toast: None, is_download: false });
     }
     None
 }
@@ -914,7 +935,12 @@ fn island(s: &State, w: f32) -> El {
 
     let top_y = if mobile {
         let y_start = (kit::safe_top() * 0.25).clamp(4.0, 10.0);
-        let y_end = (kit::safe_top() + (kit::MOBILE_TOP_H - cur_h) * 0.5).round();
+        let top_search_active = mobile && s.page == Page::Library && s.library.tab == LibTab::Tracks && s.library.search_open;
+        let y_end = if top_search_active {
+            (kit::safe_top() + kit::MOBILE_TOP_H + 8.0).round()
+        } else {
+            (kit::safe_top() + (kit::MOBILE_TOP_H - cur_h) * 0.5).round()
+        };
         (y_start + (y_end - y_start) * p.clamp(0.0, 1.04)).round()
     } else {
         let y_start = (kit::safe_top() + 4.0).round();
@@ -964,17 +990,6 @@ fn island(s: &State, w: f32) -> El {
         .no_window_drag()
         .transition(Transition::none())
         .child(row().absolute(0.0, 0.0).w(cur_w).h(cur_h).center().child(inner));
-
-    if let Some(frac) = say.progress {
-        let bar_w = (cur_w * frac.clamp(0.04, 1.0)).round();
-        pill = pill.child(
-            el().key("island-prog")
-                .absolute(0.0, cur_h - 2.0)
-                .w(bar_w)
-                .h(2.0)
-                .fill(th::rgb(0x3dd27f).alpha(0.85 * content_a)),
-        );
-    }
 
     if let Some(id) = say.toast {
         pill = pill

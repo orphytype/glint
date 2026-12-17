@@ -137,7 +137,7 @@ fn artist_listeners_row(n: u64, lang: Lang) -> El {
         .min_w(0.0)
         .gap(5.0)
         .items_center()
-        .child(label(crate::i18n::group_digits(n), th::BODY_M, th::text()))
+        .child(label(crate::i18n::group_digits(n, lang), th::BODY_M, th::text()))
         .child(label(S::ListenersPerMonth.get(lang), th::BODY, th::text2()).truncate().min_w(0.0))
 }
 
@@ -449,7 +449,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         .gap(5.0)
         .child(label(d.title.clone(), title_style, th::text()).w(page_w - 32.0).max_w(page_w - 32.0).wrap().max_lines(2).align(Align::Center));
     if let Some(n) = d.monthly_listeners {
-        let listeners_txt = format!("{} {}", crate::i18n::group_digits(n), S::ListenersPerMonth.get(lang));
+        let listeners_txt = format!("{} {}", crate::i18n::group_digits(n, lang), S::ListenersPerMonth.get(lang));
         name_block = name_block.child(label(listeners_txt, TextStyle::new(13.5, 500.0).family(th::SANS).lh(17.0), th::text2()).align(Align::Center));
     }
 

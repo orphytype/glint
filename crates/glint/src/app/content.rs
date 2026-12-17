@@ -307,7 +307,7 @@ impl State {
             };
             self.save_scroll_key(prev.scroll_key());
             self.art.bump_page();
-            self.art_trim_at = Some(self.now + 1.2);
+            self.art_trim_at = Some(self.now + 0.35);
             self.library.filter.clear();
             self.library.search_open = false;
             if tab == LibTab::Overview {
@@ -599,7 +599,7 @@ impl State {
             facts.push((S::SimilarArtists, a.similar_artists.len().to_string()));
         }
         if let Some(listeners) = listeners {
-            facts.push((S::MonthlyListeners, crate::i18n::group_digits(listeners)));
+            facts.push((S::MonthlyListeners, crate::i18n::group_digits(listeners, self.lang)));
         }
         if let Some(text) = a.artist.description.as_ref().map(|d| d.text.trim()).filter(|t| !t.is_empty()) {
             facts.push((S::Description, text.to_owned()));

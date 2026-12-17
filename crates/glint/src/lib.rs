@@ -118,8 +118,8 @@ pub fn start() {
     let hidden = !headless && autostart::started_at_login() && settings.autostart && settings.autostart_hidden && settings.show_tray;
     let mut app = rune::App::new(spec)
         .app_id("glint")
-        .ambient_fps(90.0)
-        .unfocused_fps(90.0)
+        .ambient_fps(120.0)
+        .unfocused_fps(30.0)
         .trim_heap_at_rest(true)
         .window_options(rune::WindowOptions::default().visible(!hidden));
     if let Some(w) = saved {
@@ -144,8 +144,8 @@ pub fn start() {
     let mini_sub = rune::App::new(mini_spec)
         .windowless()
         .release_gpu_when_closed()
-        .ambient_fps(90.0)
-        .unfocused_fps(90.0)
+        .ambient_fps(120.0)
+        .unfocused_fps(30.0)
         .srgb_blend(true);
     let (mini_handle, mini_win) = if !headless && !cfg!(target_os = "android") {
         let mut mini_opts = rune::WindowOptions::default()
@@ -183,8 +183,7 @@ pub fn start() {
         })
         .on_rest(|s: &mut State, _tx: &mut Tx| {
             s.trim_offscreen_covers();
-            if s.now - s.ws_trimmed_at >= 20.0 {
-                diag_log::trim_working_set();
+            if s.now - s.ws_trimmed_at >= 15.0 && diag_log::trim_working_set_if_above(30 << 20) {
                 s.ws_trimmed_at = s.now;
             }
             s.log_mem("rest");
@@ -195,7 +194,6 @@ pub fn start() {
     let app = app.compositor(fx::Gfx::new());
     let app = app
         .srgb_blend(true)
-        .prewarm_effects(rune::PrewarmEffects::ISOLATION)
         .wheel_line(app::WHEEL_STEP)
         // A hidden window holds no GPU memory: the tray and the mini player don't pay for it.
         .release_gpu_when_closed()
@@ -388,7 +386,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     let dt = (s.now - s.prev_now).clamp(0.0, 0.05) as f32;
     // Cap compositor shaders and word-by-word lyrics at 90 Hz whenever the window is visible.
     let fx_step = fx::tick_step_s();
-    let lyric_step = 1.0 / 90.0;
+    let lyric_step: f64 = if s.window_focused { 1.0 / 120.0 } else { 1.0 / 30.0 };
     let resizing = s.is_resizing();
     if ui::take_hscroll_dirty() {
         changed = true;
@@ -454,16 +452,14 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             if wiping_now {
                 use std::sync::atomic::{AtomicU32, Ordering};
                 static LAST_LYRIC_BUCKET: AtomicU32 = AtomicU32::new(u32::MAX);
-                let div = 11;
+                let div = if s.window_focused { 8 } else { 33 };
                 let bucket = s.lyric_ms() / div;
                 if LAST_LYRIC_BUCKET.swap(bucket, Ordering::Relaxed) != bucket || ui::np::counting(s) {
                     changed = true;
                 }
             }
-            let step = if fx_on {
-                fx_step
-            } else if wiping_now {
-                lyric_step
+            let step = if wiping_now {
+                lyric_step.min(fx_step)
             } else {
                 fx_step
             };
@@ -474,14 +470,14 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             };
             s.fx_next = if (fx_on || wiping_now) && s.fx_next > 0.0 && s.now - s.fx_next < step { s.fx_next + step } else { s.now + wait.as_secs_f64() };
             if !s.ui_animating {
-                tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 90.0)));
+                tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 120.0)));
                 if fx_on && !changed {
                     s.fx_phase = !s.fx_phase;
                     s.fx_pulse.set([0.0, if s.fx_phase { 1.0 } else { 0.0 }]);
                 }
             }
         } else if !s.ui_animating {
-            tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 90.0)));
+            tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 120.0)));
         }
     }
 

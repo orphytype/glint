@@ -43,9 +43,10 @@ impl Lang {
     }
 
     pub fn tracks(self, n: usize) -> String {
+        let count = group_digits(n as u64, self);
         match self {
-            Lang::En => format!("{n} {}", if n == 1 { "track" } else { "tracks" }),
-            Lang::Ru => format!("{n} {}", plural_ru(n, "трек", "трека", "треков")),
+            Lang::En => format!("{count} {}", if n == 1 { "track" } else { "tracks" }),
+            Lang::Ru => format!("{count} {}", plural_ru(n, "трек", "трека", "треков")),
         }
     }
 
@@ -65,9 +66,10 @@ impl Lang {
         let mb = bytes as f64 / (1024.0 * 1024.0);
         if mb >= 1024.0 {
             let gb = mb / 1024.0;
+            let gb = decimal(self, gb);
             match self {
-                Lang::En => format!("~{gb:.1} GB"),
-                Lang::Ru => format!("~{gb:.1} ГБ"),
+                Lang::En => format!("~{gb} GB"),
+                Lang::Ru => format!("~{gb} ГБ"),
             }
         } else {
             let mb = mb.round().max(1.0) as u64;
@@ -91,21 +93,30 @@ impl Lang {
     }
 }
 
-/// A release date, as a day to read: "2026-11-13T00:00:00+03:00" becomes "13 November 2026".
-/// A date in another shape (a year on its own, say) is left as it is.
-/// A count with its thousands set apart by (no-break) spaces: "1 234 567".
-pub fn group_digits(n: u64) -> String {
+/// One decimal place, with the language's decimal comma or point: "1.4" / "1,4".
+fn decimal(lang: Lang, n: f64) -> String {
+    let dec = rune::locale::DecimalSymbols::from_locale(lang.code()).decimal;
+    let text = format!("{n:.1}");
+    text.replace('.', &dec.to_string())
+}
+
+/// A count with its thousands grouped the way the language writes them: "1,234,567" in English,
+/// "1 234 567" in Russian.
+pub fn group_digits(n: u64, lang: Lang) -> String {
+    let symbols = rune::locale::DecimalSymbols::from_locale(lang.code());
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3 * 3);
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('\u{a0}');
+            out.push(symbols.grouping.unwrap_or(' '));
         }
         out.push(c);
     }
     out
 }
 
+/// A release date, as a day to read: "2026-11-13T00:00:00+03:00" becomes "13 November 2026".
+/// A date in another shape (a year on its own, say) is left as it is.
 pub fn release_date(date: &str, lang: Lang) -> String {
     let date = date.trim();
     let Some(head) = date.get(..10) else { return date.to_owned() };

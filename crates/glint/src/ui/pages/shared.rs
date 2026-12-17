@@ -48,13 +48,10 @@ pub(super) fn visible_row_window(key: &str, pad: usize, fallback_end: usize) -> 
 }
 
 pub(super) fn record_visible_rows(key: &str, range: std::ops::Range<usize>) -> bool {
-    vrows_map().lock().is_ok_and(|mut m| {
-        let changed = m.get(key).is_none_or(|prev| *prev != range);
-        if changed {
-            m.insert(key.to_owned(), range);
-        }
-        changed
-    })
+    if let Ok(mut m) = vrows_map().lock() {
+        m.insert(key.to_owned(), range);
+    }
+    false
 }
 
 fn row_at(key: &str) -> Option<[f32; 3]> {
@@ -195,6 +192,7 @@ where
         .key(key)
         .w_full()
         .no_scroll_anchor()
+        .motion(rune::Spring::NONE)
         .growth(GrowthSpec::default())
         .virtual_rows(
             rows,
@@ -653,14 +651,14 @@ pub(super) fn track_list_with_header(key: &'static str, n: usize, src: ListSrc, 
     let vlist = col()
             .key(key)
             .no_scroll_anchor()
+            .motion(rune::Spring::NONE)
             .growth(GrowthSpec::default())
             .virtual_rows(
                 n,
                 kit::row_h(),
                 move |s: &State, i: usize| Cow::Owned(s.list_id(src, i)),
                 move |s: &State, i: usize| {
-                    let load_art = visible_row_window(key, 4, 16).contains(&i);
-                    s.with_list_track(src, i, |t| kit::built_under(under, || kit::track_row_lazy(s, t, i + 1, src, load_art)))
+                    s.with_list_track(src, i, |t| kit::built_under(under, || kit::track_row_lazy(s, t, i + 1, src, true)))
                         .unwrap_or_else(|| el().h(kit::row_h()))
                 },
             )

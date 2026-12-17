@@ -618,6 +618,7 @@ fn overview(s: &State, w: f32) -> El {
             Station::Collection,
             collection_wave_hsl(s),
             64.0,
+            true,
         );
         let liked_head = row()
             .key("lib-ov-liked-h")
@@ -1692,18 +1693,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
     let tracks_slice = s.library.tracks.get().filter(|v| !v.is_empty());
     if let Some(tracks) = tracks_slice {
         let total_secs: u64 = tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
-        let count_str = match lang {
-            Lang::Ru => {
-                let n = tracks.len();
-                let word = match (n % 10, n % 100) {
-                    (1, x) if x != 11 => "трек",
-                    (2..=4, x) if !(12..=14).contains(&x) => "трека",
-                    _ => "треков",
-                };
-                format!("{} {word}", crate::i18n::group_digits(n as u64))
-            }
-            Lang::En => lang.tracks(tracks.len()),
-        };
+        let count_str = lang.tracks(tracks.len());
         let summary = if total_secs >= 60 {
             format!("{count_str} · {}", format_listen_hours(total_secs, lang))
         } else {
@@ -2230,13 +2220,14 @@ pub(super) fn library(s: &State, w: f32) -> El {
                         .key(key)
                         .w_full()
                         .no_scroll_anchor()
+                        .motion(rune::Spring::NONE)
                         .growth(GrowthSpec::default())
                         .virtual_rows(
                             n,
                             72.0,
                             move |_s: &State, i: usize| Cow::Owned(format!("m-pl-k-{i}")),
                             move |s: &State, i: usize| {
-                                let load = visible_row_window(key, 4, 16).contains(&i);
+                                let load = true;
                                 match shown.get(i).and_then(|&idx| list.get(idx)) {
                                     Some(pl) => mobile_playlist_row(s, pl, i, load),
                                     None => el().h(72.0),

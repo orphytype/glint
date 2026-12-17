@@ -296,21 +296,17 @@ impl State {
         self.settings.mini_style = style;
         self.mark_settings_dirty();
         if let Some(win) = &self.mini_win {
+            let sz = style.size();
             if self.mini_open {
-                // A resize on the visible window lands bigger than asked (the frame borders
-                // are added to the client area), leaving empty space under the content.
-                // Closing first makes the resize land at the exact style size, as on open.
+                // Resize in place without tearing down the HWND/GPU surface mid-event;
+                // Rune #8288 keeps exact borderless content dimensions on Windows.
                 let pos = win.placement().map(|p| p.position);
-                win.close();
-                win.resize_instant(style.size());
+                win.resize_instant(sz);
                 if let Some(pos) = pos {
-                    win.set_position(crate::desktop::place::clamp_pos(pos, style.size()));
+                    win.set_position(crate::desktop::place::clamp_pos(pos, sz));
                 }
-                win.open();
-                #[cfg(windows)]
-                crate::desktop::resize::install_mini_clamp(win);
             } else {
-                win.resize_instant(style.size());
+                win.resize_instant(sz);
             }
         }
         self.mini_sync_key = 0;

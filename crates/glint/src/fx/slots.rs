@@ -255,7 +255,7 @@ impl Gfx {
                     u.p0 = [refr * k, s.edge * k, chroma, sigma];
                     u.p1 = [0.0, sat, 0.0, s.ambient];
                     u.p2 = [s.spec, s.spec_exp, s.rim, s.rim_w];
-                    u.p3 = [0.0, 1.0 - hide, -0.9, 2.0];
+                    u.p3 = [region.map_or(0.0, |r| r.levels as f32), 1.0 - hide, -0.9, 2.0];
                     u.p4 = [0.0, 0.0, 0.0, 0.0];
                     u.tint = rgb4(glass_tint, tint.clamp(0.0, 0.95));
                     u.ink = rgb4(ctx.ink, 0.0);
@@ -273,6 +273,7 @@ impl Gfx {
                         u.region = r.rect;
                     }
                     u.p0 = [if d[0] < 0.0 { d[0] } else { d[0] * k }, d[1] * k, d[2] * k, d[3]];
+                    u.p3[0] = region.map_or(0.0, |r| r.levels as f32);
                     u.tint = rgb4(ctx.canvas, 1.0);
                     let u = gpu.stage(ctx.device, &u);
                     let tag = pyramid_tag(n as u32, region.is_some());
@@ -370,7 +371,7 @@ impl Gfx {
                         job.region = Some(r);
                         job.tag = snap_tag;
                         job.shared = true;
-                        gpu.patch_region(job.u, r.rect);
+                        gpu.patch_region(job.u, r.rect, r.levels);
                     }
                 }
             }

@@ -3,7 +3,8 @@
 // staying cheap (4 taps on integer levels, 8 when interpolating between adjacent mips).
 
 fn bicubic_level(t: texture_2d<f32>, ruv: vec2<f32>, mip: u32) -> vec3<f32> {
-    let dims = max(vec2<f32>(textureDimensions(t, i32(mip))), vec2<f32>(1.0));
+    let dims0 = textureDimensions(t, 0);
+    let dims = max(vec2<f32>(dims0 >> vec2<u32>(mip)), vec2<f32>(1.0));
     let inv = 1.0 / dims;
     let tc = ruv * dims - 0.5;
     let i = floor(tc);
@@ -38,7 +39,9 @@ fn bicubic_level(t: texture_2d<f32>, ruv: vec2<f32>, mip: u32) -> vec3<f32> {
 // The backdrop blurred by about `sigma` pixels, at pass position `p`.
 fn blurred(t: texture_2d<f32>, p: vec2<f32>, sigma: f32) -> vec3<f32> {
     let ruv = clamp((p - u.region.xy) / max(u.region.zw - u.region.xy, vec2<f32>(1.0)), vec2<f32>(0.0), vec2<f32>(1.0));
-    let max_mip = max(textureNumLevels(t), 1u) - 1u;
+    let dims0 = textureDimensions(t, 0);
+    let auto_max = u32(floor(log2(max(f32(min(dims0.x, dims0.y)), 1.0))));
+    let max_mip = select(max(u32(u.p3.x), 1u) - 1u, auto_max, u.p3.x < 0.5);
     let l = clamp(log2(max(sigma / 1.58, 1.0)), 0.0, f32(max_mip));
     let lo = u32(floor(l));
     let frac = l - f32(lo);

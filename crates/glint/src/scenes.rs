@@ -393,20 +393,22 @@ fn nowplaying_wave(s: &mut State) {
 /// The player over a picture of the user's own (a made-up dusk sky), with `effect` over it.
 fn backdrop_scene(s: &mut State, effect: u8) {
     nowplaying(s);
-    let img = image::RgbaImage::from_fn(640, 400, |x, y| {
-        let (u, v) = (x as f32 / 640.0, y as f32 / 400.0);
-        let sun = (-((u - 0.68).powi(2) + (v - 0.55).powi(2)) / 0.01).exp();
-        let hill = if v > 0.72 + 0.06 * (u * 9.0).sin() { 0.25 } else { 1.0 };
-        let r = ((0.20 + 0.75 * v + sun) * hill).min(1.0);
-        let g = ((0.18 + 0.35 * v + 0.8 * sun) * hill).min(1.0);
-        let b = ((0.55 - 0.3 * v + 0.3 * sun) * hill).min(1.0);
-        image::Rgba([(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255])
-    });
-    let mut png = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut png, image::ImageFormat::Png).expect("a picture in memory");
+    let (w, h) = (640u32, 400u32);
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            let sun = (-((u - 0.68).powi(2) + (v - 0.55).powi(2)) / 0.01).exp();
+            let hill = if v > 0.72 + 0.06 * (u * 9.0).sin() { 0.25 } else { 1.0 };
+            let r = ((0.20 + 0.75 * v + sun) * hill).min(1.0);
+            let g = ((0.18 + 0.35 * v + 0.8 * sun) * hill).min(1.0);
+            let b = ((0.55 - 0.3 * v + 0.3 * sun) * hill).min(1.0);
+            rgba.extend_from_slice(&[(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255]);
+        }
+    }
     s.settings.backdrop = crate::store::BackdropLook { on: true, rev: 1, blur: 0.25, dim: 0.3, effect };
     s.backdrop_rev = Some(1);
-    s.backdrop = crate::backdrop::build(&png.into_inner()).map(Arc::new);
+    s.backdrop = crate::backdrop::build_rgba(w, h, rgba).map(Arc::new);
 }
 
 fn nowplaying_backdrop(s: &mut State) {

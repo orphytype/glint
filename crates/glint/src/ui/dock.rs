@@ -1542,7 +1542,8 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
         }
 
         let bar_r = super::ds::dock_r();
-        let bar_bg = if light { th::rgba(0xf7f7fa, 0.24 * card_vis) } else { th::rgba(0x0b0c10, 0.24 * card_vis) };
+        let bg_a = if in_np_tab { 0.36 } else { 0.24 };
+        let bar_bg = if light { th::rgba(0xf7f7fa, bg_a * card_vis) } else { th::rgba(0x0b0c10, bg_a * card_vis) };
         let bar_tint = super::blobs::cover_tint(s.palette.wave, light, (if light { 0.07 } else { 0.16 }) * card_vis);
         let bar_rim = th::sheet_border(card_vis);
 

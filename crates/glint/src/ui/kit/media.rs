@@ -336,7 +336,6 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
         .gap(1.0)
         .justify_center()
         .corners(if more.is_some() { [wave_r, 0.0, 0.0, wave_r] } else { [wave_r; 4] })
-        .continuous_corners()
         .cursor(Cursor::Pointer)
         .hov(veil(0.04 * a))
         .press(veil(0.10 * a))
@@ -364,7 +363,7 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
         .h(58.0)
         .items_center()
         .radius(wave_r)
-        .continuous_corners()
+        .clip_rounded(wave_r)
         .border(1.0, th::fade(th::glass_border(), a))
         .transition(Transition::none())
         .on_hover_change(move |s: &mut State, over: bool, _tx: &mut Tx| {
@@ -375,7 +374,7 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
             }
         })
         .child(blobs::ribbon_alpha(format!("{key}-ribbon"), seed, s.palette.wave, hovered, on, wave_r, a))
-        .children(fx::ribbon_ready().then(|| el().absolute(0.0, 0.0).w_full().h_full().radius(wave_r).continuous_corners().fill(th::bg().alpha(0.32 * a))))
+        .children(fx::ribbon_ready().then(|| el().absolute(0.0, 0.0).w_full().h_full().radius(wave_r).fill(th::bg().alpha(0.32 * a))))
         .child(go);
     if let Some(choices) = more {
         let anchor = format!("{key}-more");
@@ -391,7 +390,6 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
                 .w(44.0)
                 .h_full()
                 .corners([0.0, wave_r, wave_r, 0.0])
-                .continuous_corners()
                 .center()
                 .cursor(Cursor::Pointer)
                 .hov(veil(0.06 * a))
@@ -410,10 +408,11 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
 /// Full-width centered My Wave shader banner for Collection and Artist pages, using the same
 /// GPU ribbon shader as Now Playing's wave card tinted with a custom HSL color.
 pub fn wave_banner_mobile(s: &State, key: &str, caption: &str, name: &str, station: Station, wave_hsl: [f32; 3]) -> El {
-    wave_banner_h(s, key, caption, name, station, wave_hsl, 64.0)
+    wave_banner_h(s, key, caption, name, station, wave_hsl, 64.0, true)
 }
 
-pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: Station, wave_hsl: [f32; 3], h: f32) -> El {
+#[expect(clippy::too_many_arguments, reason = "explicit caption, title, route and visual inputs for the wave banner")]
+pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: Station, wave_hsl: [f32; 3], h: f32, bordered: bool) -> El {
     let playing = matches!(&s.player.source, Source::Wave { preset, .. } if station.is(preset)) && s.current().is_some();
     let on = playing && s.player.playing;
     let st_kind = match &station {
@@ -434,15 +433,17 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
         icon(if on { &icons::PAUSE } else { &icons::PLAY }, 14.0).color(th::rgb(0xffffff))
     };
     let banner_r = (h * 0.34).clamp(16.0, 22.0);
-    el().key(key.to_owned())
+    let mut banner = el().key(key.to_owned())
         .role("button")
         .label(caption)
         .w_full()
         .h(h)
         .radius(banner_r)
-        .continuous_corners()
-        .border(1.0, th::glass_border())
-        .cursor(Cursor::Pointer)
+        .clip_rounded(banner_r);
+    if bordered {
+        banner = banner.border(1.0, th::glass_border());
+    }
+    banner.cursor(Cursor::Pointer)
         .transition(Transition::none())
         .on_hover_change(move |s: &mut State, over: bool, _tx: &mut Tx| {
             if over {
@@ -460,7 +461,7 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
             }
         })
         .child(blobs::ribbon_alpha(format!("{key}-ribbon"), seed, wave_hsl, hovered, animate, banner_r, 1.0))
-        .children(fx::ribbon_ready().then(|| el().absolute(0.0, 0.0).w_full().h_full().radius(banner_r).continuous_corners().fill(th::rgba(0x000000, 0.24))))
+        .children(fx::ribbon_ready().then(|| el().absolute(0.0, 0.0).w_full().h_full().radius(banner_r).fill(th::rgba(0x000000, 0.24))))
         .child(
             col()
                 .absolute(0.0, 0.0)

@@ -55,7 +55,7 @@ impl State {
     pub fn set_search_tab(&mut self, tab: SearchTab) {
         if self.search.tab != tab {
             self.art.bump_page();
-            self.art_trim_at = Some(self.now + 1.2);
+            self.art_trim_at = Some(self.now + 0.35);
         }
         self.search.tab = tab;
         self.fetch_search_kind();

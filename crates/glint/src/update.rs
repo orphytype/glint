@@ -21,8 +21,10 @@ pub enum Ui {
         verifying: bool,
     },
     /// Already downloaded, verified, and prewarmed: clicking restarts into it immediately.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     Ready(ReleaseInfo),
     /// The replacement build is swapping in; Glint is quitting.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     Installing,
     Failed(S),
 }
@@ -280,7 +282,7 @@ pub use desktop::Updater;
 mod mobile {
     use std::time::{Duration, Instant};
 
-    use glint_update::{Asset, Method, Release, ReleaseInfo};
+    use glint_update::{Asset, Release, ReleaseInfo};
     use rune::Tx;
 
     use super::Ui;

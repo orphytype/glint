@@ -173,11 +173,11 @@ fn stepped_opacity(delta: isize, hover: bool, user_scrolling: bool) -> f32 {
             }
         } else {
             match delta {
-                1 => 0.44,
-                2 => 0.28,
-                3 => 0.18,
-                4 => 0.11,
-                _ => 0.06,
+                1 => 0.48,
+                2 => 0.32,
+                3 => 0.20,
+                4 => 0.12,
+                _ => 0.07,
             }
         }
     } else if hover {
@@ -307,8 +307,14 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
         Load::Ready(l) if !l.has_words() => notice(p, x, w, h, Ill::Mic, S::NoLyrics.get(lang)),
         Load::Ready(l) => {
             let active = if l.synced { s.lyrics.active } else { None };
-            let vp_h = h * (2.0 * (1.0 - REST));
-            let vp_top = h * REST - vp_h * 0.5;
+            let (vp_top, vp_h) = if kit::is_mobile() {
+                let top = kit::safe_top() + 58.0;
+                let bot = kit::MOBILE_BAR_H + kit::safe_bottom() + 20.0;
+                (top, (h - top - bot).max(160.0))
+            } else {
+                let vh = h * (2.0 * (1.0 - REST));
+                (h * REST - vh * 0.5, vh)
+            };
             let pos = s.lyric_ms();
             let look = s.settings.lyric_look;
             // Scale lyric typography smoothly with the lyrics panel width and window height so

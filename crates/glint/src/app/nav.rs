@@ -114,7 +114,7 @@ impl State {
             self.reset_scroll(&page);
             self.page = page.clone();
             self.kick_page_transition(dir);
-            self.art_trim_at = Some(self.now + 0.5);
+            self.art_trim_at = Some(self.now + 0.25);
             self.enter(page);
         }
     }
@@ -245,7 +245,7 @@ impl State {
         crate::diag_log::event("nav", &format!("page={kind}"));
         self.log_mem(&format!("nav:{kind}"));
         self.art.bump_page();
-        self.art_trim_at = Some(self.now + 0.5);
+        self.art_trim_at = Some(self.now + 0.25);
         match page {
             Page::Library => self.load_library_tab(self.library.tab),
             Page::Album(id) => self.open_album(&id),

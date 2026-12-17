@@ -12,7 +12,7 @@ use crate::app::State;
 use crate::i18n::S;
 
 /// The longest side the picture is kept at: sharp on a desktop window while keeping RAM low.
-const MAX_SIDE: u32 = 1440;
+const MAX_SIDE: u32 = 960;
 /// The effects that can be laid over it, in the order Settings lists them.
 pub const EFFECTS: [S; 6] = [S::BdNone, S::BdDither, S::BdGrain, S::BdPixels, S::BdHalftone, S::BdLines];
 
@@ -35,26 +35,33 @@ impl Image {
 
 /// Decodes `bytes` and builds a mipmap chain for the GPU shaders.
 pub fn build(bytes: &[u8]) -> Option<Image> {
+    // The source keeps RUNE's default budget: the picture behind the player is often a photo of
+    // several thousand pixels, and only the copy on the GPU is small.
+    let (width, height, base) =
+        rune::image::raster_rgba_contain(bytes, MAX_SIDE, MAX_SIDE, rune::image::ImageLimits::new()).ok()?;
+    build_rgba(width, height, base)
+}
+
+/// Builds the chain from pixels already in hand: the picture, then every halving of it down to a
+/// texel, each one averaged in linear light so the stage can sample any level without banding.
+pub fn build_rgba(width: u32, height: u32, base: Vec<u8>) -> Option<Image> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let max_side = MAX_SIDE;
-    let img = image::load_from_memory(bytes).ok()?;
-    let img = if img.width().max(img.height()) > max_side { img.resize(max_side, max_side, image::imageops::FilterType::Triangle) } else { img };
-    let mut cur = img.to_rgba8();
-    let (width, height) = cur.dimensions();
-    if width == 0 || height == 0 {
+    if width == 0 || height == 0 || base.len() < (width as usize * height as usize * 4) {
         return None;
     }
     let pixels = rune::Pixels::new();
+    pixels.set(width, height, base.clone());
     let mut levels = Vec::new();
-    pixels.set(width, height, cur.as_raw().clone());
+    let (mut w, mut h, mut cur) = (width, height, base);
     loop {
-        let (w, h) = cur.dimensions();
-        let next = (w > 1 || h > 1).then(|| image::imageops::resize(&cur, (w / 2).max(1), (h / 2).max(1), image::imageops::FilterType::Triangle));
-        levels.push((w, h, cur.into_raw()));
-        match next {
-            Some(n) => cur = n,
-            None => break,
+        if w <= 1 && h <= 1 {
+            levels.push((w, h, cur));
+            break;
         }
+        let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+        let next = rune::image::downsample_rgba(w, h, &cur, nw, nh).ok()?;
+        levels.push((w, h, cur));
+        (w, h, cur) = (nw, nh, next);
     }
     Some(Image { id: NEXT.fetch_add(1, Ordering::Relaxed), width, height, levels, pixels })
 }

@@ -74,22 +74,25 @@ pub(super) fn queue_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
             })
         },
     );
-    let vp_h = (h - TITLE_H).max(120.0);
+    let mobile = kit::is_mobile();
+    let top_y = if mobile { kit::safe_top() + 58.0 } else { TITLE_H };
+    let bot_res = if mobile { kit::MOBILE_BAR_H + kit::safe_bottom() + 14.0 } else { 0.0 };
+    let vp_h = (h - top_y - bot_res).max(140.0);
+    let top_pad = if mobile { 10.0 } else { QUEUE_TOP };
+    let bot_pad = if mobile { 36.0 } else { (h * 0.48).max(72.0) };
     col()
         .key("np-queue")
-        .absolute(x, TITLE_H)
+        .absolute(x, top_y)
         .w(w)
         .h(vp_h)
         .motion(rune::Spring::NONE)
         .scroll(ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(44.0)
-        // Animate row positions only during track advance or drag reorder so opening Queue for the
-        // first time slides in cleanly without rows jumping.
+        .scroll_edge_fade(if mobile { 32.0 } else { 44.0 })
         .child(
             col()
                 .w_full()
-                .pt(QUEUE_TOP)
-                .pb((h * 0.48).max(72.0))
+                .pt(top_pad)
+                .pb(bot_pad)
                 .animated_changes()
                 .motion(if s.queue_passing.is_some() || s.row_drag.as_ref().is_some_and(|d| d.queue) { th::SLIDE } else { rune::Spring::NONE })
                 .child(rows),
@@ -119,26 +122,49 @@ fn next_heading(s: &State, after: usize) -> El {
     let count_w = rune::text::measure(&count_text, &[], th::SMALL, None).0.ceil();
     let clear_w = rune::text::measure(clear_text, &[], th::SMALL, None).0.ceil();
     let morph_w = count_w.max(clear_w) + 2.0;
-    let morph_clear = row()
-        .key("q-clear")
-        .role("button")
-        .label(clear_text)
-        .h(26.0)
-        .px(8.0)
-        .mr(-8.0)
-        .radius(8.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .hov(th::glass_hover())
-        .glow_press(8.0)
-        .hov_group()
-        .on_press(State::clear_up_next)
-        .child(
-            el().w(morph_w)
-                .h(20.0)
-                .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(count_text, th::SMALL, th::text3()).gop(1.0, 0.0)))
-                .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(clear_text, th::SMALL, th::text()).gop(0.0, 1.0))),
-        );
+    let morph_clear = if kit::is_mobile() {
+        row()
+            .gap(8.0)
+            .items_center()
+            .child(label(count_text, th::SMALL, th::text3()))
+            .child(
+                row()
+                    .key("q-clear")
+                    .role("button")
+                    .label(clear_text)
+                    .h(26.0)
+                    .px(10.0)
+                    .radius(13.0)
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .fill(th::veil(if th::light() { 0.08 } else { 0.12 }))
+                    .hov(th::glass_hover())
+                    .glow_press(13.0)
+                    .on_press(State::clear_up_next)
+                    .child(label(clear_text, th::SMALL, th::text().alpha(0.92))),
+            )
+    } else {
+        row()
+            .key("q-clear")
+            .role("button")
+            .label(clear_text)
+            .h(26.0)
+            .px(8.0)
+            .mr(-8.0)
+            .radius(8.0)
+            .items_center()
+            .cursor(Cursor::Pointer)
+            .hov(th::glass_hover())
+            .glow_press(8.0)
+            .hov_group()
+            .on_press(State::clear_up_next)
+            .child(
+                el().w(morph_w)
+                    .h(20.0)
+                    .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(count_text, th::SMALL, th::text3()).gop(1.0, 0.0)))
+                    .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(clear_text, th::SMALL, th::text()).gop(0.0, 1.0))),
+            )
+    };
     col()
         .key("q-next-h")
         .w_full()

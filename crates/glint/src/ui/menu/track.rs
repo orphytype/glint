@@ -130,7 +130,7 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
 
     // 2. Wave, Download & Dislike (consistent full-width rows on both mobile and desktop)
     group(&mut out);
-    if !(m.player && s.np_open) {
+    if !(m.player && s.np_open && !kit::is_mobile() && !s.settings.stage.card) {
         let station = Station::Track(t.id.clone());
         let name = t.full_title();
         out.push(Entry::Row(row_of("tm-wave", &icons::SPARKLE, S::WaveByTrack.get(lang)).on_press(move |s: &mut State| {

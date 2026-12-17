@@ -22,11 +22,11 @@ pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const PYR_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Frames a texture bind group or blur pyramid is kept after its last draw.
-const BIND_KEEP: u64 = 4;
+const BIND_KEEP: u64 = 2;
 
 /// Initial slot capacity of the shared dynamic uniform buffer (128 * 256 B = 32 KiB, fitting in
 /// a single 64 KiB D3D12 placed buffer allocation).
-const INITIAL_U_SLOTS: usize = 128;
+const INITIAL_U_SLOTS: usize = 64;
 
 /// The one uniform block every shader reads (`common.wgsl`, `U`).
 #[repr(C)]
@@ -275,7 +275,7 @@ impl Gpu {
         queue.on_submitted_work_done(move || {
             done.fetch_add(1, Ordering::Release);
         });
-        let limit = 2;
+        let limit = 1;
         if self.submitted.saturating_sub(self.completed.load(Ordering::Acquire)) > limit {
             let _ = device.poll(wgpu::PollType::Poll);
             for _ in 0..20 {
@@ -341,11 +341,16 @@ impl Gpu {
         }
     }
 
+    /// Returns the mip level count of a live blur pyramid, if present.
+    pub fn pyr_levels(&self, dims: [u32; 2], tag: u8) -> Option<u32> {
+        self.pyrs.get(&(dims[0], dims[1], tag)).map(|p| p.mips.len() as u32)
+    }
+
     /// Moves uniform block `u` into an isolated layer's pass at `origin` in `size` device pixels.
     /// For glass drawn inside an isolated layer, binds `layer_region` (the full-viewport blur
     /// pyramid) so refraction and frosted blur stay intact through every fade, scale, and slide.
     #[expect(clippy::too_many_arguments, reason = "GPU upload passes device/queue + layer rect geometry")]
-    pub fn upload_in_layer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, u: usize, origin: [f32; 2], size: [u32; 2], is_glass: bool, layer_region: Option<[f32; 4]>) -> usize {
+    pub fn upload_in_layer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, u: usize, origin: [f32; 2], size: [u32; 2], is_glass: bool, layer_region: Option<([f32; 4], u32)>) -> usize {
         let mut v = self.shadow.get(u).copied().unwrap_or_default();
         v.rect[0] -= origin[0];
         v.rect[1] -= origin[1];
@@ -355,8 +360,9 @@ impl Gpu {
         v.view[0] = size[0] as f32;
         v.view[1] = size[1] as f32;
         if is_glass {
-            if let Some(reg) = layer_region {
+            if let Some((reg, levels)) = layer_region {
                 v.region = reg;
+                v.p3[0] = levels as f32;
                 if v.p0[3] <= 0.0 {
                     v.p0[3] = 24.0 * v.misc[3].max(1.0);
                 }
@@ -400,9 +406,10 @@ impl Gpu {
 
     /// Updates `u.region` for a previously staged uniform slot so `Veil` jobs can share a
     /// snapshot's full-viewport blur pyramid instead of building a second pyramid.
-    pub fn patch_region(&mut self, slot: usize, rect: [f32; 4]) {
+    pub fn patch_region(&mut self, slot: usize, rect: [f32; 4], levels: u32) {
         if let Some(u) = self.shadow.get_mut(slot) {
             u.region = rect;
+            u.p3[0] = levels as f32;
             let stride = self.ustride as usize;
             let off = slot * stride;
             if off + size_of::<U>() <= self.shadow_bytes.len() {

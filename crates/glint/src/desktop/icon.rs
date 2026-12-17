@@ -5,28 +5,30 @@
 pub const TRAY_PX: u32 = 32;
 
 /// Straight (not premultiplied) RGBA of the app's icon, `size` x `size`: the icon file's 256 px
-/// picture, shrunk with a Lanczos filter. A blank square if the file can't be read.
+/// picture, cut to a square and averaged down in linear light. A blank square if the file can't
+/// be read.
 pub fn app_icon(size: u32) -> Vec<u8> {
-    let decoded = window_icon().and_then(|png| image::load_from_memory_with_format(png, image::ImageFormat::Png).ok());
-    match decoded {
-        Some(img) => image::imageops::resize(&img.into_rgba8(), size, size, image::imageops::FilterType::Lanczos3).into_raw(),
-        None => vec![0; (size * size * 4) as usize],
-    }
+    // The icon file holds a 256 px picture, larger than the tray wants: the budget caps the
+    // result, not the source.
+    window_icon()
+        .and_then(|png| rune::image::raster_rgba_cover(png, size, rune::image::ImageLimits::new()).ok())
+        .unwrap_or_else(|| vec![0; (size * size * 4) as usize])
 }
 
 /// A PNG of a cover (straight RGBA), shrunk so its longest side is at most `max`. The media card
 /// takes an encoded picture, not pixels.
 pub fn cover_png(width: u32, height: u32, rgba: Vec<u8>, max: u32) -> Option<Vec<u8>> {
-    let img = image::RgbaImage::from_raw(width, height, rgba)?;
-    let img = if width.max(height) > max {
+    let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    if rgba.len() < expected {
+        return None;
+    }
+    let (w, h, rgba) = if width.max(height) > max {
         let (w, h) = if width >= height { (max, (height * max / width).max(1)) } else { ((width * max / height).max(1), max) };
-        image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle)
+        (w, h, rune::image::downsample_rgba(width, height, &rgba[..expected], w, h).ok()?)
     } else {
-        img
+        (width, height, rgba)
     };
-    let mut out = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
-    Some(out.into_inner())
+    rune::image::encode_png_rgba8(w, h, &rgba[..(w as usize * h as usize * 4)]).ok()
 }
 
 /// The app's icon file: the light pebble with its glint on a dark tile, at every size Windows asks

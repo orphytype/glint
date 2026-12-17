@@ -15,7 +15,7 @@ pub const COVER_SM: u32 = 100;
 /// Card cover size for grids, shelves, page headers, Stage Home, palettes, and desktop media cards.
 pub const COVER_CARD: u32 = 200;
 /// Large cover size loaded only inside open Now Playing for the active track's hero cover.
-pub const COVER_LG: u32 = 600;
+pub const COVER_LG: u32 = 400;
 /// Default cover size shared by desktop media cards, downloads, and palettes.
 pub const COVER_PX: u32 = COVER_CARD;
 
@@ -181,23 +181,23 @@ pub struct Decoded {
 /// Hard ceiling for offscreen decoded covers while actively scrolling (mounted covers are never
 /// evicted so visible rows never flash or reload).
 fn keep_limits() -> (usize, usize) {
-    (96, 12_000_000)
+    (28, 2_500_000)
 }
 
 /// Warm offscreen cushion retained after scrolling away or changing page so navigating back or
 /// switching tracks never reloads visible covers.
 fn offscreen_limits() -> (usize, usize) {
-    (40, 5_000_000)
+    (6, 600_000)
 }
 
 fn raw_limits() -> (usize, usize) {
-    (160, 4_000_000)
+    (32, 600_000)
 }
 
 /// Protects covers seen in the current or previous view pass (eliminating the race between
 /// `begin_view()` and worker-thread `finish()`), plus covers recently seen on the active page.
 fn is_live(e: &Entry, cur_view: u64, cur_page: u64) -> bool {
-    e.seen_view.saturating_add(1) >= cur_view || (e.page >= cur_page && e.seen_at.elapsed() < Duration::from_secs(10))
+    e.seen_view.saturating_add(1) >= cur_view || (e.page >= cur_page && e.seen_at.elapsed() < Duration::from_secs(2))
 }
 /// Wait before retrying a cover that failed to load, so broken URLs do not spin every frame.
 const FAIL_COOLDOWN: Duration = Duration::from_secs(20);
@@ -438,7 +438,7 @@ impl ArtCache {
             Some(a) => a,
             None => &[],
         };
-        g.trim_raw(6, 192 * 1024, keep_slice);
+        g.trim_raw(2, 64 * 1024, keep_slice);
         if g.map.capacity() > g.map.len() * 2 + 8 {
             g.map.shrink_to_fit();
         }
@@ -588,21 +588,20 @@ impl Default for ArtCache {
     }
 }
 
-/// Decodes a JPEG/PNG/WebP and shrinks it so its longest side is at most `max_side`.
+/// Decodes a JPEG/PNG/WebP and shrinks it so its longest side is at most `max_side`, growing
+/// nothing: a cover smaller than that keeps its own size.
 pub fn decode(bytes: &[u8], max_side: u32) -> Option<Decoded> {
-    let img = image::load_from_memory(bytes).ok()?;
-    let img = if img.width().max(img.height()) > max_side { img.resize(max_side, max_side, image::imageops::FilterType::Triangle) } else { img };
-    let rgba = img.to_rgba8();
-    Some(Decoded { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() })
+    // RUNE's default budget bounds the source, which matters: covers are often a few thousand
+    // pixels wide, and the JPEG decoder shrinks them on the way out instead of in memory after.
+    let (width, height, rgba) =
+        rune::image::raster_rgba_contain(bytes, max_side, max_side, rune::image::ImageLimits::new()).ok()?;
+    Some(Decoded { width, height, rgba })
 }
 
 pub fn encode_png(image: &Decoded) -> Option<Vec<u8>> {
-    use image::ImageEncoder as _;
     let expected = (image.width as usize).checked_mul(image.height as usize)?.checked_mul(4)?;
     if image.rgba.len() < expected {
         return None;
     }
-    let mut out = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut out).write_image(&image.rgba[..expected], image.width, image.height, image::ExtendedColorType::Rgba8).ok()?;
-    Some(out)
+    rune::image::encode_png_rgba8(image.width, image.height, &image.rgba[..expected]).ok()
 }

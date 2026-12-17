@@ -443,7 +443,7 @@ pub fn ribbon(key: impl Into<String>, seed: f32, hsl: [f32; 3], hovered: bool, o
 pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 3], hovered: bool, on: bool, radius: f32, alpha: f32) -> El {
     let key: String = key.into();
     let a = alpha.clamp(0.0, 1.0);
-    let base = el().key(key).absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().transition(Transition::none());
+    let base = el().key(key).absolute(0.0, 0.0).w_full().h_full().radius(radius).transition(Transition::none());
     if a <= 0.002 {
         return base;
     }

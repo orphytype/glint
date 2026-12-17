@@ -291,8 +291,8 @@ impl Gfx {
         let active_screen = st.active_screen();
         let audio_live = active_screen && !reduced && summary.audio_reactive && (self.smooth.level > 0.002 || self.smooth.beat > 0.01 || self.smooth.stirring());
         let want_tick = active_screen && (summary.moving || summary.ribbon_moving || summary.morph_moving || audio_live || art_fading);
-        // Cap compositor procedural animations at 90 Hz whenever the window is visible (focused or unfocused).
-        let tick_us = 11_111;
+        // Run procedural shaders at 60 Hz when focused and 30 Hz when unfocused (paused when minimized/hidden via `active_screen`).
+        let tick_us = if st.window_focused { 16_667 } else { 33_333 };
         TICK_STEP_US.store(tick_us, Ordering::Relaxed);
         let armed = TICK_ARMED.swap(false, Ordering::Relaxed);
         WANTS_TICK.store(want_tick, Ordering::Relaxed);
@@ -372,7 +372,8 @@ impl Gfx {
                         && gpu.ensure_layer_pipe(device, s.format, job.pipe)
                     {
                         let fb = (job.pipe == Pipe::Glass).then(|| gpu.full_pyr_for(pass_size)).flatten();
-                        let u = gpu.upload_in_layer(device, queue, job.u, s.origin, s.size, job.pipe == Pipe::Glass, fb.map(|(_, rect, _)| rect));
+                        let fb_reg = fb.map(|(dims, rect, tag)| (rect, gpu.pyr_levels(dims, tag).unwrap_or(1)));
+                        let u = gpu.upload_in_layer(device, queue, job.u, s.origin, s.size, job.pipe == Pipe::Glass, fb_reg);
                         let b = Binds { bd: None, pyr: fb.map(|(dims, _, _)| dims), tag: fb.map_or(job.tag, |(_, _, tag)| tag) };
                         gpu.draw(device, pass, s.format, job.pipe, u, b);
                     }
@@ -417,7 +418,7 @@ impl Gfx {
         // even while Home's wave shader animates continuously (pages drawn this frame stay intact).
         let evict_gen = f.rt.state.art_evict_gen;
         let moving = f.rt.state.menu_moving() || f.rt.state.is_resizing();
-        if !moving && (evict_gen != self.last_art_evict_gen || f.rt.clock - self.last_atlas_rest >= 10.0) {
+        if !moving && (evict_gen != self.last_art_evict_gen || f.rt.clock - self.last_atlas_rest >= 8.0) {
             f.rt.images.rest();
             f.rt.text.rest();
             self.last_art_evict_gen = evict_gen;

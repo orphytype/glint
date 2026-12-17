@@ -38,8 +38,8 @@ bytemuck.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-swash = { version = "0.2", default-features = false, features = ["scale", "render"] }
+# `std` also turns on `zeno/std`, without which its float helpers do not compile.
+swash = { version = "0.2", default-features = false, features = ["std", "scale", "render"] }
 procwatch = { workspace = true, features = ["alloc-sites"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
@@ -56,9 +56,9 @@ ndk-context = "0.1"
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# MPRIS (the media keys and the desktop's "now playing" card) and the portal's colour scheme, over
-# the session bus. RUNE's tray already brings zbus 6 in with these features, so this adds nothing.
-zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
+# MPRIS (the media keys and the desktop's "now playing" card) over the session bus, through RUNE's
+# own D-Bus client: the same one RUNE's tray and menus use.
+rune-dbus.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The media keys and the "Now Playing" card of Control Center (MediaPlayer's remote commands and

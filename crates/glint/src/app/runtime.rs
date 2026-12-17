@@ -140,7 +140,7 @@ impl State {
         }
         if !open {
             // Drop Now Playing's 600x600 hero texture shortly after the collapse spring finishes.
-            self.art_trim_at = Some(self.now + 0.4);
+            self.art_trim_at = Some(self.now + 0.25);
         }
         if self.settings.reduce_motion {
             self.np = super::Pop { t: if open { 1.0 } else { 0.0 }, v: 0.0 };
@@ -455,8 +455,7 @@ impl State {
         if self.page != Page::Home || self.np_open {
             crate::ui::blobs::clear_cache();
         }
-        if evicted && self.now - self.ws_trimmed_at >= 18.0 {
-            crate::diag_log::trim_working_set();
+        if evicted && self.now - self.ws_trimmed_at >= 10.0 && crate::diag_log::trim_working_set_if_above(30 << 20) {
             self.ws_trimmed_at = self.now;
         }
         self.art_trim_at = None;

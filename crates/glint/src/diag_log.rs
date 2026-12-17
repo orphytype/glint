@@ -305,6 +305,36 @@ pub fn trim_working_set() {
     }
 }
 
+/// Trims cold pages from the Windows working set only when `WorkingSetSize` exceeds
+/// `threshold_bytes`, keeping steady-state RAM near 20-30 MiB without sawtooth thrashing.
+pub fn trim_working_set_if_above(threshold_bytes: usize) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::ProcessStatus::{K32EmptyWorkingSet, K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        // SAFETY: PROCESS_MEMORY_COUNTERS_EX is a plain C struct of integers; all-zero is valid.
+        let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
+        counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+        // SAFETY: GetCurrentProcess takes no pointers and always returns a valid pseudo-handle.
+        let proc = unsafe { GetCurrentProcess() };
+        // SAFETY: counters is live with cb set to its size, and proc is a valid handle.
+        let ok = unsafe { K32GetProcessMemoryInfo(proc, (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast(), counters.cb) };
+        if ok != 0 && counters.WorkingSetSize > threshold_bytes {
+            // SAFETY: proc is the current-process pseudo-handle returned by GetCurrentProcess.
+            unsafe {
+                let _ = K32EmptyWorkingSet(proc);
+            }
+            return true;
+        }
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = threshold_bytes;
+        false
+    }
+}
+
 #[cfg(windows)]
 fn sample_process_memory() -> String {
     use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_PRIVATE, MEMORY_BASIC_INFORMATION, PAGE_WRITECOMBINE, VirtualQuery};

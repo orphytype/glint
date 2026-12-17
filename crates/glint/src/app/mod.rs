@@ -571,7 +571,7 @@ impl State {
             boot_playback_done: headless,
             downloads_gen: 0,
             deleted_downloads: HashSet::new(),
-            art_trim_at: Some(3.5),
+            art_trim_at: Some(1.5),
             art_trimmed_at: 0.0,
             art_evict_gen: 0,
             pipes_gen_seen: 0,

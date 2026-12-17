@@ -31,6 +31,7 @@ pub use media::{
 pub use rows::{ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, row_h, track_bones, track_fields, track_list_header, track_row, track_row_lazy};
 
 pub const TITLE_H: f32 = 52.0;
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub const CAPTION_H: f32 = TITLE_H;
 pub const STAGE_R: f32 = 18.0;
 pub const RAIL_W: f32 = 60.0;

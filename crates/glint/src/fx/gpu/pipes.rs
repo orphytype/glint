@@ -54,7 +54,7 @@ impl Pipe {
     }
 
     fn module_key(self) -> Pipe {
-        if self.is_down() { Pipe::Down0 } else { self }
+        self
     }
 
     /// Pipelines that copy instead of blending over the frame.
@@ -74,8 +74,11 @@ fn shader_source(pipe: Pipe) -> String {
     const BLUR: &str = include_str!("../../shaders/blur.wgsl");
     const NOISE: &str = include_str!("../../shaders/noise.wgsl");
     const SHAPE_HELPERS: &str = include_str!("../../shaders/shape_helpers.wgsl");
-    if pipe.is_down() {
-        return format!("{COMMON}\n{}", include_str!("../../shaders/down.wgsl"));
+    if pipe == Pipe::Down0 {
+        return include_str!("../../shaders/down0.wgsl").to_owned();
+    }
+    if pipe == Pipe::Down {
+        return include_str!("../../shaders/down.wgsl").to_owned();
     }
     let body = match pipe {
         Pipe::Field => include_str!("../../shaders/field.wgsl"),
@@ -188,7 +191,7 @@ impl Gpu {
                     let module = match &cached_module {
                         Some((k, m)) if *k == mod_key => m,
                         _ => {
-                            let label = if pipe.is_down() { "glint down" } else { pipe.entry() };
+                            let label = match pipe { Pipe::Down0 => "glint down0", Pipe::Down => "glint down", _ => pipe.entry() };
                             let m = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(shader_source(pipe).into()) });
                             &cached_module.insert((mod_key, m)).1
                         }
@@ -206,7 +209,7 @@ impl Gpu {
         }
         // Build lazily on up to 2 worker threads so startup shaders compile concurrently while
         // keeping peak DXC/FXC driver heap low.
-        let max_threads = if jobs.len() >= 2 { 2 } else { 1 };
+        let max_threads = 1;
         let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).clamp(1, max_threads).min(jobs.len());
         let mut chunks: Vec<Vec<(wgpu::TextureFormat, Pipe)>> = vec![Vec::new(); threads];
         for (i, job) in jobs.drain(..).enumerate() {
@@ -223,7 +226,7 @@ impl Gpu {
                     let module = match &cached_module {
                         Some((k, m)) if *k == mod_key => m,
                         _ => {
-                            let label = if pipe.is_down() { "glint down" } else { pipe.entry() };
+                            let label = match pipe { Pipe::Down0 => "glint down0", Pipe::Down => "glint down", _ => pipe.entry() };
                             let m = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(shader_source(pipe).into()) });
                             &cached_module.insert((mod_key, m)).1
                         }

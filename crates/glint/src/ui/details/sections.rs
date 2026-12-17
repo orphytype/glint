@@ -127,10 +127,10 @@ fn listeners(s: &State, width: f32) -> Option<El> {
         .w(width)
         .gap(6.0)
         .child(label(S::ListenersMonth.get(lang).to_owned(), th::BODY_M, th::text2()))
-        .child(label(crate::i18n::group_digits(n), th::RELEASE, th::text()).key("sheet-listeners-n"));
+        .child(label(crate::i18n::group_digits(n, lang), th::RELEASE, th::text()).key("sheet-listeners-n"));
     if let Some(d) = s.detail.listeners_delta.filter(|d| *d != 0) {
         let (ink, rest) = if d > 0 { (th::rgb(UP), S::ListenersMore) } else { (th::rgb(DOWN), S::ListenersFewer) };
-        let num = crate::i18n::group_digits(d.unsigned_abs());
+        let num = crate::i18n::group_digits(d.unsigned_abs(), lang);
         let mut line = row().w(width).gap(4.0).flex_wrap();
         let by = S::ListenersBy.get(lang);
         if !by.is_empty() {
@@ -275,7 +275,7 @@ fn page_facts(s: &State, width: f32) -> Option<El> {
         facts.push((name.get(lang), d.labels.join(", ")));
     }
     if let Some(n) = d.likes {
-        facts.push((S::LikesCount.get(lang), crate::i18n::group_digits(n)));
+        facts.push((S::LikesCount.get(lang), crate::i18n::group_digits(n, lang)));
     }
     if facts.is_empty() {
         return None;

@@ -18,9 +18,14 @@ pub type Result<T> = std::result::Result<T, ym_api::Error>;
 pub fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
     RT.get_or_init(|| {
-        let cap = 4;
-        let workers = std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(2, cap);
-        tokio::runtime::Builder::new_multi_thread().worker_threads(workers).enable_all().thread_name("glint-net").build().expect("tokio runtime")
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(4)
+            .thread_stack_size(512 * 1024)
+            .enable_all()
+            .thread_name("glint-net")
+            .build()
+            .expect("tokio runtime")
     })
 }
 
@@ -453,16 +458,13 @@ fn local_codec(path: &std::path::Path, ext: &str) -> AudioCodec {
 
 fn limiter() -> &'static Semaphore {
     static S: OnceLock<Semaphore> = OnceLock::new();
-    S.get_or_init(|| Semaphore::new(6))
+    S.get_or_init(|| Semaphore::new(3))
 }
 
 /// Limits concurrent disk reads and image decodes so fast scrolling never floods weak CPUs or HDDs.
 pub fn decode_limiter() -> &'static Semaphore {
     static S: OnceLock<Semaphore> = OnceLock::new();
-    S.get_or_init(|| {
-        let n = std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(2, 4);
-        Semaphore::new(n)
-    })
+    S.get_or_init(|| Semaphore::new(1))
 }
 
 fn no_session() -> ym_api::Error {
