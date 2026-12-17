@@ -18,12 +18,17 @@ pub fn cover_border() -> Color {
     if th::light() { th::rgba(0x000000, 0.085) } else { th::rgba(0xffffff, 0.11) }
 }
 
+// An opaque cover hides the entire placeholder. Skip that extra rounded fill on mobile.
+fn cover_base(base: El, ready: bool) -> El {
+    if cfg!(target_os = "android") && ready { base } else { base.fill(veil(0.06)) }
+}
+
 fn cover_px(s: &State, template: Option<&str>, px: u32, pt: f32, radius: f32) -> El {
-    let base = el().w(pt).h(pt).radius(radius).continuous_corners().fill(veil(0.06)).transition(Transition::none());
+    let base = el().w(pt).h(pt).radius(radius).continuous_corners().transition(Transition::none());
     let edge = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, cover_border());
     match State::cover_key_px(template, px) {
-        Some(key) => base.child(picture(s, &key, "img", [radius; 4])).child(edge),
-        None => base.center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge),
+        Some(key) => cover_base(base, cfg!(target_os = "android") && s.art.ready(&key)).child(picture(s, &key, "img", [radius; 4])).child(edge),
+        None => base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge),
     }
 }
 
@@ -77,10 +82,10 @@ pub fn wheel_art(s: &State, template: Option<&str>, pt: f32, radius: f32) -> El 
 
 /// Borderless cover tile for collages framed by one outer border.
 pub fn cover_tile(s: &State, template: Option<&str>, pt: f32, corners: [f32; 4]) -> El {
-    let base = el().w(pt).h(pt).corners(corners).continuous_corners().fill(veil(0.06)).transition(Transition::none());
+    let base = el().w(pt).h(pt).corners(corners).continuous_corners().transition(Transition::none());
     match State::cover_key(template) {
-        Some(key) => base.child(picture(s, &key, "img", corners)),
-        None => base.center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())),
+        Some(key) => cover_base(base, cfg!(target_os = "android") && s.art.ready(&key)).child(picture(s, &key, "img", corners)),
+        None => base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())),
     }
 }
 
@@ -97,13 +102,15 @@ pub fn picture_url(s: &State, url: &str, radius: f32) -> El {
 /// Renders immediately with `Transition::none()` when ready so opening/closing Now Playing never
 /// fades the cover in from opacity 0 (no grey blink); falls back to the previous cover while decoding.
 pub fn playing_cover(s: &State, t: &Track, pt: f32, radius: f32, track_key: &str) -> El {
-    let base = el().w(pt).h(pt).radius(radius).continuous_corners().fill(veil(0.06)).transition(Transition::none());
+    let base = el().w(pt).h(pt).radius(radius).continuous_corners().transition(Transition::none());
     let edge = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, cover_border());
     let px = if pt <= 64.0 { crate::art::COVER_SM } else { crate::art::COVER_CARD };
     let Some(key) = State::cover_key_px(t.cover_template(), px) else {
-        return base.center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge);
+        return base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge);
     };
-    let pic = if s.art.ready(&key) {
+    let ready = s.art.ready(&key);
+    let base = cover_base(base, ready);
+    let pic = if ready {
         picture(s, &key, "play", [radius; 4])
     } else {
         let _ = s.art.pixels(&key);
@@ -151,8 +158,8 @@ pub fn playing_cover_lg(s: &State, t: &Track, w: f32, h: f32, corners: [f32; 4],
     } else {
         return base.child(under).center().child(icon(&icons::NOTE, w.min(h) * 0.42).color(th::text3())).children(edge);
     };
-    base.child(under)
-        .child(pic)
+    let base = if cfg!(target_os = "android") && lg_ready { base } else { base.child(under) };
+    base.child(pic)
         .children(edge)
         .child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
 }

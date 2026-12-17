@@ -1095,6 +1095,29 @@ pub(super) fn garden(s: &State, cw: f32, h: f32) -> El {
     root.child(foreground).child(mini_corner)
 }
 
+fn finish_wave_arc(s: &mut State, d: &Drag, pitch: f32, tx: &mut Tx) {
+    let vx = -d.velocity()[0] / pitch;
+    if cfg!(target_os = "android") && d.touch() {
+        // A short flick can tip the nearest card over the midpoint. Longer
+        // swipes cross cards by actual finger travel, even on a fast release.
+        let travel = -d.dx / pitch;
+        let flick = !d.cancelled() && travel.abs() > 0.12 && travel * vx > 0.0 && vx.abs() > 1.0;
+        let extra = if flick { (vx * 0.075).clamp(-0.34, 0.34) } else { 0.0 };
+        s.wave_arc_to = (s.wave_arc + extra).round();
+        let remaining = s.wave_arc_to - s.wave_arc;
+        s.wave_arc_vel = if flick && vx * remaining > 0.0 {
+            vx.signum() * (vx.abs() * 0.5).min(4.0).min(remaining.abs() * 12.0)
+        } else {
+            0.0
+        };
+    } else {
+        let throw = (vx * 0.18).clamp(-3.0, 3.0);
+        s.wave_arc_to = (s.wave_arc + throw).round();
+        s.wave_arc_vel = (vx * 0.65).clamp(-8.0, 8.0);
+    }
+    tx.wake_after(std::time::Duration::from_millis(8));
+}
+
 /// Yandex Music–inspired vertical mobile Home stage: centered bold hero artist, floating cover,
 /// frosted play/title/like control triad, and a horizontal row of glowing colored wave cards
 /// above the icon-only bottom navigation bar.
@@ -1613,6 +1636,9 @@ fn mobile_garden(
         .on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {
                 d.data = s.wave_arc;
+                if cfg!(target_os = "android") && d.touch() {
+                    s.wave_arc_to = s.wave_arc;
+                }
                 s.wave_arc_vel = 0.0;
             }
             Phase::Move => {
@@ -1622,11 +1648,7 @@ fn mobile_garden(
                 s.wave_arc_vel = 0.0;
             }
             Phase::Up => {
-                let vx = -d.velocity()[0] / pitch;
-                let throw = (vx * 0.18).clamp(-3.0, 3.0);
-                s.wave_arc_to = (s.wave_arc + throw).round();
-                s.wave_arc_vel = (vx * 0.65).clamp(-8.0, 8.0);
-                tx.wake_after(std::time::Duration::from_millis(8));
+                finish_wave_arc(s, d, pitch, tx);
             }
         });
 
@@ -1738,6 +1760,9 @@ fn mobile_garden(
                 .on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| match d.phase {
                     Phase::Down => {
                         d.data = s.wave_arc;
+                        if cfg!(target_os = "android") && d.touch() {
+                            s.wave_arc_to = s.wave_arc;
+                        }
                         s.wave_arc_vel = 0.0;
                     }
                     Phase::Move => {
@@ -1750,13 +1775,12 @@ fn mobile_garden(
                     }
                     Phase::Up => {
                         if !d.cancelled() && d.dx.abs() <= 8.0 && d.dy.abs() <= 8.0 {
+                            if cfg!(target_os = "android") && d.touch() {
+                                s.wave_arc_to = s.wave_arc.round();
+                            }
                             start_wave_with(s, &click_id);
                         } else {
-                            let vx = -d.velocity()[0] / pitch;
-                            let throw = (vx * 0.18).clamp(-3.0, 3.0);
-                            s.wave_arc_to = (s.wave_arc + throw).round();
-                            s.wave_arc_vel = (vx * 0.65).clamp(-8.0, 8.0);
-                            tx.wake_after(std::time::Duration::from_millis(8));
+                            finish_wave_arc(s, d, pitch, tx);
                         }
                     }
                 })
