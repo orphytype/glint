@@ -445,6 +445,34 @@ impl State {
         });
     }
 
+    /// Pulls the live mixer position into `player.pos_ms` and `dur_ms`. The frame tick runs this
+    /// every frame, and `sync_desktop` also runs it when it pushes state with no frame coming
+    /// (the app at rest, or the screen locked on Android), so a pause from the notification
+    /// player reports where the track really is, not where the last frame left it.
+    pub fn sync_engine_position(&mut self) {
+        let Some(e) = self.player.engine.as_ref() else { return };
+        let st = e.state();
+        if st.token != Some(self.player.token) || self.scrubbing {
+            return;
+        }
+        let pos = st.position.as_millis() as u64;
+        if let Some((to, at)) = self.player.seek_hold {
+            // A seek is settling: keep showing the target. The seek has landed once the engine
+            // is within 1.5 s of the target, or has played 1.5 s past it while playing, since
+            // no frame may come to notice the timeout below, e.g. on a locked Android phone.
+            let off = pos.abs_diff(to);
+            if off < 1500 || (self.player.playing && pos > to + 1500) || self.now - at > 0.5 {
+                self.player.seek_hold = None;
+            } else {
+                return;
+            }
+        }
+        self.player.pos_ms = pos;
+        if let Some(d) = st.duration {
+            self.player.dur_ms = d.as_millis() as u64;
+        }
+    }
+
     /// Returns true when something the view shows (not a live value) changed.
     pub fn tick_player(&mut self, dt: f32) -> bool {
         let mut changed = false;
@@ -459,23 +487,8 @@ impl State {
             }
             l.end_secs = pos as f64 / 1000.0;
         }
+        self.sync_engine_position();
         if let Some(e) = self.player.engine.as_ref() {
-            let st = e.state();
-            let mut fresh = st.token == Some(self.player.token) && !self.scrubbing;
-            if let Some((to, at)) = self.player.seek_hold {
-                let off = (st.position.as_millis() as i64 - to as i64).abs();
-                if off < 1500 || self.now - at > 0.5 {
-                    self.player.seek_hold = None;
-                } else {
-                    fresh = false;
-                }
-            }
-            if fresh {
-                self.player.pos_ms = st.position.as_millis() as u64;
-                if let Some(d) = st.duration {
-                    self.player.dur_ms = d.as_millis() as u64;
-                }
-            }
             if self.needs_audio_analysis() {
                 if self.now - self.last_fft_at >= 1.0 / 32.0 || self.last_fft_at > self.now {
                     self.last_fft_at = self.now;

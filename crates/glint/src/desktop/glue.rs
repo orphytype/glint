@@ -57,6 +57,9 @@ impl State {
             return;
         }
         self.ensure_desktop();
+        // With no frames coming the player position goes stale, and a push from the
+        // notification would show where the last frame left the track, not where it is.
+        self.sync_engine_position();
         let p = &self.player;
         let window_visible = self.app.as_ref().is_none_or(rune::AppHandle::is_visible);
         let view = Playback {

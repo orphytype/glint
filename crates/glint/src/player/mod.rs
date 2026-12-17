@@ -288,6 +288,10 @@ impl State {
         if let Some(key) = State::cover_key(track.cover_template()) {
             self.art.pixels(&key);
         }
+        // A track can change while no frame is coming (the app is at rest, or the screen is
+        // locked on Android), so tell the tray and the media card right here. It only sends
+        // what changed since the last push.
+        self.sync_desktop();
     }
 
     pub fn on_audio(&mut self, token: u64, requested: ym_api::Quality, res: net::Result<StreamAudio>, start_ms: u64) {
@@ -552,6 +556,9 @@ impl State {
             }
             Event::DeviceError(m) => self.toast(m),
         }
+        // Engine events can stop playback (the queue ran out, the track failed) while no frame
+        // is coming, and the media card must learn about it right away.
+        self.sync_desktop();
     }
 
     fn handle_end(&mut self) {
