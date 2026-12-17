@@ -1,28 +1,43 @@
-# Builds every download, and publishes them as a GitHub release when a `v*` tag is pushed.
-# Run it by hand (Actions -> Release -> Run workflow) to build without releasing; the
-# files are then attached to the run as artifacts.
-#
-# Tag runs can read the Rust build cache saved on main, but not caches saved by other tags.
-# Only runs on main (via workflow_dispatch) save the cache; tag runs restore it without
-# uploading a cache that future tags cannot reuse.
 name: Release
-# A manual run would otherwise be listed as "Release", next to nothing that says which version it built.
 run-name: Glint ${{ github.ref_name }}
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      windows:
+        description: Build Windows (x64, arm64)
+        type: boolean
+        default: true
+      linux:
+        description: Build Linux (x86_64, aarch64)
+        type: boolean
+        default: true
+      macos:
+        description: Build macOS (universal DMG)
+        type: boolean
+        default: true
+      android:
+        description: Build Android (arm64-v8a APK)
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  KOTLIN_VERSION: "2.5.0"
 
 jobs:
   windows:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.windows }}
     strategy:
       fail-fast: false
       matrix:
@@ -32,15 +47,21 @@ jobs:
           - label: arm64
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Inno Setup
-        run: if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
       - name: Package
+        shell: pwsh
         run: .\scripts\dist-windows.ps1
       - uses: actions/upload-artifact@v7
         with:
@@ -51,6 +72,7 @@ jobs:
           if-no-files-found: error
 
   linux:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.linux }}
     strategy:
       fail-fast: false
       matrix:
@@ -60,18 +82,18 @@ jobs:
           - label: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # Built on Debian 11 (glibc 2.31), so the binary runs on that and anything newer.
+    timeout-minutes: 45
     container: debian:bullseye
     steps:
       - name: System packages
         run: |
-          # Debian 11 is past its support, so its packages now live on the archive mirror.
           sed -i 's|deb.debian.org/debian-security|archive.debian.org/debian-security|g; s|deb.debian.org/debian|archive.debian.org/debian|g; s|security.debian.org|archive.debian.org/debian-security|g' /etc/apt/sources.list
           apt-get -o Acquire::Check-Valid-Until=false update
-          apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates git file dpkg-dev \
+          apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl ca-certificates git file dpkg-dev \
             libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev gnupg cmake perl
       - uses: actions/checkout@v7
-      - name: Rust
+      - name: Install Rust
         run: |
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           "$HOME/.cargo/bin/rustup" toolchain install
@@ -80,10 +102,19 @@ jobs:
         with:
           key: linux-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Packaging tools
+      - name: Cache packaging tools
+        id: pkg-tools
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deb
+            ~/.cargo/bin/cargo-generate-rpm
+          key: linux-pkg-tools-${{ matrix.label }}-v1
+      - name: Install packaging tools
+        if: steps.pkg-tools.outputs.cache-hit != 'true'
         run: |
-          command -v cargo-deb || cargo install cargo-deb --locked
-          command -v cargo-generate-rpm || cargo install cargo-generate-rpm --locked
+          command -v cargo-deb >/dev/null || cargo install cargo-deb --locked
+          command -v cargo-generate-rpm >/dev/null || cargo install cargo-generate-rpm --locked
       - name: Package
         run: scripts/dist-linux.sh
       - uses: actions/upload-artifact@v7
@@ -96,10 +127,10 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
-  # Each architecture builds in its own job with its own cache: one job building both put
-  # both targets in a single cache entry, which kept missing and recompiled everything.
   macos-build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
     runs-on: macos-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -110,7 +141,7 @@ jobs:
             target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v7
-      - name: Rust target
+      - name: Add Rust target
         run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
@@ -125,17 +156,17 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: macos-build
-    # Packaging only: lipo, codesign and hdiutil do not care about the host architecture.
-    # The Intel pool picks the job up while the arm64 pool is overloaded.
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
+    needs: [macos-build]
     runs-on: macos-15-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: macos-*
           path: artifacts
-      - name: Package
+      - name: Package DMG
         run: |
           mkdir -p target/aarch64-apple-darwin/release target/x86_64-apple-darwin/release
           cp artifacts/macos-aarch64/glint target/aarch64-apple-darwin/release/glint
@@ -148,13 +179,115 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, macos]
+  android:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.android }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # Only the finished downloads: the macos-* binaries are build intermediates.
+      - name: Read workspace metadata
+        id: meta
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
+          rune_rev=$(grep -m1 'anomalyco/rune' Cargo.toml | sed -E 's/.*rev = "([^"]+)".*/\1/')
+          compile_sdk=$(grep -m1 '^compile_sdk = ' crates/glint/Cargo.toml | awk '{print $3}')
+          if [ -z "$version" ] || [ -z "$rune_rev" ] || [ -z "$compile_sdk" ]; then
+            echo "::error::Failed to parse version, rune rev, or compile_sdk from Cargo.toml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "rune_rev=$rune_rev" >> "$GITHUB_OUTPUT"
+          echo "compile_sdk=$compile_sdk" >> "$GITHUB_OUTPUT"
+      - name: Add Android Rust target
+        run: rustup target add aarch64-linux-android
+      - name: Cache rune CLI
+        id: rune-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/rune
+          key: rune-cli-linux-x86_64-${{ steps.meta.outputs.rune_rev }}
+      - name: Install rune CLI
+        if: steps.rune-cache.outputs.cache-hit != 'true'
+        run: cargo install --git https://github.com/anomalyco/rune --rev "${{ steps.meta.outputs.rune_rev }}" --locked rune-cli
+      - name: Cache Kotlin compiler
+        id: kotlin-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/kotlinc
+          key: kotlinc-linux-${{ env.KOTLIN_VERSION }}
+      - name: Install Kotlin compiler
+        if: steps.kotlin-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local"
+          curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" \
+            "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VERSION}/kotlin-compiler-${KOTLIN_VERSION}.zip"
+          unzip -q "$RUNNER_TEMP/kotlinc.zip" -d "$HOME/.local"
+          rm -f "$RUNNER_TEMP/kotlinc.zip"
+      - name: Configure Kotlin and Android SDK
+        run: |
+          echo "KOTLIN_HOME=$HOME/.local/kotlinc" >> "$GITHUB_ENV"
+          echo "$HOME/.local/kotlinc/bin" >> "$GITHUB_PATH"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          COMPILE_SDK="${{ steps.meta.outputs.compile_sdk }}"
+          if [ ! -f "$ANDROID_HOME/platforms/android-${COMPILE_SDK}/android.jar" ]; then
+            yes | "$SDKMANAGER" "platforms;android-${COMPILE_SDK}" >/dev/null
+          fi
+          if ! find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | grep -Eq '/(3[5-9]|[4-9][0-9])\.'; then
+            yes | "$SDKMANAGER" "build-tools;35.0.0" >/dev/null
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-arm64-v8a
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/glint-release.jks"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+            export RUNE_ANDROID_KEYSTORE="$KEYSTORE_PATH"
+            export RUNE_ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS:-glint}"
+            export RUNE_ANDROID_STORE_PASS="${ANDROID_STORE_PASS:?ANDROID_STORE_PASS secret is required}"
+            export RUNE_ANDROID_KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_STORE_PASS}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is required to publish a signed release APK."
+            exit 1
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set; building debug-signed APK."
+          fi
+
+          rune android build --manifest-path crates/glint/Cargo.toml --release --abi arm64-v8a
+
+          apk=$(find target -type f -name '*.apk' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+          if [ -z "$apk" ] || [ ! -f "$apk" ]; then
+            echo "::error::No APK produced under target/"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" "dist/Glint-${{ steps.meta.outputs.version }}-android-arm64-v8a.apk"
+          ls -lh dist/*.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-arm64-v8a
+          path: dist/*.apk
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: windows-*
@@ -170,11 +303,36 @@ jobs:
           pattern: macos
           path: dist
           merge-multiple: true
-      - name: Publish
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: android-*
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          # Every release, beta ones too, is published as the latest one, so the repository page
-          # shows it (GitHub lists only a latest release there, and a pre-release cannot be one).
-          gh release create "$tag" dist/* --title "Glint ${tag#v}" --notes-file packaging/release-notes.md --latest
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --title "Glint ${tag#v}" --notes-file packaging/release-notes.md --latest
+          else
+            gh release create "$tag" dist/* --title "Glint ${tag#v}" --notes-file packaging/release-notes.md --latest --verify-tag
+          fi
+      - name: Release summary
+        run: |
+          {
+            echo "### Published Glint ${GITHUB_REF_NAME#v}"
+            echo ""
+            echo "| File | Size |"
+            echo "| --- | ---: |"
+            for f in dist/*; do
+              name=$(basename "$f")
+              size=$(du -h "$f" | cut -f1)
+              echo "| \`$name\` | $size |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
