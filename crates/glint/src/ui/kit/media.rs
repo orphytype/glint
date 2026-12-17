@@ -119,9 +119,7 @@ pub fn playing_cover(s: &State, t: &Track, pt: f32, radius: f32, track_key: &str
             None => picture(s, &key, "play", [radius; 4]),
         }
     };
-    base.child(pic)
-        .child(edge)
-        .child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
+    base.child(pic).child(edge).child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
 }
 
 /// Playing track hero cover loaded at 600x600 ONLY when Now Playing is open and settled. Uses
@@ -159,9 +157,7 @@ pub fn playing_cover_lg(s: &State, t: &Track, w: f32, h: f32, corners: [f32; 4],
         return base.child(under).center().child(icon(&icons::NOTE, w.min(h) * 0.42).color(th::text3())).children(edge);
     };
     let base = if cfg!(target_os = "android") && lg_ready { base } else { base.child(under) };
-    base.child(pic)
-        .children(edge)
-        .child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
+    base.child(pic).children(edge).child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
 }
 
 pub fn roll(name: &str, id: &str, line: El) -> El {
@@ -312,13 +308,7 @@ pub fn seg_wave(s: &State, key: &str, caption: &str, name: &str, station: Statio
         })
         .child(blobs::ribbon(format!("{key}-ribbon"), seed, s.palette.wave, hovered, playing, r))
         .child(if on { icon(&icons::PAUSE, 14.0).color(th::rgba(0xffffff, 0.96)) } else { wave_glyph(17.5, th::rgba(0xffffff, 0.96)) })
-        .child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(r)
-                .border(1.0, if playing { th::rgba(0xffffff, 0.56) } else { th::rgba(0xffffff, 0.18) }),
-        )
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, if playing { th::rgba(0xffffff, 0.56) } else { th::rgba(0xffffff, 0.18) }))
 }
 
 #[expect(clippy::too_many_arguments, reason = "explicit wave card configuration and transition alpha")]
@@ -440,17 +430,12 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
         icon(if on { &icons::PAUSE } else { &icons::PLAY }, 14.0).color(th::rgb(0xffffff))
     };
     let banner_r = (h * 0.34).clamp(16.0, 22.0);
-    let mut banner = el().key(key.to_owned())
-        .role("button")
-        .label(caption)
-        .w_full()
-        .h(h)
-        .radius(banner_r)
-        .clip_rounded(banner_r);
+    let mut banner = el().key(key.to_owned()).role("button").label(caption).w_full().h(h).radius(banner_r).clip_rounded(banner_r);
     if bordered {
         banner = banner.border(1.0, th::glass_border());
     }
-    banner.cursor(Cursor::Pointer)
+    banner
+        .cursor(Cursor::Pointer)
         .transition(Transition::none())
         .on_hover_change(move |s: &mut State, over: bool, _tx: &mut Tx| {
             if over {
@@ -487,11 +472,7 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
                         .items_center()
                         .justify_center()
                         .child(glyph)
-                        .child(
-                            label(name.to_owned(), TextStyle::new(16.5, 740.0).family(th::SANS).tracking(-0.25).lh(20.0), th::rgb(0xffffff))
-                                .truncate()
-                                .min_w(0.0),
-                        ),
+                        .child(label(name.to_owned(), TextStyle::new(16.5, 740.0).family(th::SANS).tracking(-0.25).lh(20.0), th::rgb(0xffffff)).truncate().min_w(0.0)),
                 ),
         )
 }
@@ -560,7 +541,6 @@ pub fn artists_row_in_width(s: &State, artists: &[Artist], style: TextStyle, pic
     let reduce = s.settings.reduce_motion;
     marquee(format!("{key}-mq"), width, line_w, moving, reduce, || artists_all(s, artists, style, pictures, key, color))
 }
-
 
 /// Anti-aliased SDF circular progress ring (sweeps clockwise from 12 o'clock with rounded caps).
 pub fn progress_ring(key: impl Into<String>, size: f32, frac: f32, active: bool) -> El {
@@ -632,12 +612,7 @@ pub fn progress_ring(key: impl Into<String>, size: f32, frac: f32, active: bool)
         }
         pixels
     });
-    el().key(key.into())
-        .absolute(0.0, 0.0)
-        .w(size)
-        .h(size)
-        .pixels_fit(&px, SurfaceFit::Fill)
-        .transition(Transition::none())
+    el().key(key.into()).absolute(0.0, 0.0).w(size).h(size).pixels_fit(&px, SurfaceFit::Fill).transition(Transition::none())
 }
 
 /// Anti-aliased Yandex Plus gradient ring drawn around an account avatar with a clean gap.
@@ -682,10 +657,5 @@ pub fn plus_avatar_ring(key: impl Into<String>, size: f32) -> El {
         pixels.set(side, side, rgba);
         pixels
     });
-    el().key(key.into())
-        .absolute(0.0, 0.0)
-        .w(size)
-        .h(size)
-        .pixels_fit(px, SurfaceFit::Fill)
-        .transition(Transition::none())
+    el().key(key.into()).absolute(0.0, 0.0).w(size).h(size).pixels_fit(px, SurfaceFit::Fill).transition(Transition::none())
 }

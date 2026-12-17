@@ -189,9 +189,7 @@ impl State {
     pub fn add_to_playlist(&mut self, uid: i64, kind: i64, title: &str, track: &Track) {
         self.close_track_menu();
         let pending = (uid, kind, track.id.clone());
-        if self.playlist_add_jobs.contains(&pending)
-            || (self.page == Page::Playlist(uid, kind) && self.detail.tracks.iter().any(|x| x.same_track(track)))
-        {
+        if self.playlist_add_jobs.contains(&pending) || (self.page == Page::Playlist(uid, kind) && self.detail.tracks.iter().any(|x| x.same_track(track))) {
             let text = format!("{} «{title}»", self.tr(S::AlreadyInPlaylist));
             self.toast(text);
             return;
@@ -269,11 +267,7 @@ impl State {
     pub fn open_own_playlist(&self) -> Option<Owned> {
         match self.page {
             Page::Playlist(uid, kind)
-                if self.owns(uid)
-                    && kind != 3
-                    && !self.detail.yandex_playlist
-                    && self.detail.page.as_ref() == Some(&self.page)
-                    && matches!(self.detail.state, Load::Ready(_)) =>
+                if self.owns(uid) && kind != 3 && !self.detail.yandex_playlist && self.detail.page.as_ref() == Some(&self.page) && matches!(self.detail.state, Load::Ready(_)) =>
             {
                 Some((uid, kind))
             }
@@ -441,31 +435,15 @@ impl State {
                     {
                         track_id = ugc_id;
                     }
-                    let artists = if artist.trim().is_empty() {
-                        Vec::new()
-                    } else {
-                        vec![ym_api::Artist { id: String::new(), name: artist, ..Default::default() }]
-                    };
+                    let artists = if artist.trim().is_empty() { Vec::new() } else { vec![ym_api::Artist { id: String::new(), name: artist, ..Default::default() }] };
                     let albums = match album_title {
                         Some(al) => vec![ym_api::Album { id: String::new(), title: al, ..Default::default() }],
                         None => Vec::new(),
                     };
-                    let track = Track {
-                        id: track_id.clone(),
-                        title,
-                        artists,
-                        albums,
-                        duration_ms: dur_ms,
-                        available: Some(true),
-                        ..Default::default()
-                    };
+                    let track = Track { id: track_id.clone(), title, artists, albums, duration_ms: dur_ms, available: Some(true), ..Default::default() };
                     if let Some(ds) = &store {
                         let _ = ds.put_audio_with_ext(&format!("{track_id}-Best-original"), &arc_bytes, &ext);
-                        let _ = ds.put(&crate::store::DownloadedTrack {
-                            track: track.clone(),
-                            lyrics: ym_api::Lyrics::default(),
-                            ext: ext.clone(),
-                        });
+                        let _ = ds.put(&crate::store::DownloadedTrack { track: track.clone(), lyrics: ym_api::Lyrics::default(), ext: ext.clone() });
                     }
                     loaded.push(track);
                 }

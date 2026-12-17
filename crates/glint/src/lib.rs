@@ -69,10 +69,7 @@ pub fn start() {
     // prefetching.
     let store = if headless { Store::none() } else { Store::open() };
     if !headless {
-        rune::handoff::Handoff::new()
-            .stage_warm_banner(VERSION_BANNER)
-            .cache_dir_opt(store.cache_root())
-            .init();
+        rune::handoff::Handoff::new().stage_warm_banner(VERSION_BANNER).cache_dir_opt(store.cache_root()).init();
     }
     if matches!(std::env::args().nth(1).as_deref(), Some("--version" | "-V")) {
         println!("{VERSION_BANNER}");
@@ -116,20 +113,10 @@ pub fn start() {
     let saved = (!headless).then(|| store.load_window()).flatten();
     // Started at login with "start in the tray" on: the window waits until the tray opens it.
     let hidden = !headless && autostart::started_at_login() && settings.autostart && settings.autostart_hidden && settings.show_tray;
-    let mut app = rune::App::new(spec)
-        .app_id("glint")
-        .ambient_fps(120.0)
-        .unfocused_fps(30.0)
-        .trim_heap_at_rest(true)
-        .window_options(rune::WindowOptions::default().visible(!hidden));
+    let mut app =
+        rune::App::new(spec).app_id("glint").ambient_fps(120.0).unfocused_fps(30.0).trim_heap_at_rest(true).window_options(rune::WindowOptions::default().visible(!hidden));
     if let Some(w) = saved {
-        app = app.window_placement(rune::WindowPlacement {
-            position: w.position,
-            content_size: w.size,
-            scale: w.scale,
-            maximized: w.maximized,
-            ..Default::default()
-        });
+        app = app.window_placement(rune::WindowPlacement { position: w.position, content_size: w.size, scale: w.scale, maximized: w.maximized, ..Default::default() });
     } else if !headless {
         app = app.centered();
     }
@@ -141,20 +128,10 @@ pub fn start() {
         on_key: Some(ui::mini::on_key),
         ..rune::AppSpec::new("Glint Mini", mini_size, ui::mini::MiniState::default, ui::mini::view)
     };
-    let mini_sub = rune::App::new(mini_spec)
-        .windowless()
-        .release_gpu_when_closed()
-        .ambient_fps(120.0)
-        .unfocused_fps(30.0)
-        .srgb_blend(true);
+    let mini_sub = rune::App::new(mini_spec).windowless().release_gpu_when_closed().ambient_fps(120.0).unfocused_fps(30.0).srgb_blend(true);
     let (mini_handle, mini_win) = if !headless && !cfg!(target_os = "android") {
-        let mut mini_opts = rune::WindowOptions::default()
-            .transparent(true)
-            .borderless(true)
-            .always_on_top(settings.mini_always_on_top)
-            .visible(false)
-            .resizable(false)
-            .min_size((0.0, 0.0));
+        let mut mini_opts =
+            rune::WindowOptions::default().transparent(true).borderless(true).always_on_top(settings.mini_always_on_top).visible(false).resizable(false).min_size((0.0, 0.0));
         if let Some(pos) = settings.mini_pos {
             mini_opts = mini_opts.position(pos);
         }
@@ -458,16 +435,8 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
                     changed = true;
                 }
             }
-            let step = if wiping_now {
-                lyric_step.min(fx_step)
-            } else {
-                fx_step
-            };
-            let wait = if fx_on || wiping_now {
-                Duration::from_secs_f64(step)
-            } else {
-                bug_wait.map_or(Duration::from_secs_f64(step), |d| d.max(Duration::from_secs_f64(step)))
-            };
+            let step = if wiping_now { lyric_step.min(fx_step) } else { fx_step };
+            let wait = if fx_on || wiping_now { Duration::from_secs_f64(step) } else { bug_wait.map_or(Duration::from_secs_f64(step), |d| d.max(Duration::from_secs_f64(step))) };
             s.fx_next = if (fx_on || wiping_now) && s.fx_next > 0.0 && s.now - s.fx_next < step { s.fx_next + step } else { s.now + wait.as_secs_f64() };
             if !s.ui_animating {
                 tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 120.0)));
@@ -697,11 +666,7 @@ rune::android_main!(start);
 /// Called by ART via JNI with a valid `JNIEnv*` and Android `Application` `Context` object.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_io_github_orphytype_glint_GlintApp_nativeInitAndroidContext(
-    env: *mut jni_sys::JNIEnv,
-    _class: jni_sys::jobject,
-    context: jni_sys::jobject,
-) {
+pub unsafe extern "system" fn Java_io_github_orphytype_glint_GlintApp_nativeInitAndroidContext(env: *mut jni_sys::JNIEnv, _class: jni_sys::jobject, context: jni_sys::jobject) {
     use std::sync::Once;
     static INIT: Once = Once::new();
     INIT.call_once(|| {

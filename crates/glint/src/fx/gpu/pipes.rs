@@ -191,7 +191,11 @@ impl Gpu {
                     let module = match &cached_module {
                         Some((k, m)) if *k == mod_key => m,
                         _ => {
-                            let label = match pipe { Pipe::Down0 => "glint down0", Pipe::Down => "glint down", _ => pipe.entry() };
+                            let label = match pipe {
+                                Pipe::Down0 => "glint down0",
+                                Pipe::Down => "glint down",
+                                _ => pipe.entry(),
+                            };
                             let m = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(shader_source(pipe).into()) });
                             &cached_module.insert((mod_key, m)).1
                         }
@@ -217,8 +221,7 @@ impl Gpu {
         }
         for chunk in chunks.into_iter().filter(|c| !c.is_empty()) {
             let (tx, rx) = std::sync::mpsc::channel();
-            let (device, gfx_layout, down0_layout, down_layout) =
-                (device.clone(), self.gfx_layout.clone(), self.down0_layout.clone(), self.down_layout.clone());
+            let (device, gfx_layout, down0_layout, down_layout) = (device.clone(), self.gfx_layout.clone(), self.down0_layout.clone(), self.down_layout.clone());
             let spawned = std::thread::Builder::new().name("glint-pipelines".into()).spawn(move || {
                 let mut cached_module: Option<(Pipe, wgpu::ShaderModule)> = None;
                 for (target, pipe) in chunk {
@@ -226,7 +229,11 @@ impl Gpu {
                     let module = match &cached_module {
                         Some((k, m)) if *k == mod_key => m,
                         _ => {
-                            let label = match pipe { Pipe::Down0 => "glint down0", Pipe::Down => "glint down", _ => pipe.entry() };
+                            let label = match pipe {
+                                Pipe::Down0 => "glint down0",
+                                Pipe::Down => "glint down",
+                                _ => pipe.entry(),
+                            };
                             let m = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(shader_source(pipe).into()) });
                             &cached_module.insert((mod_key, m)).1
                         }

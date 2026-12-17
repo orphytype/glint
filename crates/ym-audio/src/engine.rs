@@ -21,8 +21,18 @@ use crate::source::{AudioData, NO_SEEK, Playback, SWITCH_FADE_SECS, Shared, Sour
 use crate::{AudioError, Event, LoadHint, PlaybackState};
 
 enum Cmd {
-    Load { token: u64, audio: AudioData, hint: LoadHint, play: bool, start: Duration },
-    Enqueue { token: u64, audio: AudioData, hint: LoadHint },
+    Load {
+        token: u64,
+        audio: AudioData,
+        hint: LoadHint,
+        play: bool,
+        start: Duration,
+    },
+    Enqueue {
+        token: u64,
+        audio: AudioData,
+        hint: LoadHint,
+    },
     Unqueue,
     Stop,
     Wake,
@@ -259,15 +269,7 @@ fn open_sink(callback: impl FnMut(rodio::CpalError) + Clone + Send + 'static) ->
 }
 
 /// Starts `track`, fading out whatever played before.
-fn start_playback(
-    sink: &MixerDeviceSink,
-    wake: &Arc<dyn Fn() + Send + Sync>,
-    shared: &Arc<Shared>,
-    live: &mut Option<Live>,
-    track: Track,
-    start: Duration,
-    play: bool,
-) {
+fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, shared: &Arc<Shared>, live: &mut Option<Live>, track: Track, start: Duration, play: bool) {
     let old = live.take();
     // Android publishes play intent when queueing Load. A later headset pause
     // must win even if the decoder was still opening.

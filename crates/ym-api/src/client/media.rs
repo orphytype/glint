@@ -202,11 +202,7 @@ impl Client {
             return Err(Error::Api("response is too large".into()));
         }
         let accepts_ranges = partial
-            || resp
-                .headers()
-                .get(reqwest::header::ACCEPT_RANGES)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|v| v.eq_ignore_ascii_case("bytes"))
+            || resp.headers().get(reqwest::header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("bytes"))
             || (from == 0 && total_len.is_some());
         let pos = if partial { from } else { 0 };
         Ok(AudioResponse { resp, total_len, accepts_ranges, partial, cipher, pos })

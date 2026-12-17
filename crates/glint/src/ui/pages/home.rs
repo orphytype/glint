@@ -21,18 +21,20 @@ pub(super) fn home(s: &State, w: f32, h: f32) -> El {
     if s.bugs_alive() && s.swarm.seed == s.home_seed && !s.np_open {
         top = top.child(bug_layer(s));
     }
-    row()
-        .key("home")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .transition(Transition::none())
-        .child(top)
+    row().key("home").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).child(top)
 }
 
 /// Dedicated Explore page: New Releases -> Chart -> Personal -> My Waves -> Editorial picks.
 pub(super) fn explore(s: &State, w: f32) -> El {
     let cw = column(w);
     let mobile = kit::is_mobile();
-    let gap = if mobile { 20.0 } else if cw < 840.0 { 24.0 } else { 28.0 };
+    let gap = if mobile {
+        20.0
+    } else if cw < 840.0 {
+        24.0
+    } else {
+        28.0
+    };
     let mut body = col().gap(gap).mt(if mobile { 4.0 } else { 0.0 });
     match &s.home {
         Load::Ready(shelves) => {
@@ -64,9 +66,7 @@ pub(super) fn explore(s: &State, w: f32) -> El {
                 }
                 step += 1;
             }
-            if !waves_inserted
-                && let Some(waves) = explore_waves_shelf(s, w, mobile)
-            {
+            if !waves_inserted && let Some(waves) = explore_waves_shelf(s, w, mobile) {
                 body = body.child(kit::rise(waves, step.min(3)));
             }
         }
@@ -86,12 +86,7 @@ pub(super) fn explore(s: &State, w: f32) -> El {
 
 /// Horizontal My Waves shelf (moods / activities / artist styles) placed right after Personal playlists.
 fn explore_waves_shelf(s: &State, w: f32, mobile: bool) -> Option<El> {
-    let items: Vec<_> = s
-        .wheel_waves
-        .iter()
-        .filter(|wv| !wv.control_accent && !wv.name.contains("Встряхнуть"))
-        .take(14)
-        .collect();
+    let items: Vec<_> = s.wheel_waves.iter().filter(|wv| !wv.control_accent && !wv.name.contains("Встряхнуть")).take(14).collect();
     if items.is_empty() {
         return None;
     }
@@ -161,24 +156,18 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
 
     let play_ic = if playing && s.player.playing { &icons::PAUSE } else { &icons::PLAY };
     let cov_r = crate::ui::ds::cover_r_sm();
-    let cover = el()
-        .w(40.0)
-        .h(40.0)
-        .radius(cov_r)
-        .continuous_corners()
-        .child(kit::cover_sm(s, t.cover_template(), 40.0, cov_r))
-        .child(
-            row()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(cov_r)
-                .continuous_corners()
-                .center()
-                .fill(th::rgba(0x000000, 0.45))
-                .gop(if playing { 0.85 } else { 0.0 }, 1.0)
-                .child(icon(play_ic, 15.0).color(th::rgb(0xffffff))),
-        );
+    let cover = el().w(40.0).h(40.0).radius(cov_r).continuous_corners().child(kit::cover_sm(s, t.cover_template(), 40.0, cov_r)).child(
+        row()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .radius(cov_r)
+            .continuous_corners()
+            .center()
+            .fill(th::rgba(0x000000, 0.45))
+            .gop(if playing { 0.85 } else { 0.0 }, 1.0)
+            .child(icon(play_ic, 15.0).color(th::rgb(0xffffff))),
+    );
 
     let title_style = TextStyle::new(14.0, 560.0).family(th::SANS).lh(18.0);
     let artist_style = TextStyle::new(12.0, 420.0).family(th::SANS).lh(15.5);
@@ -186,13 +175,7 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
     if t.is_explicit() {
         title_row = title_row.child(kit::explicit_badge(s));
     }
-    let meta = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(1.0)
-        .justify_center()
-        .child(title_row)
-        .child(label(t.artists_line(), artist_style, th::text2()).truncate().min_w(0.0));
+    let meta = col().grow(1.0).min_w(0.0).gap(1.0).justify_center().child(title_row).child(label(t.artists_line(), artist_style, th::text2()).truncate().min_w(0.0));
 
     let mut r = row()
         .key(format!("{prefix}ch-row-{rank}-{}", t.id))
@@ -261,21 +244,13 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
         let dur = label(crate::player::fmt_time(t.duration_ms.unwrap_or(0)), th::TIME, th::text3()).w(38.0).mr(6.0).align(Align::End);
         let more_btn = kit::ibtn_gop(more_key, &icons::MORE, 15.5, 28.0, th::text2(), S::More.get(lang))
             .on_press(move |s: &mut State| s.open_track_menu(t_menu.clone(), None, rune::PopupAnchor::Key(more_anchor.clone())));
-        r = r
-            .on_secondary_press(move |s: &mut State, press, _tx: &mut rune::Tx| s.open_track_menu(t_ctx.clone(), None, press.into()))
-            .child(heart)
-            .child(dur)
-            .child(more_btn);
+        r = r.on_secondary_press(move |s: &mut State, press, _tx: &mut rune::Tx| s.open_track_menu(t_ctx.clone(), None, press.into())).child(heart).child(dur).child(more_btn);
     }
     r
 }
 
 fn ranked_chart(s: &State, prefix: &str, shelf_idx: usize, sh: &Shelf, cw: f32, mobile: bool) -> El {
-    let tracks: Vec<&Track> = sh
-        .items
-        .iter()
-        .filter_map(|it| if let ShelfItem::Track(t) = it { Some(t) } else { None })
-        .collect();
+    let tracks: Vec<&Track> = sh.items.iter().filter_map(|it| if let ShelfItem::Track(t) = it { Some(t) } else { None }).collect();
     if tracks.is_empty() {
         return shelf(s, prefix, shelf_idx, sh, cw + kit::rail_w() + 2.0 * kit::page_pad());
     }
@@ -303,16 +278,8 @@ fn ranked_chart(s: &State, prefix: &str, shelf_idx: usize, sh: &Shelf, cw: f32, 
 
 fn shelf_bones(w: f32, i: usize) -> El {
     let mobile = kit::is_mobile();
-    let size = if mobile {
-        ((column(w) - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor()
-    } else {
-        fit(w, 148.0, GRID_GAP, 7).1.min(194.0)
-    };
-    let n = if mobile {
-        3
-    } else {
-        (((column(w) + CARD_GAP) / (size + CARD_GAP)).floor() as usize).max(1)
-    };
+    let size = if mobile { ((column(w) - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor() } else { fit(w, 148.0, GRID_GAP, 7).1.min(194.0) };
+    let n = if mobile { 3 } else { (((column(w) + CARD_GAP) / (size + CARD_GAP)).floor() as usize).max(1) };
     let head = row().key(format!("bone-shelf-head-{i}")).w_full().items_center().child(kit::text_bone(
         format!("bone-shelf-name-{i}"),
         th::SECTION.line_height,
@@ -322,18 +289,13 @@ fn shelf_bones(w: f32, i: usize) -> El {
     let mut cards = row().key(format!("bone-shelf-row-{i}")).w_full().gap(CARD_GAP).py(4.0);
     for j in 0..n {
         cards = cards.child(
-            col()
-                .key(format!("bone-card-{i}-{j}"))
-                .w(size)
-                .gap(8.0)
-                .child(el().w(size).h(size).radius(CARD_R).fill(kit::bone_fill()))
-                .child(
-                    col()
-                        .w(size)
-                        .gap(5.0)
-                        .child(el().w((size * 0.78).round()).h(12.0).radius(6.0).fill(kit::bone_fill()))
-                        .child(el().w((size * 0.52).round()).h(10.0).radius(5.0).fill(kit::bone_fill())),
-                ),
+            col().key(format!("bone-card-{i}-{j}")).w(size).gap(8.0).child(el().w(size).h(size).radius(CARD_R).fill(kit::bone_fill())).child(
+                col()
+                    .w(size)
+                    .gap(5.0)
+                    .child(el().w((size * 0.78).round()).h(12.0).radius(6.0).fill(kit::bone_fill()))
+                    .child(el().w((size * 0.52).round()).h(10.0).radius(5.0).fill(kit::bone_fill())),
+            ),
         );
     }
     col().key(format!("bone-shelf-{i}")).w_full().gap(10.0).transition(Transition::opacity().springs(th::RISE)).child(head).child(cards)
@@ -354,11 +316,7 @@ fn shelf_inner(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
         ShelfKind::NewReleases => S::ShelfNew,
         ShelfKind::Chart => S::ShelfChart,
     };
-    let size = if kit::is_mobile() {
-        ((column(w) - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor()
-    } else {
-        fit(w, 148.0, GRID_GAP, 7).1.min(194.0)
-    };
+    let size = if kit::is_mobile() { ((column(w) - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor() } else { fit(w, 148.0, GRID_GAP, 7).1.min(194.0) };
     let row_key = format!("{p}shelf-row-{i}");
     let items = &sh.items;
     let vis = hscroll_range(&row_key, items.len(), size, w);

@@ -61,20 +61,11 @@ fn account_card(s: &State) -> El {
     } else {
         kit::btn_small("set-signout", S::SignOut.get(lang), Some(&icons::SIGN_OUT)).on_press(|s: &mut State| s.sign_out())
     };
-    super::ds::block_surface(
-        row()
-            .key("set-account")
-            .w_full()
-            .px(super::ds::row_pad_x())
-            .py(if mobile { 14.0 } else { 13.0 })
-            .gap(14.0)
-            .items_center(),
-        super::ds::card_r(),
-    )
-    .children(found_mark("set-account"))
-    .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
-    .child(info)
-    .child(sign_out)
+    super::ds::block_surface(row().key("set-account").w_full().px(super::ds::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(14.0).items_center(), super::ds::card_r())
+        .children(found_mark("set-account"))
+        .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
+        .child(info)
+        .child(sign_out)
 }
 
 pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
@@ -103,17 +94,12 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         if s.settings.butterflies && bugs_ok {
             let count = s.settings.butterfly_count.clamp(1, 10);
             let step_btn = |key: &'static str, glyph: &'static str, enabled: bool, delta: i8| {
-                let mut b = row()
-                    .key(key)
-                    .role("button")
-                    .label(glyph)
-                    .w(32.0)
-                    .h(32.0)
-                    .radius(16.0)
-                    .center()
-                    .fill(th::chip_fill(1.0))
-                    .border(1.0, th::chip_border(1.0))
-                    .child(label(glyph, rune::TextStyle::new(15.5, 600.0).family(th::SANS).lh(16.0), if enabled { th::text() } else { th::fade(th::text3(), 0.55) }));
+                let mut b =
+                    row().key(key).role("button").label(glyph).w(32.0).h(32.0).radius(16.0).center().fill(th::chip_fill(1.0)).border(1.0, th::chip_border(1.0)).child(label(
+                        glyph,
+                        rune::TextStyle::new(15.5, 600.0).family(th::SANS).lh(16.0),
+                        if enabled { th::text() } else { th::fade(th::text3(), 0.55) },
+                    ));
                 if enabled {
                     b = b.cursor(Cursor::Pointer).hov(th::chip_hover()).glow_press(16.0).on_press(move |s: &mut State| {
                         let cur = s.settings.butterfly_count.clamp(1, 10) as i8;
@@ -126,21 +112,8 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 }
                 b
             };
-            let val_pill = row()
-                .min_w(44.0)
-                .h(32.0)
-                .px(12.0)
-                .radius(16.0)
-                .center()
-                .fill(th::glass_fill())
-                .border(1.0, th::glass_border())
-                .child(figure(count.to_string()));
-            let ctl = row()
-                .gap(6.0)
-                .items_center()
-                .child(step_btn("set-bug-dec", "−", count > 1, -1))
-                .child(val_pill)
-                .child(step_btn("set-bug-inc", "+", count < 10, 1));
+            let val_pill = row().min_w(44.0).h(32.0).px(12.0).radius(16.0).center().fill(th::glass_fill()).border(1.0, th::glass_border()).child(figure(count.to_string()));
+            let ctl = row().gap(6.0).items_center().child(step_btn("set-bug-dec", "−", count > 1, -1)).child(val_pill).child(step_btn("set-bug-inc", "+", count < 10, 1));
             gfx_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
         }
         gfx_rows.push(item(S::ReduceMotion.get(lang), None, motion));
@@ -149,10 +122,7 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             group(
                 "set-appearance",
                 Some(S::SetAppearance.get(lang)),
-                vec![
-                    item_responsive(S::Theme.get(lang), None, theme),
-                    item_responsive(S::Language.get(lang), None, language),
-                ],
+                vec![item_responsive(S::Theme.get(lang), None, theme), item_responsive(S::Language.get(lang), None, language)],
                 None,
             ),
             home_player_group(s, k),
@@ -181,44 +151,28 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     }
     sys_rows.push(item(S::TrayIcon.get(lang), None, toggle(k, tray, S::TrayIcon.get(lang), |s| s.set_show_tray(!s.settings.show_tray))));
     if tray {
-        sys_rows.push(item(
-            S::CloseToTray.get(lang),
-            None,
-            toggle(k, s.settings.close_to_tray, S::CloseToTray.get(lang), |s| s.set_close_to_tray(!s.settings.close_to_tray)),
-        ));
+        sys_rows.push(item(S::CloseToTray.get(lang), None, toggle(k, s.settings.close_to_tray, S::CloseToTray.get(lang), |s| s.set_close_to_tray(!s.settings.close_to_tray))));
     }
 
     let mut gfx_rows = vec![item_enabled(S::Butterflies.get(lang), None, butterflies, bugs_ok)];
     if s.settings.butterflies && bugs_ok {
         let count = s.settings.butterfly_count.clamp(1, 10);
         let frac = f32::from(count - 1) / 9.0;
-        let ctl = row()
-            .gap(10.0)
-            .items_center()
-            .child(figure(count.to_string()))
-            .child(super::level_w("set-bug-count", frac, 110.0, |s, f| {
-                let next = (1.0 + f.clamp(0.0, 1.0) * 9.0).round() as u8;
-                let next = next.clamp(1, 10);
-                if s.settings.butterfly_count != next {
-                    s.settings.butterfly_count = next;
-                    s.mark_settings_dirty();
-                }
-            }));
+        let ctl = row().gap(10.0).items_center().child(figure(count.to_string())).child(super::level_w("set-bug-count", frac, 110.0, |s, f| {
+            let next = (1.0 + f.clamp(0.0, 1.0) * 9.0).round() as u8;
+            let next = next.clamp(1, 10);
+            if s.settings.butterfly_count != next {
+                s.settings.butterfly_count = next;
+                s.mark_settings_dirty();
+            }
+        }));
         gfx_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
     }
     gfx_rows.push(item(S::ReduceMotion.get(lang), None, motion));
 
     let mut groups = vec![
         account_card(s),
-        group(
-            "set-appearance",
-            Some(S::SetAppearance.get(lang)),
-            vec![
-                item_responsive(S::Theme.get(lang), None, theme),
-                item(S::Language.get(lang), None, language),
-            ],
-            None,
-        ),
+        group("set-appearance", Some(S::SetAppearance.get(lang)), vec![item_responsive(S::Theme.get(lang), None, theme), item(S::Language.get(lang), None, language)], None),
         home_player_group(s, k),
         group("set-graphics", Some(S::SetGraphics.get(lang)), gfx_rows, None),
     ];
@@ -328,16 +282,8 @@ pub(super) fn shortcuts(s: &State) -> Vec<El> {
 fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
     let ru = s.lang == Lang::Ru;
     let mobile = kit::is_mobile();
-    let sizes: [&str; 3] = if ru {
-        ["Малая", "Средняя", "Крупная"]
-    } else {
-        ["Small", "Medium", "Large"]
-    };
-    let styles: [&str; 3] = if ru {
-        ["Стекло", "Минимал", "Плотный"]
-    } else {
-        ["Glass", "Minimal", "Solid"]
-    };
+    let sizes: [&str; 3] = if ru { ["Малая", "Средняя", "Крупная"] } else { ["Small", "Medium", "Large"] };
+    let styles: [&str; 3] = if ru { ["Стекло", "Минимал", "Плотный"] } else { ["Glass", "Minimal", "Solid"] };
 
     let size_ctl = segmented(k, &sizes, usize::from(s.settings.home_look.cover_size.min(2)), |s, i| {
         s.settings.home_look.cover_size = i as u8;
@@ -376,10 +322,5 @@ fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
             }),
         ));
     }
-    group(
-        "set-home-player",
-        Some(if ru { "Главная и Моя волна" } else { "Home & My Wave" }),
-        rows,
-        None,
-    )
+    group("set-home-player", Some(if ru { "Главная и Моя волна" } else { "Home & My Wave" }), rows, None)
 }

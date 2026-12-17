@@ -12,9 +12,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use rune_dbus::{
-    CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath,
-    PollSource, TryRecv, Value, VarDict, WakeReceiver, WakeSender, dbus_properties, poll_until,
-    wake_channel,
+    CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, TryRecv, Value, VarDict, WakeReceiver, WakeSender, dbus_properties,
+    poll_until, wake_channel,
 };
 use ym_api::Track;
 

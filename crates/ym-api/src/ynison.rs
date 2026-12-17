@@ -74,9 +74,7 @@ impl Client {
             return Err(Error::Unauthorized);
         };
         let device_id = device_id.to_owned();
-        tokio::task::spawn_blocking(move || playing_sync(&auth, &device_id, DEFAULT_TIMEOUT))
-            .await
-            .map_err(|e| Error::Api(format!("ynison task failed: {e}")))?
+        tokio::task::spawn_blocking(move || playing_sync(&auth, &device_id, DEFAULT_TIMEOUT)).await.map_err(|e| Error::Api(format!("ynison task failed: {e}")))?
     }
 
     /// Publishes Glint's current track, queue window, and position to Ynison so other devices
@@ -88,9 +86,7 @@ impl Client {
             return Err(Error::Unauthorized);
         };
         let device_id = device_id.to_owned();
-        tokio::task::spawn_blocking(move || publish_sync(&auth, &device_id, &now, timeout))
-            .await
-            .map_err(|e| Error::Api(format!("ynison task failed: {e}")))?
+        tokio::task::spawn_blocking(move || publish_sync(&auth, &device_id, &now, timeout)).await.map_err(|e| Error::Api(format!("ynison task failed: {e}")))?
     }
 }
 
@@ -190,10 +186,7 @@ fn connect(auth: &str, device_id: &str, timeout: Duration) -> Result<(Socket, Va
     let to = read_json(&mut redirect)?;
     let _ = redirect.close(None);
 
-    let host = to
-        .get("host")
-        .and_then(Value::as_str)
-        .ok_or_else(|| Error::Parse("ynison: missing redirect host".into()))?;
+    let host = to.get("host").and_then(Value::as_str).ok_or_else(|| Error::Parse("ynison: missing redirect host".into()))?;
     if !is_trusted_ynison_host(host) {
         return Err(Error::Api("ynison: untrusted redirect host".into()));
     }
@@ -202,8 +195,7 @@ fn connect(auth: &str, device_id: &str, timeout: Duration) -> Result<(Socket, Va
 
     let state_url = format!("wss://{host}/ynison_state.YnisonStateService/PutYnisonState");
     let mut ws = open_ws(&state_url, auth, &protocol, timeout)?;
-    ws.send(Message::text(shadow_hello(device_id).to_string()))
-        .map_err(|e| Error::Api(format!("ynison hello: {e}")))?;
+    ws.send(Message::text(shadow_hello(device_id).to_string())).map_err(|e| Error::Api(format!("ynison hello: {e}")))?;
     let state = read_json(&mut ws)?;
     Ok((ws, state))
 }
@@ -229,11 +221,7 @@ fn open_ws(url: &str, auth: &str, protocol: &Value, timeout: Duration) -> Result
     let uri = req.uri();
     let host = uri.host().ok_or_else(|| Error::Api("ynison: missing host".into()))?;
     let port = uri.port_u16().unwrap_or(443);
-    let addr = (host, port)
-        .to_socket_addrs()
-        .map_err(|e| Error::Api(format!("ynison dns: {e}")))?
-        .next()
-        .ok_or_else(|| Error::Api("ynison: address not found".into()))?;
+    let addr = (host, port).to_socket_addrs().map_err(|e| Error::Api(format!("ynison dns: {e}")))?.next().ok_or_else(|| Error::Api("ynison: address not found".into()))?;
     let tcp = TcpStream::connect_timeout(&addr, timeout).map_err(|e| Error::Api(format!("ynison connect: {e}")))?;
     tcp.set_read_timeout(Some(timeout)).map_err(|e| Error::Api(format!("ynison timeout: {e}")))?;
     tcp.set_write_timeout(Some(timeout)).map_err(|e| Error::Api(format!("ynison timeout: {e}")))?;
@@ -306,11 +294,7 @@ fn parse_state(state: &Value) -> Option<YnisonState> {
         return None;
     }
     let index = entries[..selected].iter().filter(|p| is_track(p)).count();
-    let track_ids: Vec<String> = entries
-        .iter()
-        .filter(|p| is_track(p))
-        .map(|p| str_at(p, "playable_id"))
-        .collect();
+    let track_ids: Vec<String> = entries.iter().filter(|p| is_track(p)).map(|p| str_at(p, "playable_id")).collect();
     if track_ids.is_empty() || index >= track_ids.len() {
         return None;
     }

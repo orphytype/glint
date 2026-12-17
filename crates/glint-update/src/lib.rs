@@ -70,18 +70,11 @@ impl Method {
         }
         #[cfg(target_os = "linux")]
         {
-            if std::env::var_os("APPIMAGE").map(PathBuf::from).is_some_and(|p| p.is_file()) {
-                Method::AppImage
-            } else {
-                Method::Manual
-            }
+            if std::env::var_os("APPIMAGE").map(PathBuf::from).is_some_and(|p| p.is_file()) { Method::AppImage } else { Method::Manual }
         }
         #[cfg(target_os = "macos")]
         {
-            let in_bundle = std::env::current_exe()
-                .ok()
-                .and_then(|p| p.canonicalize().ok())
-                .is_some_and(|p| rune_update::macos::bundle_root_from_exe(&p).is_some());
+            let in_bundle = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).is_some_and(|p| rune_update::macos::bundle_root_from_exe(&p).is_some());
             if in_bundle { Method::MacApp } else { Method::Manual }
         }
         #[cfg(target_os = "android")]
@@ -147,11 +140,7 @@ pub(crate) fn clean_notes(body: &str) -> String {
             continue;
         }
         let stripped = trimmed.trim_start_matches('#').trim();
-        let plain = if let Some(rest) = stripped.strip_prefix("- ").or_else(|| stripped.strip_prefix("* ")) {
-            format!("• {}", strip_md(rest))
-        } else {
-            strip_md(stripped)
-        };
+        let plain = if let Some(rest) = stripped.strip_prefix("- ").or_else(|| stripped.strip_prefix("* ")) { format!("• {}", strip_md(rest)) } else { strip_md(stripped) };
         if !plain.is_empty() {
             lines.push(plain);
         }

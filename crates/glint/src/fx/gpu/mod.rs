@@ -334,11 +334,7 @@ impl Gpu {
     /// Returns the most recent full-viewport blur pyramid if it still covers `pass` and lives in `pyrs`.
     pub fn full_pyr_for(&self, pass: [u32; 2]) -> Option<([u32; 2], [f32; 4], u8)> {
         let (dims, rect, tag) = self.last_full_pyr?;
-        if rect[2] >= pass[0] as f32 - 1.0 && rect[3] >= pass[1] as f32 - 1.0 && self.pyrs.contains_key(&(dims[0], dims[1], tag)) {
-            Some((dims, rect, tag))
-        } else {
-            None
-        }
+        if rect[2] >= pass[0] as f32 - 1.0 && rect[3] >= pass[1] as f32 - 1.0 && self.pyrs.contains_key(&(dims[0], dims[1], tag)) { Some((dims, rect, tag)) } else { None }
     }
 
     /// Returns the mip level count of a live blur pyramid, if present.
@@ -350,7 +346,16 @@ impl Gpu {
     /// For glass drawn inside an isolated layer, binds `layer_region` (the full-viewport blur
     /// pyramid) so refraction and frosted blur stay intact through every fade, scale, and slide.
     #[expect(clippy::too_many_arguments, reason = "GPU upload passes device/queue + layer rect geometry")]
-    pub fn upload_in_layer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, u: usize, origin: [f32; 2], size: [u32; 2], is_glass: bool, layer_region: Option<([f32; 4], u32)>) -> usize {
+    pub fn upload_in_layer(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        u: usize,
+        origin: [f32; 2],
+        size: [u32; 2],
+        is_glass: bool,
+        layer_region: Option<([f32; 4], u32)>,
+    ) -> usize {
         let mut v = self.shadow.get(u).copied().unwrap_or_default();
         v.rect[0] -= origin[0];
         v.rect[1] -= origin[1];

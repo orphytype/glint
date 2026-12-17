@@ -83,12 +83,7 @@ impl Client {
         let sign = sign::file_info_sign(ts, &id, q, codecs_list, transport);
         let ts = ts.to_string();
         let codecs = codecs_list.join(",");
-        let rb = if mobile {
-            self.api(Method::GET, path).header("X-Yandex-Music-Client", MOBILE_CLIENT)
-        } else {
-            self.desktop_api(Method::GET, path)
-        }
-        .query(&[
+        let rb = if mobile { self.api(Method::GET, path).header("X-Yandex-Music-Client", MOBILE_CLIENT) } else { self.desktop_api(Method::GET, path) }.query(&[
             ("ts", ts.as_str()),
             ("trackId", id.as_str()),
             ("quality", q),

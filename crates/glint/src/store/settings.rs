@@ -125,11 +125,7 @@ impl StageLook {
         if self.v < 2 {
             return StageLook::default();
         }
-        let effects = if self.v < STAGE_V {
-            0
-        } else {
-            u8::from(self.effects > 0)
-        };
+        let effects = if self.v < STAGE_V { 0 } else { u8::from(self.effects > 0) };
         StageLook { effects, waveform: self.waveform, card: self.card, flash: 0, react: 0, v: STAGE_V }
     }
 }
@@ -423,7 +419,6 @@ pub struct WaveLook {
     pub print: u8,
 }
 
-
 /// Version 3 restores dark frosted glass (`0`) as the default Home control bar surface.
 const HOME_LOOK_V: u8 = 3;
 
@@ -454,11 +449,7 @@ impl Default for HomePlayerLook {
 
 impl HomePlayerLook {
     pub fn sanitized(self) -> Self {
-        let bar_style = if self.v < HOME_LOOK_V && self.bar_style == 1 {
-            0
-        } else {
-            self.bar_style.min(2)
-        };
+        let bar_style = if self.v < HOME_LOOK_V && self.bar_style == 1 { 0 } else { self.bar_style.min(2) };
         Self { cover_size: self.cover_size.min(2), bar_style, v: HOME_LOOK_V, ..self }
     }
 }

@@ -64,11 +64,7 @@ fn wave_target_rgb(cover_accent: [f32; 3], cover_wave: [f32; 3], has_cover: bool
         // Monochrome or near-neutral album art: classy deep slate-indigo tinted slightly by preset.
         let slate = if light { [0.46, 0.50, 0.62] } else { [0.36, 0.41, 0.56] };
         let mix = (cov_sat / 0.14) * 0.35;
-        return [
-            slate[0] + (preset[0] - slate[0]) * mix,
-            slate[1] + (preset[1] - slate[1]) * mix,
-            slate[2] + (preset[2] - slate[2]) * mix,
-        ];
+        return [slate[0] + (preset[0] - slate[0]) * mix, slate[1] + (preset[1] - slate[1]) * mix, slate[2] + (preset[2] - slate[2]) * mix];
     }
     // Saturated jewel-tone cover hue so Yandex-style fluid contours and right-stage color wash
     // stay vibrant and rich (never washed out to pastel fog or flat white).
@@ -84,39 +80,19 @@ fn wave_target_rgb(cover_accent: [f32; 3], cover_wave: [f32; 3], has_cover: bool
 /// smoothly into the dark or light page background.
 fn wave_stops(rgb: [f32; 3], canvas: [f32; 3], light: bool) -> ([f32; 3], [f32; 3], [f32; 3]) {
     if light {
-        let shadow = [
-            (canvas[0] * 0.94 + rgb[0] * 0.06).clamp(0.0, 1.0),
-            (canvas[1] * 0.94 + rgb[1] * 0.06).clamp(0.0, 1.0),
-            (canvas[2] * 0.94 + rgb[2] * 0.06).clamp(0.0, 1.0),
-        ];
-        let wash = [
-            (canvas[0] * 0.60 + rgb[0] * 0.40).clamp(0.0, 1.0),
-            (canvas[1] * 0.60 + rgb[1] * 0.40).clamp(0.0, 1.0),
-            (canvas[2] * 0.60 + rgb[2] * 0.40).clamp(0.0, 1.0),
-        ];
-        let crest = [
-            (rgb[0] * 0.80 + 0.20).clamp(0.0, 1.0),
-            (rgb[1] * 0.80 + 0.20).clamp(0.0, 1.0),
-            (rgb[2] * 0.80 + 0.20).clamp(0.0, 1.0),
-        ];
+        let shadow = [(canvas[0] * 0.94 + rgb[0] * 0.06).clamp(0.0, 1.0), (canvas[1] * 0.94 + rgb[1] * 0.06).clamp(0.0, 1.0), (canvas[2] * 0.94 + rgb[2] * 0.06).clamp(0.0, 1.0)];
+        let wash = [(canvas[0] * 0.60 + rgb[0] * 0.40).clamp(0.0, 1.0), (canvas[1] * 0.60 + rgb[1] * 0.40).clamp(0.0, 1.0), (canvas[2] * 0.60 + rgb[2] * 0.40).clamp(0.0, 1.0)];
+        let crest = [(rgb[0] * 0.80 + 0.20).clamp(0.0, 1.0), (rgb[1] * 0.80 + 0.20).clamp(0.0, 1.0), (rgb[2] * 0.80 + 0.20).clamp(0.0, 1.0)];
         return (shadow, wash, crest);
     }
-    let shadow = [
-        (canvas[0] * 0.97 + rgb[0] * 0.03).clamp(0.0, 1.0),
-        (canvas[1] * 0.97 + rgb[1] * 0.03).clamp(0.0, 1.0),
-        (canvas[2] * 0.97 + rgb[2] * 0.03).clamp(0.0, 1.0),
-    ];
+    let shadow = [(canvas[0] * 0.97 + rgb[0] * 0.03).clamp(0.0, 1.0), (canvas[1] * 0.97 + rgb[1] * 0.03).clamp(0.0, 1.0), (canvas[2] * 0.97 + rgb[2] * 0.03).clamp(0.0, 1.0)];
     // Keep dark-mode wave wash deep and moody so the gradient toward the sidebar stays close to
     // Yandex Music's black background while sharp ridges still glow vibrantly around the cover.
     let raw_wash = [rgb[0] * 0.62, rgb[1] * 0.62, rgb[2] * 0.62];
     let luma = 0.2126 * raw_wash[0] + 0.7152 * raw_wash[1] + 0.0722 * raw_wash[2];
     let scale = if luma > 0.24 { (0.24 / luma).powf(0.76) } else { 1.0 };
     let wash = [(raw_wash[0] * scale).clamp(0.0, 1.0), (raw_wash[1] * scale).clamp(0.0, 1.0), (raw_wash[2] * scale).clamp(0.0, 1.0)];
-    let crest = [
-        (0.56 + rgb[0] * 0.44).clamp(0.0, 1.0),
-        (0.54 + rgb[1] * 0.46).clamp(0.0, 1.0),
-        (0.52 + rgb[2] * 0.48).clamp(0.0, 1.0),
-    ];
+    let crest = [(0.56 + rgb[0] * 0.44).clamp(0.0, 1.0), (0.54 + rgb[1] * 0.46).clamp(0.0, 1.0), (0.52 + rgb[2] * 0.48).clamp(0.0, 1.0)];
     (shadow, wash, crest)
 }
 

@@ -46,14 +46,7 @@ pub fn marquee(key: impl Into<String>, width: f32, line_w: f32, moving: bool, re
         .child(copy(0))
         .child(copy(1))
         .looping(spec);
-    el().key(key)
-        .w(width + LEAD)
-        .ml(-LEAD)
-        .min_w(0.0)
-        .clip_fade(LEAD, 0.0, 26.0, 0.0)
-        .transition(Transition::none())
-        .instant_changes()
-        .child(strip)
+    el().key(key).w(width + LEAD).ml(-LEAD).min_w(0.0).clip_fade(LEAD, 0.0, 26.0, 0.0).transition(Transition::none()).instant_changes().child(strip)
 }
 
 pub fn marquee_hover(key: String) -> impl Fn(&mut State, bool, &mut Tx) + 'static {

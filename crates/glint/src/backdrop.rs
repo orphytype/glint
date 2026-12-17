@@ -37,8 +37,7 @@ impl Image {
 pub fn build(bytes: &[u8]) -> Option<Image> {
     // The source keeps RUNE's default budget: the picture behind the player is often a photo of
     // several thousand pixels, and only the copy on the GPU is small.
-    let (width, height, base) =
-        rune::image::raster_rgba_contain(bytes, MAX_SIDE, MAX_SIDE, rune::image::ImageLimits::new()).ok()?;
+    let (width, height, base) = rune::image::raster_rgba_contain(bytes, MAX_SIDE, MAX_SIDE, rune::image::ImageLimits::new()).ok()?;
     build_rgba(width, height, base)
 }
 

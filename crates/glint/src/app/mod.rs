@@ -29,12 +29,13 @@ use crate::store::{DownloadStore, QualityPref, Settings, Store};
 
 pub use content::playlist_owner_display;
 pub use model::{
-    CardMenu, ClickRipple, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, TrackMenu, WaveChoice,
+    CardMenu, ClickRipple, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, TrackMenu,
+    WaveChoice,
 };
 pub use motion::{LYRIC_LEAD_MS, Pop, WHEEL_STEP, clear_page_key, clear_scroll, page_key, page_scroll, report_scroll, scroll_thumb, set_page_key};
 pub use types::{
-    AlbumSort, ArtistSort, Detail, DiscKind, DiscSort, DislikeTab, DownloadFail, DownloadManagerTab, DownloadState, LibTab, Load, LoginUi, NpTab, Page, PinnedItem, PlaylistSort, PlaylistTab,
-    SearchTab, SearchUi, Session, TrackSort, album_kind_name, release_kind_name,
+    AlbumSort, ArtistSort, Detail, DiscKind, DiscSort, DislikeTab, DownloadFail, DownloadManagerTab, DownloadState, LibTab, Load, LoginUi, NpTab, Page, PinnedItem, PlaylistSort,
+    PlaylistTab, SearchTab, SearchUi, Session, TrackSort, album_kind_name, release_kind_name,
 };
 
 /// The app's home page, sent to lrc.red as the contact required by its API terms.

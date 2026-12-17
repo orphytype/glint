@@ -21,11 +21,7 @@ pub fn menu_row_h() -> f32 {
 }
 
 fn btn_style() -> TextStyle {
-    if super::is_mobile() {
-        TextStyle::new(15.5, 560.0).family(th::SANS).lh(21.0)
-    } else {
-        th::BTN
-    }
+    if super::is_mobile() { TextStyle::new(15.5, 560.0).family(th::SANS).lh(21.0) } else { th::BTN }
 }
 const MENU_GLYPH: f32 = 16.0;
 const TAB_SPRING: rune::Spring = rune::Spring::new(0.26, 0.08);
@@ -48,17 +44,7 @@ fn ibtn_with(key: impl Into<String>, ic: &'static Icon, glyph: f32, size: f32, c
     let key: String = key.into();
     let mut g = icon(ic, glyph).color(color);
     let r = ctl_radius(size);
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .label(name)
-        .help(name)
-        .w(size)
-        .h(size)
-        .radius(r)
-        .center()
-        .cursor(Cursor::Pointer)
-        .glow_press(r);
+    let mut b = row().key(key).role("button").label(name).help(name).w(size).h(size).radius(r).center().cursor(Cursor::Pointer).glow_press(r);
     if hover_only {
         g = g.gop(0.0, 1.0);
         // Put `.hov` on a leaf sibling so the button doesn't become a hover group owner and hide
@@ -203,7 +189,19 @@ pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>
         .radius(r)
         .clip_rounded(r)
         .items_center()
-        .child(icon(&icons::SEARCH, if mobile { 19.0 } else if big { 18.0 } else { 16.0 }).color(th::text3()))
+        .child(
+            icon(
+                &icons::SEARCH,
+                if mobile {
+                    19.0
+                } else if big {
+                    18.0
+                } else {
+                    16.0
+                },
+            )
+            .color(th::text3()),
+        )
         .child(row().grow(1.0).min_w(0.0).h_full().items_center().clip_rounded(0.0).child(input))
         .children(clear)
 }
@@ -219,30 +217,13 @@ pub fn field_icon_btn(key: impl Into<String>, ic: &'static Icon, name: &str) -> 
     let h = btn_h();
     let r = ctl_radius(h);
     let glyph = if super::is_mobile() { 20.0 } else { 18.0 };
-    field_surface(row())
-        .key(key)
-        .role("button")
-        .label(name)
-        .help(name)
-        .w(h)
-        .h(h)
-        .radius(r)
-        .center()
-        .cursor(Cursor::Pointer)
-        .glow_press(r)
-        .child(icon(ic, glyph).color(th::text()))
+    field_surface(row()).key(key).role("button").label(name).help(name).w(h).h(h).radius(r).center().cursor(Cursor::Pointer).glow_press(r).child(icon(ic, glyph).color(th::text()))
 }
 
 fn surface_pill(base: El, w: f32, h: f32) -> El {
     let radius = ctl_radius(h);
     let b = base.w(w).h(h).radius(radius).continuous_corners().cursor(Cursor::Pointer).hov_group();
-    let plate = el()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .radius(radius)
-        .continuous_corners()
-        .fill(th::glass_fill());
+    let plate = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::glass_fill());
     let lift = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::glass_hover()).gop(0.0, 1.0);
     b.child(plate).child(lift).glow_press(radius)
 }
@@ -362,7 +343,6 @@ pub fn btn_select(key: impl Into<String>, current: &str, w: f32, open: bool) -> 
         .child(super::chevron(15.0, open, th::text3()).gcol(th::text2()).motion(th::FLIGHT))
 }
 
-
 /// Compact 32pt round liquid-glass sort pill matching horizontal carousel arrows (`row_arrows`).
 pub fn sort_button_sm(key: &str, s: &State, now: Option<&str>, open: bool) -> El {
     const H: f32 = 32.0;
@@ -402,19 +382,8 @@ pub fn sort_button(key: &str, s: &State, now: Option<&str>, open: bool) -> El {
     let name = S::SortBy.get(s.lang);
     let h = btn_h();
     let glyph = if crate::ui::ds::is_touch() { 18.0 } else { SORT_GLYPH };
-    let mut b = surface_pill(
-        row()
-            .key(key.to_owned())
-            .role("button")
-            .label(name)
-            .help(name)
-            .checked(open)
-            .gap(SORT_GAP)
-            .center(),
-        sort_button_w(now),
-        h,
-    )
-    .child(icon(&icons::SORT, glyph).color(if now.is_some() || open { th::text() } else { th::text2() }).gcol(th::text()));
+    let mut b = surface_pill(row().key(key.to_owned()).role("button").label(name).help(name).checked(open).gap(SORT_GAP).center(), sort_button_w(now), h)
+        .child(icon(&icons::SORT, glyph).color(if now.is_some() || open { th::text() } else { th::text2() }).gcol(th::text()));
     if open {
         b = b.fill(veil(0.11));
     }
@@ -507,15 +476,7 @@ pub fn tab_pill_with_w(key: impl Into<String>, name: &str, count: Option<usize>,
 pub fn tab_strip(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El {
     let key: String = key.into();
     let track = tab_track(key.clone(), tabs, at);
-    super::wheel_to_page(
-        row()
-            .key(format!("{key}-strip"))
-            .w_full()
-            .min_w(0.0)
-            .scroll_x()
-            .scroll_edge_fade(22.0)
-            .child(track),
-    )
+    super::wheel_to_page(row().key(format!("{key}-strip")).w_full().min_w(0.0).scroll_x().scroll_edge_fade(22.0).child(track))
 }
 
 pub fn tab_track(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El {
@@ -534,14 +495,7 @@ pub fn tab_track(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El 
         .fill(if th::light() { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.14) })
         .motion(TAB_SPRING);
     let items = row().absolute(0.0, 0.0).h(track_h).px(4.0).gap(2.0).items_center().transition(Transition::none()).children(tabs.into_iter().map(|(e, _)| e));
-    el().key(key)
-        .w(total)
-        .h(track_h)
-        .radius(track_h * 0.5)
-        .fill(th::glass_fill())
-        .transition(Transition::none())
-        .child(plate)
-        .child(items)
+    el().key(key).w(total).h(track_h).radius(track_h * 0.5).fill(th::glass_fill()).transition(Transition::none()).child(plate).child(items)
 }
 
 pub fn menu_row(key: impl Into<String>, ic: &'static Icon, text: &str, on: bool) -> El {
@@ -550,13 +504,7 @@ pub fn menu_row(key: impl Into<String>, ic: &'static Icon, text: &str, on: bool)
 
 /// Menu row with an optional trailing icon (e.g. submenu chevron), sizing the menu card so the
 /// label and trailing icon both fit without truncating.
-pub fn menu_row_trailing(
-    key: impl Into<String>,
-    ic: &'static Icon,
-    text: &str,
-    on: bool,
-    trailing: Option<(&'static Icon, f32, Color)>,
-) -> El {
+pub fn menu_row_trailing(key: impl Into<String>, ic: &'static Icon, text: &str, on: bool, trailing: Option<(&'static Icon, f32, Color)>) -> El {
     let key: String = key.into();
     let mobile = super::is_mobile();
     let h = menu_row_h();

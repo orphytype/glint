@@ -155,13 +155,7 @@ impl State {
             Source::Wave { preset, .. } => Some(preset.clone()),
             Source::Manual => None,
         };
-        Some(PlaybackSnapshot {
-            queue: queue[from..to].to_vec(),
-            index: index - from,
-            pos_ms: self.player.pos_ms,
-            wave,
-            saved_at_ms: unix_millis(),
-        })
+        Some(PlaybackSnapshot { queue: queue[from..to].to_vec(), index: index - from, pos_ms: self.player.pos_ms, wave, saved_at_ms: unix_millis() })
     }
 
     pub fn save_playback_now(&mut self) {
@@ -195,9 +189,8 @@ impl State {
         self.player.original = snap.queue.clone();
         self.player.queue = snap.queue;
         self.player.index = Some(snap.index);
-        let restored_wave = snap.wave.as_deref().and_then(|preset| preset.strip_prefix("track:"))
-            .and_then(|id| self.player.queue.iter().find(|t| t.id == id))
-            .map(Track::full_title);
+        let restored_wave =
+            snap.wave.as_deref().and_then(|preset| preset.strip_prefix("track:")).and_then(|id| self.player.queue.iter().find(|t| t.id == id)).map(Track::full_title);
         self.player.source = match snap.wave {
             Some(preset) => Source::Wave { preset, batch: None, session: None, round: 0 },
             None => Source::Manual,
@@ -239,11 +232,7 @@ impl State {
             if win_start + i == idx {
                 mapped_idx = Some(tracks.len());
             }
-            tracks.push(YnisonTrack {
-                id: t.id.clone(),
-                album_id: t.albums.first().map(|a| a.id.clone()).unwrap_or_default(),
-                title: t.full_title(),
-            });
+            tracks.push(YnisonTrack { id: t.id.clone(), album_id: t.albums.first().map(|a| a.id.clone()).unwrap_or_default(), title: t.full_title() });
         }
         let mapped_idx = mapped_idx?;
         let plat = if cfg!(target_os = "android") { "android" } else { "desktop_win" };
@@ -277,17 +266,7 @@ impl State {
         };
         let duration_ms = self.player.dur_ms.max(cur.duration_ms.unwrap_or(0));
         let progress_ms = if duration_ms > 0 { self.player.pos_ms.min(duration_ms) } else { self.player.pos_ms };
-        Some(YnisonNow {
-            entity_type,
-            entity_id,
-            from,
-            tracks,
-            index: mapped_idx,
-            progress_ms,
-            duration_ms,
-            repeat_mode,
-            session,
-        })
+        Some(YnisonNow { entity_type, entity_id, from, tracks, index: mapped_idx, progress_ms, duration_ms, repeat_mode, session })
     }
 
     /// Marks playback as changed so the next debounced tick publishes it to Ynison.
@@ -412,23 +391,20 @@ impl State {
         let b = self.backend.clone();
         let dev = self.ynison_device_id.clone();
         let boot_gen = self.boot_gen;
-        self.job(
-            async move { b.ynison_publish(&dev, now, Duration::from_secs(8)).await },
-            move |s, _, res| {
-                s.ynison_in_flight = false;
-                if s.boot_gen != boot_gen {
-                    return;
+        self.job(async move { b.ynison_publish(&dev, now, Duration::from_secs(8)).await }, move |s, _, res| {
+            s.ynison_in_flight = false;
+            if s.boot_gen != boot_gen {
+                return;
+            }
+            match res {
+                Ok(ts) => {
+                    s.ynison_seen_ms = s.ynison_seen_ms.max(ts);
                 }
-                match res {
-                    Ok(ts) => {
-                        s.ynison_seen_ms = s.ynison_seen_ms.max(ts);
-                    }
-                    Err(e) => {
-                        crate::diag_log::event("ynison", &format!("publish err: {e}"));
-                    }
+                Err(e) => {
+                    crate::diag_log::event("ynison", &format!("publish err: {e}"));
                 }
-            },
-        );
+            }
+        });
     }
 
     /// Best-effort bounded publish used when quitting the app so other devices get the final spot.

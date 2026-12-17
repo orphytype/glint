@@ -62,9 +62,7 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             s.mark_settings_dirty();
         },
     );
-    let mut screen = vec![
-        item_responsive(S::PlayerLayout.get(lang), None, layout),
-    ];
+    let mut screen = vec![item_responsive(S::PlayerLayout.get(lang), None, layout)];
     // The player backdrop shader keeps its own switch; it is not the removed global one.
     let stage_fx = toggle(k, s.settings.stage.effects > 0, S::Effects.get(lang), |s| {
         s.settings.stage.effects = u8::from(s.settings.stage.effects == 0);
@@ -73,11 +71,7 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     screen.push(item(S::Effects.get(lang), None, stage_fx));
     screen.extend(backdrop_rows(s, k));
 
-    vec![
-        group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None),
-        lyrics(s, k),
-        mini_section(s, k),
-    ]
+    vec![group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None), lyrics(s, k), mini_section(s, k)]
 }
 
 fn look_choice(s: &State, k: &rune_kit::Kit, i: usize, opts: [S; 3]) -> El {
@@ -165,10 +159,7 @@ pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> El {
         s.settings.lyric_look.font = i as u8;
         s.mark_settings_dirty();
     });
-    let mut rows = vec![
-        item(S::WordLyrics.get(lang), None, word_lyrics),
-        item_responsive(S::LyricsFont.get(lang), None, faces),
-    ];
+    let mut rows = vec![item(S::WordLyrics.get(lang), None, word_lyrics), item_responsive(S::LyricsFont.get(lang), None, faces)];
     for (j, (name, opts)) in menu::lyric_rows().into_iter().enumerate() {
         rows.push(item_responsive(name.get(lang), None, look_choice(s, k, 1 + j, opts)));
     }
@@ -179,12 +170,7 @@ fn mini_section(s: &State, k: &rune_kit::Kit) -> El {
     let lang = s.lang;
     let mini_styles = [MiniStyle::Compact, MiniStyle::Standard, MiniStyle::Cover];
     let mini_style_idx = mini_styles.iter().position(|st| *st == s.settings.mini_style).unwrap_or(1);
-    let mini_style_ctl = segmented(
-        k,
-        &[S::MiniCompact.get(lang), S::MiniStandard.get(lang), S::MiniCover.get(lang)],
-        mini_style_idx,
-        move |s, i| s.set_mini_style(mini_styles[i]),
-    );
+    let mini_style_ctl = segmented(k, &[S::MiniCompact.get(lang), S::MiniStandard.get(lang), S::MiniCover.get(lang)], mini_style_idx, move |s, i| s.set_mini_style(mini_styles[i]));
     let op_frac = ((s.settings.mini_opacity.clamp(0.65, 1.0) - 0.65) / 0.35).clamp(0.0, 1.0);
     let op_pct = format!("{}%", (s.settings.mini_opacity.clamp(0.65, 1.0) * 100.0).round() as i32);
     let op_ctl = row().gap(10.0).items_center().child(figure(op_pct)).child(level_w("set-mini-opacity", op_frac, 110.0, |s, f| {
@@ -267,14 +253,7 @@ fn eq_band(s: &State, i: usize) -> El {
         .child(el().absolute(mx - 1.5, top).w(3.0).h(height.max(0.5)).radius(1.5).fill(color))
         .child(el().absolute(mx - 5.5, knob_y - 5.5).w(11.0).h(11.0).radius(5.5).fill(color));
 
-    col()
-        .key(format!("eq-col-{i}"))
-        .w(EQ_W)
-        .gap(3.0)
-        .items_center()
-        .child(label(value, th::MONO, th::text2()))
-        .child(slider)
-        .child(label(hz, th::MONO, th::text3()))
+    col().key(format!("eq-col-{i}")).w(EQ_W).gap(3.0).items_center().child(label(value, th::MONO, th::text2())).child(slider).child(label(hz, th::MONO, th::text3()))
 }
 
 fn equalizer(s: &State, k: &rune_kit::Kit) -> El {

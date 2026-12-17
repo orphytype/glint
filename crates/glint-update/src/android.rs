@@ -70,22 +70,13 @@ struct ApiAsset {
 }
 
 fn http() -> Result<reqwest::Client> {
-    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
-        .iter()
-        .map(|cert| reqwest::Certificate::from_der(cert.as_ref()))
-        .collect::<reqwest::Result<Vec<_>>>()?;
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().map(|cert| reqwest::Certificate::from_der(cert.as_ref())).collect::<reqwest::Result<Vec<_>>>()?;
     Ok(reqwest::Client::builder()
         .user_agent(concat!("Glint/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .tls_certs_only(roots)
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.url().scheme() == "https" && attempt.previous().len() < 8 {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        }))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| if attempt.url().scheme() == "https" && attempt.previous().len() < 8 { attempt.follow() } else { attempt.stop() }))
         .build()?)
 }
 
@@ -102,15 +93,8 @@ pub async fn check(current: &str, _method: Method) -> Result<Option<Release>> {
     if compare_semver(cur, cur).is_none() {
         return Err(Error::Unexpected(format!("own version {current:?}")));
     }
-    let list: Vec<ApiRelease> = http()?
-        .get(RELEASES)
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
+    let list: Vec<ApiRelease> =
+        http()?.get(RELEASES).header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28").send().await?.error_for_status()?.json().await?;
     let cur_pre = is_prerelease(cur);
     let mut best: Option<(String, ApiRelease)> = None;
     for r in list.into_iter().filter(|r| !r.draft) {

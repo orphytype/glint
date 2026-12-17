@@ -27,19 +27,11 @@ fn row_cover_sz() -> f32 {
 }
 
 fn row_title_style() -> TextStyle {
-    if super::is_mobile() {
-        TextStyle::new(16.5, 540.0).family(th::SANS).lh(22.0)
-    } else {
-        ROW_TITLE
-    }
+    if super::is_mobile() { TextStyle::new(16.5, 540.0).family(th::SANS).lh(22.0) } else { ROW_TITLE }
 }
 
 fn row_artist_style() -> TextStyle {
-    if super::is_mobile() {
-        TextStyle::new(14.5, 430.0).family(th::SANS).lh(19.0)
-    } else {
-        ROW_ARTIST
-    }
+    if super::is_mobile() { TextStyle::new(14.5, 430.0).family(th::SANS).lh(19.0) } else { ROW_ARTIST }
 }
 /// Horizontal padding inside desktop track rows.
 pub const ROW_PAD: f32 = 10.0;
@@ -95,26 +87,12 @@ pub fn track_bones(key: &str, n: usize, covers: bool) -> El {
             .child(row().w_full().child(el().w_frac(TITLES[i % 8]).h(if mobile { 13.0 } else { 10.0 }).radius(6.0).fill(super::bone_fill())))
             .child(row().w_full().child(el().w_frac(BYS[i % 8]).h(if mobile { 10.0 } else { 8.0 }).radius(5.0).fill(super::bone_fill())));
         let tail = if mobile {
-            row()
-                .gap(14.0)
-                .items_center()
-                .child(el().w(18.0).h(18.0).radius(9.0).fill(super::bone_fill()))
-                .child(el().w(18.0).h(6.0).radius(3.0).fill(super::bone_fill()))
+            row().gap(14.0).items_center().child(el().w(18.0).h(18.0).radius(9.0).fill(super::bone_fill())).child(el().w(18.0).h(6.0).radius(3.0).fill(super::bone_fill()))
         } else {
             row().child(el().w(28.0).h(8.0).radius(4.0).fill(super::bone_fill()))
         };
-        list = list.child(
-            row()
-                .key(format!("{key}-{i}"))
-                .w_full()
-                .h(rh)
-                .px(ROW_PAD)
-                .gap(if covers { 12.0 } else { ROW_NUM_GAP })
-                .items_center()
-                .child(lead)
-                .child(words)
-                .child(tail),
-        );
+        list =
+            list.child(row().key(format!("{key}-{i}")).w_full().h(rh).px(ROW_PAD).gap(if covers { 12.0 } else { ROW_NUM_GAP }).items_center().child(lead).child(words).child(tail));
     }
     list
 }
@@ -168,12 +146,10 @@ impl State {
                 }
             }
             ListSrc::Dislikes => self.library.disliked_tracks.get().cloned().unwrap_or_default(),
-            ListSrc::Detail => {
-                match self.detail_shown() {
-                    None => self.detail.tracks.clone(),
-                    Some(shown) => shown.iter().filter_map(|&i| self.detail.tracks.get(i).cloned()).collect(),
-                }
-            }
+            ListSrc::Detail => match self.detail_shown() {
+                None => self.detail.tracks.clone(),
+                Some(shown) => shown.iter().filter_map(|&i| self.detail.tracks.get(i).cloned()).collect(),
+            },
             ListSrc::Search => self.search_view().map(|r| r.tracks.results.clone()).unwrap_or_default(),
             ListSrc::Queue => self.player.queue.clone(),
             ListSrc::History => self.listening_history.clone(),
@@ -315,8 +291,11 @@ fn like_button_with(s: &State, track: &Track, size: f32, glyph_px: f32, hearts: 
         // unliked heart.
         b.child(el().key("hov").absolute(0.0, 0.0).w_full().h_full().radius(r).hov(th::glass_hover()))
     };
-    let mut b = b.glow_press(if quiet { size * 0.5 } else { r }).child(swap_glyph(format!("like-{}-{on}", track.id), glyph, size, glyph_px, s.burst_on && s.burst_track == track.id)).checked(on).on_press(
-        move |s: &mut State| {
+    let mut b = b
+        .glow_press(if quiet { size * 0.5 } else { r })
+        .child(swap_glyph(format!("like-{}-{on}", track.id), glyph, size, glyph_px, s.burst_on && s.burst_track == track.id))
+        .checked(on)
+        .on_press(move |s: &mut State| {
             let liking = !s.is_liked(&t.id);
             s.toggle_like(&t);
             if liking {
@@ -324,8 +303,7 @@ fn like_button_with(s: &State, track: &Track, size: f32, glyph_px: f32, hearts: 
                 s.burst_track = t.id.clone();
                 s.burst_on = true;
             }
-        },
-    );
+        });
     if s.burst_on && s.burst_track == track.id {
         b = b.child(el().key("burst").fx(fx::SPARKLES).fx_data([s.like_burst as f32, 14.0, 6.0, 0.0]).fx_bleed(40.0).absolute(0.0, 0.0).w_full().h_full().radius(r));
     }
@@ -368,19 +346,8 @@ pub fn fade_text(key: String, text: String, style: TextStyle, color: Color, max_
     if line_w <= max_w + 0.5 {
         return label(text, style, color);
     }
-    let strip = row()
-        .key(format!("{key}-s"))
-        .w(line_w)
-        .items_center()
-        .transition(Transition::none())
-        .child(label(text, style, color));
-    el().key(key)
-        .w(max_w)
-        .max_w(max_w)
-        .min_w(0.0)
-        .clip_fade(0.0, 0.0, 24.0, 0.0)
-        .transition(Transition::none())
-        .child(strip)
+    let strip = row().key(format!("{key}-s")).w(line_w).items_center().transition(Transition::none()).child(label(text, style, color));
+    el().key(key).w(max_w).max_w(max_w).min_w(0.0).clip_fade(0.0, 0.0, 24.0, 0.0).transition(Transition::none()).child(strip)
 }
 
 fn title_line(s: &State, t: &Track, name: String, ink: Color, width: f32, moving: bool) -> El {
@@ -413,14 +380,12 @@ fn marker(s: &State, on_cover: bool) -> Option<El> {
     if !fx::ready() {
         return None;
     }
-    Some(
-        el().key("playing-marker")
-            .w(22.0)
-            .h(22.0)
-            .transition(Transition::none())
-            .fx(fx::MORPH)
-            .fx_data([if s.player.playing { 1.0 } else { 0.0 }, if on_cover { 1.0 } else { 0.0 }, 0.0, 0.0]),
-    )
+    Some(el().key("playing-marker").w(22.0).h(22.0).transition(Transition::none()).fx(fx::MORPH).fx_data([
+        if s.player.playing { 1.0 } else { 0.0 },
+        if on_cover { 1.0 } else { 0.0 },
+        0.0,
+        0.0,
+    ]))
 }
 
 fn row_cover(s: &State, t: &Track, playing: bool, hovered: bool, dim_past: bool, load_art: bool) -> El {
@@ -496,15 +461,9 @@ fn download_status(s: &State, t: &Track) -> Option<El> {
             .h(ROW_BTN)
             .center()
             .child(super::spin(icon(ic, ROW_GLYPH).color(color))),
-        Some(DownloadState::Done) => row()
-            .key(format!("download-done-{}", t.id))
-            .role("status")
-            .label(help_text)
-            .help(help_text)
-            .w(ROW_BTN)
-            .h(ROW_BTN)
-            .center()
-            .child(icon(ic, ROW_GLYPH).color(color)),
+        Some(DownloadState::Done) => {
+            row().key(format!("download-done-{}", t.id)).role("status").label(help_text).help(help_text).w(ROW_BTN).h(ROW_BTN).center().child(icon(ic, ROW_GLYPH).color(color))
+        }
         Some(DownloadState::Failed) => {
             let track = t.clone();
             ibtn(format!("download-{}", t.id), ic, ROW_GLYPH, ROW_BTN, color, help_text).on_press(move |s: &mut State| s.ask_download(vec![track.clone()]))
@@ -611,8 +570,8 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     let more_anchor = more_key.clone();
 
     let actions = if mobile {
-        let more = ibtn(more_key, &icons::MORE_VERT, 20.0, btn_sz, th::text3(), S::More.get(s.lang))
-            .on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
+        let more =
+            ibtn(more_key, &icons::MORE_VERT, 20.0, btn_sz, th::text3(), S::More.get(s.lang)).on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
         row()
             .key(format!("row-actions-{}", t.id))
             .w(mobile_actions_w)
@@ -625,8 +584,7 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
             .child(more)
     } else {
         let heart = like_button(s, t, btn_sz, liked, !liked);
-        let more = row_btn(more_key, &icons::MORE, ROW_GLYPH + 2.0, S::More.get(s.lang))
-            .on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
+        let more = row_btn(more_key, &icons::MORE, ROW_GLYPH + 2.0, S::More.get(s.lang)).on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
         let tail_slot = el()
             .w(ROW_DUR_W)
             .h(ROW_BTN)
@@ -639,25 +597,8 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
                     .items_center()
                     .child(label(crate::player::fmt_time(t.duration_ms.unwrap_or(0)), ROW_TIME, th::text3()).gop(1.0, 0.0)),
             )
-            .child(
-                row()
-                    .absolute(0.0, 0.0)
-                    .w(ROW_DUR_W)
-                    .h(ROW_BTN)
-                    .justify_end()
-                    .items_center()
-                    .child(more),
-            );
-        row()
-            .key(format!("row-actions-{}", t.id))
-            .w(ROW_ACTIONS)
-            .h(ROW_BTN)
-            .gap(4.0)
-            .justify_end()
-            .items_center()
-            .children(download_status(s, t))
-            .child(heart)
-            .child(tail_slot)
+            .child(row().absolute(0.0, 0.0).w(ROW_DUR_W).h(ROW_BTN).justify_end().items_center().child(more));
+        row().key(format!("row-actions-{}", t.id)).w(ROW_ACTIONS).h(ROW_BTN).gap(4.0).justify_end().items_center().children(download_status(s, t)).child(heart).child(tail_slot)
     };
 
     let mut r = row()
@@ -701,34 +642,15 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         None if !mobile && !queue => {
             let cov = row_cover_sz();
             let art = if load_art { cover_sm(s, t.cover_template(), cov, ROW_COVER_R) } else { cover_placeholder(cov, ROW_COVER_R) };
-            row()
-                .gap(ROW_NUM_GAP)
-                .items_center()
-                .child(row_number(s, row_idx + 1, playing, moving))
-                .child(el().w(cov).h(cov).radius(ROW_COVER_R).continuous_corners().child(art))
+            row().gap(ROW_NUM_GAP).items_center().child(row_number(s, row_idx + 1, playing, moving)).child(el().w(cov).h(cov).radius(ROW_COVER_R).continuous_corners().child(art))
         }
         None => row_cover(s, t, playing, moving, dim_past, load_art),
     };
     let mid = if mobile {
-        col()
-            .w(mobile_text_w)
-            .max_w(mobile_text_w)
-            .min_w(0.0)
-            .h_full()
-            .justify_center()
-            .gap(2.0)
-            .child(title_line(s, t, title, ink, mobile_text_w, false))
-            .child(meta)
+        col().w(mobile_text_w).max_w(mobile_text_w).min_w(0.0).h_full().justify_center().gap(2.0).child(title_line(s, t, title, ink, mobile_text_w, false)).child(meta)
     } else {
-        let sub_row = if t.is_explicit() {
-            row().w_full().min_w(0.0).gap(6.0).items_center().child(explicit_badge(s)).child(meta)
-        } else {
-            meta
-        };
-        measure_room(
-            col().grow(1.0).min_w(0.0).h_full().justify_center().gap(2.0).child(title_line(s, t, title, ink, room_w, moving)).child(sub_row),
-            hot,
-        )
+        let sub_row = if t.is_explicit() { row().w_full().min_w(0.0).gap(6.0).items_center().child(explicit_badge(s)).child(meta) } else { meta };
+        measure_room(col().grow(1.0).min_w(0.0).h_full().justify_center().gap(2.0).child(title_line(s, t, title, ink, room_w, moving)).child(sub_row), hot)
     };
     r = r.child(lead).child(mid).child(actions);
     r

@@ -151,14 +151,8 @@ pub(super) fn bottom_sheet(
     let est_h = (list_h + header_est + 44.0 + kit::safe_bottom()).min(win_h * 0.86);
 
     let kb = kit::keyboard_inset();
-    let mut items = col()
-        .key(format!("{name}-bs-items"))
-        .w_full()
-        .px(12.0)
-        .pt(4.0)
-        .pb(if kb > 0.0 { 14.0 } else { kit::safe_bottom() + 14.0 })
-        .gap(2.0)
-        .transition(Transition::none());
+    let mut items =
+        col().key(format!("{name}-bs-items")).w_full().px(12.0).pt(4.0).pb(if kb > 0.0 { 14.0 } else { kit::safe_bottom() + 14.0 }).gap(2.0).transition(Transition::none());
     for child in render_flat_entries(entries) {
         items = items.child(child);
     }
@@ -207,20 +201,9 @@ pub(super) fn bottom_sheet(
     let content_total_h = list_h + kit::safe_bottom() + 24.0;
     let needs_scroll = content_total_h > max_scroll_h - 24.0;
     let body = if needs_scroll {
-        col()
-            .key(format!("{name}-bs-scroll"))
-            .w_full()
-            .h(max_scroll_h)
-            .scroll(rune::ScrollSpec { stick_bottom: false })
-            .transition(Transition::none())
-            .child(items)
+        col().key(format!("{name}-bs-scroll")).w_full().h(max_scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).transition(Transition::none()).child(items)
     } else {
-        col()
-            .key(format!("{name}-bs-static"))
-            .w_full()
-            .transition(Transition::none())
-            .on_drag(sheet_drag_handler(false))
-            .child(items)
+        col().key(format!("{name}-bs-static")).w_full().transition(Transition::none()).on_drag(sheet_drag_handler(false)).child(items)
     };
 
     let drag_y = if open { drag_y.max(0.0) } else { 0.0 };
@@ -254,27 +237,14 @@ pub(super) fn bottom_sheet(
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
     if open || ease > 0.01 {
-        let mut scrim = el()
-            .key(format!("{name}-scrim"))
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .fill(th::scrim(ease))
-            .transition(Transition::none());
+        let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().fill(th::scrim(ease)).transition(Transition::none());
         if open {
             scrim = scrim.on_press(move |s: &mut State| close(s)).on_secondary_press(move |s: &mut State, _, _| close(s));
         }
         layer = layer.child(scrim);
     }
     if tablet {
-        layer.child(
-            row()
-                .key(format!("{name}-bs-tablet-wrap"))
-                .pin(Some(24.0), None, Some(24.0), Some(kb + 16.0))
-                .justify_center()
-                .transition(Transition::none())
-                .child(sheet),
-        )
+        layer.child(row().key(format!("{name}-bs-tablet-wrap")).pin(Some(24.0), None, Some(24.0), Some(kb + 16.0)).justify_center().transition(Transition::none()).child(sheet))
     } else {
         layer.child(sheet)
     }
@@ -282,16 +252,7 @@ pub(super) fn bottom_sheet(
 
 /// Centered opaque matte continuous squircle modal for action menus & quick pickers on mobile/tablet.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn center_modal(
-    name: &'static str,
-    t: f32,
-    open: bool,
-    modal_card: bool,
-    win_h: f32,
-    header: Option<El>,
-    entries: Vec<Entry>,
-    close: fn(&mut State),
-) -> El {
+pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: bool, win_h: f32, header: Option<El>, entries: Vec<Entry>, close: fn(&mut State)) -> El {
     let light = th::light();
     let e = t.clamp(0.0, 1.0);
     let ease = 1.0 - (1.0 - e).powi(3);
@@ -304,25 +265,13 @@ pub(super) fn center_modal(
         items = items.child(child);
     }
     let body = if list_h + 16.0 > max_scroll_h {
-        col()
-            .key(format!("{name}-cm-scroll"))
-            .w_full()
-            .h(max_scroll_h)
-            .scroll(rune::ScrollSpec { stick_bottom: false })
-            .transition(Transition::none())
-            .child(items)
+        col().key(format!("{name}-cm-scroll")).w_full().h(max_scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).transition(Transition::none()).child(items)
     } else {
         items
     };
 
     let mut card = crate::ui::ds::sheet_surface(
-        col()
-            .key(format!("{name}-cm-card"))
-            .w_full()
-            .max_w(364.0)
-            .pt(if header.is_some() { 14.0 } else { 2.0 })
-            .pb(2.0)
-            .offset(0.0, (1.0 - ease) * 14.0),
+        col().key(format!("{name}-cm-card")).w_full().max_w(364.0).pt(if header.is_some() { 14.0 } else { 2.0 }).pb(2.0).offset(0.0, (1.0 - ease) * 14.0),
         crate::ui::ds::modal_r(),
         1.0,
     )
@@ -345,16 +294,7 @@ pub(super) fn center_modal(
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
     if open || ease > 0.01 {
-        let mut scrim = el()
-            .key(format!("{name}-scrim"))
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(20.0)
-            .center()
-            .fill(th::scrim(ease))
-            .transition(Transition::none())
-            .child(card);
+        let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().px(20.0).center().fill(th::scrim(ease)).transition(Transition::none()).child(card);
         if open {
             scrim = scrim.on_press(move |s: &mut State| close(s)).on_secondary_press(move |s: &mut State, _, _| close(s));
         }
@@ -393,11 +333,7 @@ pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool
         };
         items = items.child(if a < 0.999 { el.opacity(a) } else { el });
     }
-    let body = if t < 0.995 {
-        el().key(format!("{name}-clip")).absolute(0.0, 0.0).w(w).h(h).clip_rounded(radius).transition(Transition::none()).child(items)
-    } else {
-        items
-    };
+    let body = if t < 0.995 { el().key(format!("{name}-clip")).absolute(0.0, 0.0).w(w).h(h).clip_rounded(radius).transition(Transition::none()).child(items) } else { items };
     // Keep `kit::frost` outside `clip_rounded` so `Glass::Menu` paints live backdrop blur from the
     // very first frame of opening instead of being skipped inside an offscreen clip layer.
     let shadow_col = th::rgba(0x000000, if th::light() { 0.14 } else { 0.46 } * skin);
@@ -458,9 +394,7 @@ pub fn popover(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         Popover::SleepTimer { .. } => (popovers::sleep_timer_entries(s), 256.0, 256.0, Some(256.0)),
     };
     let measured = kit::finish_menu_measure();
-    let width = fixed_w
-        .unwrap_or_else(|| measured.clamp(min_w, max_w))
-        .min((w - 2.0 * EDGE).max(min_w));
+    let width = fixed_w.unwrap_or_else(|| measured.clamp(min_w, max_w)).min((w - 2.0 * EDGE).max(min_w));
     let mut flow = place_w(cx, &PopupAnchor::Key(p.anchor().into()), width, height(&list), w, h);
     if matches!(p, Popover::Stage { .. }) {
         let (cover_x, cover) = np::cover_span(s, w, h);
@@ -524,31 +458,11 @@ pub fn volume(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
             let f = if d.h > 0.0 { 1.0 - d.y / d.h } else { 0.0 };
             s.set_volume(f.clamp(0.0, 1.0));
         })
-        .child(
-            el().absolute(track_x, 0.0)
-                .w(track_w)
-                .h(field_h)
-                .radius(track_w * 0.5)
-                .fill(th::veil(0.14 * fade_a))
-                .transition(Transition::none()),
-        )
-        .child(
-            el().key("vol-fill")
-                .absolute(track_x, fill_y)
-                .w(track_w)
-                .h(fill_h)
-                .radius(track_w * 0.5)
-                .fill(th::text().alpha(0.92 * fade_a))
-                .transition(Transition::none()),
-        );
+        .child(el().absolute(track_x, 0.0).w(track_w).h(field_h).radius(track_w * 0.5).fill(th::veil(0.14 * fade_a)).transition(Transition::none()))
+        .child(el().key("vol-fill").absolute(track_x, fill_y).w(track_w).h(fill_h).radius(track_w * 0.5).fill(th::text().alpha(0.92 * fade_a)).transition(Transition::none()));
     let pct = (v * 100.0).round() as i32;
-    let number = row()
-        .absolute(to[0] - x, to[1] - y + 10.0)
-        .w(VOL_W)
-        .h(16.0)
-        .center()
-        .transition(Transition::none())
-        .child(label(format!("{pct}"), th::MONO, th::text2()).opacity(fade_a));
+    let number =
+        row().absolute(to[0] - x, to[1] - y + 10.0).w(VOL_W).h(16.0).center().transition(Transition::none()).child(label(format!("{pct}"), th::MONO, th::text2()).opacity(fade_a));
     let mut inner = el().key("vol-inner").absolute(0.0, 0.0).w(cw).h(ch).transition(Transition::none()).child(number).child(field);
     if t < 0.995 {
         inner = inner.clip_rounded(radius);
@@ -613,12 +527,7 @@ pub fn profile(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let head_w = 14.0 + 20.0 + 34.0 + 10.0 + kit::measure_w(&name, th::BODY_M).max(kit::measure_w(&sub, th::SMALL)).ceil() + 14.0;
     kit::note_menu_w(head_w);
     let head = row().w_full().h(HEAD + 4.0).px(10.0).gap(10.0).items_center().child(super::dock::account_picture(s, 34.0, &initial)).child(
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(1.0)
-            .child(label(name, th::BODY_M, th::text()).truncate().min_w(0.0))
-            .child(label(sub, th::SMALL, th::text3()).truncate().min_w(0.0)),
+        col().grow(1.0).min_w(0.0).gap(1.0).child(label(name, th::BODY_M, th::text()).truncate().min_w(0.0)).child(label(sub, th::SMALL, th::text3()).truncate().min_w(0.0)),
     );
     let entry = |key: &'static str, ic: &'static Icon, text: &str, on: bool| menu_row(key, ic, text, on);
     let list = vec![

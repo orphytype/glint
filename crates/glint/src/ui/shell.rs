@@ -114,10 +114,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 // On mobile, unmount outgoing scroll pages immediately so two full-screen
                 // virtualized scroll containers never overlap in offscreen transition layers.
                 let exit = if mobile { Transition::none() } else { Transition::opacity() };
-                let springs = rune::SpringPair::new(
-                    rune::Spring::new(if mobile { 0.20 } else { 0.21 }, 0.0),
-                    rune::Spring::new(if mobile { 0.09 } else { 0.10 }, 0.0),
-                );
+                let springs = rune::SpringPair::new(rune::Spring::new(if mobile { 0.20 } else { 0.21 }, 0.0), rune::Spring::new(if mobile { 0.09 } else { 0.10 }, 0.0));
                 Transition::asymmetric(enter, exit).springs(springs)
             };
             let stage_h = h;
@@ -166,11 +163,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 app = app.child(kit::snapshot());
             }
             if mobile {
-                let veil_h = if stage_home {
-                    kit::MOBILE_NAV_H + kit::safe_bottom() + 52.0
-                } else {
-                    kit::foot_room() + 68.0
-                };
+                let veil_h = if stage_home { kit::MOBILE_NAV_H + kit::safe_bottom() + 52.0 } else { kit::foot_room() + 68.0 };
                 app = app.child(kit::veil_bottom(veil_h));
             } else if !stage_home {
                 let veil_h = if bar_on { BAR_H + BAR_GAP + 28.0 } else { 40.0 };
@@ -216,20 +209,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         let nav_vis = (1.0 - (np_t / 0.48).clamp(0.0, 1.0)).clamp(0.0, 1.0);
         let nav_vis = nav_vis * nav_vis * (3.0 - 2.0 * nav_vis);
         if nav_vis > 0.01 {
-            let mut fillet = concave_fillet_tl("ear-fillet-bl", kit::STAGE_R, true, th::chrome_bg())
-                .absolute(RAIL_W - 1.0, TITLE_H - 1.0)
-                .offset(0.0, -(1.0 - nav_vis) * 6.0);
+            let mut fillet = concave_fillet_tl("ear-fillet-bl", kit::STAGE_R, true, th::chrome_bg()).absolute(RAIL_W - 1.0, TITLE_H - 1.0).offset(0.0, -(1.0 - nav_vis) * 6.0);
             if nav_vis < 0.999 {
                 fillet = fillet.opacity(nav_vis);
             }
             app = app.child(fillet);
         }
     }
-    app = app.child(if mobile {
-        mobile_topbar(s, logged_in, np_open, np_t)
-    } else {
-        titlebar(s, w, ins.leading, ins.trailing, logged_in, np_open, np_t)
-    });
+    app = app.child(if mobile { mobile_topbar(s, logged_in, np_open, np_t) } else { titlebar(s, w, ins.leading, ins.trailing, logged_in, np_open, np_t) });
     if logged_in && (np_open || np_moving) {
         let smooth = |x: f32| {
             let x = x.clamp(0.0, 1.0);
@@ -376,11 +363,7 @@ fn header_context(s: &State) -> El {
         }
         Page::Artist(_) => {
             if s.detail.showing_all {
-                let artist_name = if s.detail.title.is_empty() {
-                    S::Artist.get(lang).to_owned()
-                } else {
-                    s.detail.title.clone()
-                };
+                let artist_name = if s.detail.title.is_empty() { S::Artist.get(lang).to_owned() } else { s.detail.title.clone() };
                 trail = trail
                     .child(crumb_btn("hdr-artist-back", artist_name, |s: &mut State| {
                         s.detail.showing_all = false;
@@ -426,12 +409,7 @@ fn concave_fillet_tl(key: &'static str, r: f32, top_overlap: bool, fill: rune::C
         pts.push([cx + r * a.cos(), cy + r * a.sin()]);
     }
     pts.push([0.0, h]);
-    canvas(Shape::new().fill(pts, fill).view_box(w, h))
-        .key(key)
-        .w(w)
-        .h(h)
-        .transition(Transition::none())
-        .motion(rune::Spring::NONE)
+    canvas(Shape::new().fill(pts, fill).view_box(w, h)).key(key).w(w).h(h).transition(Transition::none()).motion(rune::Spring::NONE)
 }
 
 /// Top desktop chrome: an adaptive black ear on the top-left housing back/forward buttons and the
@@ -440,11 +418,7 @@ fn concave_fillet_tl(key: &'static str, r: f32, top_overlap: bool, fill: rune::C
 /// status pills on the right.
 fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool, np: bool, np_t: f32) -> El {
     let left = if logged_in && !np { RAIL_W } else { 0.0 };
-    let pl = if left > 0.0 {
-        ((lead - left).max(0.0) + 12.0).max(12.0)
-    } else {
-        lead + kit::CHROME_INSET
-    };
+    let pl = if left > 0.0 { ((lead - left).max(0.0) + 12.0).max(12.0) } else { lead + kit::CHROME_INSET };
     let mut r = row()
         .key("titlebar")
         .pin(Some(left), Some(0.0), Some(0.0), None)
@@ -541,10 +515,7 @@ fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool, np: bool,
             } else {
                 pill = pill.fill(th::chip_fill(1.0)).border(1.0, th::chip_border(1.0));
             }
-            r = r.child(
-                pill.child(super::shapes::ill_unplugged_inline(15.0, th::rgb(0xff6b5e)))
-                    .child(label(S::OfflineShort.get(s.lang).to_owned(), th::SMALL, th::text())),
-            );
+            r = r.child(pill.child(super::shapes::ill_unplugged_inline(15.0, th::rgb(0xff6b5e))).child(label(S::OfflineShort.get(s.lang).to_owned(), th::SMALL, th::text())));
         }
         if let Some(pill) = dock::update_pill(s) {
             r = r.child(pill.mr(10.0));
@@ -598,17 +569,7 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
         let top_btn_fill = th::chip_fill(1.0);
         let top_btn_hov = th::chip_hover();
         let top_btn = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon| {
-            let mut b = row()
-                .key(key)
-                .role("button")
-                .label(lbl)
-                .w(38.0)
-                .h(38.0)
-                .radius(19.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .hov(top_btn_hov)
-                .glow_press(19.0);
+            let mut b = row().key(key).role("button").label(lbl).w(38.0).h(38.0).radius(19.0).center().cursor(Cursor::Pointer).hov(top_btn_hov).glow_press(19.0);
             if fx::glass_enabled() {
                 b = b.child(kit::glass(fx::Glass::Chip, 19.0));
             } else {
@@ -696,14 +657,7 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
         if is_home {
             let offline_w = if !s.network.online { 98.0 } else { 0.0 };
             let avail = (s.win_w.get() - pad_l - pad_r - 38.0 - 38.0 - 20.0 - offline_w).max(96.0);
-            let center_slot = row()
-                .key("mtop-home-center")
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .clip_rounded(0.0)
-                .center()
-                .children(pages::mobile_source_pill(s, avail));
+            let center_slot = row().key("mtop-home-center").grow(1.0).min_w(0.0).h_full().clip_rounded(0.0).center().children(pages::mobile_source_pill(s, avail));
             r = r.child(center_slot);
         } else if is_liked && s.library.search_open {
             let p = s.pal();
@@ -716,30 +670,15 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
                 .placeholder(S::SearchTrack.get(lang), th::text3())
                 .caret(s.caret_color(s.library.filter.focused, p.accent), p.accent.alpha(0.30))
                 .on_edit(|s: &mut State| &mut s.library.filter);
-            let clear = (!s.library.filter.text.trim().is_empty()).then(|| {
-                kit::search_clear("lib-top-search-clear", lang).on_press(|s: &mut State| s.library.filter.clear())
-            });
-            let mut search_box = row()
-                .key("lib-top-search")
-                .grow(1.0)
-                .min_w(0.0)
-                .h(38.0)
-                .pl(12.0)
-                .pr(8.0)
-                .gap(8.0)
-                .radius(19.0)
-                .clip_rounded(19.0)
-                .items_center()
-                .transition(Transition::none());
+            let clear = (!s.library.filter.text.trim().is_empty()).then(|| kit::search_clear("lib-top-search-clear", lang).on_press(|s: &mut State| s.library.filter.clear()));
+            let mut search_box =
+                row().key("lib-top-search").grow(1.0).min_w(0.0).h(38.0).pl(12.0).pr(8.0).gap(8.0).radius(19.0).clip_rounded(19.0).items_center().transition(Transition::none());
             if fx::glass_enabled() {
                 search_box = search_box.child(kit::glass(fx::Glass::Chip, 19.0));
             } else {
                 search_box = search_box.fill(top_btn_fill).border(1.0, th::chip_border(1.0));
             }
-            search_box = search_box
-                .child(icon(&icons::SEARCH, 16.0).color(th::text2()))
-                .child(input)
-                .children(clear);
+            search_box = search_box.child(icon(&icons::SEARCH, 16.0).color(th::text2())).child(input).children(clear);
             r = r.child(search_box);
         } else {
             let spacer = el().grow(1.0).h_full();
@@ -762,9 +701,7 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
         } else if matches!(s.page, Page::Artist(_) | Page::Album(_) | Page::Playlist(_, _)) && !is_artist_all {
             let on = s.popover_open && matches!(s.popover, Some(crate::app::Popover::Actions { .. }));
             r = r.child(
-                top_btn("d-more", S::More.get(lang), &icons::MORE)
-                    .checked(on)
-                    .on_press(|s: &mut State| s.open_popover(crate::app::Popover::Actions { anchor: "d-more".into() })),
+                top_btn("d-more", S::More.get(lang), &icons::MORE).checked(on).on_press(|s: &mut State| s.open_popover(crate::app::Popover::Actions { anchor: "d-more".into() })),
             );
         } else if is_collection {
             r = r.child(top_btn("mtop-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
@@ -836,11 +773,7 @@ fn island_say(s: &State) -> Option<IslandSay> {
     let bad = th::rgb(0xff6b5e);
     let neutral = th::rgba(0xffffff, 0.14);
     if let Some(t) = s.toasts.last() {
-        let (glyph, tint) = if t.error {
-            (icon(&icons::ALERT, 13.5).color(bad), bad.alpha(0.18))
-        } else {
-            (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18))
-        };
+        let (glyph, tint) = if t.error { (icon(&icons::ALERT, 13.5).color(bad), bad.alpha(0.18)) } else { (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18)) };
         return Some(IslandSay { glyph, tint, text: t.text.clone(), toast: Some(t.id), is_download: false });
     }
     if !(s.page == Page::Downloads && !s.np_open)
@@ -878,11 +811,7 @@ fn island_say(s: &State) -> Option<IslandSay> {
     if s.island_pop.t > 0.002
         && let Some((text, is_err)) = &s.island_last
     {
-        let (glyph, tint) = if *is_err {
-            (icon(&icons::ALERT, 13.5).color(bad), bad.alpha(0.18))
-        } else {
-            (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18))
-        };
+        let (glyph, tint) = if *is_err { (icon(&icons::ALERT, 13.5).color(bad), bad.alpha(0.18)) } else { (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18)) };
         return Some(IslandSay { glyph, tint, text: text.clone(), toast: None, is_download: false });
     }
     None
@@ -902,29 +831,23 @@ fn island(s: &State, w: f32) -> El {
     let content_a = ((p - 0.32) / 0.46).clamp(0.0, 1.0);
     let content_scale = 0.90 + 0.10 * content_a;
 
-    let style = if mobile {
-        TextStyle::new(13.0, 580.0).family(th::SANS).lh(17.0)
-    } else {
-        th::BODY_M
-    };
+    let style = if mobile { TextStyle::new(13.0, 580.0).family(th::SANS).lh(17.0) } else { th::BODY_M };
     let badge_sz = if mobile { 22.0 } else { 20.0 };
     let pad_l = if mobile { 9.0 } else { 10.0 };
     let pad_r = 14.0;
     let gap = 8.0;
-    let max_pill_w = if mobile {
-        (w - 64.0).clamp(180.0, 312.0)
-    } else {
-        (w * 0.48).clamp(200.0, 420.0)
-    };
+    let max_pill_w = if mobile { (w - 64.0).clamp(180.0, 312.0) } else { (w * 0.48).clamp(200.0, 420.0) };
     let max_text_w = (max_pill_w - pad_l - badge_sz - gap - pad_r).max(100.0);
     let raw_tw = rune::text::measure(&say.text, &[], style, None).0.ceil();
     let wraps = mobile && raw_tw > max_text_w;
-    let target_w = if wraps {
-        max_pill_w
+    let target_w = if wraps { max_pill_w } else { (pad_l + badge_sz + gap + raw_tw + pad_r).clamp(if mobile { 146.0 } else { 138.0 }, max_pill_w) };
+    let target_h = if wraps {
+        46.0
+    } else if mobile {
+        38.0
     } else {
-        (pad_l + badge_sz + gap + raw_tw + pad_r).clamp(if mobile { 146.0 } else { 138.0 }, max_pill_w)
+        34.0
     };
-    let target_h = if wraps { 46.0 } else if mobile { 38.0 } else { 34.0 };
 
     // Droplet origin right at the top camera cutout / center notch.
     let drop_w = if mobile { 30.0 } else { 28.0 };
@@ -936,11 +859,7 @@ fn island(s: &State, w: f32) -> El {
     let top_y = if mobile {
         let y_start = (kit::safe_top() * 0.25).clamp(4.0, 10.0);
         let top_search_active = mobile && s.page == Page::Library && s.library.tab == LibTab::Tracks && s.library.search_open;
-        let y_end = if top_search_active {
-            (kit::safe_top() + kit::MOBILE_TOP_H + 8.0).round()
-        } else {
-            (kit::safe_top() + (kit::MOBILE_TOP_H - cur_h) * 0.5).round()
-        };
+        let y_end = if top_search_active { (kit::safe_top() + kit::MOBILE_TOP_H + 8.0).round() } else { (kit::safe_top() + (kit::MOBILE_TOP_H - cur_h) * 0.5).round() };
         (y_start + (y_end - y_start) * p.clamp(0.0, 1.04)).round()
     } else {
         let y_start = (kit::safe_top() + 4.0).round();
@@ -948,19 +867,10 @@ fn island(s: &State, w: f32) -> El {
         (y_start + (y_end - y_start) * p.clamp(0.0, 1.04)).round()
     };
 
-    let badge = el()
-        .w(badge_sz)
-        .h(badge_sz)
-        .radius(badge_sz * 0.5)
-        .fill(say.tint)
-        .center()
-        .child(say.glyph);
+    let badge = el().w(badge_sz).h(badge_sz).radius(badge_sz * 0.5).fill(say.tint).center().child(say.glyph);
 
-    let text_el = if wraps {
-        label(say.text, style, th::rgb(0xf5f5f7)).wrap().max_lines(2).w(max_text_w)
-    } else {
-        label(say.text, style, th::rgb(0xf5f5f7)).truncate().max_w(max_text_w)
-    };
+    let text_el =
+        if wraps { label(say.text, style, th::rgb(0xf5f5f7)).wrap().max_lines(2).w(max_text_w) } else { label(say.text, style, th::rgb(0xf5f5f7)).truncate().max_w(max_text_w) };
 
     let inner = row()
         .key("island-content")
@@ -992,10 +902,7 @@ fn island(s: &State, w: f32) -> El {
         .child(row().absolute(0.0, 0.0).w(cur_w).h(cur_h).center().child(inner));
 
     if let Some(id) = say.toast {
-        pill = pill
-            .cursor(Cursor::Pointer)
-            .glow_press(cur_r)
-            .on_press(move |s: &mut State| s.toasts.retain(|t| t.id != id));
+        pill = pill.cursor(Cursor::Pointer).glow_press(cur_r).on_press(move |s: &mut State| s.toasts.retain(|t| t.id != id));
     } else if say.is_download {
         pill = pill.cursor(Cursor::Pointer).glow_press(cur_r).on_press(|s: &mut State| {
             s.set_np(false);
@@ -1003,12 +910,5 @@ fn island(s: &State, w: f32) -> El {
         });
     }
 
-    row()
-        .key("island")
-        .absolute(0.0, top_y)
-        .w_full()
-        .h(cur_h)
-        .justify_center()
-        .transition(Transition::none())
-        .child(pill)
+    row().key("island").absolute(0.0, top_y).w_full().h(cur_h).justify_center().transition(Transition::none()).child(pill)
 }

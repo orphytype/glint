@@ -230,9 +230,7 @@ fn cpu_wave_aura_pixels(seed: f32, form: u8, hue: f32, sat_scale: f32, hovered: 
         t * t * (3.0 - 2.0 * t)
     };
     let wave_n = |x: f32, y: f32, ph: f32| {
-        0.52 * (x * 2.7 + ph).sin() * (y * 2.4 - ph * 0.7).cos()
-            + 0.30 * (x * 5.1 - y * 3.8 + ph * 1.4).sin()
-            + 0.18 * (x * 4.2 + y * 5.9 - ph * 1.1).cos()
+        0.52 * (x * 2.7 + ph).sin() * (y * 2.4 - ph * 0.7).cos() + 0.30 * (x * 5.1 - y * 3.8 + ph * 1.4).sin() + 0.18 * (x * 4.2 + y * 5.9 - ph * 1.1).cos()
     };
 
     for y in 0..H {
@@ -449,19 +447,23 @@ pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 
     }
     if !fx::ribbon_ready() {
         let is_light = th::light();
-        let glass = th::veil(match (is_light, on || hovered) {
-            (true, true) => 0.075,
-            (true, false) => 0.045,
-            (false, true) => 0.10,
-            (false, false) => 0.065,
-        } * a);
-        let border = th::veil(if on {
-            0.24
-        } else if hovered {
-            0.17
-        } else {
-            0.11
-        } * a);
+        let glass = th::veil(
+            match (is_light, on || hovered) {
+                (true, true) => 0.075,
+                (true, false) => 0.045,
+                (false, true) => 0.10,
+                (false, false) => 0.065,
+            } * a,
+        );
+        let border = th::veil(
+            if on {
+                0.24
+            } else if hovered {
+                0.17
+            } else {
+                0.11
+            } * a,
+        );
         let surface = base.fill(glass).border(1.0, border);
         let tint_a = match (is_light, on || hovered) {
             (true, true) => 0.10,

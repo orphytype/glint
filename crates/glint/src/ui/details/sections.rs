@@ -242,12 +242,8 @@ fn track_facts(s: &State, t: &Track, width: f32) -> Option<El> {
     }
     let gap = 16.0;
     let half = ((width - gap) * 0.5).floor();
-    let grid = row()
-        .key("sheet-track-facts")
-        .w(width)
-        .gap(gap)
-        .flex_wrap()
-        .children(facts.into_iter().enumerate().map(|(i, (n, v))| fact_line(format!("sheet-tfact-{i}"), n, v, half)));
+    let grid =
+        row().key("sheet-track-facts").w(width).gap(gap).flex_wrap().children(facts.into_iter().enumerate().map(|(i, (n, v))| fact_line(format!("sheet-tfact-{i}"), n, v, half)));
     Some(section("sheet-track-facts-sec", S::Details.get(lang), grid))
 }
 
@@ -258,10 +254,7 @@ fn page_facts(s: &State, width: f32) -> Option<El> {
     let mut facts: Vec<(&'static str, String)> = d
         .facts
         .iter()
-        .filter(|(n, _)| {
-            !matches!(n, S::Description | S::SimilarArtists | S::MonthlyListeners)
-                && !(has_release_date && *n == S::Year)
-        })
+        .filter(|(n, _)| !matches!(n, S::Description | S::SimilarArtists | S::MonthlyListeners) && !(has_release_date && *n == S::Year))
         .map(|(n, v)| (n.get(lang), v.clone()))
         .collect();
     if !has_release_date

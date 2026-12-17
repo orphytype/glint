@@ -46,11 +46,7 @@ impl State {
     }
 
     fn play_offline_collection_fallback(&mut self) -> bool {
-        let mut tracks: Vec<Track> = self
-            .download_order
-            .iter()
-            .filter_map(|id| self.downloaded_tracks.get(id).cloned())
-            .collect();
+        let mut tracks: Vec<Track> = self.download_order.iter().filter_map(|id| self.downloaded_tracks.get(id).cloned()).collect();
         if tracks.is_empty() {
             tracks.extend(self.downloaded_tracks.values().cloned());
         }
@@ -152,96 +148,95 @@ impl State {
         let knobs = self.wave_knobs(&preset);
         let seeds = self.wave_seeds(&preset);
         let asked = preset.clone();
-        self.job(
-            async move { b.wave(&preset, &seeds, knobs, session.as_deref(), &recent, after.as_deref(), round).await },
-            move |s, _, res| {
-                if s.player.wave_gen != wave {
-                    crate::diag_log::event("wave", "topup discarded gen");
-                    return;
-                }
-                s.player.wave_fetching = false;
-                let advance_pending = std::mem::take(&mut s.player.wave_advance_pending);
-                if s.player.queue_cleared {
-                    return;
-                }
-                let is_asked_wave = matches!(&s.player.source, Source::Wave { preset, .. } if *preset == asked);
-                if !is_asked_wave && !(was_manual && matches!(s.player.source, Source::Manual)) {
-                    return;
-                }
-                let wb = match res {
-                    Ok(wb) => wb,
-                    Err(e) => {
-                        crate::diag_log::event("wave", &format!("topup err: {e}"));
-                        s.player.queue_retry_at = s.now + 2.0;
-                        return;
-                    }
-                };
-                let got_count = wb.batch.tracks.len();
-                // Duplicates are only kept out of what is still ahead (from the playing track
-                // on). A track played earlier can come round again: wave batches repeat those
-                // a lot, and filtering against the whole queue starves the upcoming list.
-                let from = s.player.index.unwrap_or(0).min(s.player.queue.len());
-                let mut known: std::collections::HashSet<String> = s.player.queue[from..].iter().map(|t| t.id.clone()).collect();
-                let mut fresh: Vec<Track> = Vec::new();
-                for t in wb.batch.tracks {
-                    if s.track_playable(&t) && !s.is_disliked(&t.id) && known.insert(t.id.clone()) {
-                        fresh.push(t);
-                    }
-                }
-                let fresh_count = fresh.len();
-                if was_manual && matches!(s.player.source, Source::Manual) {
-                    // The manual queue ran low and the continuation batch landed: the queue
-                    // continues as a wave from here, so later top-ups use its session.
-                    if fresh_count > 0 {
-                        let seed_name = s.player.queue.iter().find(|t| asked == Station::Track(t.id.clone()).id()).map(Track::full_title);
-                        s.player.source = Source::Wave { preset: asked, batch: wb.batch.batch_id, session: wb.session, round: 1 };
-                        // Name the wave above the cover, as a wave started from the menu/track does.
-                        if s.playing_from.is_none()
-                            && let Some(name) = seed_name
-                        {
-                            s.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page: None });
-                        }
-                    }
-                } else if let Source::Wave { batch: b, session: sid, round, .. } = &mut s.player.source {
-                    *b = wb.batch.batch_id;
-                    if wb.session.is_some() {
-                        *sid = wb.session;
-                    }
-                    *round += 1;
-                }
-                crate::diag_log::event("wave", &format!("topup got={got_count} fresh={fresh_count}"));
-                let was_idle = !s.player.playing && s.player.index.is_some_and(|i| i + 1 >= s.player.queue.len());
-                s.player.queue.extend(fresh.iter().cloned());
-                s.player.original.extend(fresh);
-                let cur_idx = s.player.index.unwrap_or(0);
-                let next_idx = s.next_playable_index(cur_idx, false);
-                let remaining_after = s.player.queue.len().saturating_sub(s.player.index.map_or(0, |i| i + 1));
-                if (was_idle || advance_pending) && let Some(ni) = next_idx {
-                    s.player.queue_empty_streak = 0;
-                    s.play_index(ni);
-                } else if remaining_after <= WAVE_AHEAD && fresh_count > 0 {
-                    // Still short (skips during the fetch ate into the batch): fetch again now
-                    // instead of waiting for the queue to run down to the last tracks.
-                    s.player.queue_empty_streak = 0;
-                    s.top_up_queue();
-                } else if remaining_after <= WAVE_AHEAD && s.player.queue_empty_streak < 2 {
-                    // A batch with nothing new: the session advances on every call, so the next
-                    // one may still bring tracks. Retry a couple of times before pausing.
-                    s.player.queue_empty_streak += 1;
-                    crate::diag_log::event("wave", &format!("topup empty streak={}", s.player.queue_empty_streak));
-                    s.top_up_queue();
-                } else if fresh_count > 0 {
-                    s.player.queue_empty_streak = 0;
-                    s.player.queue_retry_at = 0.0;
-                    s.prefetch_next();
-                } else {
-                    // Nothing new after several tries: pause refills briefly, then retry on the
-                    // next track instead of looping requests for the whole track.
+        self.job(async move { b.wave(&preset, &seeds, knobs, session.as_deref(), &recent, after.as_deref(), round).await }, move |s, _, res| {
+            if s.player.wave_gen != wave {
+                crate::diag_log::event("wave", "topup discarded gen");
+                return;
+            }
+            s.player.wave_fetching = false;
+            let advance_pending = std::mem::take(&mut s.player.wave_advance_pending);
+            if s.player.queue_cleared {
+                return;
+            }
+            let is_asked_wave = matches!(&s.player.source, Source::Wave { preset, .. } if *preset == asked);
+            if !is_asked_wave && !(was_manual && matches!(s.player.source, Source::Manual)) {
+                return;
+            }
+            let wb = match res {
+                Ok(wb) => wb,
+                Err(e) => {
+                    crate::diag_log::event("wave", &format!("topup err: {e}"));
                     s.player.queue_retry_at = s.now + 2.0;
-                    s.prefetch_next_inner();
+                    return;
                 }
-            },
-        );
+            };
+            let got_count = wb.batch.tracks.len();
+            // Duplicates are only kept out of what is still ahead (from the playing track
+            // on). A track played earlier can come round again: wave batches repeat those
+            // a lot, and filtering against the whole queue starves the upcoming list.
+            let from = s.player.index.unwrap_or(0).min(s.player.queue.len());
+            let mut known: std::collections::HashSet<String> = s.player.queue[from..].iter().map(|t| t.id.clone()).collect();
+            let mut fresh: Vec<Track> = Vec::new();
+            for t in wb.batch.tracks {
+                if s.track_playable(&t) && !s.is_disliked(&t.id) && known.insert(t.id.clone()) {
+                    fresh.push(t);
+                }
+            }
+            let fresh_count = fresh.len();
+            if was_manual && matches!(s.player.source, Source::Manual) {
+                // The manual queue ran low and the continuation batch landed: the queue
+                // continues as a wave from here, so later top-ups use its session.
+                if fresh_count > 0 {
+                    let seed_name = s.player.queue.iter().find(|t| asked == Station::Track(t.id.clone()).id()).map(Track::full_title);
+                    s.player.source = Source::Wave { preset: asked, batch: wb.batch.batch_id, session: wb.session, round: 1 };
+                    // Name the wave above the cover, as a wave started from the menu/track does.
+                    if s.playing_from.is_none()
+                        && let Some(name) = seed_name
+                    {
+                        s.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page: None });
+                    }
+                }
+            } else if let Source::Wave { batch: b, session: sid, round, .. } = &mut s.player.source {
+                *b = wb.batch.batch_id;
+                if wb.session.is_some() {
+                    *sid = wb.session;
+                }
+                *round += 1;
+            }
+            crate::diag_log::event("wave", &format!("topup got={got_count} fresh={fresh_count}"));
+            let was_idle = !s.player.playing && s.player.index.is_some_and(|i| i + 1 >= s.player.queue.len());
+            s.player.queue.extend(fresh.iter().cloned());
+            s.player.original.extend(fresh);
+            let cur_idx = s.player.index.unwrap_or(0);
+            let next_idx = s.next_playable_index(cur_idx, false);
+            let remaining_after = s.player.queue.len().saturating_sub(s.player.index.map_or(0, |i| i + 1));
+            if (was_idle || advance_pending)
+                && let Some(ni) = next_idx
+            {
+                s.player.queue_empty_streak = 0;
+                s.play_index(ni);
+            } else if remaining_after <= WAVE_AHEAD && fresh_count > 0 {
+                // Still short (skips during the fetch ate into the batch): fetch again now
+                // instead of waiting for the queue to run down to the last tracks.
+                s.player.queue_empty_streak = 0;
+                s.top_up_queue();
+            } else if remaining_after <= WAVE_AHEAD && s.player.queue_empty_streak < 2 {
+                // A batch with nothing new: the session advances on every call, so the next
+                // one may still bring tracks. Retry a couple of times before pausing.
+                s.player.queue_empty_streak += 1;
+                crate::diag_log::event("wave", &format!("topup empty streak={}", s.player.queue_empty_streak));
+                s.top_up_queue();
+            } else if fresh_count > 0 {
+                s.player.queue_empty_streak = 0;
+                s.player.queue_retry_at = 0.0;
+                s.prefetch_next();
+            } else {
+                // Nothing new after several tries: pause refills briefly, then retry on the
+                // next track instead of looping requests for the whole track.
+                s.player.queue_retry_at = s.now + 2.0;
+                s.prefetch_next_inner();
+            }
+        });
     }
 
     pub(super) fn wave_event(&mut self, event: WaveEvent, played_secs: f64) {

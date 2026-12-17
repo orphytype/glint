@@ -8,9 +8,7 @@ use std::cmp::Ordering;
 use std::sync::{Arc, Mutex};
 
 use rune_update::feed::{CheckCtx, Feed, FeedCandidate, FeedOutcome, compare_semver};
-use rune_update::model::{
-    Checksum, DeliveryMode, InstallKind, LinuxPkgKind, Payload, PayloadFormat, TargetArch, TargetOs, UpdateError, UpdateOffer,
-};
+use rune_update::model::{Checksum, DeliveryMode, InstallKind, LinuxPkgKind, Payload, PayloadFormat, TargetArch, TargetOs, UpdateError, UpdateOffer};
 use serde::Deserialize;
 
 use crate::{ReleaseInfo, clean_notes};
@@ -96,14 +94,7 @@ fn verified_payload(asset: &ApiAsset, format: PayloadFormat) -> Option<Payload> 
     }
     let raw_digest = asset.digest.as_deref()?;
     let checksum = Checksum::parse_tagged(raw_digest).ok()?;
-    Some(Payload {
-        format,
-        url: asset.browser_download_url.clone(),
-        size: asset.size,
-        checksum,
-        signature: None,
-        deltas: Vec::new(),
-    })
+    Some(Payload { format, url: asset.browser_download_url.clone(), size: asset.size, checksum, signature: None, deltas: Vec::new() })
 }
 
 fn find_asset<'a>(assets: &'a [ApiAsset], suffix: &str) -> Option<&'a ApiAsset> {
@@ -120,13 +111,9 @@ impl Feed for GlintFeed {
         if compare_semver(cur, cur).is_none() {
             return Err(UpdateError::format(format!("invalid current version: {}", ctx.current_version)));
         }
-        let headers = [
-            ("Accept".to_owned(), "application/vnd.github+json".to_owned()),
-            ("X-GitHub-Api-Version".to_owned(), "2022-11-28".to_owned()),
-        ];
+        let headers = [("Accept".to_owned(), "application/vnd.github+json".to_owned()), ("X-GitHub-Api-Version".to_owned(), "2022-11-28".to_owned())];
         let fetched = ctx.fetch_manifest_cached(RELEASES_URL, &headers)?;
-        let list: Vec<ApiRelease> = serde_json::from_str(&fetched.body)
-            .map_err(|e| UpdateError::format(format!("invalid GitHub releases JSON: {e}")))?;
+        let list: Vec<ApiRelease> = serde_json::from_str(&fetched.body).map_err(|e| UpdateError::format(format!("invalid GitHub releases JSON: {e}")))?;
 
         let cur_pre = is_prerelease(cur);
         let mut best: Option<(String, ApiRelease)> = None;
@@ -152,11 +139,7 @@ impl Feed for GlintFeed {
         };
 
         let notes = clean_notes(&rel.body);
-        self.store.set(ReleaseInfo {
-            version: version.clone(),
-            page_url: rel.html_url.clone(),
-            notes: notes.clone(),
-        });
+        self.store.set(ReleaseInfo { version: version.clone(), page_url: rel.html_url.clone(), notes: notes.clone() });
 
         let (payload, fallback_url, target_key) = pick_target(&rel, ctx);
         self.record_external("default", &fallback_url);
@@ -165,14 +148,7 @@ impl Feed for GlintFeed {
             None => (DeliveryMode::ExternalDownload { url: fallback_url }, None),
         };
 
-        let offer = UpdateOffer {
-            version,
-            channel: ctx.build_channel,
-            sequence: None,
-            notes: (!notes.is_empty()).then_some(notes),
-            delivery,
-            payload: offer_payload,
-        };
+        let offer = UpdateOffer { version, channel: ctx.build_channel, sequence: None, notes: (!notes.is_empty()).then_some(notes), delivery, payload: offer_payload };
 
         Ok(FeedOutcome::Available(Box::new(FeedCandidate {
             offer,
@@ -190,10 +166,7 @@ impl Feed for GlintFeed {
 
     fn external_artifact_url(&self, _ctx: &CheckCtx<'_>, target_slug: &str) -> Option<String> {
         let map = self.external_urls.lock().ok()?;
-        map.iter()
-            .find(|(k, _)| k == target_slug)
-            .or_else(|| map.iter().find(|(k, _)| k == "default"))
-            .map(|(_, u)| u.clone())
+        map.iter().find(|(k, _)| k == target_slug).or_else(|| map.iter().find(|(k, _)| k == "default")).map(|(_, u)| u.clone())
     }
 }
 
@@ -212,9 +185,7 @@ fn pick_target(rel: &ApiRelease, ctx: &CheckCtx<'_>) -> (Option<Payload>, String
             let payload = find_asset(&rel.assets, &zst_suffix)
                 .and_then(|a| verified_payload(a, PayloadFormat::TarZst))
                 .or_else(|| find_asset(&rel.assets, &zip_suffix).and_then(|a| verified_payload(a, PayloadFormat::Zip)));
-            let fallback = find_asset(&rel.assets, &setup_suffix)
-                .map(|a| a.browser_download_url.clone())
-                .unwrap_or(page);
+            let fallback = find_asset(&rel.assets, &setup_suffix).map(|a| a.browser_download_url.clone()).unwrap_or(page);
             (payload, fallback, format!("windows-{win_arch}"))
         }
         TargetOs::Linux => {
@@ -232,28 +203,20 @@ fn pick_target(rel: &ApiRelease, ctx: &CheckCtx<'_>) -> (Option<Payload>, String
             let rpm_suffix = format!(".{linux_arch}.rpm");
             match ctx.platform.install {
                 InstallKind::Linux(LinuxPkgKind::AppImage) => {
-                    let payload = find_asset(&rel.assets, &appimage_suffix)
-                        .and_then(|a| verified_payload(a, PayloadFormat::AppImage));
-                    let fallback = find_asset(&rel.assets, &appimage_suffix)
-                        .map(|a| a.browser_download_url.clone())
-                        .unwrap_or(page);
+                    let payload = find_asset(&rel.assets, &appimage_suffix).and_then(|a| verified_payload(a, PayloadFormat::AppImage));
+                    let fallback = find_asset(&rel.assets, &appimage_suffix).map(|a| a.browser_download_url.clone()).unwrap_or(page);
                     (payload, fallback, format!("linux-{linux_arch}-appimage"))
                 }
                 InstallKind::Linux(LinuxPkgKind::Unpacked) => {
-                    let payload = find_asset(&rel.assets, &zst_suffix)
-                        .and_then(|a| verified_payload(a, PayloadFormat::TarZst));
+                    let payload = find_asset(&rel.assets, &zst_suffix).and_then(|a| verified_payload(a, PayloadFormat::TarZst));
                     (payload, page, format!("linux-{linux_arch}-zst"))
                 }
                 InstallKind::Linux(LinuxPkgKind::Deb) => {
-                    let url = find_asset(&rel.assets, &deb_suffix)
-                        .map(|a| a.browser_download_url.clone())
-                        .unwrap_or(page);
+                    let url = find_asset(&rel.assets, &deb_suffix).map(|a| a.browser_download_url.clone()).unwrap_or(page);
                     (None, url, format!("linux-{linux_arch}-deb"))
                 }
                 InstallKind::Linux(LinuxPkgKind::Rpm) => {
-                    let url = find_asset(&rel.assets, &rpm_suffix)
-                        .map(|a| a.browser_download_url.clone())
-                        .unwrap_or(page);
+                    let url = find_asset(&rel.assets, &rpm_suffix).map(|a| a.browser_download_url.clone()).unwrap_or(page);
                     (None, url, format!("linux-{linux_arch}-rpm"))
                 }
                 _ => (None, page, format!("linux-{linux_arch}")),
@@ -267,9 +230,7 @@ fn pick_target(rel: &ApiRelease, ctx: &CheckCtx<'_>) -> (Option<Payload>, String
             let payload = find_asset(&rel.assets, "-macos.tar.zst")
                 .and_then(|a| verified_payload(a, PayloadFormat::TarZst))
                 .or_else(|| find_asset(&rel.assets, "-macos.zip").and_then(|a| verified_payload(a, PayloadFormat::Zip)));
-            let fallback = find_asset(&rel.assets, "-macos.dmg")
-                .map(|a| a.browser_download_url.clone())
-                .unwrap_or(page);
+            let fallback = find_asset(&rel.assets, "-macos.dmg").map(|a| a.browser_download_url.clone()).unwrap_or(page);
             (payload, fallback, format!("macos-{mac_arch}"))
         }
     }

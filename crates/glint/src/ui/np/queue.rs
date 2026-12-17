@@ -109,10 +109,14 @@ fn passing(s: &State, head: El) -> El {
 }
 
 fn now_heading(s: &State) -> El {
-    col().key("q-now-h").w_full().h(kit::row_h()).px(kit::ROW_PAD).justify_end().pb(6.0).child(passing(
-        s,
-        row().w_full().h(26.0).pr(HEAD_END).items_center().child(label(S::NowPlaying.get(s.lang), th::H2, th::text2())),
-    ))
+    col()
+        .key("q-now-h")
+        .w_full()
+        .h(kit::row_h())
+        .px(kit::ROW_PAD)
+        .justify_end()
+        .pb(6.0)
+        .child(passing(s, row().w_full().h(26.0).pr(HEAD_END).items_center().child(label(S::NowPlaying.get(s.lang), th::H2, th::text2()))))
 }
 
 fn next_heading(s: &State, after: usize) -> El {
@@ -123,26 +127,22 @@ fn next_heading(s: &State, after: usize) -> El {
     let clear_w = rune::text::measure(clear_text, &[], th::SMALL, None).0.ceil();
     let morph_w = count_w.max(clear_w) + 2.0;
     let morph_clear = if kit::is_mobile() {
-        row()
-            .gap(8.0)
-            .items_center()
-            .child(label(count_text, th::SMALL, th::text3()))
-            .child(
-                row()
-                    .key("q-clear")
-                    .role("button")
-                    .label(clear_text)
-                    .h(26.0)
-                    .px(10.0)
-                    .radius(13.0)
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .fill(th::veil(if th::light() { 0.08 } else { 0.12 }))
-                    .hov(th::glass_hover())
-                    .glow_press(13.0)
-                    .on_press(State::clear_up_next)
-                    .child(label(clear_text, th::SMALL, th::text().alpha(0.92))),
-            )
+        row().gap(8.0).items_center().child(label(count_text, th::SMALL, th::text3())).child(
+            row()
+                .key("q-clear")
+                .role("button")
+                .label(clear_text)
+                .h(26.0)
+                .px(10.0)
+                .radius(13.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .fill(th::veil(if th::light() { 0.08 } else { 0.12 }))
+                .hov(th::glass_hover())
+                .glow_press(13.0)
+                .on_press(State::clear_up_next)
+                .child(label(clear_text, th::SMALL, th::text().alpha(0.92))),
+        )
     } else {
         row()
             .key("q-clear")
@@ -165,15 +165,8 @@ fn next_heading(s: &State, after: usize) -> El {
                     .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(clear_text, th::SMALL, th::text()).gop(0.0, 1.0))),
             )
     };
-    col()
-        .key("q-next-h")
-        .w_full()
-        .h(kit::row_h())
-        .px(kit::ROW_PAD)
-        .justify_end()
-        .pb(6.0)
-        .child(passing(
-            s,
-            row().w_full().h(26.0).pr(HEAD_END).gap(8.0).items_center().child(label(S::UpNext.get(lang), th::H2, th::text2())).child(el().grow(1.0)).child(morph_clear),
-        ))
+    col().key("q-next-h").w_full().h(kit::row_h()).px(kit::ROW_PAD).justify_end().pb(6.0).child(passing(
+        s,
+        row().w_full().h(26.0).pr(HEAD_END).gap(8.0).items_center().child(label(S::UpNext.get(lang), th::H2, th::text2())).child(el().grow(1.0)).child(morph_clear),
+    ))
 }

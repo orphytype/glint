@@ -168,10 +168,7 @@ impl Store {
     }
 
     pub fn load_local_playlists(&self) -> std::collections::BTreeMap<String, LocalPlaylistData> {
-        self.read_file("playlists.json")
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        self.read_file("playlists.json").and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
     pub fn save_local_playlists(&self, map: &std::collections::BTreeMap<String, LocalPlaylistData>) {
@@ -191,9 +188,7 @@ impl Store {
                 return trimmed.to_owned();
             }
         }
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0u128, |d| d.as_nanos());
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0u128, |d| d.as_nanos());
         let id = format!("{:032x}", nanos ^ (u128::from(std::process::id()) << 64));
         if let Some(path) = self.write_file("ynison-device") {
             io::write_atomic(&path, id.as_bytes());

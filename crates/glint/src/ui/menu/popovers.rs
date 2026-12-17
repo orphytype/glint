@@ -3,7 +3,9 @@
 use rune::{Cursor, Transition, col, el, icon, row};
 
 use super::Entry;
-use crate::app::{AlbumSort, ArtistSort, CardMenu, DiscKind, DiscSort, DownloadState, LibTab, Page, PinnedItem, PlaylistSort, Sheet, Source, State, Station, TrackSort, WaveChoice};
+use crate::app::{
+    AlbumSort, ArtistSort, CardMenu, DiscKind, DiscSort, DownloadState, LibTab, Page, PinnedItem, PlaylistSort, Sheet, Source, State, Station, TrackSort, WaveChoice,
+};
 use crate::i18n::S;
 use crate::store::QualityPref;
 use crate::theme as th;
@@ -273,13 +275,7 @@ pub(super) fn action_entries(s: &State) -> Vec<Entry> {
             .radius(sw_h * 0.5)
             .items_center()
             .fill(if private { accent } else { th::veil(0.20) })
-            .child(
-                el().w(knob)
-                    .h(knob)
-                    .radius(knob * 0.5)
-                    .fill(th::rgb(0xffffff))
-                    .offset(if private { sw_w - knob - if mobile { 6.0 } else { 4.0 } } else { 0.0 }, 0.0),
-            );
+            .child(el().w(knob).h(knob).radius(knob * 0.5).fill(th::rgb(0xffffff)).offset(if private { sw_w - knob - if mobile { 6.0 } else { 4.0 } } else { 0.0 }, 0.0));
         let row_r = if mobile { 13.0 } else { 11.0 };
         let label_style = if mobile { rune::TextStyle::new(15.5, 480.0).family(th::SANS).lh(21.0) } else { th::BODY };
         let toggle_row = row()
@@ -516,13 +512,7 @@ pub(super) fn sleep_timer_entries(s: &State) -> Vec<Entry> {
     }
 
     let list_h = if touch { 244.0 } else { 216.0 };
-    let scroll = col()
-        .key("sl-scroll")
-        .w_full()
-        .h(list_h)
-        .scroll(rune::ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(18.0)
-        .child(list);
+    let scroll = col().key("sl-scroll").w_full().h(list_h).scroll(rune::ScrollSpec { stick_bottom: false }).scroll_edge_fade(18.0).child(list);
     out.push(Entry::Block(scroll, list_h));
     out
 }
@@ -541,9 +531,7 @@ pub(super) fn wave_entries(s: &State, choices: &[WaveChoice]) -> Vec<Entry> {
                 Station::Album(_) => &icons::DISC,
                 Station::Collection => &icons::HEART,
             };
-            kit::note_menu_w(
-                14.0 + 20.0 + 18.0 + 10.0 + kit::measure_w(&c.kind, th::BODY).ceil() + 14.0 + kit::measure_w(&c.name, th::SMALL).min(150.0).ceil() + 12.0,
-            );
+            kit::note_menu_w(14.0 + 20.0 + 18.0 + 10.0 + kit::measure_w(&c.kind, th::BODY).ceil() + 14.0 + kit::measure_w(&c.name, th::SMALL).min(150.0).ceil() + 12.0);
             Entry::Row(
                 row()
                     .key(format!("pw-{i}"))
@@ -635,17 +623,7 @@ fn choice_row_icon(key: String, lead: &'static rune::Icon, text: &str, on: bool,
 
 fn choice_sheet_title(key: &str, text: &str) -> Entry {
     if crate::ui::ds::is_touch() {
-        Entry::Block(
-            row()
-                .key(key.to_owned())
-                .w_full()
-                .h(42.0)
-                .px(14.0)
-                .pb(6.0)
-                .items_end()
-                .child(label(text.to_owned(), crate::ui::ds::sheet_title(), th::text())),
-            42.0,
-        )
+        Entry::Block(row().key(key.to_owned()).w_full().h(42.0).px(14.0).pb(6.0).items_end().child(label(text.to_owned(), crate::ui::ds::sheet_title(), th::text())), 42.0)
     } else {
         choice_caption(key, text)
     }
@@ -654,17 +632,7 @@ fn choice_sheet_title(key: &str, text: &str) -> Entry {
 fn choice_caption(key: &str, text: &str) -> Entry {
     let touch = crate::ui::ds::is_touch();
     let h = if touch { 30.0 } else { 24.0 };
-    Entry::Block(
-        row()
-            .key(key.to_owned())
-            .w_full()
-            .h(h)
-            .px(if touch { 14.0 } else { 10.0 })
-            .items_end()
-            .pb(4.0)
-            .child(kit::caps(text, th::text3())),
-        h,
-    )
+    Entry::Block(row().key(key.to_owned()).w_full().h(h).px(if touch { 14.0 } else { 10.0 }).items_end().pb(4.0).child(kit::caps(text, th::text3())), h)
 }
 
 fn track_sort_icon(o: TrackSort) -> &'static rune::Icon {
@@ -775,10 +743,7 @@ pub(super) fn lib_sort_entries(s: &State) -> Vec<Entry> {
                     .map(|o| choice_row_icon(format!("lalsort-{o:?}"), album_sort_icon(o), o.name().get(lang), o == now, move |s: &mut State| s.library.album_sort = o)),
             );
             let albums = s.library.albums.get().map_or(&[][..], Vec::as_slice);
-            let kinds: Vec<DiscKind> = DiscKind::ALL
-                .into_iter()
-                .filter(|k| *k == DiscKind::All || *k == kind || albums.iter().any(|a| k.holds(a.kind.as_deref())))
-                .collect();
+            let kinds: Vec<DiscKind> = DiscKind::ALL.into_iter().filter(|k| *k == DiscKind::All || *k == kind || albums.iter().any(|a| k.holds(a.kind.as_deref()))).collect();
             if kinds.len() > 2 {
                 v.push(Entry::Divider);
                 v.push(choice_caption("lib-al-kind-cap", S::ShowKinds.get(lang)));
@@ -812,9 +777,7 @@ pub(super) fn disc_sort_entries(s: &State) -> Vec<Entry> {
     let (now, kind) = (s.detail.disc_sort, s.detail.disc_kind);
     let mut v = vec![choice_sheet_title("disc-sort-cap", S::SortBy.get(lang))];
     v.extend(
-        DiscSort::ALL
-            .into_iter()
-            .map(|o| choice_row_icon(format!("disc-{o:?}"), disc_sort_icon(o), o.name().get(lang), o == now, move |s: &mut State| s.detail.disc_sort = o)),
+        DiscSort::ALL.into_iter().map(|o| choice_row_icon(format!("disc-{o:?}"), disc_sort_icon(o), o.name().get(lang), o == now, move |s: &mut State| s.detail.disc_sort = o)),
     );
     v.push(Entry::Divider);
     v.push(choice_caption("disc-kind-cap", S::ShowKinds.get(lang)));

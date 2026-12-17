@@ -84,18 +84,16 @@ pub fn page(s: &State) -> El {
         .fill(th::block_fill())
         .border(1.0, field_border)
         .child(field.mr(4.0))
-        .child(
-            kit::ibtn("paste-token", &icons::PASTE, 16.0, 32.0, th::text2(), S::Paste.get(lang)).on_press(|_s: &mut State, tx: &mut Tx| {
-                tx.read_clipboard(|s: &mut State, content, _| {
-                    let pasted = content.text().trim();
-                    if !pasted.is_empty() {
-                        s.login.token = rune::TextEdit::new(pasted);
-                        s.login.token.set_secure(!s.login.reveal);
-                        s.login.error = None;
-                    }
-                });
-            }),
-        )
+        .child(kit::ibtn("paste-token", &icons::PASTE, 16.0, 32.0, th::text2(), S::Paste.get(lang)).on_press(|_s: &mut State, tx: &mut Tx| {
+            tx.read_clipboard(|s: &mut State, content, _| {
+                let pasted = content.text().trim();
+                if !pasted.is_empty() {
+                    s.login.token = rune::TextEdit::new(pasted);
+                    s.login.token.set_secure(!s.login.reveal);
+                    s.login.error = None;
+                }
+            });
+        }))
         .child(
             kit::ibtn(
                 "reveal",
@@ -166,22 +164,13 @@ pub fn page(s: &State) -> El {
         );
 
     let status = if token_valid {
-        Some(
-            row()
-                .key("login-token-ok")
-                .gap(6.0)
-                .items_center()
-                .child(icon(&icons::CHECK, 13.0).color(th::rgb(0x3dd27f)))
-                .child(label(S::TokenReady.get(lang).to_owned(), th::SMALL, th::rgb(0x3dd27f))),
-        )
+        Some(row().key("login-token-ok").gap(6.0).items_center().child(icon(&icons::CHECK, 13.0).color(th::rgb(0x3dd27f))).child(label(
+            S::TokenReady.get(lang).to_owned(),
+            th::SMALL,
+            th::rgb(0x3dd27f),
+        )))
     } else {
-        s.login.error.map(|e| {
-            label(e.get(lang), th::SMALL, th::rgb(0xff6b5e))
-                .key("login-err")
-                .transition(kit::pop_in(0.96, -4.0, th::RISE))
-                .wrap()
-                .w_full()
-        })
+        s.login.error.map(|e| label(e.get(lang), th::SMALL, th::rgb(0xff6b5e)).key("login-err").transition(kit::pop_in(0.96, -4.0, th::RISE)).wrap().w_full())
     };
 
     let can_submit = !busy && has_input;
@@ -198,7 +187,13 @@ pub fn page(s: &State) -> El {
         .fill(th::solid())
         .hov(th::solid().alpha(0.90))
         .press(th::solid().alpha(0.80))
-        .opacity(if busy { 0.60 } else if has_input { 1.0 } else { 0.36 })
+        .opacity(if busy {
+            0.60
+        } else if has_input {
+            1.0
+        } else {
+            0.36
+        })
         .glow_press_solid(ctl_r)
         .on_press(|s: &mut State| {
             if !s.login.busy {
@@ -209,67 +204,30 @@ pub fn page(s: &State) -> El {
 
     let card_r = 24.0;
     let card_tr = Transition::asymmetric(Transition::offset(0.0, 12.0), Transition::none()).springs(th::PAGE_IN);
-    let card = ds::sheet_surface(
+    let card = ds::sheet_surface(col().key("login-card").w(card_w).padding(18.0).gap(12.0), card_r, 1.0)
+        .shadow(0.0, 24.0, th::rgba(0x000000, if light { 0.08 } else { 0.44 }))
+        .transition(card_tr)
+        .child(open_actions)
+        .child(input)
+        .children(status)
+        .child(submit_btn.mt(2.0));
+
+    let brand = col().key("login-brand").w(card_w).items_center().gap(12.0).child(brand_mark(44.0)).child(
         col()
-            .key("login-card")
-            .w(card_w)
-            .padding(18.0)
-            .gap(12.0),
-        card_r,
-        1.0,
-    )
-    .shadow(0.0, 24.0, th::rgba(0x000000, if light { 0.08 } else { 0.44 }))
-    .transition(card_tr)
-    .child(open_actions)
-    .child(input)
-    .children(status)
-    .child(submit_btn.mt(2.0));
+            .w_full()
+            .items_center()
+            .gap(5.0)
+            .child(label(S::Welcome.get(lang).to_owned(), TextStyle::new(22.0, 700.0).family(th::SANS).tracking(-0.4).lh(26.0), th::text()).align(Align::Center))
+            .child(label(S::LoginHint.get(lang).to_owned(), TextStyle::new(13.5, 440.0).family(th::SANS).lh(18.5), th::text2()).wrap().max_w(card_w - 24.0).align(Align::Center)),
+    );
 
-    let brand = col()
-        .key("login-brand")
-        .w(card_w)
-        .items_center()
-        .gap(12.0)
-        .child(brand_mark(44.0))
-        .child(
-            col()
-                .w_full()
-                .items_center()
-                .gap(5.0)
-                .child(
-                    label(
-                        S::Welcome.get(lang).to_owned(),
-                        TextStyle::new(22.0, 700.0).family(th::SANS).tracking(-0.4).lh(26.0),
-                        th::text(),
-                    )
-                    .align(Align::Center),
-                )
-                .child(
-                    label(S::LoginHint.get(lang).to_owned(), TextStyle::new(13.5, 440.0).family(th::SANS).lh(18.5), th::text2())
-                        .wrap()
-                        .max_w(card_w - 24.0)
-                        .align(Align::Center),
-                ),
-        );
-
-    let privacy = row()
-        .key("login-privacy")
-        .max_w(card_w - 12.0)
-        .gap(6.0)
-        .items_center()
-        .justify_center()
-        .child(icon(&icons::LOCK, 12.0).color(th::text3()))
-        .child(
-            label(
-                if cfg!(windows) { S::PrivacyNote } else { S::PrivacyNoteFile }.get(lang).to_owned(),
-                TextStyle::new(11.5, 440.0).family(th::SANS).lh(15.5),
-                th::text3(),
-            )
+    let privacy = row().key("login-privacy").max_w(card_w - 12.0).gap(6.0).items_center().justify_center().child(icon(&icons::LOCK, 12.0).color(th::text3())).child(
+        label(if cfg!(windows) { S::PrivacyNote } else { S::PrivacyNoteFile }.get(lang).to_owned(), TextStyle::new(11.5, 440.0).family(th::SANS).lh(15.5), th::text3())
             .wrap()
             .max_w(card_w - 40.0)
             .min_w(0.0)
             .align(Align::Center),
-        );
+    );
 
     let next_lang = if lang == Lang::Ru { Lang::En } else { Lang::Ru };
     let lang_label = if lang == Lang::Ru { "English" } else { "Русский" };
@@ -288,40 +246,19 @@ pub fn page(s: &State) -> El {
         .on_press(move |s: &mut State| s.set_lang(next_lang))
         .child(label(lang_label.to_owned(), TextStyle::new(12.0, 520.0).family(th::SANS).lh(15.0), th::text2()));
 
-    let center_col = col()
-        .key("login-stack")
-        .w(card_w)
-        .gap(18.0)
-        .items_center()
-        .child(kit::rise(brand, 0))
-        .child(card)
-        .child(privacy)
-        .child(lang_pill);
+    let center_col = col().key("login-stack").w(card_w).gap(18.0).items_center().child(kit::rise(brand, 0)).child(card).child(privacy).child(lang_pill);
 
-    let scroll_wrap = col()
-        .key("login-scroll")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .scroll(rune::ScrollSpec { stick_bottom: false })
-        .transition(Transition::none())
-        .child(
-            col()
-                .w_full()
-                .min_h(s.win_size.get()[1].max(540.0))
-                .pt(kit::safe_top() + 36.0)
-                .pb(kit::safe_bottom().max(kit::keyboard_inset()) + 28.0)
-                .px(20.0)
-                .center()
-                .cursor(Cursor::Default)
-                .child(center_col),
-        );
+    let scroll_wrap = col().key("login-scroll").absolute(0.0, 0.0).w_full().h_full().scroll(rune::ScrollSpec { stick_bottom: false }).transition(Transition::none()).child(
+        col()
+            .w_full()
+            .min_h(s.win_size.get()[1].max(540.0))
+            .pt(kit::safe_top() + 36.0)
+            .pb(kit::safe_bottom().max(kit::keyboard_inset()) + 28.0)
+            .px(20.0)
+            .center()
+            .cursor(Cursor::Default)
+            .child(center_col),
+    );
 
-    el().key("login")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .fill(th::bg())
-        .transition(Transition::none())
-        .child(scroll_wrap)
+    el().key("login").absolute(0.0, 0.0).w_full().h_full().fill(th::bg()).transition(Transition::none()).child(scroll_wrap)
 }

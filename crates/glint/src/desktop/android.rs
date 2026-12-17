@@ -40,12 +40,7 @@ fn dispatch(cmd: Command) {
 
 /// JNI entry point for media commands, audio focus and output device changes.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_orphytype_glint_GlintMediaService_nativeOnCommand(
-    _env: *mut c_void,
-    _class: *mut c_void,
-    code: i32,
-    arg: i64,
-) {
+pub extern "system" fn Java_io_github_orphytype_glint_GlintMediaService_nativeOnCommand(_env: *mut c_void, _class: *mut c_void, code: i32, arg: i64) {
     if let Some(engine) = ENGINE.lock().ok().and_then(|slot| slot.upgrade()) {
         match code {
             1 => engine.play(),
@@ -149,12 +144,7 @@ impl AndroidSession {
         with_app_jni(|env, app, cls| unsafe {
             let Some(get_mid) = (**env).GetMethodID else { return };
             let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(
-                env,
-                cls,
-                b"mediaUpdateState\0".as_ptr().cast::<c_char>(),
-                b"(ZJZ)V\0".as_ptr().cast::<c_char>(),
-            );
+            let mid = get_mid(env, cls, b"mediaUpdateState\0".as_ptr().cast::<c_char>(), b"(ZJZ)V\0".as_ptr().cast::<c_char>());
             if !mid.is_null() {
                 call_void(env, app, mid, playing, pos, can_next);
             }
@@ -170,12 +160,7 @@ impl AndroidSession {
         with_app_jni(|env, app, cls| unsafe {
             let Some(get_mid) = (**env).GetMethodID else { return };
             let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(
-                env,
-                cls,
-                b"mediaUpdateTrack\0".as_ptr().cast::<c_char>(),
-                b"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V\0".as_ptr().cast::<c_char>(),
-            );
+            let mid = get_mid(env, cls, b"mediaUpdateTrack\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V\0".as_ptr().cast::<c_char>());
             if mid.is_null() {
                 return;
             }
@@ -206,12 +191,7 @@ impl AndroidSession {
         with_app_jni(|env, app, cls| unsafe {
             let Some(get_mid) = (**env).GetMethodID else { return };
             let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(
-                env,
-                cls,
-                b"mediaClear\0".as_ptr().cast::<c_char>(),
-                b"()V\0".as_ptr().cast::<c_char>(),
-            );
+            let mid = get_mid(env, cls, b"mediaClear\0".as_ptr().cast::<c_char>(), b"()V\0".as_ptr().cast::<c_char>());
             if !mid.is_null() {
                 call_void(env, app, mid);
             }
@@ -247,12 +227,7 @@ impl AndroidSession {
             let Some(call_void) = (**env).CallVoidMethod else { return };
             let Some(new_arr) = (**env).NewByteArray else { return };
             let Some(set_region) = (**env).SetByteArrayRegion else { return };
-            let mid = get_mid(
-                env,
-                cls,
-                b"mediaUpdateCover\0".as_ptr().cast::<c_char>(),
-                b"([B)V\0".as_ptr().cast::<c_char>(),
-            );
+            let mid = get_mid(env, cls, b"mediaUpdateCover\0".as_ptr().cast::<c_char>(), b"([B)V\0".as_ptr().cast::<c_char>());
             if mid.is_null() {
                 return;
             }

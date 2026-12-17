@@ -25,10 +25,10 @@ macro_rules! dlog {
     };
 }
 
-pub mod glue;
-mod icon;
 #[cfg(target_os = "android")]
 pub(crate) mod android;
+pub mod glue;
+mod icon;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "linux")]

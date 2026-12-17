@@ -47,23 +47,13 @@ impl Client {
         let mut best_plain: Option<Lyrics> = None;
         let want_word = self.inner.lrcred_ua.read().unwrap_or_else(PoisonError::into_inner).is_some();
 
-        let ym_lrc_fut = async {
-            if self.has_token() && !track.id.is_empty() {
-                self.yandex_lyrics(&track.id, "LRC").await.ok().flatten()
-            } else {
-                None
-            }
-        };
+        let ym_lrc_fut = async { if self.has_token() && !track.id.is_empty() { self.yandex_lyrics(&track.id, "LRC").await.ok().flatten() } else { None } };
 
         let any_foreign_word = want_word && (!self.provider_blocked("lrcred") || !self.provider_blocked("spicy") || !self.provider_blocked("mxm"));
 
         if any_foreign_word {
             let word_fut = async {
-                let (lrcred, spicy, mxm) = tokio::join!(
-                    self.lrcred_lyrics(track),
-                    self.spicy_lyrics(track),
-                    self.musixmatch_lyrics(track),
-                );
+                let (lrcred, spicy, mxm) = tokio::join!(self.lrcred_lyrics(track), self.spicy_lyrics(track), self.musixmatch_lyrics(track),);
                 (lrcred, spicy, mxm)
             };
             tokio::pin!(ym_lrc_fut);
@@ -117,20 +107,9 @@ impl Client {
         }
 
         // No synced lyrics yet: fetch Yandex plain TEXT and reachable LRCLIB concurrently.
-        let ym_text_fut = async {
-            if self.has_token() && !track.id.is_empty() {
-                self.yandex_lyrics(&track.id, "TEXT").await.ok().flatten()
-            } else {
-                None
-            }
-        };
-        let lrclib_fut = async {
-            if !self.provider_blocked("lrclib") {
-                tokio::time::timeout(FOREIGN_TIMEOUT, self.lrclib(track)).await.ok().and_then(Result::ok).flatten()
-            } else {
-                None
-            }
-        };
+        let ym_text_fut = async { if self.has_token() && !track.id.is_empty() { self.yandex_lyrics(&track.id, "TEXT").await.ok().flatten() } else { None } };
+        let lrclib_fut =
+            async { if !self.provider_blocked("lrclib") { tokio::time::timeout(FOREIGN_TIMEOUT, self.lrclib(track)).await.ok().and_then(Result::ok).flatten() } else { None } };
 
         let (ym_text, lrc_res) = tokio::join!(ym_text_fut, lrclib_fut);
         if let Some(found) = lrc_res {
@@ -258,14 +237,7 @@ impl Client {
             "queries": [{ "operation": "lyrics", "variables": { "id": track_id } }],
             "client": { "version": env!("CARGO_PKG_VERSION") }
         });
-        let mut rb = self
-            .inner
-            .http
-            .post(format!("{SPICY_API}/query"))
-            .header(USER_AGENT, APP_UA)
-            .header("X-mode", "2")
-            .json(&payload)
-            .timeout(FOREIGN_TIMEOUT);
+        let mut rb = self.inner.http.post(format!("{SPICY_API}/query")).header(USER_AGENT, APP_UA).header("X-mode", "2").json(&payload).timeout(FOREIGN_TIMEOUT);
         if let Some(k) = key {
             rb = rb.header(AUTHORIZATION, format!("Bearer {k}"));
         }
@@ -350,14 +322,8 @@ impl Client {
         let token = self.musixmatch_token().await?;
         let secs = track.duration_ms.filter(|&ms| ms > 0).map(|ms| (ms / 1000).to_string());
         let album = track.album().map(|a| a.title.trim()).unwrap_or("");
-        let mut query = vec![
-            ("format", "json"),
-            ("namespace", "lyrics_richsynched"),
-            ("subtitle_format", "lrc"),
-            ("app_id", MXM_APP_ID),
-            ("usertoken", token.as_str()),
-            ("q_track", title),
-        ];
+        let mut query =
+            vec![("format", "json"), ("namespace", "lyrics_richsynched"), ("subtitle_format", "lrc"), ("app_id", MXM_APP_ID), ("usertoken", token.as_str()), ("q_track", title)];
         if !artist.is_empty() {
             query.push(("q_artist", artist));
         }
@@ -369,16 +335,8 @@ impl Client {
             query.push(("f_subtitle_length", s));
             query.push(("f_subtitle_length_max_deviation", "6"));
         }
-        let Ok(resp) = self
-            .inner
-            .http
-            .get(format!("{MXM_API}/macro.subtitles.get"))
-            .query(&query)
-            .header(USER_AGENT, APP_UA)
-            .header(COOKIE, MXM_COOKIE)
-            .timeout(FOREIGN_TIMEOUT)
-            .send()
-            .await
+        let Ok(resp) =
+            self.inner.http.get(format!("{MXM_API}/macro.subtitles.get")).query(&query).header(USER_AGENT, APP_UA).header(COOKIE, MXM_COOKIE).timeout(FOREIGN_TIMEOUT).send().await
         else {
             self.mark_provider_blocked("mxm");
             return None;
@@ -612,10 +570,8 @@ fn parse_spicy_payload(val: &Value) -> Option<Lyrics> {
 
     for item in content {
         let lead = item.get("Lead").or_else(|| item.get("lead"));
-        let syl_arr = lead
-            .and_then(|l| l.get("Syllables").or_else(|| l.get("syllables")))
-            .or_else(|| item.get("Syllables").or_else(|| item.get("syllables")))
-            .and_then(Value::as_array);
+        let syl_arr =
+            lead.and_then(|l| l.get("Syllables").or_else(|| l.get("syllables"))).or_else(|| item.get("Syllables").or_else(|| item.get("syllables"))).and_then(Value::as_array);
         if let Some(arr) = syl_arr
             && !arr.is_empty()
         {
@@ -699,12 +655,7 @@ fn parse_musixmatch_richsync(raw: &str) -> Option<Lyrics> {
                 continue;
             }
             let w_start = ((entry.ts + ch.o).max(0.0) * 1000.0).round() as u32;
-            let w_end = entry
-                .l
-                .get(i + 1)
-                .map(|n| ((entry.ts + n.o).max(0.0) * 1000.0).round() as u32)
-                .unwrap_or(end_ms)
-                .max(w_start);
+            let w_end = entry.l.get(i + 1).map(|n| ((entry.ts + n.o).max(0.0) * 1000.0).round() as u32).unwrap_or(end_ms).max(w_start);
             let space_after = entry.l.get(i + 1).is_some_and(|n| n.c == " " || n.c.starts_with(' ')) || ch.c.ends_with(' ');
             words.push(LyricWord { start_ms: w_start, end_ms: w_end, text: trimmed.to_owned(), space_after });
         }

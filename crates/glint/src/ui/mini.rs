@@ -5,10 +5,7 @@
 
 use std::hash::{Hash, Hasher};
 
-use rune::{
-    AppHandle, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Pixels, SurfaceFit, TextStyle,
-    Transition, Tx, WheelEvent, col, el, icon, row,
-};
+use rune::{AppHandle, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Pixels, SurfaceFit, TextStyle, Transition, Tx, WheelEvent, col, el, icon, row};
 
 use super::kit::{Hover as _, label};
 use super::np_icons as ni;
@@ -231,10 +228,9 @@ impl State {
                 let sz = self.settings.mini_style.size();
                 match self.settings.mini_pos {
                     Some(pos) if mini_pos_on_screen(pos) => win.set_position(crate::desktop::place::clamp_pos(pos, sz)),
-                    _ => win.place(
-                        rune::DisplayTarget::Primary,
-                        rune::OverlayPlacement::Edge { edge: rune::ScreenEdge::Bottom, margin: 72.0, align: rune::Align::End, inset: 24.0 },
-                    ),
+                    _ => {
+                        win.place(rune::DisplayTarget::Primary, rune::OverlayPlacement::Edge { edge: rune::ScreenEdge::Bottom, margin: 72.0, align: rune::Align::End, inset: 24.0 })
+                    }
                 }
                 win.open();
                 #[cfg(windows)]
@@ -489,21 +485,13 @@ fn ambient_wash(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
     let wash = surface_rgb(m);
     let top_a = (if m.light { 0.62 } else { 0.54 }) * a;
     let bot_a = (if m.light { 0.86 } else { 0.80 }) * a;
-    layer
-        .child(
-            el().absolute(0.0, 0.0)
-                .w(w)
-                .h(h)
-                .radius(corner)
-                .linear_gradient(std::f32::consts::PI, [(0.0, wash.alpha(top_a)), (1.0, wash.alpha(bot_a))]),
-        )
-        .child(
-            el().absolute(0.0, 0.0)
-                .w(w)
-                .h(h)
-                .radius(corner)
-                .radial_gradient([0.14, 0.25], w.max(h) * 0.72, [(0.0, glow.alpha((if m.light { 0.14 } else { 0.22 }) * a)), (1.0, glow.alpha(0.0))]),
-        )
+    layer.child(el().absolute(0.0, 0.0).w(w).h(h).radius(corner).linear_gradient(std::f32::consts::PI, [(0.0, wash.alpha(top_a)), (1.0, wash.alpha(bot_a))])).child(
+        el().absolute(0.0, 0.0).w(w).h(h).radius(corner).radial_gradient(
+            [0.14, 0.25],
+            w.max(h) * 0.72,
+            [(0.0, glow.alpha((if m.light { 0.14 } else { 0.22 }) * a)), (1.0, glow.alpha(0.0))],
+        ),
+    )
 }
 
 fn mini_ibtn(m: &MiniState, key: &'static str, ic: &'static Icon, glyph: f32, size: f32, color: Color, tip: &str) -> El {
@@ -617,11 +605,7 @@ fn mini_seek_bar(m: &MiniState, w: f32, show_times: bool, dark_art: bool) -> El 
     }
     let cur_str = fmt_time(m.pos_ms);
     let rem_str = format!("-{}", fmt_time(m.dur_ms.saturating_sub(m.pos_ms)));
-    col()
-        .w(w)
-        .gap(1.0)
-        .child(track)
-        .child(row().w(w).justify_between().items_center().child(label(cur_str, MINI_TIME, time_col)).child(label(rem_str, MINI_TIME, time_col)))
+    col().w(w).gap(1.0).child(track).child(row().w(w).justify_between().items_center().child(label(cur_str, MINI_TIME, time_col)).child(label(rem_str, MINI_TIME, time_col)))
 }
 
 fn mini_volume_slider(m: &MiniState, w: f32) -> El {
@@ -709,11 +693,7 @@ fn chrome_pill(m: &MiniState, over_art: bool) -> El {
 }
 
 fn title_texts(m: &MiniState) -> (String, String) {
-    if m.track_id.is_empty() {
-        (S::TrayNothing.get(m.lang).to_owned(), "Glint".to_owned())
-    } else {
-        (m.title.clone(), m.artist.clone())
-    }
+    if m.track_id.is_empty() { (S::TrayNothing.get(m.lang).to_owned(), "Glint".to_owned()) } else { (m.title.clone(), m.artist.clone()) }
 }
 
 fn view_compact(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
@@ -723,17 +703,14 @@ fn view_compact(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
     let prog_w = if frac > 0.002 { (track_w * frac).max(3.0) } else { 0.0 };
     let thumb_x = (track_w * frac - 3.5).clamp(0.0, (track_w - 7.0).max(0.0));
 
-    let prev = mini_ibtn(m, "mini-prev", &ni::PREV, 15.0, 26.0, if m.can_prev { ink1(m) } else { ink3(m) }, S::Previous.get(m.lang))
-        .on_press(|m: &mut MiniState| m.send(State::prev));
-    let next = mini_ibtn(m, "mini-next", &ni::NEXT, 15.0, 26.0, if m.can_next { ink1(m) } else { ink3(m) }, S::Next.get(m.lang))
-        .on_press(|m: &mut MiniState| m.send(State::next));
+    let prev =
+        mini_ibtn(m, "mini-prev", &ni::PREV, 15.0, 26.0, if m.can_prev { ink1(m) } else { ink3(m) }, S::Previous.get(m.lang)).on_press(|m: &mut MiniState| m.send(State::prev));
+    let next = mini_ibtn(m, "mini-next", &ni::NEXT, 15.0, 26.0, if m.can_next { ink1(m) } else { ink3(m) }, S::Next.get(m.lang)).on_press(|m: &mut MiniState| m.send(State::next));
     let heart_ic = if m.liked { &ni::HEART_FILL } else { &ni::HEART };
     let heart_col = if m.liked { th::rgb(HEART_HEX) } else { ink2(m) };
     let like = mini_ibtn(m, "mini-like", heart_ic, 14.0, 26.0, heart_col, S::Like.get(m.lang)).on_press(MiniState::toggle_like);
     let style_btn = mini_ibtn(m, "mini-style", &ni::LAYOUT, 13.0, 22.0, ink2(m), S::MiniStyle.get(m.lang)).gop(0.28, 1.0).on_press(MiniState::cycle_style);
-    let close = mini_ibtn(m, "mini-close", &ni::CLOSE, 13.0, 22.0, ink2(m), S::Close.get(m.lang))
-        .gop(0.28, 1.0)
-        .on_press(|m: &mut MiniState| m.send(|s| s.set_mini_player(false)));
+    let close = mini_ibtn(m, "mini-close", &ni::CLOSE, 13.0, 22.0, ink2(m), S::Close.get(m.lang)).gop(0.28, 1.0).on_press(|m: &mut MiniState| m.send(|s| s.set_mini_player(false)));
 
     let scrub = el()
         .key("mini-seek")
@@ -769,14 +746,7 @@ fn view_compact(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
                 .gap(9.0)
                 .items_center()
                 .child(mini_cover_btn(m, 46.0, (corner - 10.0).max(6.0)))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(1.0)
-                        .child(label(title, MINI_TITLE, ink1(m)).truncate())
-                        .child(label(artist, MINI_SUB, ink2(m)).truncate()),
-                )
+                .child(col().grow(1.0).min_w(0.0).gap(1.0).child(label(title, MINI_TITLE, ink1(m)).truncate()).child(label(artist, MINI_SUB, ink2(m)).truncate()))
                 .child(
                     row()
                         .gap(2.0)
@@ -795,10 +765,9 @@ fn view_compact(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
 
 fn view_standard(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
     let (title, artist) = title_texts(m);
-    let prev = mini_ibtn(m, "mini-prev", &ni::PREV, 16.0, 30.0, if m.can_prev { ink1(m) } else { ink3(m) }, S::Previous.get(m.lang))
-        .on_press(|m: &mut MiniState| m.send(State::prev));
-    let next = mini_ibtn(m, "mini-next", &ni::NEXT, 16.0, 30.0, if m.can_next { ink1(m) } else { ink3(m) }, S::Next.get(m.lang))
-        .on_press(|m: &mut MiniState| m.send(State::next));
+    let prev =
+        mini_ibtn(m, "mini-prev", &ni::PREV, 16.0, 30.0, if m.can_prev { ink1(m) } else { ink3(m) }, S::Previous.get(m.lang)).on_press(|m: &mut MiniState| m.send(State::prev));
+    let next = mini_ibtn(m, "mini-next", &ni::NEXT, 16.0, 30.0, if m.can_next { ink1(m) } else { ink3(m) }, S::Next.get(m.lang)).on_press(|m: &mut MiniState| m.send(State::next));
     let heart_ic = if m.liked { &ni::HEART_FILL } else { &ni::HEART };
     let heart_col = if m.liked { th::rgb(HEART_HEX) } else { ink2(m) };
     let like = mini_ibtn(m, "mini-like", heart_ic, 15.0, 28.0, heart_col, S::Like.get(m.lang)).on_press(MiniState::toggle_like);
@@ -819,14 +788,7 @@ fn view_standard(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
         .gap(11.0)
         .items_center()
         .child(mini_cover_btn(m, 54.0, (corner - 10.0).max(6.0)))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(label(title, MINI_TITLE_LG, ink1(m)).truncate())
-                .child(label(artist, MINI_SUB, ink2(m)).truncate()),
-        );
+        .child(col().grow(1.0).min_w(0.0).gap(2.0).child(label(title, MINI_TITLE_LG, ink1(m)).truncate()).child(label(artist, MINI_SUB, ink2(m)).truncate()));
 
     let controls = row()
         .w_full()
@@ -863,24 +825,10 @@ fn view_cover(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
             .child(icon(ic, glyph).color(color))
     };
 
-    let prev = art_btn(
-        "mini-prev",
-        &ni::PREV,
-        16.0,
-        30.0,
-        if m.can_prev { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.36) },
-        S::Previous.get(m.lang),
-    )
-    .on_press(|m: &mut MiniState| m.send(State::prev));
-    let next = art_btn(
-        "mini-next",
-        &ni::NEXT,
-        16.0,
-        30.0,
-        if m.can_next { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.36) },
-        S::Next.get(m.lang),
-    )
-    .on_press(|m: &mut MiniState| m.send(State::next));
+    let prev = art_btn("mini-prev", &ni::PREV, 16.0, 30.0, if m.can_prev { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.36) }, S::Previous.get(m.lang))
+        .on_press(|m: &mut MiniState| m.send(State::prev));
+    let next = art_btn("mini-next", &ni::NEXT, 16.0, 30.0, if m.can_next { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.36) }, S::Next.get(m.lang))
+        .on_press(|m: &mut MiniState| m.send(State::next));
     let heart_ic = if m.liked { &ni::HEART_FILL } else { &ni::HEART };
     let heart_col = if m.liked { th::rgb(HEART_HEX) } else { th::rgba(0xffffff, 0.78) };
     let like = art_btn("mini-like", heart_ic, 16.0, 28.0, heart_col, S::Like.get(m.lang)).on_press(MiniState::toggle_like);
@@ -905,26 +853,15 @@ fn view_cover(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
     let art_layer = if let Some(px) = &m.cover {
         el().absolute(0.0, 0.0).w(w).h(art_h).pixels_fit(px, SurfaceFit::Fill)
     } else {
-        row()
-            .absolute(0.0, 0.0)
-            .w(w)
-            .h(art_h)
-            .center()
-            .pb(40.0)
-            .fill(deck.alpha(a))
-            .child(icon(&ni::NOTE, 48.0).color(th::rgba(0xffffff, 0.24)))
+        row().absolute(0.0, 0.0).w(w).h(art_h).center().pb(40.0).fill(deck.alpha(a)).child(icon(&ni::NOTE, 48.0).color(th::rgba(0xffffff, 0.24)))
     };
 
     let fade_y = (h * 0.34).round();
-    let fade = el().absolute(0.0, fade_y).w(w).h((h - fade_y).max(1.0)).linear_gradient(
-        std::f32::consts::PI,
-        [
-            (0.0, deck.alpha(0.0)),
-            (0.32, deck.alpha(0.56 * a)),
-            (0.62, deck.alpha(0.94 * a)),
-            (1.0, deck.alpha(a)),
-        ],
-    );
+    let fade = el()
+        .absolute(0.0, fade_y)
+        .w(w)
+        .h((h - fade_y).max(1.0))
+        .linear_gradient(std::f32::consts::PI, [(0.0, deck.alpha(0.0)), (0.32, deck.alpha(0.56 * a)), (0.62, deck.alpha(0.94 * a)), (1.0, deck.alpha(a))]);
 
     let info_row = row()
         .w_full()
@@ -940,37 +877,14 @@ fn view_cover(m: &MiniState, w: f32, h: f32, corner: f32) -> El {
         )
         .child(like);
 
-    let controls = row()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .child(shuf)
-        .child(prev)
-        .child(mini_play_btn(m, 38.0, 18.0, true))
-        .child(next)
-        .child(rep);
+    let controls = row().w_full().items_center().justify_between().child(shuf).child(prev).child(mini_play_btn(m, 38.0, 18.0, true)).child(next).child(rep);
 
-    let deck_box = col()
-        .absolute(0.0, h - 126.0)
-        .w(w)
-        .h(126.0)
-        .px(14.0)
-        .pb(11.0)
-        .pt(6.0)
-        .justify_between()
-        .child(info_row)
-        .child(mini_seek_bar(m, w - 28.0, true, true))
-        .child(controls);
+    let deck_box =
+        col().absolute(0.0, h - 126.0).w(w).h(126.0).px(14.0).pb(11.0).pt(6.0).justify_between().child(info_row).child(mini_seek_bar(m, w - 28.0, true, true)).child(controls);
 
     let pill_w = 97.0;
     let _ = corner;
-    el().w(w)
-        .h(h)
-        .fill(deck.alpha(a))
-        .child(art_layer)
-        .child(fade)
-        .child(deck_box)
-        .child(chrome_pill(m, true).absolute(w - pill_w - 8.0, 8.0))
+    el().w(w).h(h).fill(deck.alpha(a)).child(art_layer).child(fade).child(deck_box).child(chrome_pill(m, true).absolute(w - pill_w - 8.0, 8.0))
 }
 
 /// View function for the secondary `"mini"` window.

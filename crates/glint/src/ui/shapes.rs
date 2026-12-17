@@ -119,10 +119,7 @@ pub fn ill(m: Ill, size: f32, accent: Color, delay: f32) -> El {
     let draw = || Transition::draw().combined(Transition::opacity()).springs(SpringPair::new(Spring::new(0.65, 0.0), Spring::new(0.18, 0.0)));
     let place = |c: El| c.absolute((w - BOX.0) * 0.5, (h - BOX.1) * 0.5).w(BOX.0).h(BOX.1).scale(k);
     let lines = place(canvas(m.shape(th::text().alpha(0.76), th::veil(0.24), none, none))).transition(draw()).enter_delay(delay);
-    let colour = place(canvas(m.shape(none, none, accent.alpha(0.88), th::bg())))
-        .transition(draw())
-        .enter_delay(delay + 0.16)
-        .looping(LoopSpec::opacity(4.0, 0.0, 0.72, 1.0));
+    let colour = place(canvas(m.shape(none, none, accent.alpha(0.88), th::bg()))).transition(draw()).enter_delay(delay + 0.16).looping(LoopSpec::opacity(4.0, 0.0, 0.72, 1.0));
     el().w(w).h(h).child(colour).child(lines)
 }
 
@@ -135,9 +132,7 @@ pub fn ill_unplugged_inline(size: f32, accent: Color) -> El {
     cloud.extend(arc([11.4 * k, 8.6 * k], 4.2 * k, PI + 0.45, TAU - 0.15));
     cloud.extend(arc([16.5 * k, 11.0 * k], 3.3 * k, -1.55, FRAC_PI_2));
     cloud.push([6.8 * k, 14.5 * k]);
-    let shape = Shape::new()
-        .stroke_with(cloud, true, 1.5, LineCap::Round, th::text2())
-        .line([5.6 * k, 16.2 * k], [18.0 * k, 3.8 * k], 1.65, LineCap::Round, accent);
+    let shape = Shape::new().stroke_with(cloud, true, 1.5, LineCap::Round, th::text2()).line([5.6 * k, 16.2 * k], [18.0 * k, 3.8 * k], 1.65, LineCap::Round, accent);
     canvas(shape).w(w).h(h)
 }
 

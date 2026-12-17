@@ -162,15 +162,19 @@ fn head_of(s: &State, what: &Sheet) -> Head {
 fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> El {
     let lang = s.lang;
     let cover_side = if mobile { 54.0 } else { 60.0 };
-    let cover_r = if head.round { cover_side * 0.5 } else if mobile { 10.0 } else { 12.0 };
-    let pic = el()
-        .key("sheet-cover")
-        .w(cover_side)
-        .h(cover_side)
-        .radius(cover_r)
-        .continuous_corners()
-        .transition(Transition::none())
-        .child(kit::cover(s, head.cover.as_deref(), cover_side, cover_r));
+    let cover_r = if head.round {
+        cover_side * 0.5
+    } else if mobile {
+        10.0
+    } else {
+        12.0
+    };
+    let pic = el().key("sheet-cover").w(cover_side).h(cover_side).radius(cover_r).continuous_corners().transition(Transition::none()).child(kit::cover(
+        s,
+        head.cover.as_deref(),
+        cover_side,
+        cover_r,
+    ));
     let tap: Tap = match &head.release {
         Some(page) => {
             let page = page.clone();
@@ -184,31 +188,17 @@ fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> 
     let btns_w = if btn_count > 0 { btn_count as f32 * ROUND + (btn_count.saturating_sub(1) as f32) * 8.0 + 10.0 } else { 0.0 };
     let text_w = (inner_w - cover_side - 14.0 - btns_w).max(120.0);
 
-    let title_style = if mobile {
-        TextStyle::new(17.5, 700.0).family(th::SANS).tracking(-0.25).lh(22.0)
-    } else {
-        TextStyle::new(19.5, 720.0).family(th::SANS).tracking(-0.3).lh(24.0)
-    };
+    let title_style =
+        if mobile { TextStyle::new(17.5, 700.0).family(th::SANS).tracking(-0.25).lh(22.0) } else { TextStyle::new(19.5, 720.0).family(th::SANS).tracking(-0.3).lh(24.0) };
 
     let title_row = if head.explicit {
         let title_w = (text_w - 24.0).max(80.0);
-        row()
-            .w(text_w)
-            .gap(6.0)
-            .items_center()
-            .child(label(head.title.clone(), title_style, th::text()).truncate().max_w(title_w).min_w(0.0))
-            .child(kit::explicit_badge(s))
+        row().w(text_w).gap(6.0).items_center().child(label(head.title.clone(), title_style, th::text()).truncate().max_w(title_w).min_w(0.0)).child(kit::explicit_badge(s))
     } else {
         label(head.title.clone(), title_style, th::text()).wrap().max_lines(2).w(text_w)
     };
 
-    let mut meta_col = col()
-        .key("sheet-names")
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(3.0)
-        .justify_center()
-        .child(title_row);
+    let mut meta_col = col().key("sheet-names").grow(1.0).min_w(0.0).gap(3.0).justify_center().child(title_row);
     if !head.artists.is_empty() {
         meta_col = meta_col.child(row().max_w(text_w).child(kit::artists_row_in_width(s, &head.artists, th::BYLINE_M, false, "sheet-art", th::text2(), text_w, true)));
     } else if !head.sub.is_empty() {
@@ -225,14 +215,7 @@ fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> 
         actions = actions.child(round_btn("sheet-close", &icons::CLOSE, S::Close.get(lang)).on_press(|s: &mut State| s.sheet_open = false));
     }
 
-    row()
-        .key("sheet-header")
-        .w(inner_w)
-        .gap(14.0)
-        .items_center()
-        .child(pic)
-        .child(meta_col)
-        .children((btn_count > 0).then_some(actions))
+    row().key("sheet-header").w(inner_w).gap(14.0).items_center().child(pic).child(meta_col).children((btn_count > 0).then_some(actions))
 }
 
 /// Renders the details modal as a unified minimalist single-column bottom sheet on both desktop
@@ -255,14 +238,16 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
 
     let list = sections::sections(s, what, inner_w);
     let n = list.len();
-    let max_h = if mobile {
-        (h - kit::safe_top() - 36.0).max(300.0).round()
-    } else {
-        MAX_H.min((h - kit::TITLE_H - 24.0).max(320.0)).round()
-    };
+    let max_h = if mobile { (h - kit::safe_top() - 36.0).max(300.0).round() } else { MAX_H.min((h - kit::TITLE_H - 24.0).max(320.0)).round() };
     let handle_h = if mobile { 30.0 } else { 24.0 };
     let est_h = if mobile {
-        let frac = if n <= 1 { 0.50 } else if n == 2 { 0.64 } else { 0.78 };
+        let frac = if n <= 1 {
+            0.50
+        } else if n == 2 {
+            0.64
+        } else {
+            0.78
+        };
         (h * frac).clamp(280.0, max_h).round()
     } else {
         let measured_body = cx.layout_size("sheet-sections").map_or(320.0, |[_, bh]| bh);
@@ -273,58 +258,27 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let dim_a = a * (1.0 - 0.75 * pull);
 
     let sep_col = th::block_sep();
-    let mut stack = col()
-        .key("sheet-sections")
-        .w(inner_w)
-        .gap(16.0)
-        .pt(2.0)
-        .pb(if mobile { kit::safe_bottom() + 20.0 } else { PAD })
-        .child(sheet_header(s, &head, inner_w, ch, mobile));
+    let mut stack =
+        col().key("sheet-sections").w(inner_w).gap(16.0).pt(2.0).pb(if mobile { kit::safe_bottom() + 20.0 } else { PAD }).child(sheet_header(s, &head, inner_w, ch, mobile));
     for (i, sec) in list.into_iter().enumerate() {
-        stack = stack
-            .child(el().w(inner_w).h(1.0).fill(sep_col))
-            .child(
-                el().key(format!("sheet-sec-{i}-of-{n}"))
-                    .w(inner_w)
-                    .transition(Transition::none())
-                    .child(sec),
-            );
+        stack = stack.child(el().w(inner_w).h(1.0).fill(sep_col)).child(el().key(format!("sheet-sec-{i}-of-{n}")).w(inner_w).transition(Transition::none()).child(sec));
     }
 
     let grab = pull_handle(
-        row()
-            .key("sheet-grab")
-            .w_full()
-            .h(handle_h)
-            .center()
-            .child(el().w(36.0).h(4.0).radius(2.0).fill(th::veil(if light { 0.20 } else { 0.26 }))),
+        row().key("sheet-grab").w_full().h(handle_h).center().child(el().w(36.0).h(4.0).radius(2.0).fill(th::veil(if light { 0.20 } else { 0.26 }))),
         ch,
         Some(Rc::new(|s: &mut State, _tx: &mut Tx| s.sheet_open = false)),
     );
 
     let scroll_key = format!("sheet-scroll-{}", s.sheet_seq);
     let scroll_h = (ch - handle_h).max(140.0);
-    let scroll = col()
-        .key(scroll_key)
-        .w_full()
-        .h(scroll_h)
-        .scroll(rune::ScrollSpec { stick_bottom: false })
-        .child(col().w_full().px(pad_x).child(stack));
+    let scroll = col().key(scroll_key).w_full().h(scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().w_full().px(pad_x).child(stack));
 
     let sheet_r = if mobile { crate::ui::ds::sheet_r() } else { RADIUS };
     let base = if mobile {
-        el().key("sheet-panel")
-            .role("dialog")
-            .label(head.kind.get(lang))
-            .pin(Some(0.0), None, Some(0.0), Some(0.0))
-            .h(ch)
+        el().key("sheet-panel").role("dialog").label(head.kind.get(lang)).pin(Some(0.0), None, Some(0.0), Some(0.0)).h(ch)
     } else {
-        el().key("sheet-panel")
-            .role("dialog")
-            .label(head.kind.get(lang))
-            .absolute(((w - cw) * 0.5).round(), (h - ch).max(kit::TITLE_H).round())
-            .w(cw)
-            .h(ch)
+        el().key("sheet-panel").role("dialog").label(head.kind.get(lang)).absolute(((w - cw) * 0.5).round(), (h - ch).max(kit::TITLE_H).round()).w(cw).h(ch)
     };
     let mut card = crate::ui::ds::sheet_surface_corners(base, [sheet_r, sheet_r, 0.0, 0.0], 1.0)
         .shadow(0.0, 30.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * ease))
@@ -337,14 +291,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     }
 
     let mut layer = el().key("sheet").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    layer = layer.child(
-        el().key("sheet-dim")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .transition(Transition::none())
-            .fill(th::scrim(dim_a)),
-    );
+    layer = layer.child(el().key("sheet-dim").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::scrim(dim_a)));
     if s.sheet_open {
         layer = layer.child(el().key("sheet-scrim").absolute(0.0, 0.0).w_full().h_full().on_press(|s: &mut State| s.sheet_open = false));
     }

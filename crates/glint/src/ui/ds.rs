@@ -3,9 +3,7 @@
 //! the ink of the page, hairline edges, small radii, no shadows.
 
 use rune::{Color, TextStyle};
-use rune_kit::{
-    ButtonMetrics, BySize, Elevation, FocusRingMetrics, IconButtonMetrics, Kit, Radius, SegmentedMetrics, SwitchLook,
-};
+use rune_kit::{ButtonMetrics, BySize, Elevation, FocusRingMetrics, IconButtonMetrics, Kit, Radius, SegmentedMetrics, SwitchLook};
 
 use crate::app::State;
 use crate::theme as th;
@@ -93,13 +91,7 @@ pub fn kit(s: &State) -> Kit {
         large: ibm(38.0, 19.0, 18.0),
         extra_large: ibm(42.0, 21.0, 19.5),
     });
-    k.metrics.segmented = Some(SegmentedMetrics {
-        height: input_h(),
-        padding_x: 14.0,
-        radius: input_h() * 0.5,
-        inset: 3.0,
-        gap: 2.0,
-    });
+    k.metrics.segmented = Some(SegmentedMetrics { height: input_h(), padding_x: 14.0, radius: input_h() * 0.5, inset: 3.0, gap: 2.0 });
     k.metrics.switch_look = Some(SwitchLook::flat(&k));
     k.metrics.focus_ring = Some(FocusRingMetrics::inset(1.5));
 
@@ -179,11 +171,7 @@ pub fn row_min_h() -> f32 {
 /// Card / grouped plate corner radius (continuous squircle).
 #[inline]
 pub fn card_r() -> f32 {
-    if super::kit::is_mobile() {
-        18.0
-    } else {
-        16.0
-    }
+    if super::kit::is_mobile() { 18.0 } else { 16.0 }
 }
 
 /// Bottom sheet / primary overlay corner radius (continuous squircle).
@@ -237,28 +225,20 @@ pub fn pill_r(h: f32) -> f32 {
 /// Grouped block fill and squircle corners for Settings sections.
 #[inline]
 pub fn block_surface(el: rune::El, radius: f32) -> rune::El {
-    el.radius(radius)
-        .continuous_corners()
-        .fill(th::block_fill())
+    el.radius(radius).continuous_corners().fill(th::block_fill())
 }
 
 /// Applies Glint's dense matte surface recipe for sheets, dialogs, and modals
 /// (continuous squircle corners + opaque matte fill + subtle hairline rim, zero GPU blur cost).
 #[inline]
 pub fn sheet_surface(el: rune::El, radius: f32, alpha: f32) -> rune::El {
-    el.radius(radius)
-        .continuous_corners()
-        .fill(th::sheet_fill(alpha))
-        .border(1.0, th::sheet_border(alpha))
+    el.radius(radius).continuous_corners().fill(th::sheet_fill(alpha)).border(1.0, th::sheet_border(alpha))
 }
 
 /// Applies Glint's dense matte surface recipe with per-corner radii (e.g. bottom sheets pinned to bottom).
 #[inline]
 pub fn sheet_surface_corners(el: rune::El, corners: [f32; 4], alpha: f32) -> rune::El {
-    el.corners(corners)
-        .continuous_corners()
-        .fill(th::sheet_fill(alpha))
-        .border(1.0, th::sheet_border(alpha))
+    el.corners(corners).continuous_corners().fill(th::sheet_fill(alpha)).border(1.0, th::sheet_border(alpha))
 }
 
 /// Standard typography for every Settings / list row title (eliminates font-size drift).
@@ -288,31 +268,19 @@ pub fn row_sub() -> TextStyle {
 /// Section caption above grouped Settings cards.
 #[inline]
 pub fn section_cap() -> TextStyle {
-    if is_touch() {
-        TextStyle::new(13.0, 620.0).family(th::SANS).lh(17.0)
-    } else {
-        th::LABEL
-    }
+    if is_touch() { TextStyle::new(13.0, 620.0).family(th::SANS).lh(17.0) } else { th::LABEL }
 }
 
 /// Label style for compact/secondary buttons (`btn_small`, `danger_btn`, `btn_select`).
 #[inline]
 pub fn btn_sm_text() -> TextStyle {
-    if is_touch() {
-        TextStyle::new(13.5, 560.0).family(th::SANS).lh(18.0)
-    } else {
-        th::BODY_M
-    }
+    if is_touch() { TextStyle::new(13.5, 560.0).family(th::SANS).lh(18.0) } else { th::BODY_M }
 }
 
 /// Bold header title inside bottom sheets and filter/sort menus.
 #[inline]
 pub fn sheet_title() -> TextStyle {
-    if is_touch() {
-        TextStyle::new(18.0, 740.0).family(th::SANS).lh(23.0)
-    } else {
-        TextStyle::new(15.0, 660.0).family(th::SANS).lh(20.0)
-    }
+    if is_touch() { TextStyle::new(18.0, 740.0).family(th::SANS).lh(23.0) } else { TextStyle::new(15.0, 660.0).family(th::SANS).lh(20.0) }
 }
 
 /// Choice row text inside sort/filter bottom sheets and popovers.

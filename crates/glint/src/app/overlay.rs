@@ -53,8 +53,7 @@ impl State {
         } else {
             self.cover_scale.settle(cover_target, 0.34, 0.82, dt)
         };
-        let island_active = !self.toasts.is_empty()
-            || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8);
+        let island_active = !self.toasts.is_empty() || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8);
         let island_target = if island_active { 1.0 } else { 0.0 };
         let island_moved = if instant {
             let diff = (self.island_pop.t - island_target).abs() > 0.0005 || self.island_pop.v != 0.0;
@@ -136,7 +135,8 @@ impl State {
             || (!self.np_swiping && (self.np_swipe.t != 0.0 || self.np_swipe.v != 0.0))
             || (self.cover_scale.t - if self.player.playing { 1.0 } else { 0.90 }).abs() > 0.0005
             || self.cover_scale.v.abs() > 0.001
-            || (self.island_pop.t - if !self.toasts.is_empty() || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8) { 1.0 } else { 0.0 }).abs() > 0.0005
+            || (self.island_pop.t - if !self.toasts.is_empty() || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8) { 1.0 } else { 0.0 }).abs()
+                > 0.0005
             || self.island_pop.v.abs() > 0.001
             || !self.ripples.is_empty()
             || (self.wave_arc - self.wave_arc_to).abs() > 0.0005

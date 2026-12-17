@@ -131,8 +131,20 @@ fn picker(key: &str, width: f32, names: &[&str], current: usize, look: Face, i: 
     let seg = (width - 2.0 * pad) / per as f32;
     let height = lines as f32 * cell + 2.0 * pad;
     let at = current.min(n - 1);
-    let inner_r = if lines == 1 { cell * 0.5 } else if mobile { 12.0 } else { 8.0 };
-    let outer_r = if lines == 1 { height * 0.5 } else if mobile { 16.0 } else { 11.0 };
+    let inner_r = if lines == 1 {
+        cell * 0.5
+    } else if mobile {
+        12.0
+    } else {
+        8.0
+    };
+    let outer_r = if lines == 1 {
+        height * 0.5
+    } else if mobile {
+        16.0
+    } else {
+        11.0
+    };
     let thumb_fill = if th::light() { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.14) };
     let thumb = el()
         .key(format!("{key}-thumb"))
@@ -214,36 +226,17 @@ fn inline_btn(key: &str, text: &str) -> El {
         .cursor(Cursor::Pointer)
         .hov(th::glass_hover())
         .glow_press(r)
-        .child(label(
-            text.to_owned(),
-            if mobile { rune::TextStyle::new(14.0, 560.0).family(th::SANS).lh(18.0) } else { th::SMALL },
-            th::text(),
-        ))
+        .child(label(text.to_owned(), if mobile { rune::TextStyle::new(14.0, 560.0).family(th::SANS).lh(18.0) } else { th::SMALL }, th::text()))
 }
 
 fn row_label_style() -> rune::TextStyle {
-    if kit::is_mobile() {
-        rune::TextStyle::new(15.5, 500.0).family(th::SANS).lh(20.0)
-    } else {
-        th::BODY
-    }
+    if kit::is_mobile() { rune::TextStyle::new(15.5, 500.0).family(th::SANS).lh(20.0) } else { th::BODY }
 }
 
 fn look_row(name: &str, control: El) -> (El, f32) {
     let mobile = kit::is_mobile();
     let rh = if mobile { 48.0 } else { STAGE_ROW };
-    (
-        row()
-            .w_full()
-            .h(rh)
-            .pl(10.0)
-            .pr(8.0)
-            .gap(12.0)
-            .items_center()
-            .child(label(name.to_owned(), row_label_style(), th::text()).truncate().grow(1.0).min_w(0.0))
-            .child(control),
-        rh,
-    )
+    (row().w_full().h(rh).pl(10.0).pr(8.0).gap(12.0).items_center().child(label(name.to_owned(), row_label_style(), th::text()).truncate().grow(1.0).min_w(0.0)).child(control), rh)
 }
 
 fn look_row_below(name: &str, control: El, ctl_h: f32) -> (El, f32) {
@@ -251,30 +244,14 @@ fn look_row_below(name: &str, control: El, ctl_h: f32) -> (El, f32) {
     let top_h = if mobile { 30.0 } else { 24.0 };
     let pad_b = if mobile { 12.0 } else { 8.0 };
     let h = top_h + ctl_h + pad_b;
-    (
-        col()
-            .w_full()
-            .h(h)
-            .pl(10.0)
-            .pr(8.0)
-            .child(row().w_full().h(top_h).items_center().child(label(name.to_owned(), row_label_style(), th::text()).truncate()))
-            .child(control),
-        h,
-    )
+    (col().w_full().h(h).pl(10.0).pr(8.0).child(row().w_full().h(top_h).items_center().child(label(name.to_owned(), row_label_style(), th::text()).truncate())).child(control), h)
 }
 
 fn look_section(key: &str, caption: &str, rows: Vec<(El, f32)>) -> (El, f32) {
     let mobile = kit::is_mobile();
     let cap_h = if mobile { 28.0 } else { STAGE_CAPTION };
-    let cap_el = if mobile {
-        label(caption.to_owned(), rune::TextStyle::new(13.0, 620.0).family(th::SANS).lh(16.0), th::text3())
-    } else {
-        kit::caps(caption, th::text3())
-    };
-    let mut body = col()
-        .key(key.to_owned())
-        .w_full()
-        .child(row().w_full().h(cap_h).pl(10.0).pb(4.0).items_end().child(cap_el));
+    let cap_el = if mobile { label(caption.to_owned(), rune::TextStyle::new(13.0, 620.0).family(th::SANS).lh(16.0), th::text3()) } else { kit::caps(caption, th::text3()) };
+    let mut body = col().key(key.to_owned()).w_full().child(row().w_full().h(cap_h).pl(10.0).pb(4.0).items_end().child(cap_el));
     let mut h = cap_h;
     for (r, rh) in rows {
         body = body.child(r);
@@ -317,11 +294,7 @@ fn look_text(s: &State, full_w: f32) -> (El, f32) {
     let mut rows = Vec::new();
     if mobile {
         let h_face = pick_cell_h() + 2.0 * pick_pad();
-        rows.push(look_row_below(
-            S::LyricFace.get(lang),
-            picker("sl-face", full_w, &LYRIC_FACES, usize::from(s.settings.lyric_look.font), Face::Font, 0, set_face),
-            h_face,
-        ));
+        rows.push(look_row_below(S::LyricFace.get(lang), picker("sl-face", full_w, &LYRIC_FACES, usize::from(s.settings.lyric_look.font), Face::Font, 0, set_face), h_face));
         for (k, (name, opts)) in lyric_rows().into_iter().enumerate() {
             let i = 1 + k;
             let names = opts.map(|o| o.get(lang));
@@ -330,17 +303,10 @@ fn look_text(s: &State, full_w: f32) -> (El, f32) {
                 2 => Face::Align,
                 _ => Face::Word,
             };
-            rows.push(look_row_below(
-                name.get(lang),
-                picker(&format!("sl-{i}"), full_w, &names, usize::from(stage_value(s, i)), look, i, set_look),
-                h_face,
-            ));
+            rows.push(look_row_below(name.get(lang), picker(&format!("sl-{i}"), full_w, &names, usize::from(stage_value(s, i)), look, i, set_look), h_face));
         }
     } else {
-        rows.push(look_row(
-            S::LyricFace.get(lang),
-            picker("sl-face", PICK_W, &LYRIC_FACES, usize::from(s.settings.lyric_look.font), Face::Font, 0, set_face),
-        ));
+        rows.push(look_row(S::LyricFace.get(lang), picker("sl-face", PICK_W, &LYRIC_FACES, usize::from(s.settings.lyric_look.font), Face::Font, 0, set_face)));
         for (k, (name, opts)) in lyric_rows().into_iter().enumerate() {
             let i = 1 + k;
             let names = opts.map(|o| o.get(lang));
@@ -359,42 +325,32 @@ fn look_back(s: &State, full_w: f32) -> (El, f32) {
     let lang = s.lang;
     let mobile = kit::is_mobile();
     let mut rows = vec![
-        look_row(
-            S::Effects.get(lang),
-            mini_switch("sl-0", s.settings.stage.effects > 0, s.pal().accent, S::Effects.get(lang), toggle_effects),
-        ),
-        look_row(
-            S::WaveformBars.get(lang),
-            mini_switch("sl-waveform", s.settings.stage.waveform, s.pal().accent, S::WaveformBars.get(lang), toggle_waveform),
-        ),
+        look_row(S::Effects.get(lang), mini_switch("sl-0", s.settings.stage.effects > 0, s.pal().accent, S::Effects.get(lang), toggle_effects)),
+        look_row(S::WaveformBars.get(lang), mini_switch("sl-waveform", s.settings.stage.waveform, s.pal().accent, S::WaveformBars.get(lang), toggle_waveform)),
     ];
     let bd = s.settings.backdrop;
     let pick = |key: &str, name: &str| inline_btn(key, name).on_press(|s: &mut State, tx: &mut rune::Tx| s.pick_backdrop(tx));
     let rm_sz = if mobile { 36.0 } else { 28.0 };
     let rm_r = rm_sz * 0.5;
     let picture = if bd.on {
-        row()
-            .gap(6.0)
-            .items_center()
-            .child(pick("sl-bd-change", S::BdChange.get(lang)))
-            .child(
-                row()
-                    .key("sl-bd-remove")
-                    .role("button")
-                    .label(S::BdRemove.get(lang))
-                    .help(S::BdRemove.get(lang))
-                    .w(rm_sz)
-                    .h(rm_sz)
-                    .radius(rm_r)
-                    .center()
-                    .fill(th::glass_fill())
-                    .border(1.0, th::glass_border())
-                    .cursor(Cursor::Pointer)
-                    .hov(th::glass_hover())
-                    .glow_press(rm_r)
-                    .on_press(|s: &mut State| s.drop_backdrop())
-                    .child(icon(&icons::CLOSE, if mobile { 15.0 } else { 12.0 }).color(th::text2())),
-            )
+        row().gap(6.0).items_center().child(pick("sl-bd-change", S::BdChange.get(lang))).child(
+            row()
+                .key("sl-bd-remove")
+                .role("button")
+                .label(S::BdRemove.get(lang))
+                .help(S::BdRemove.get(lang))
+                .w(rm_sz)
+                .h(rm_sz)
+                .radius(rm_r)
+                .center()
+                .fill(th::glass_fill())
+                .border(1.0, th::glass_border())
+                .cursor(Cursor::Pointer)
+                .hov(th::glass_hover())
+                .glow_press(rm_r)
+                .on_press(|s: &mut State| s.drop_backdrop())
+                .child(icon(&icons::CLOSE, if mobile { 15.0 } else { 12.0 }).color(th::text2())),
+        )
     } else {
         pick("sl-bd-pick", S::BdPick.get(lang))
     };
@@ -427,27 +383,13 @@ pub(super) fn stage_w(s: &State, w: f32, h: f32) -> f32 {
     let lang = s.lang;
     let (_, cover) = np::cover_span(s, w, h);
     // Measure all row labels + their inline controls so no label ever truncates (e.g. "Выравнивание").
-    let pick_lbl_w = [S::LyricFace, S::LyricSize, S::LyricAlign]
-        .into_iter()
-        .map(|k| kit::measure_w(k.get(lang), th::BODY).ceil())
-        .fold(0.0f32, f32::max);
-    let sw_lbl_w = [S::Effects, S::WaveformBars]
-        .into_iter()
-        .map(|k| kit::measure_w(k.get(lang), th::BODY).ceil())
-        .fold(0.0f32, f32::max);
+    let pick_lbl_w = [S::LyricFace, S::LyricSize, S::LyricAlign].into_iter().map(|k| kit::measure_w(k.get(lang), th::BODY).ceil()).fold(0.0f32, f32::max);
+    let sw_lbl_w = [S::Effects, S::WaveformBars].into_iter().map(|k| kit::measure_w(k.get(lang), th::BODY).ceil()).fold(0.0f32, f32::max);
     let pic_lbl_w = kit::measure_w(S::BdPicture.get(lang), th::BODY).ceil();
-    let pic_btn_w = kit::measure_w(S::BdPick.get(lang), th::SMALL)
-        .max(kit::measure_w(S::BdChange.get(lang), th::SMALL))
-        .ceil()
-        + 28.0;
-    let head_w = kit::measure_w(S::StageLook.get(lang), th::BODY_M).ceil()
-        + kit::measure_w(S::StageReset.get(lang), th::SMALL).ceil()
-        + 52.0;
+    let pic_btn_w = kit::measure_w(S::BdPick.get(lang), th::SMALL).max(kit::measure_w(S::BdChange.get(lang), th::SMALL)).ceil() + 28.0;
+    let head_w = kit::measure_w(S::StageLook.get(lang), th::BODY_M).ceil() + kit::measure_w(S::StageReset.get(lang), th::SMALL).ceil() + 52.0;
     let chrome = 2.0 * PAD + 22.0 + 18.0; // card pad + row pad + comfortable label-to-control gap
-    let needed = (pick_lbl_w + PICK_W + chrome)
-        .max(sw_lbl_w + 40.0 + chrome)
-        .max(pic_lbl_w + pic_btn_w + chrome)
-        .max(head_w + 2.0 * PAD);
+    let needed = (pick_lbl_w + PICK_W + chrome).max(sw_lbl_w + 40.0 + chrome).max(pic_lbl_w + pic_btn_w + chrome).max(head_w + 2.0 * PAD);
     cover.max(needed).clamp(STAGE_MIN, STAGE_MAX).min((w - 2.0 * EDGE).max(STAGE_MIN))
 }
 
@@ -456,11 +398,7 @@ pub(super) fn stage_entries(s: &State, pw: f32, win_h: f32) -> Vec<Entry> {
     let mobile = kit::is_mobile();
     let changed = look_changed(s);
     let head_h = if mobile { 44.0 } else { STAGE_HEAD };
-    let full_w = if mobile {
-        (s.win_w.get() - 38.0).clamp(240.0, 420.0)
-    } else {
-        (pw - 2.0 * PAD - 18.0).max(PICK_W)
-    };
+    let full_w = if mobile { (s.win_w.get() - 38.0).clamp(240.0, 420.0) } else { (pw - 2.0 * PAD - 18.0).max(PICK_W) };
     let reset = changed.then(|| {
         let r = if mobile { 10.0 } else { 7.0 };
         row()
@@ -477,11 +415,7 @@ pub(super) fn stage_entries(s: &State, pw: f32, win_h: f32) -> Vec<Entry> {
             .glow_press(r)
             .transition(Transition::none())
             .on_press(reset_look)
-            .child(label(
-                S::StageReset.get(lang).to_owned(),
-                if mobile { rune::TextStyle::new(13.5, 560.0).family(th::SANS).lh(17.0) } else { th::SMALL },
-                th::text2(),
-            ))
+            .child(label(S::StageReset.get(lang).to_owned(), if mobile { rune::TextStyle::new(13.5, 560.0).family(th::SANS).lh(17.0) } else { th::SMALL }, th::text2()))
     });
     let head = row()
         .w_full()
@@ -491,14 +425,10 @@ pub(super) fn stage_entries(s: &State, pw: f32, win_h: f32) -> Vec<Entry> {
         .gap(8.0)
         .items_center()
         .child(
-            label(
-                S::StageLook.get(lang).to_owned(),
-                if mobile { rune::TextStyle::new(18.5, 720.0).family(th::SANS).lh(23.0) } else { th::BODY_M },
-                th::text(),
-            )
-            .truncate()
-            .grow(1.0)
-            .min_w(0.0),
+            label(S::StageLook.get(lang).to_owned(), if mobile { rune::TextStyle::new(18.5, 720.0).family(th::SANS).lh(23.0) } else { th::BODY_M }, th::text())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
         )
         .children(reset);
     let (div_top, div_top_h) = section_divider();

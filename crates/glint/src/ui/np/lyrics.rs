@@ -85,7 +85,6 @@ fn credit(s: &State) -> Option<El> {
     )
 }
 
-
 /// Translates common English song section headings ("Verse 2", "Chorus") into Russian when needed.
 pub fn part_name(part: &str, lang: Lang) -> String {
     if lang != Lang::Ru {
@@ -209,22 +208,11 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     let main = if timed { join_words(&line.words) } else { line.text.clone() };
     let target_opacity = if !ctx.synced { 0.95 } else { stepped_opacity(delta, ctx.hover, ctx.user_scrolling) };
     // Only animate lines close to the active line.
-    let anim: rune::Anim = if ctx.reduce || ctx.resizing || !near {
-        rune::Anim::INSTANT
-    } else {
-        rune::Spring::new(0.28, 0.0).into()
-    };
+    let anim: rune::Anim = if ctx.reduce || ctx.resizing || !near { rune::Anim::INSTANT } else { rune::Spring::new(0.28, 0.0).into() };
     // Apply opacity on leaf text elements (never on the `col()` container) so RUNE paints every
     // lyric line directly in the main pass instead of allocating an offscreen `Rgba16Float` layer
     // per line.
-    let mut text = label(main, ctx.style, th::veil(1.0))
-        .key(format!("ly-{i}"))
-        .w_full()
-        .wrap()
-        .align(side)
-        .opacity(target_opacity)
-        .opacity_motion(anim)
-        .motion(rune::Spring::NONE);
+    let mut text = label(main, ctx.style, th::veil(1.0)).key(format!("ly-{i}")).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE);
     if timed && active && !ctx.reduce {
         text = text.spans(sung_spans(&line.words, ctx.pos_ms));
     }
@@ -232,13 +220,8 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     let target_scale = if !ctx.synced || active { 1.0 } else { 0.92 };
     block = block.animated_changes().origin(ox, 0.5).scale(target_scale).scale_motion(anim);
     if !line.backing.is_empty() {
-        let mut back = label(line.backing_text(), ctx.aside_style, th::veil(0.64))
-            .w_full()
-            .wrap()
-            .align(side)
-            .opacity(target_opacity)
-            .opacity_motion(anim)
-            .motion(rune::Spring::NONE);
+        let mut back =
+            label(line.backing_text(), ctx.aside_style, th::veil(0.64)).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE);
         if active && !ctx.reduce {
             back = back.spans(sung_spans(&line.backing, ctx.pos_ms));
         }
@@ -368,7 +351,14 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                     }
                     None => (Cow::Borrowed(""), style),
                 };
-                lines = lines.child(count_note(first, pos, block_w, look.align, s.settings.reduce_motion, TargetLine { text: &target_text, style: target_style, font: look.font, top_y }));
+                lines = lines.child(count_note(
+                    first,
+                    pos,
+                    block_w,
+                    look.align,
+                    s.settings.reduce_motion,
+                    TargetLine { text: &target_text, style: target_style, font: look.font, top_y },
+                ));
             }
             let pos_bucket = pos / 55;
             let hover = s.lyrics.hover;
@@ -398,14 +388,11 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 {
                     let name = part_name(part, lang);
                     let part_op = stepped_opacity(delta, hover, user_scrolling);
-                    let caps = kit::caps(name.as_str(), th::text3())
-                        .w_full()
-                        .opacity(part_op)
-                        .align(match look.align {
-                            1 => rune::Align::Center,
-                            2 => rune::Align::End,
-                            _ => rune::Align::Start,
-                        });
+                    let caps = kit::caps(name.as_str(), th::text3()).w_full().opacity(part_op).align(match look.align {
+                        1 => rune::Align::Center,
+                        2 => rune::Align::End,
+                        _ => rune::Align::Start,
+                    });
                     lines = lines.child(caps.mt(if i == 0 { 0.0 } else { 18.0 }));
                 }
                 let is_active = l.synced && active == Some(i);

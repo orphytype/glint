@@ -27,14 +27,7 @@ pub(super) fn attach(sink: &MixerDeviceSink, playback: Box<Playback>) -> Route {
     let channels = playback.channels();
     let rate = playback.sample_rate();
     let route = Arc::new(Mutex::new(Some(playback)));
-    sink.mixer().add(RoutedSource {
-        route: route.clone(),
-        channels,
-        rate,
-        samples: vec![0.0; 32 * usize::from(channels.get())].into_boxed_slice(),
-        at: 0,
-        len: 0,
-    });
+    sink.mixer().add(RoutedSource { route: route.clone(), channels, rate, samples: vec![0.0; 32 * usize::from(channels.get())].into_boxed_slice(), at: 0, len: 0 });
     route
 }
 

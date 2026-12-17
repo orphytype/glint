@@ -12,8 +12,8 @@ use super::gpu::{Binds, Gpu, Pipe, U};
 use super::slots::{APPEAR_S, BarMem, FrameCtx, full_pass_region};
 use super::stage::find_cover_rect;
 use super::{
-    BARS, BARS_READY, BUTTERFLY, FLOW_EASE_S, FLOW_S, GLASS_READY, GPU_UP, Gfx, MOOD_READY, MORPH, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAGE_READY,
-    STAT_PYR_BYTES, STAT_PYR_COUNT, STAT_UBUFS, TICK_ARMED, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask,
+    BARS, BARS_READY, BUTTERFLY, FLOW_EASE_S, FLOW_S, GLASS_READY, GPU_UP, Gfx, MOOD_READY, MORPH, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAGE_READY, STAT_PYR_BYTES,
+    STAT_PYR_COUNT, STAT_UBUFS, TICK_ARMED, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask,
 };
 use crate::app::{Page, Session, State};
 use crate::theme;
@@ -244,11 +244,7 @@ impl Gfx {
             .find_map(|(pos, &idx)| {
                 let next = self.snaps.get(pos + 1).copied().unwrap_or(u32::MAX);
                 let start = self.jobs.partition_point(|(n, _)| *n <= idx);
-                self.jobs[start..]
-                    .iter()
-                    .take_while(|(n, _)| *n < next)
-                    .any(|(_, j)| matches!(j.pipe, Pipe::Glass | Pipe::Veil))
-                    .then_some(idx as usize)
+                self.jobs[start..].iter().take_while(|(n, _)| *n < next).any(|(_, j)| matches!(j.pipe, Pipe::Glass | Pipe::Veil)).then_some(idx as usize)
             })
             .unwrap_or(0);
         let pyramid_key = if snap_limit > 0 {
@@ -315,11 +311,7 @@ impl Gfx {
         let mut snap: Option<wgpu::TextureView> = None;
         let full_reg = (!self.snaps.is_empty()).then(|| full_pass_region(pass_size)).flatten();
         let full_u = full_reg.map(|r| {
-            let u = U {
-                region: r.rect,
-                view: [pass_size[0] as f32, pass_size[1] as f32, if srgb { 1.0 } else { 0.0 }, if theme::light() { 1.0 } else { 0.0 }],
-                ..U::default()
-            };
+            let u = U { region: r.rect, view: [pass_size[0] as f32, pass_size[1] as f32, if srgb { 1.0 } else { 0.0 }, if theme::light() { 1.0 } else { 0.0 }], ..U::default() };
             gpu.stage(device, &u)
         });
         gpu.ensure_uniform_capacity(device, gpu.used() + 16);
@@ -340,9 +332,7 @@ impl Gfx {
                     let next = snaps.iter().copied().find(|&n| n > s.index).unwrap_or(u32::MAX);
                     let start = jobs.partition_point(|(n, _)| *n <= s.index);
                     let has_glass = jobs[start..].iter().take_while(|(n, _)| *n < next).any(|(_, j)| j.pipe == Pipe::Glass);
-                    if has_glass
-                        && let (Some(r), Some(fu)) = (full_reg, full_u)
-                    {
+                    if has_glass && let (Some(r), Some(fu)) = (full_reg, full_u) {
                         let full_tag = 1 + (snap_pos % 8) as u8;
                         let snap_key = pyramid_key ^ ((snap_pos as u64).wrapping_mul(0x517c_c1b7_2722_0a95));
                         gpu.pyramid(device, enc, bd, fu, &r, full_tag, snap_key);

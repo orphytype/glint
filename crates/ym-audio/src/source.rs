@@ -536,11 +536,7 @@ impl Playback {
         let rate = track.rate as f32;
         shared.tap.set_rate(track.rate);
         let volume = f32::from_bits(shared.volume.load(Ordering::Relaxed));
-        let start = if start.is_zero() {
-            Duration::ZERO
-        } else {
-            track.duration.map_or(start, |d| start.min(d.saturating_sub(Duration::from_millis(50))))
-        };
+        let start = if start.is_zero() { Duration::ZERO } else { track.duration.map_or(start, |d| start.min(d.saturating_sub(Duration::from_millis(50)))) };
         let mut p = Playback {
             out_idx: track.channels,
             cur: track,

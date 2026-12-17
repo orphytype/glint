@@ -237,17 +237,7 @@ impl State {
                     let result = if !track.is_available() && !(fkcensor_on && job_fkcensor.has_track(&track.id)) {
                         Err(DownloadFail::Unavailable)
                     } else {
-                        download_one_track(
-                            &track,
-                            quality,
-                            &job_backend,
-                            &job_downloads,
-                            job_cache.as_ref(),
-                            &job_art,
-                            &job_fkcensor,
-                            fkcensor_on,
-                        )
-                        .await
+                        download_one_track(&track, quality, &job_backend, &job_downloads, job_cache.as_ref(), &job_art, &job_fkcensor, fkcensor_on).await
                     };
                     if epoch_arc.load(std::sync::atomic::Ordering::SeqCst) != my_epoch {
                         break;
@@ -316,11 +306,7 @@ async fn download_one_track(
     }
     let raw_tmp = downloads.temp_path(&format!("raw-{}", track.id));
     let extras = async {
-        let lyrics = tokio::time::timeout(std::time::Duration::from_secs(8), backend.lyrics(track, fkcensor, fkcensor_on))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .unwrap_or_default();
+        let lyrics = tokio::time::timeout(std::time::Duration::from_secs(8), backend.lyrics(track, fkcensor, fkcensor_on)).await.ok().and_then(Result::ok).unwrap_or_default();
         let (cover_png, cover_raw) = match cover_tpl.as_deref() {
             None => (None, None),
             Some(tpl) => {
@@ -380,22 +366,21 @@ async fn download_one_track(
         let variant = if audio.clean { "replacement" } else { "original" };
         let audio_key = format!("{}-{:?}-{variant}", put_track.id, quality);
         let tagged_tmp = put_downloads.temp_path(&format!("tag-{}", put_track.id));
-        let (final_path, final_ext, remove_final_on_err) = if audio.is_mp4_flac
-            && crate::audio_tags::remux_flac_from_mp4_file(&audio.path, &tagged_tmp, &put_track, cover.as_deref())
-        {
-            if audio.is_temp {
-                let _ = std::fs::remove_file(&audio.path);
-            }
-            (tagged_tmp, "flac", true)
-        } else if crate::audio_tags::embed_file(&audio.path, &tagged_tmp, audio.ext, &put_track, cover.as_deref()) {
-            if audio.is_temp {
-                let _ = std::fs::remove_file(&audio.path);
-            }
-            (tagged_tmp, audio.ext, true)
-        } else {
-            let _ = std::fs::remove_file(&tagged_tmp);
-            (audio.path.clone(), audio.ext, audio.is_temp)
-        };
+        let (final_path, final_ext, remove_final_on_err) =
+            if audio.is_mp4_flac && crate::audio_tags::remux_flac_from_mp4_file(&audio.path, &tagged_tmp, &put_track, cover.as_deref()) {
+                if audio.is_temp {
+                    let _ = std::fs::remove_file(&audio.path);
+                }
+                (tagged_tmp, "flac", true)
+            } else if crate::audio_tags::embed_file(&audio.path, &tagged_tmp, audio.ext, &put_track, cover.as_deref()) {
+                if audio.is_temp {
+                    let _ = std::fs::remove_file(&audio.path);
+                }
+                (tagged_tmp, audio.ext, true)
+            } else {
+                let _ = std::fs::remove_file(&tagged_tmp);
+                (audio.path.clone(), audio.ext, audio.is_temp)
+            };
         let audio_ok = if !remove_final_on_err && !audio.is_temp {
             // Reusing an existing file already in the store.
             true
@@ -417,7 +402,6 @@ async fn download_one_track(
     .flatten();
     stored.ok_or(DownloadFail::Storage)
 }
-
 
 /// Fetches artwork at 600x600 (`COVER_LG`, falling back to `COVER_CARD` if unavailable) and
 /// persists it in `DownloadStore` so downloaded tracks, albums, and artist avatars render crisply offline.

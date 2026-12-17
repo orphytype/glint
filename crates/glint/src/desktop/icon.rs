@@ -10,9 +10,7 @@ pub const TRAY_PX: u32 = 32;
 pub fn app_icon(size: u32) -> Vec<u8> {
     // The icon file holds a 256 px picture, larger than the tray wants: the budget caps the
     // result, not the source.
-    window_icon()
-        .and_then(|png| rune::image::raster_rgba_cover(png, size, rune::image::ImageLimits::new()).ok())
-        .unwrap_or_else(|| vec![0; (size * size * 4) as usize])
+    window_icon().and_then(|png| rune::image::raster_rgba_cover(png, size, rune::image::ImageLimits::new()).ok()).unwrap_or_else(|| vec![0; (size * size * 4) as usize])
 }
 
 /// A PNG of a cover (straight RGBA), shrunk so its longest side is at most `max`. The media card

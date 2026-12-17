@@ -105,8 +105,20 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     let tab = s.settings_tab;
     let mobile = kit::is_mobile();
     let tablet = kit::is_tablet();
-    let cw = if mobile { w } else if tablet { (w - 32.0).clamp(320.0, 820.0) } else { (w - 48.0).clamp(320.0, 848.0) };
-    let ch = if mobile { h } else if tablet { (h - 48.0).clamp(320.0, 660.0) } else { (h - 80.0).clamp(320.0, 624.0) };
+    let cw = if mobile {
+        w
+    } else if tablet {
+        (w - 32.0).clamp(320.0, 820.0)
+    } else {
+        (w - 48.0).clamp(320.0, 848.0)
+    };
+    let ch = if mobile {
+        h
+    } else if tablet {
+        (h - 48.0).clamp(320.0, 660.0)
+    } else {
+        (h - 80.0).clamp(320.0, 624.0)
+    };
     let narrow = !mobile && cw < 680.0;
 
     if let Ok(mut f) = FOUND.lock() {
@@ -182,14 +194,11 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         nav = nav.child(item);
     }
     if !narrow && !finding {
-        nav = nav.child(el().grow(1.0)).child(
-            row()
-                .w_full()
-                .px(10.0)
-                .pb(2.0)
-                .items_center()
-                .child(label(format!("Glint {}", env!("CARGO_PKG_VERSION")), th::MONO, th::fade(th::text3(), 0.80))),
-        );
+        nav = nav.child(el().grow(1.0)).child(row().w_full().px(10.0).pb(2.0).items_center().child(label(
+            format!("Glint {}", env!("CARGO_PKG_VERSION")),
+            th::MONO,
+            th::fade(th::text3(), 0.80),
+        )));
     }
 
     let groups: Vec<El> = match tab {
@@ -200,13 +209,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         SetTab::Storage => storage::storage(s),
         SetTab::About => storage::about(s, &k),
     };
-    let list = col()
-        .key(format!("set-groups-{tab:?}"))
-        .w_full()
-        .gap(22.0)
-        .animated_changes()
-        .transition(Transition::none())
-        .children(groups);
+    let list = col().key(format!("set-groups-{tab:?}")).w_full().gap(22.0).animated_changes().transition(Transition::none()).children(groups);
 
     let reset_action = match tab {
         SetTab::Player if menu::look_changed(s) => Some(ghost_action("set-look-reset", S::StageReset.get(lang), menu::reset_look)),
@@ -261,16 +264,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .pr(head_pr)
             .gap(12.0)
             .items_center()
-            .child(
-                label(
-                    S::Settings.get(lang).to_owned(),
-                    rune::TextStyle::new(28.0, 780.0).family(th::SANS).tracking(-0.6).lh(32.0),
-                    th::text(),
-                )
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate(),
-            )
+            .child(label(S::Settings.get(lang).to_owned(), rune::TextStyle::new(28.0, 780.0).family(th::SANS).tracking(-0.6).lh(32.0), th::text()).grow(1.0).min_w(0.0).truncate())
             .child(
                 row()
                     .key("set-close")
@@ -288,21 +282,8 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                     .on_press(|s: &mut State| s.close_settings())
                     .child(rune::icon(&icons::CLOSE, 16.0).color(th::text().alpha(0.88))),
             );
-        let m_list = col()
-            .key("set-mobile-all")
-            .w_full()
-            .px(16.0)
-            .pt(6.0)
-            .pb(44.0)
-            .gap(20.0)
-            .children(mobile_groups);
-        let m_scroll = col()
-            .key("set-mobile-scroll")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(rune::ScrollSpec { stick_bottom: false })
-            .child(m_list);
+        let m_list = col().key("set-mobile-all").w_full().px(16.0).pt(6.0).pb(44.0).gap(20.0).children(mobile_groups);
+        let m_scroll = col().key("set-mobile-scroll").w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(m_list);
 
         col()
             .key("set-card")
@@ -331,24 +312,14 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .child(head)
             .child(el().w_full().h(1.0).fill(th::block_sep()))
             .child(scroll);
-        ds::sheet_surface(
-            row()
-                .key("set-card")
-                .role("dialog")
-                .label(S::Settings.get(lang))
-                .w(cw)
-                .h(ch)
-                .offset(0.0, (1.0 - e) * 14.0),
-            MODAL_R,
-            1.0,
-        )
-        .shadow(20.0, 56.0, shell_shadow)
-        .transition(Transition::none())
-        .animated_changes()
-        .on_press(|_s: &mut State| {})
-        .child(nav.instant_changes())
-        .child(el().w(1.0).h_full().fill(th::block_sep()))
-        .child(pane.instant_changes())
+        ds::sheet_surface(row().key("set-card").role("dialog").label(S::Settings.get(lang)).w(cw).h(ch).offset(0.0, (1.0 - e) * 14.0), MODAL_R, 1.0)
+            .shadow(20.0, 56.0, shell_shadow)
+            .transition(Transition::none())
+            .animated_changes()
+            .on_press(|_s: &mut State| {})
+            .child(nav.instant_changes())
+            .child(el().w(1.0).h_full().fill(th::block_sep()))
+            .child(pane.instant_changes())
     };
     if e < 0.999 {
         card = card.opacity(e);
@@ -356,15 +327,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     if s.settings_open {
         card = card.modal(true, |s: &mut State| s.close_settings());
     }
-    let mut backdrop = el()
-        .key("settings-modal")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center()
-        .fill(th::scrim(e))
-        .transition(Transition::none())
-        .instant_changes();
+    let mut backdrop = el().key("settings-modal").absolute(0.0, 0.0).w_full().h_full().center().fill(th::scrim(e)).transition(Transition::none()).instant_changes();
     if s.settings_open {
         backdrop = backdrop.on_press(|s: &mut State| s.close_settings());
     }
@@ -651,8 +614,7 @@ pub(super) fn item_below(name: &str, note: Option<&str>, control: El) -> El {
 
 pub(super) fn segmented(k: &rune_kit::Kit, names: &[&str], current: usize, pick: impl Fn(&mut State, usize) + Clone + 'static) -> El {
     let mobile = kit::is_mobile();
-    let ctrl = SegmentedControl::new(names, Some(current))
-        .on_pick(move |s: &mut State, idx, _tx| pick(s, idx));
+    let ctrl = SegmentedControl::new(names, Some(current)).on_pick(move |s: &mut State, idx, _tx| pick(s, idx));
     if mobile && names.len() >= 4 {
         return kit::wheel_to_page(row().w_full().min_w(0.0).scroll_x().scroll_edge_fade(18.0).child(ctrl.fit().build(k)));
     }

@@ -13,10 +13,7 @@ pub fn playlist_owner_display(owner: Option<&ym_api::Owner>, lang: Lang) -> (Str
     };
     let login = o.login.trim();
     let name = o.name.as_deref().map(str::trim).unwrap_or("");
-    let is_ym = login.starts_with("yamusic-")
-        || login.eq_ignore_ascii_case("music-blog")
-        || login.eq_ignore_ascii_case("yandexmusic")
-        || name.starts_with("yamusic-");
+    let is_ym = login.starts_with("yamusic-") || login.eq_ignore_ascii_case("music-blog") || login.eq_ignore_ascii_case("yandexmusic") || name.starts_with("yamusic-");
     if is_ym {
         return (S::YandexMusic.get(lang).to_owned(), true);
     }
@@ -220,11 +217,7 @@ impl State {
                         // unseen artists from the user's own collection so artist waves rotate too.
                         let fresh_artists = fresh_items.iter().filter(|w| w.round).count();
                         if fresh_artists < 2 {
-                            let existing: std::collections::HashSet<String> = fresh_items
-                                .iter()
-                                .chain(repeat_items.iter())
-                                .map(ym_api::WheelItem::key)
-                                .collect();
+                            let existing: std::collections::HashSet<String> = fresh_items.iter().chain(repeat_items.iter()).map(ym_api::WheelItem::key).collect();
                             let mut pool: Vec<ym_api::Artist> = Vec::new();
                             if let Some(ar) = s.library.artists.get() {
                                 pool.extend(ar.iter().cloned());
@@ -387,11 +380,7 @@ impl State {
 
     /// Completed downloaded tracks in newest-first order.
     pub fn downloaded_list(&self) -> Vec<Track> {
-        self.download_order
-            .iter()
-            .filter(|id| matches!(self.downloads.get(*id), Some(DownloadState::Done)))
-            .filter_map(|id| self.downloaded_tracks.get(id).cloned())
-            .collect()
+        self.download_order.iter().filter(|id| matches!(self.downloads.get(*id), Some(DownloadState::Done))).filter_map(|id| self.downloaded_tracks.get(id).cloned()).collect()
     }
 
     /// Ensures the cached virtual-list slice of downloaded tracks matches the current query,
@@ -787,11 +776,7 @@ impl State {
     }
 
     fn append_unique_artist_tracks(&mut self, artist_id: &str, all: Vec<Track>) {
-        let same_artist = self
-            .playing_from
-            .as_ref()
-            .and_then(|pf| pf.page.as_ref())
-            .is_some_and(|p| matches!(p, Page::Artist(id) if id == artist_id));
+        let same_artist = self.playing_from.as_ref().and_then(|pf| pf.page.as_ref()).is_some_and(|p| matches!(p, Page::Artist(id) if id == artist_id));
         if !same_artist {
             return;
         }

@@ -225,25 +225,23 @@ pub fn bucket(id: &str) -> String {
     let k = normalize(id);
     match k.as_str() {
         "rap" | "hiphop" | "rusrap" | "foreignrap" | "cloudrap" | "memphisrap" | "trap" | "drill" | "rage" | "plugg" | "pluggnb" | "phonk" => "rap".into(),
-        "pop" | "ruspop" | "foreignpop" | "kpop" | "k-pop" | "jpop" | "j-pop" | "hyperpop" | "glitchcore" | "digicore" | "dreampop" | "darkpop" | "electropop"
-        | "synthpop" | "dancepop" | "indiepop" | "bedroompop" | "artpop" | "estrada" | "rusestrada" => "pop".into(),
+        "pop" | "ruspop" | "foreignpop" | "kpop" | "k-pop" | "jpop" | "j-pop" | "hyperpop" | "glitchcore" | "digicore" | "dreampop" | "darkpop" | "electropop" | "synthpop"
+        | "dancepop" | "indiepop" | "bedroompop" | "artpop" | "estrada" | "rusestrada" => "pop".into(),
         "alternative" | "altrock" | "emo" | "hardcore" | "posthardcore" | "numetal" | "alternativemetal" | "grunge" | "shoegaze" | "postpunk" | "raprock" => "alternative".into(),
-        "rock" | "allrock" | "rusrock" | "ukrrock" | "jrock" | "j-rock" | "rnr" | "hardrock" | "folkrock" | "stonerrock" | "prog" | "postrock" | "newwave" | "punk"
-        | "poprock" | "poppunk" | "britpop" | "indierock" => "rock".into(),
+        "rock" | "allrock" | "rusrock" | "ukrrock" | "jrock" | "j-rock" | "rnr" | "hardrock" | "folkrock" | "stonerrock" | "prog" | "postrock" | "newwave" | "punk" | "poprock"
+        | "poppunk" | "britpop" | "indierock" => "rock".into(),
         "indie" | "local-indie" => "indie".into(),
         "metal" | "metalcore" | "deathcore" | "deathmetal" | "blackmetal" | "thrashmetal" | "powermetal" | "epicmetal" | "folkmetal" | "gothicmetal" | "classicmetal"
         | "extrememetal" => "metal".into(),
-        "electronics" | "electronic" | "edm" | "dance" | "eurodance" | "house" | "deephouse" | "techhouse" | "slaphouse" | "basshouse" | "discohouse" | "techno"
-        | "trance" | "dnb" | "jungle" | "breakcore" | "ukgarage" | "dubstep" | "futurebass" | "hardstyle" | "industrial" | "experimental" | "triphop" | "idm"
-        | "synthwave" | "retrowave" | "darksynth" | "vaporwave" | "witchhouse" | "chiptune" => "electronics".into(),
+        "electronics" | "electronic" | "edm" | "dance" | "eurodance" | "house" | "deephouse" | "techhouse" | "slaphouse" | "basshouse" | "discohouse" | "techno" | "trance"
+        | "dnb" | "jungle" | "breakcore" | "ukgarage" | "dubstep" | "futurebass" | "hardstyle" | "industrial" | "experimental" | "triphop" | "idm" | "synthwave" | "retrowave"
+        | "darksynth" | "vaporwave" | "witchhouse" | "chiptune" => "electronics".into(),
         "ambient" | "lofi" | "chillhop" | "chillout" | "lounge" | "relax" | "newage" | "meditation" | "chill" => "ambient".into(),
         "jazz" | "conjazz" | "tradjazz" | "jazzrock" | "bebop" | "smoothjazz" | "vocaljazz" | "bigbands" => "jazz".into(),
         "rnb" | "soul" | "funk" | "disco" => "rnb".into(),
         "classical" | "classicalmusic" | "neoclassical" | "modern" | "opera" | "vocal" => "classical".into(),
         "soundtrack" | "ost" | "films" | "tvseries" | "animated" | "anime" | "videogame" | "musical" => "soundtrack".into(),
-        "folk" | "rusfolk" | "country" | "latin" | "latinfolk" | "celtic" | "balkan" | "caucasian" | "eastern" | "african" | "jewish" | "afrobeat" | "reggaeton" => {
-            "folk".into()
-        }
+        "folk" | "rusfolk" | "country" | "latin" | "latinfolk" | "celtic" | "balkan" | "caucasian" | "eastern" | "african" | "jewish" | "afrobeat" | "reggaeton" => "folk".into(),
         _ => k,
     }
 }

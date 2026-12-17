@@ -118,9 +118,7 @@ fn spawn_cover_load(backend: Backend, art: ArtCache, key: String, disk: Option<A
             let disk2 = disk.clone();
             let dl2 = downloads.clone();
             tokio::task::spawn_blocking(move || {
-                let raw = from_ram
-                    .or_else(|| disk2.as_ref().and_then(|d| d.get(&k2)))
-                    .or_else(|| dl2.as_ref().and_then(|dl| dl.get_art(&k2)))?;
+                let raw = from_ram.or_else(|| disk2.as_ref().and_then(|d| d.get(&k2))).or_else(|| dl2.as_ref().and_then(|dl| dl.get_art(&k2)))?;
                 let img = crate::art::decode(&raw, decode_px)?;
                 art2.finish(&k2, Some(img), Some(raw));
                 Some(())

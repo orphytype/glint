@@ -81,31 +81,27 @@ pub struct Client {
 impl Client {
     pub fn new() -> Result<Client> {
         #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
-        let mut builder = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(30))
-            .pool_idle_timeout(Duration::from_secs(60))
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                let next = attempt.url();
-                let trusted = cover::is_trusted_host(next.as_str())
-                    || matches!(
-                        next.host_str(),
-                        Some("lrclib.net" | "lrc.red" | "api.spicylyrics.org" | "apic-desktop.musixmatch.com" | "api.musixmatch.com" | "raw.githubusercontent.com")
-                    );
-                if attempt.previous().len() >= 5 {
-                    attempt.error("too many redirects")
-                } else if trusted {
-                    attempt.follow()
-                } else {
-                    attempt.stop()
-                }
-            }));
+        let mut builder =
+            reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).pool_idle_timeout(Duration::from_secs(60)).redirect(
+                reqwest::redirect::Policy::custom(|attempt| {
+                    let next = attempt.url();
+                    let trusted = cover::is_trusted_host(next.as_str())
+                        || matches!(
+                            next.host_str(),
+                            Some("lrclib.net" | "lrc.red" | "api.spicylyrics.org" | "apic-desktop.musixmatch.com" | "api.musixmatch.com" | "raw.githubusercontent.com")
+                        );
+                    if attempt.previous().len() >= 5 {
+                        attempt.error("too many redirects")
+                    } else if trusted {
+                        attempt.follow()
+                    } else {
+                        attempt.stop()
+                    }
+                }),
+            );
         #[cfg(target_os = "android")]
         {
-            let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
-                .iter()
-                .map(|cert| reqwest::Certificate::from_der(cert.as_ref()))
-                .collect::<reqwest::Result<Vec<_>>>()?;
+            let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().map(|cert| reqwest::Certificate::from_der(cert.as_ref())).collect::<reqwest::Result<Vec<_>>>()?;
             builder = builder.tls_certs_only(roots);
         }
         let http = builder.build()?;

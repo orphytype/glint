@@ -26,12 +26,7 @@ pub struct Service {
 
 impl Service {
     /// Starts the background updater service. `waker` wakes the UI thread whenever state changes.
-    pub fn start(
-        current_version: &str,
-        updates_dir: Option<PathBuf>,
-        auto_check: bool,
-        waker: Option<Arc<dyn Fn() + Send + Sync>>,
-    ) -> Self {
+    pub fn start(current_version: &str, updates_dir: Option<PathBuf>, auto_check: bool, waker: Option<Arc<dyn Fn() + Send + Sync>>) -> Self {
         let mut config = UpdaterConfig::new("Glint", current_version);
         config.bundle_id = "io.github.orphytype.glint".to_owned();
         config.build_channel = if current_version.contains('-') { BuildChannel::Beta } else { BuildChannel::Stable };
@@ -135,12 +130,7 @@ impl Service {
     }
 }
 
-fn build_platform(
-    config: UpdaterConfig,
-    releases: ReleaseStore,
-    store: Arc<dyn UpdateStore>,
-    hooks: Arc<dyn UpdateHooks>,
-) -> Option<Arc<dyn Platform>> {
+fn build_platform(config: UpdaterConfig, releases: ReleaseStore, store: Arc<dyn UpdateStore>, hooks: Arc<dyn UpdateHooks>) -> Option<Arc<dyn Platform>> {
     let exe = std::env::current_exe().ok()?;
     let feed = Arc::new(GlintFeed::new(releases));
     let transport: Arc<dyn Transport> = Arc::new(UreqTransport::new());
@@ -148,13 +138,9 @@ fn build_platform(
     #[cfg(windows)]
     {
         if crate::is_windows_portable() {
-            return win_portable::PortableWindowsPlatform::build(&exe, config, feed, transport, store)
-                .map(|p| p as Arc<dyn Platform>);
+            return win_portable::PortableWindowsPlatform::build(&exe, config, feed, transport, store).map(|p| p as Arc<dyn Platform>);
         }
-        let opts = rune_update::windows::WindowsOptions {
-            force_owned: true,
-            ..Default::default()
-        };
+        let opts = rune_update::windows::WindowsOptions { force_owned: true, ..Default::default() };
         let inner = rune_update::windows::WindowsPlatform::build(&exe, config, feed, transport, Some(store), Some(hooks), opts)?;
         Some(Arc::new(win_installed::GlintWindowsPlatform { inner }))
     }
@@ -170,11 +156,7 @@ fn build_platform(
     #[cfg(target_os = "macos")]
     {
         let engine = Arc::new(rune_update::engine::UpdateEngine::new(config.clone(), feed, transport, store));
-        let mcfg = rune_update::macos::MacUpdateConfig {
-            skip_gatekeeper: true,
-            allow_any_bundle_id: true,
-            ..Default::default()
-        };
+        let mcfg = rune_update::macos::MacUpdateConfig { skip_gatekeeper: true, allow_any_bundle_id: true, ..Default::default() };
         let plat = rune_update::macos::MacPlatform::with_engine(&exe, config, mcfg, engine, hooks)?;
         Some(Arc::new(plat))
     }
@@ -345,38 +327,16 @@ mod win_portable {
     }
 
     impl PortableWindowsPlatform {
-        pub(super) fn build(
-            exe: &Path,
-            config: UpdaterConfig,
-            feed: Arc<dyn Feed>,
-            transport: Arc<dyn Transport>,
-            store: Arc<dyn UpdateStore>,
-        ) -> Option<Arc<Self>> {
+        pub(super) fn build(exe: &Path, config: UpdaterConfig, feed: Arc<dyn Feed>, transport: Arc<dyn Transport>, store: Arc<dyn UpdateStore>) -> Option<Arc<Self>> {
             let exe_name = exe.file_name()?.to_string_lossy().into_owned();
-            let updates_dir = config
-                .updates_dir
-                .clone()
-                .unwrap_or_else(|| std::env::temp_dir().join("glint-update-portable"));
+            let updates_dir = config.updates_dir.clone().unwrap_or_else(|| std::env::temp_dir().join("glint-update-portable"));
             let _ = std::fs::create_dir_all(&updates_dir);
             let engine = UpdateEngine::new(config.clone(), feed, transport, store);
-            Some(Arc::new(Self {
-                config,
-                engine,
-                exe_path: exe.to_path_buf(),
-                exe_name,
-                updates_dir,
-                found: Mutex::new(None),
-                staged: Mutex::new(None),
-            }))
+            Some(Arc::new(Self { config, engine, exe_path: exe.to_path_buf(), exe_name, updates_dir, found: Mutex::new(None), staged: Mutex::new(None) }))
         }
 
         fn swap_exe(&self, relaunch: bool) -> Result<(), String> {
-            let staged = self
-                .staged
-                .lock()
-                .ok()
-                .and_then(|g| g.clone())
-                .ok_or_else(|| "No staged update ready to install.".to_owned())?;
+            let staged = self.staged.lock().ok().and_then(|g| g.clone()).ok_or_else(|| "No staged update ready to install.".to_owned())?;
             if !staged.exe_path.is_file() {
                 return Err("Staged update executable is missing.".to_owned());
             }
@@ -386,8 +346,7 @@ mod win_portable {
             let _ = std::fs::remove_file(&old_tmp);
             // Place staged exe onto the target volume first so the final swap is a rename.
             if std::fs::rename(&staged.exe_path, &new_tmp).is_err() {
-                std::fs::copy(&staged.exe_path, &new_tmp)
-                    .map_err(|e| format!("could not copy staged executable: {e}"))?;
+                std::fs::copy(&staged.exe_path, &new_tmp).map_err(|e| format!("could not copy staged executable: {e}"))?;
             }
             if let Err(e) = std::fs::rename(&self.exe_path, &old_tmp) {
                 let _ = std::fs::remove_file(&new_tmp);
@@ -401,11 +360,7 @@ mod win_portable {
             let _ = std::fs::remove_dir_all(&staged.dir);
             if relaunch {
                 let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-                Command::new(&self.exe_path)
-                    .args(args)
-                    .creation_flags(DETACHED)
-                    .spawn()
-                    .map_err(|e| format!("could not start updated executable: {e}"))?;
+                Command::new(&self.exe_path).args(args).creation_flags(DETACHED).spawn().map_err(|e| format!("could not start updated executable: {e}"))?;
             }
             Ok(())
         }
@@ -417,20 +372,13 @@ mod win_portable {
         }
 
         fn check(&self) -> Result<Option<Target>, String> {
-            let plat = TargetPlatform {
-                os: TargetOs::Windows,
-                arch: TargetArch::current().unwrap_or(TargetArch::X86_64),
-                install: InstallKind::WindowsBundle,
-            };
+            let plat = TargetPlatform { os: TargetOs::Windows, arch: TargetArch::current().unwrap_or(TargetArch::X86_64), install: InstallKind::WindowsBundle };
             match self.engine.check_feed(plat, &[]).map_err(|e| e.to_string())? {
                 FeedOutcome::UpToDate | FeedOutcome::NotModified | FeedOutcome::NoTarget | FeedOutcome::RolloutDeferred { .. } => Ok(None),
                 FeedOutcome::Available(cand) => {
                     let target = match &cand.offer.delivery {
                         DeliveryMode::InAppRestart => Target::Restart(cand.offer.version.clone()),
-                        DeliveryMode::ExternalDownload { url } => Target::External {
-                            version: cand.offer.version.clone(),
-                            url: url.clone(),
-                        },
+                        DeliveryMode::ExternalDownload { url } => Target::External { version: cand.offer.version.clone(), url: url.clone() },
                         DeliveryMode::AlreadyInstalled => Target::Installed(cand.offer.version.clone()),
                     };
                     if let Ok(mut g) = self.found.lock() {
@@ -442,17 +390,8 @@ mod win_portable {
         }
 
         fn stage(&self, report: Report<'_>) -> Result<(), String> {
-            let cand = self
-                .found
-                .lock()
-                .ok()
-                .and_then(|g| g.clone())
-                .ok_or_else(|| "No update candidate available to stage.".to_owned())?;
-            let payload = cand
-                .offer
-                .payload
-                .as_ref()
-                .ok_or_else(|| "Update release has no downloadable archive.".to_owned())?;
+            let cand = self.found.lock().ok().and_then(|g| g.clone()).ok_or_else(|| "No update candidate available to stage.".to_owned())?;
+            let payload = cand.offer.payload.as_ref().ok_or_else(|| "Update release has no downloadable archive.".to_owned())?;
             let target_sha = payload.checksum.to_hex();
             if let Ok(g) = self.staged.lock()
                 && let Some(st) = g.as_ref()
@@ -491,12 +430,7 @@ mod win_portable {
                 rune_update::windows::first_start(&exe_path);
             }
             if let Ok(mut g) = self.staged.lock()
-                && let Some(prev) = g.replace(StagedPortable {
-                    version: cand.offer.version,
-                    sha256: target_sha,
-                    exe_path,
-                    dir: stage_dir,
-                })
+                && let Some(prev) = g.replace(StagedPortable { version: cand.offer.version, sha256: target_sha, exe_path, dir: stage_dir })
             {
                 let _ = std::fs::remove_dir_all(prev.dir);
             }
@@ -530,25 +464,9 @@ mod win_portable {
 
     fn unpack_zip_system(zip: &Path, into: &Path) -> Result<(), String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let tar = std::env::var_os("SystemRoot")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-            .join("System32")
-            .join("tar.exe");
-        let status = Command::new(tar)
-            .arg("-xf")
-            .arg(zip)
-            .arg("-C")
-            .arg(into)
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .map_err(|e| format!("could not run tar.exe: {e}"))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(format!("tar.exe exited with {status}"))
-        }
+        let tar = std::env::var_os("SystemRoot").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows")).join("System32").join("tar.exe");
+        let status = Command::new(tar).arg("-xf").arg(zip).arg("-C").arg(into).creation_flags(CREATE_NO_WINDOW).status().map_err(|e| format!("could not run tar.exe: {e}"))?;
+        if status.success() { Ok(()) } else { Err(format!("tar.exe exited with {status}")) }
     }
 
     fn find_exe(dir: &Path, name: &str) -> Option<PathBuf> {

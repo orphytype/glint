@@ -4,9 +4,7 @@ use rune::{Cursor, El, TextStyle, Transition, Tx, col, el, icon, row, text_input
 use ym_api::{SearchResult, ShelfKind};
 
 use super::home::shelf;
-use super::shared::{
-    GRID_GAP, album_card_lazy, artist_card_lazy, card_row_h, fit, heading_side, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_list, virtual_grid,
-};
+use super::shared::{GRID_GAP, album_card_lazy, artist_card_lazy, card_row_h, fit, heading_side, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_list, virtual_grid};
 use crate::app::{Load, Page, SearchTab, State};
 use crate::i18n::{Lang, S};
 use crate::theme as th;
@@ -166,7 +164,8 @@ fn results(s: &State, r: &SearchResult, tab: SearchTab, w: f32, cols: usize, car
                 let cards: Vec<El> = r.playlists.results.iter().take(n).enumerate().map(|(idx, a)| playlist_card_lazy(s, a, card, vis.contains(&idx))).collect();
                 let more = kit::more_link("sr-playlists-more", S::ShowAll.get(lang)).on_press(to(SearchTab::Playlists));
                 let side = heading_side(row_arrows(s, "sr-playlists", cards.len(), card, w), Some(more));
-                tb = tb.child(kit::rise(col().gap(14.0).child(kit::heading("sr-playlists-h", S::Playlists.get(lang), side)).child(hscroll(s, "sr-playlists".into(), card, cards)), 6));
+                tb = tb
+                    .child(kit::rise(col().gap(14.0).child(kit::heading("sr-playlists-h", S::Playlists.get(lang), side)).child(hscroll(s, "sr-playlists".into(), card, cards)), 6));
             }
         }
         SearchTab::Tracks => tb = tb.child(track_list("sr-rows", r.tracks.results.len(), ListSrc::Search)),
@@ -285,7 +284,9 @@ fn top_row(s: &State, r: &SearchResult, _w: f32) -> Option<El> {
     if !tracks.is_empty() {
         let more = (tracks.len() > TOP_ROWS).then(|| kit::more_link("sr-tracks-more", S::ShowAll.get(lang)).on_press(|s: &mut State| s.set_search_tab(SearchTab::Tracks)));
         let rows = tracks.iter().take(TOP_ROWS).enumerate().map(|(i, t)| kit::track_row(s, t, i + 1, ListSrc::Search)).collect::<Vec<_>>();
-        out = out.child(col().key("sr-top-tracks").w_full().gap(10.0).child(kit::list_heading("sr-tracks-h", S::Tracks.get(lang), more)).child(kit::bleed(col().gap(2.0).children(rows))));
+        out = out.child(
+            col().key("sr-top-tracks").w_full().gap(10.0).child(kit::list_heading("sr-tracks-h", S::Tracks.get(lang), more)).child(kit::bleed(col().gap(2.0).children(rows))),
+        );
     }
     Some(out)
 }
@@ -299,21 +300,14 @@ fn search_skeleton(_w: f32) -> El {
     let mobile = kit::is_mobile();
     let tracks = kit::bleed(kit::track_bones("sr-bone-tracks", if mobile { 6 } else { 4 }, true));
     if mobile {
-        let top = row()
-            .key("sr-bone-card")
-            .w_full()
-            .py(6.0)
-            .gap(14.0)
-            .items_center()
-            .child(el().w(68.0).h(68.0).radius(14.0).fill(kit::bone_fill()))
-            .child(
-                col()
-                    .grow(1.0)
-                    .gap(7.0)
-                    .child(kit::text_bone("sr-bone-s", 12.0, 9.0, 74.0))
-                    .child(kit::text_bone("sr-bone-h", 20.0, 15.0, 180.0))
-                    .child(kit::text_bone("sr-bone-a", 14.0, 10.0, 120.0)),
-            );
+        let top = row().key("sr-bone-card").w_full().py(6.0).gap(14.0).items_center().child(el().w(68.0).h(68.0).radius(14.0).fill(kit::bone_fill())).child(
+            col().grow(1.0).gap(7.0).child(kit::text_bone("sr-bone-s", 12.0, 9.0, 74.0)).child(kit::text_bone("sr-bone-h", 20.0, 15.0, 180.0)).child(kit::text_bone(
+                "sr-bone-a",
+                14.0,
+                10.0,
+                120.0,
+            )),
+        );
         return el().key("sr-loading").w_full().child(col().w_full().gap(18.0).child(top).child(tracks));
     }
     let card = row()
@@ -325,7 +319,12 @@ fn search_skeleton(_w: f32) -> El {
         .radius(BEST_R)
         .fill(th::veil(0.04))
         .child(el().w(BEST_COVER).h(BEST_COVER).radius(14.0).fill(kit::bone_fill()))
-        .child(col().gap(10.0).child(kit::text_bone("sr-bone-s", 14.0, 10.0, 80.0)).child(kit::text_bone("sr-bone-h", 24.0, 18.0, 240.0)).child(kit::text_bone("sr-bone-a", 14.0, 10.0, 140.0)));
+        .child(col().gap(10.0).child(kit::text_bone("sr-bone-s", 14.0, 10.0, 80.0)).child(kit::text_bone("sr-bone-h", 24.0, 18.0, 240.0)).child(kit::text_bone(
+            "sr-bone-a",
+            14.0,
+            10.0,
+            140.0,
+        )));
     el().key("sr-loading").w_full().child(col().w_full().gap(28.0).child(card).child(tracks))
 }
 

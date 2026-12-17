@@ -10,8 +10,8 @@ mod slots;
 mod stage;
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use rune::compose::{Compositor, Frame};
 use rune::wgpu;
@@ -118,12 +118,8 @@ pub static GPU_UP: AtomicBool = AtomicBool::new(false);
 pub static PIPES_SETTLED_GEN: AtomicU64 = AtomicU64::new(0);
 
 /// Where the track stage focal center sits inside `hm-wave-shape` (normalized `(fx, fy, min_w_frac, zoom)`).
-pub(super) static WAVE_FRAME: [AtomicU32; 4] = [
-    AtomicU32::new(0.65f32.to_bits()),
-    AtomicU32::new(0.50f32.to_bits()),
-    AtomicU32::new(0.62f32.to_bits()),
-    AtomicU32::new(1.0f32.to_bits()),
-];
+pub(super) static WAVE_FRAME: [AtomicU32; 4] =
+    [AtomicU32::new(0.65f32.to_bits()), AtomicU32::new(0.50f32.to_bits()), AtomicU32::new(0.62f32.to_bits()), AtomicU32::new(1.0f32.to_bits())];
 
 pub fn set_wave_frame(fx: f32, fy: f32, min_w_frac: f32, zoom: f32) {
     WAVE_FRAME[0].store(fx.to_bits(), Ordering::Relaxed);

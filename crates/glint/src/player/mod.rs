@@ -149,9 +149,7 @@ impl State {
         let mut start = start.min(tracks.len() - 1);
         if !allow_disliked_start
             && self.is_disliked(&tracks[start].id)
-            && let Some(i) = (start + 1..tracks.len())
-                .chain(0..start)
-                .find(|&i| !self.is_disliked(&tracks[i].id))
+            && let Some(i) = (start + 1..tracks.len()).chain(0..start).find(|&i| !self.is_disliked(&tracks[i].id))
         {
             start = i;
         }
@@ -326,12 +324,7 @@ impl State {
                 {
                     e.load(token, a.data.clone(), hint(a.ext, dur), playing, Duration::from_millis(start_ms));
                 } else if self.player.engine_init {
-                    self.player.pending_load = Some(crate::app::PendingLoad {
-                        token,
-                        data: a.data.clone(),
-                        hint: hint(a.ext, dur),
-                        start: Duration::from_millis(start_ms),
-                    });
+                    self.player.pending_load = Some(crate::app::PendingLoad { token, data: a.data.clone(), hint: hint(a.ext, dur), start: Duration::from_millis(start_ms) });
                 }
                 if self.settings.stage.waveform {
                     self.measure_waveform(a.data, a.ext, dur);

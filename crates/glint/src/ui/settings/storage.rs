@@ -103,15 +103,8 @@ pub(super) fn storage(s: &State) -> Vec<El> {
     } else {
         figure(S::HistoryEmpty.get(lang).to_owned())
     };
-    let used = crate::ui::ds::block_surface(
-        col()
-            .key("store-used")
-            .w_full()
-            .padding(crate::ui::ds::row_pad_x())
-            .gap(14.0),
-        crate::ui::ds::card_r(),
-    )
-    .children(found_mark("store-used"))
+    let used = crate::ui::ds::block_surface(col().key("store-used").w_full().padding(crate::ui::ds::row_pad_x()).gap(14.0), crate::ui::ds::card_r())
+        .children(found_mark("store-used"))
         .child(
             row()
                 .w_full()
@@ -124,11 +117,7 @@ pub(super) fn storage(s: &State) -> Vec<El> {
         .child(legend);
 
     let used_block = if kit::is_mobile() {
-        col()
-            .key("store-used-wrap")
-            .w_full()
-            .child(label(S::Storage.get(lang).to_owned(), crate::ui::ds::section_cap(), th::text3()).pl(12.0).pb(8.0))
-            .child(used)
+        col().key("store-used-wrap").w_full().child(label(S::Storage.get(lang).to_owned(), crate::ui::ds::section_cap(), th::text3()).pl(12.0).pb(8.0)).child(used)
     } else {
         used
     };
@@ -224,17 +213,8 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
 pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let version = row().h(20.0).px(8.0).radius(10.0).center().fill(veil(0.07)).child(label(format!("v{}", env!("CARGO_PKG_VERSION")), th::MONO, th::text2()));
-    let hero = crate::ui::ds::block_surface(
-        row()
-            .key("set-about")
-            .w_full()
-            .px(crate::ui::ds::row_pad_x())
-            .py(16.0)
-            .gap(14.0)
-            .items_center(),
-        crate::ui::ds::card_r(),
-    )
-    .child(app_mark(48.0))
+    let hero = crate::ui::ds::block_surface(row().key("set-about").w_full().px(crate::ui::ds::row_pad_x()).py(16.0).gap(14.0).items_center(), crate::ui::ds::card_r())
+        .child(app_mark(48.0))
         .child(
             col()
                 .grow(1.0)

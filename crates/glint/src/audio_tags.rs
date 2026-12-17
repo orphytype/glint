@@ -80,11 +80,7 @@ pub fn read_tags(audio: &[u8], stem: &str) -> (String, String, Option<String>) {
     }
     let clean_stem = stem.trim();
     if title.trim().is_empty() {
-        if let Some((a, t)) = clean_stem
-            .split_once(" - ")
-            .or_else(|| clean_stem.split_once(" — "))
-            .or_else(|| clean_stem.split_once(" – "))
-        {
+        if let Some((a, t)) = clean_stem.split_once(" - ").or_else(|| clean_stem.split_once(" — ")).or_else(|| clean_stem.split_once(" – ")) {
             if artist.trim().is_empty() {
                 artist = a.trim().to_owned();
             }
@@ -104,10 +100,7 @@ fn read_id3(audio: &[u8], title: &mut String, artist: &mut String, album: &mut O
     if ver != 3 && ver != 4 {
         return;
     }
-    let size = (u32::from(audio[6] & 0x7f) << 21)
-        | (u32::from(audio[7] & 0x7f) << 14)
-        | (u32::from(audio[8] & 0x7f) << 7)
-        | u32::from(audio[9] & 0x7f);
+    let size = (u32::from(audio[6] & 0x7f) << 21) | (u32::from(audio[7] & 0x7f) << 14) | (u32::from(audio[8] & 0x7f) << 7) | u32::from(audio[9] & 0x7f);
     let end = 10usize.saturating_add(size as usize).min(audio.len());
     let mut at = 10usize;
     while at + 10 <= end {
@@ -116,10 +109,7 @@ fn read_id3(audio: &[u8], title: &mut String, artist: &mut String, album: &mut O
             break;
         }
         let len = if ver == 4 {
-            ((u32::from(audio[at + 4] & 0x7f) << 21)
-                | (u32::from(audio[at + 5] & 0x7f) << 14)
-                | (u32::from(audio[at + 6] & 0x7f) << 7)
-                | u32::from(audio[at + 7] & 0x7f)) as usize
+            ((u32::from(audio[at + 4] & 0x7f) << 21) | (u32::from(audio[at + 5] & 0x7f) << 14) | (u32::from(audio[at + 6] & 0x7f) << 7) | u32::from(audio[at + 7] & 0x7f)) as usize
         } else {
             u32::from_be_bytes([audio[at + 4], audio[at + 5], audio[at + 6], audio[at + 7]]) as usize
         };
@@ -149,13 +139,8 @@ fn decode_id3_text(payload: &[u8]) -> String {
             } else {
                 (enc == 1, rest)
             };
-            let units: Vec<u16> = bytes
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
-                .take_while(|&u| u != 0)
-                .collect();
+            let units: Vec<u16> =
+                bytes.as_chunks::<2>().0.iter().map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).take_while(|&u| u != 0).collect();
             String::from_utf16_lossy(&units)
         }
         _ => String::from_utf8_lossy(rest).into_owned(),
@@ -459,9 +444,7 @@ pub fn remux_flac_from_mp4_file(src: &std::path::Path, dst: &std::path::Path, tr
     let Some(stsz) = mp4_child(stbl, *b"stsz") else { return false };
     let Some(fixed) = mp4_be32(stsz, 4) else { return false };
     let Some(count) = mp4_be32(stsz, 8).map(|c| c as usize) else { return false };
-    let sample_size = |i: usize| -> Option<u64> {
-        if fixed != 0 { Some(u64::from(fixed)) } else { mp4_be32(stsz, 12 + 4 * i).map(u64::from) }
-    };
+    let sample_size = |i: usize| -> Option<u64> { if fixed != 0 { Some(u64::from(fixed)) } else { mp4_be32(stsz, 12 + 4 * i).map(u64::from) } };
     let offsets: Vec<u64> = if let Some(co) = mp4_child(stbl, *b"stco") {
         let Some(n) = mp4_be32(co, 4).map(|n| n as usize) else { return false };
         let Some(v) = (0..n).map(|i| mp4_be32(co, 8 + 4 * i).map(u64::from)).collect::<Option<Vec<_>>>() else { return false };
@@ -474,10 +457,7 @@ pub fn remux_flac_from_mp4_file(src: &std::path::Path, dst: &std::path::Path, tr
     };
     let Some(stsc) = mp4_child(stbl, *b"stsc") else { return false };
     let Some(run_count) = mp4_be32(stsc, 4).map(|n| n as usize) else { return false };
-    let Some(runs) = (0..run_count)
-        .map(|i| Some((mp4_be32(stsc, 8 + 12 * i)? as usize, mp4_be32(stsc, 12 + 12 * i)? as usize)))
-        .collect::<Option<Vec<_>>>()
-    else {
+    let Some(runs) = (0..run_count).map(|i| Some((mp4_be32(stsc, 8 + 12 * i)? as usize, mp4_be32(stsc, 12 + 12 * i)? as usize))).collect::<Option<Vec<_>>>() else {
         return false;
     };
 
@@ -546,10 +526,7 @@ pub fn embed_file(src: &std::path::Path, dst: &std::path::Path, ext: &str, track
             let Ok(mut f) = std::fs::File::open(src) else { return false };
             let mut head = [0u8; 10];
             let skip = if f.read_exact(&mut head).is_ok() && &head[..3] == b"ID3" {
-                let size = (u64::from(head[6] & 0x7f) << 21)
-                    | (u64::from(head[7] & 0x7f) << 14)
-                    | (u64::from(head[8] & 0x7f) << 7)
-                    | u64::from(head[9] & 0x7f);
+                let size = (u64::from(head[6] & 0x7f) << 21) | (u64::from(head[7] & 0x7f) << 14) | (u64::from(head[8] & 0x7f) << 7) | u64::from(head[9] & 0x7f);
                 10u64.saturating_add(size)
             } else {
                 0

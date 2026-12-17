@@ -67,19 +67,8 @@ mod desktop {
             }
             let app = state.app.clone()?;
             let waker: Arc<dyn Fn() + Send + Sync> = Arc::new(move || app.wake());
-            let service = Service::start(
-                env!("CARGO_PKG_VERSION"),
-                state.store.updates_dir(),
-                state.settings.auto_update,
-                Some(waker),
-            );
-            Some(Self {
-                service,
-                manual_ticket: None,
-                last_progress_rev: 0,
-                toasted_version: None,
-                saw_ready_once: false,
-            })
+            let service = Service::start(env!("CARGO_PKG_VERSION"), state.store.updates_dir(), state.settings.auto_update, Some(waker));
+            Some(Self { service, manual_ticket: None, last_progress_rev: 0, toasted_version: None, saw_ready_once: false })
         }
     }
 
@@ -92,24 +81,14 @@ mod desktop {
         let clean = version.trim_start_matches(['v', 'V']);
         ReleaseInfo {
             version: clean.to_owned(),
-            page_url: if clean.is_empty() {
-                FALLBACK_RELEASES_URL.to_owned()
-            } else {
-                format!("{FALLBACK_RELEASES_URL}/tag/v{clean}")
-            },
+            page_url: if clean.is_empty() { FALLBACK_RELEASES_URL.to_owned() } else { format!("{FALLBACK_RELEASES_URL}/tag/v{clean}") },
             notes: String::new(),
         }
     }
 
     fn classify_error(msg: &str) -> S {
         let lower = msg.to_ascii_lowercase();
-        if lower.contains("dns")
-            || lower.contains("connect")
-            || lower.contains("timeout")
-            || lower.contains("network")
-            || lower.contains("unreachable")
-            || lower.contains("tls")
-        {
+        if lower.contains("dns") || lower.contains("connect") || lower.contains("timeout") || lower.contains("network") || lower.contains("unreachable") || lower.contains("tls") {
             S::Offline
         } else {
             S::UpdateFailed

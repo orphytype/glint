@@ -97,13 +97,7 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
 
     let add_pl_at = Some(out.len());
     out.push(Entry::Row(
-        kit::menu_row_trailing(
-            "tm-add-pl",
-            &icons::PLAYLIST_ADD,
-            S::AddToPlaylist.get(lang),
-            false,
-            Some((&icons::CHEVRON_RIGHT, 13.0, th::text3())),
-        )
+        kit::menu_row_trailing("tm-add-pl", &icons::PLAYLIST_ADD, S::AddToPlaylist.get(lang), false, Some((&icons::CHEVRON_RIGHT, 13.0, th::text3())))
             .hover_delays(std::time::Duration::from_millis(400), std::time::Duration::from_millis(360))
             .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {
                 if let Some(m) = &mut s.track_menu {
@@ -153,12 +147,10 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
     }
     let disliked = s.is_disliked(&t.id);
     let tr_bad = t.clone();
-    out.push(Entry::Row(
-        row_of("tm-dislike", &icons::DISLIKE, if disliked { S::RemoveDislike.get(lang) } else { S::Dislike.get(lang) }).on_press(move |s: &mut State| {
-            s.close_track_menu();
-            s.toggle_dislike(&tr_bad);
-        }),
-    ));
+    out.push(Entry::Row(row_of("tm-dislike", &icons::DISLIKE, if disliked { S::RemoveDislike.get(lang) } else { S::Dislike.get(lang) }).on_press(move |s: &mut State| {
+        s.close_track_menu();
+        s.toggle_dislike(&tr_bad);
+    })));
 
     // 3. Navigation (Album · Artist)
     let here = |p: &Page| s.page == *p && !s.np_open;
@@ -248,23 +240,14 @@ fn mobile_track_header(s: &State, t: &ym_api::Track) -> El {
     };
     let head_title = t.full_title();
     let head_album_id = t.albums.first().map(|a| a.id.clone());
-    let mut head_row = row()
-        .key("tm-bs-head")
-        .w_full()
-        .px(4.0)
-        .py(4.0)
-        .gap(12.0)
-        .radius(14.0)
-        .items_center()
-        .child(kit::cover_sm(s, t.cover_template(), 48.0, 12.0))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(label(head_title.clone(), TextStyle::new(16.0, 660.0).family(th::SANS).lh(20.0), th::text()).truncate().min_w(0.0))
-                .child(label(sub, TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.0), th::text2()).truncate().min_w(0.0)),
-        );
+    let mut head_row = row().key("tm-bs-head").w_full().px(4.0).py(4.0).gap(12.0).radius(14.0).items_center().child(kit::cover_sm(s, t.cover_template(), 48.0, 12.0)).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(label(head_title.clone(), TextStyle::new(16.0, 660.0).family(th::SANS).lh(20.0), th::text()).truncate().min_w(0.0))
+            .child(label(sub, TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.0), th::text2()).truncate().min_w(0.0)),
+    );
     if let Some(alb_id) = head_album_id {
         head_row = head_row
             .role("button")
@@ -338,41 +321,22 @@ fn mobile_playlist_picker(s: &State, t: &ym_api::Track) -> (El, Vec<Entry>) {
                 s.ask_new_playlist(Some(tr_new.clone()));
                 tx.focus_when_shown("name-field", false);
             })
-            .child(
-                row()
-                    .w(44.0)
-                    .h(44.0)
-                    .radius(10.0)
-                    .center()
-                    .fill(th::veil(0.08))
-                    .child(icon(&icons::PLUS, 19.0).color(th::text())),
-            )
+            .child(row().w(44.0).h(44.0).radius(10.0).center().fill(th::veil(0.08)).child(icon(&icons::PLUS, 19.0).color(th::text())))
             .child(label(S::NewPlaylist.get(lang), TextStyle::new(15.0, 580.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0)),
     ));
 
     let own = s.own_playlists();
     if own.is_empty() {
         entries.push(Entry::Divider);
-        entries.push(Entry::Row(
-            row()
-                .key("tm-pl-none")
-                .w_full()
-                .h(MENU_ROW)
-                .px(12.0)
-                .items_center()
-                .child(label(S::NoOwnPlaylists.get(lang), th::SMALL, th::text3())),
-        ));
+        entries.push(Entry::Row(row().key("tm-pl-none").w_full().h(MENU_ROW).px(12.0).items_center().child(label(S::NoOwnPlaylists.get(lang), th::SMALL, th::text3()))));
     } else {
         entries.push(Entry::Divider);
         for p in own.into_iter().take(30) {
             let (uid, kind, title) = (p.owner_uid(), p.kind, p.title.clone());
             let tr = t.clone();
             let count_sub = p.track_count.map(|n| lang.tracks(n as usize));
-            let mut info = col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(label(p.title.clone(), TextStyle::new(15.0, 580.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0));
+            let mut info =
+                col().grow(1.0).min_w(0.0).gap(2.0).child(label(p.title.clone(), TextStyle::new(15.0, 580.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0));
             if let Some(sub) = count_sub {
                 info = info.child(label(sub, TextStyle::new(12.0, 440.0).family(th::SANS).lh(15.0), th::text2()).truncate().min_w(0.0));
             }
@@ -425,14 +389,7 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let show_sub = (m.pl_hover || m.pl_panel_hover || m.pl_bridge_hover || m.pl_pinned) && s.tmenu_open;
     // The root wraps the main menu whether or not the submenu is shown. Reparenting the main
     // menu when the submenu appears would drop the row's hover and reopen it in a loop.
-    let mut root = el()
-        .key("tmenu-root")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .transition(rune::Transition::none())
-        .instant_changes()
-        .child(main);
+    let mut root = el().key("tmenu-root").absolute(0.0, 0.0).w_full().h_full().transition(rune::Transition::none()).instant_changes().child(main);
     if s.tmenu_open {
         root = root.modal(true, State::close_track_menu);
     }

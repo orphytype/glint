@@ -556,12 +556,8 @@ impl ArtCache {
         if g.map.len() > keep + 24 || total > budget {
             let cur_page = g.page;
             let cur_view = g.view_gen;
-            let mut by_prio: Vec<(bool, u64, String)> = g
-                .map
-                .iter()
-                .filter(|(k, e)| e.ready && k.as_str() != key && !is_live(e, cur_view, cur_page))
-                .map(|(k, e)| (e.page >= cur_page, e.used, k.clone()))
-                .collect();
+            let mut by_prio: Vec<(bool, u64, String)> =
+                g.map.iter().filter(|(k, e)| e.ready && k.as_str() != key && !is_live(e, cur_view, cur_page)).map(|(k, e)| (e.page >= cur_page, e.used, k.clone())).collect();
             by_prio.sort_unstable();
             let (mut count, mut total) = (g.map.len(), total);
             for (_, _, k) in by_prio {
@@ -593,8 +589,7 @@ impl Default for ArtCache {
 pub fn decode(bytes: &[u8], max_side: u32) -> Option<Decoded> {
     // RUNE's default budget bounds the source, which matters: covers are often a few thousand
     // pixels wide, and the JPEG decoder shrinks them on the way out instead of in memory after.
-    let (width, height, rgba) =
-        rune::image::raster_rgba_contain(bytes, max_side, max_side, rune::image::ImageLimits::new()).ok()?;
+    let (width, height, rgba) = rune::image::raster_rgba_contain(bytes, max_side, max_side, rune::image::ImageLimits::new()).ok()?;
     Some(Decoded { width, height, rgba })
 }
 

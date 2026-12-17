@@ -243,22 +243,12 @@ fn parse_wheel(v: &Value) -> Vec<WheelItem> {
             if name.is_empty() {
                 return None;
             }
-            let description = it
-                .get("description")
-                .or_else(|| d.pointer("/wave/description"))
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .trim()
-                .to_owned();
+            let description = it.get("description").or_else(|| d.pointer("/wave/description")).and_then(Value::as_str).unwrap_or_default().trim().to_owned();
             let cover = d.pointer("/agent/cover/uri").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_owned);
             let round = d.pointer("/agent/entity/type").and_then(Value::as_str) == Some("artist");
             let control_accent = it.get("style").and_then(Value::as_str) == Some("CONTROL_ACCENT");
             let color = parse_hex_color(d.pointer("/agent/cover/color"));
-            let seeds = d
-                .pointer("/wave/seeds")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-                .unwrap_or_default();
+            let seeds = d.pointer("/wave/seeds").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
             Some(WheelItem { name, description, cover, round, control_accent, color, seeds })
         })
         .collect()

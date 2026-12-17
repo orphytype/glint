@@ -70,17 +70,7 @@ fn detail_facts(s: &State) -> Option<El> {
         lines = lines.child(label(format!("℗ {}", d.labels.join(", ")), th::SMALL, th::text3()).truncate().min_w(0.0));
     }
     let more = kit::more_link("d-details-link", S::Details.get(lang)).on_press(|s: &mut State| s.open_sheet(Sheet::Page));
-    Some(
-        row()
-            .key("d-about")
-            .w_full()
-            .pt(14.0)
-            .gap(16.0)
-            .items_center()
-            .transition(Transition::none())
-            .child(lines)
-            .child(more),
-    )
+    Some(row().key("d-about").w_full().pt(14.0).gap(16.0).items_center().transition(Transition::none()).child(lines).child(more))
 }
 
 fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
@@ -95,21 +85,15 @@ fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
     let h = kit::top_room() + 28.0 + side + 180.0;
     let strength = if th::light() { 0.38 } else { 0.56 };
     Some(
-        el().key(format!("d-backdrop-{tpl}"))
-            .absolute(-left, 0.0)
-            .w(page_w)
-            .h(h)
-            .clip_fade(0.0, 0.0, 0.0, h * 0.74)
-            .transition(Transition::none())
-            .child(
-                el().key(format!("d-backdrop-img-{tpl}"))
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .opacity(strength)
-                    .transition(if kit::is_mobile() { Transition::none() } else { Transition::opacity().springs(th::SWAP) })
-                    .pixels_fit(&px, rune::SurfaceFit::Fill),
-            ),
+        el().key(format!("d-backdrop-{tpl}")).absolute(-left, 0.0).w(page_w).h(h).clip_fade(0.0, 0.0, 0.0, h * 0.74).transition(Transition::none()).child(
+            el().key(format!("d-backdrop-img-{tpl}"))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .opacity(strength)
+                .transition(if kit::is_mobile() { Transition::none() } else { Transition::opacity().springs(th::SWAP) })
+                .pixels_fit(&px, rune::SurfaceFit::Fill),
+        ),
     )
 }
 
@@ -143,13 +127,7 @@ fn artist_listeners_row(n: u64, lang: Lang) -> El {
 
 /// Borderless OpenCode `rune-kit` icon button for desktop page hero actions.
 fn hero_icon_btn(k: &rune_kit::Kit, key: &'static str, ic: &'static rune::Icon, color: Option<rune::Color>, tip: &str, active: bool) -> IconButton {
-    let mut b = IconButton::new(ic)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .side(38.0)
-        .label(tip)
-        .help(tip)
-        .pressed(active);
+    let mut b = IconButton::new(ic).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).side(38.0).label(tip).help(tip).pressed(active);
     if let Some(c) = color {
         b = b.skin_with(move |skin| skin.icon(c));
     }
@@ -201,12 +179,7 @@ fn head_buttons(s: &State) -> El {
         let tip = if liked { S::RemoveFromCollection } else { S::AddToCollection }.get(lang);
         let ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
         let col = liked.then(th::like_red);
-        bar = bar.child(
-            hero_icon_btn(&k, "d-like", ic, col, tip, false)
-                .on_press(|s: &mut State| s.toggle_detail_like())
-                .build(&k)
-                .key("d-like"),
-        );
+        bar = bar.child(hero_icon_btn(&k, "d-like", ic, col, tip, false).on_press(|s: &mut State| s.toggle_detail_like()).build(&k).key("d-like"));
     }
     if !d.tracks.is_empty() && !d.is_artist {
         let (dl_done, dl_active, dl_total) = s.download_progress_of(&d.tracks);
@@ -227,10 +200,7 @@ fn head_buttons(s: &State) -> El {
                 .build(&k)
                 .key("d-dl")
         } else {
-            hero_icon_btn(&k, "d-dl", &icons::DOWNLOAD, None, S::Download.get(lang), false)
-                .on_press(|s: &mut State| s.download_detail())
-                .build(&k)
-                .key("d-dl")
+            hero_icon_btn(&k, "d-dl", &icons::DOWNLOAD, None, S::Download.get(lang), false).on_press(|s: &mut State| s.download_detail()).build(&k).key("d-dl")
         };
         bar = bar.child(dl_btn);
     }
@@ -278,8 +248,8 @@ fn head_buttons(s: &State) -> El {
             .icon(&icons::UPLOAD)
             .control_size(ControlSize::Regular)
             .on_press(move |_s: &mut State, tx: &mut Tx| {
-                let opts = FileDialogOptions { title: S::UploadTrack.get(lang).to_owned(), ..Default::default() }
-                    .filter(S::AudioFiles.get(lang), &["mp3", "flac", "m4a", "wav", "ogg"]);
+                let opts =
+                    FileDialogOptions { title: S::UploadTrack.get(lang).to_owned(), ..Default::default() }.filter(S::AudioFiles.get(lang), &["mp3", "flac", "m4a", "wav", "ogg"]);
                 tx.pick_file(opts, move |s: &mut State, res, _tx: &mut Tx| {
                     if let Ok(Some(handle)) = res {
                         s.upload_playlist_handles(uid, kind, vec![handle]);
@@ -303,13 +273,7 @@ fn head_buttons(s: &State) -> El {
 
 fn head_button_bones(s: &State) -> El {
     let d = &s.detail;
-    let mut bar = row()
-        .key("d-buttons-bone")
-        .w_full()
-        .gap(8.0)
-        .items_center()
-        .flex_wrap()
-        .child(kit::button_bone("d-play-bone", kit::button_width(S::Play.get(s.lang), true)));
+    let mut bar = row().key("d-buttons-bone").w_full().gap(8.0).items_center().flex_wrap().child(kit::button_bone("d-play-bone", kit::button_width(S::Play.get(s.lang), true)));
     if matches!(d.page, Some(Page::Artist(_) | Page::Album(_))) {
         bar = bar.child(kit::button_bone("d-like-bone", kit::BTN_H));
     }
@@ -317,7 +281,6 @@ fn head_button_bones(s: &State) -> El {
     bar = bar.child(kit::button_bone("d-group-bone", parts * kit::BTN_H + parts - 1.0));
     bar
 }
-
 
 /// Yandex Music–inspired edge-to-edge mobile artist hero: starts flush at y = 0 under the status
 /// bar with no top gap, tall high-res photo dissolving through a blurred cover layer and
@@ -348,13 +311,7 @@ fn mobile_artist_hero_bone(w: f32) -> El {
         .ml(-side_bleed)
         .clip_rounded(0.0)
         .transition(Transition::none())
-        .child(
-            el().absolute(0.0, 0.0)
-                .w(page_w)
-                .h((hero_h - 42.0).max(320.0))
-                .clip_fade(0.0, 0.0, 0.0, 220.0)
-                .fill(kit::bone_fill()),
-        )
+        .child(el().absolute(0.0, 0.0).w(page_w).h((hero_h - 42.0).max(320.0)).clip_fade(0.0, 0.0, 0.0, 220.0).fill(kit::bone_fill()))
         .child(
             col()
                 .absolute(0.0, 0.0)
@@ -380,28 +337,25 @@ fn mobile_collection_hero_bone(w: f32) -> El {
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
     let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 8.0;
-    el().key("detail-head-bone")
-        .w(page_w)
-        .ml(-side_bleed)
-        .child(
-            col()
-                .w_full()
-                .pt(top_pad)
-                .pb(18.0)
-                .px(16.0)
-                .items_center()
-                .gap(14.0)
-                .child(el().w(196.0).h(196.0).radius(16.0).fill(kit::bone_fill()))
-                .child(
-                    col()
-                        .w_full()
-                        .items_center()
-                        .gap(8.0)
-                        .child(el().w(210.0).h(24.0).radius(9.0).fill(kit::bone_fill()))
-                        .child(el().w(140.0).h(13.0).radius(6.5).fill(kit::bone_fill())),
-                )
-                .child(mobile_hero_circle_bones(4)),
-        )
+    el().key("detail-head-bone").w(page_w).ml(-side_bleed).child(
+        col()
+            .w_full()
+            .pt(top_pad)
+            .pb(18.0)
+            .px(16.0)
+            .items_center()
+            .gap(14.0)
+            .child(el().w(196.0).h(196.0).radius(16.0).fill(kit::bone_fill()))
+            .child(
+                col()
+                    .w_full()
+                    .items_center()
+                    .gap(8.0)
+                    .child(el().w(210.0).h(24.0).radius(9.0).fill(kit::bone_fill()))
+                    .child(el().w(140.0).h(13.0).radius(6.5).fill(kit::bone_fill())),
+            )
+            .child(mobile_hero_circle_bones(4)),
+    )
 }
 
 fn mobile_artist_hero(s: &State, w: f32) -> El {
@@ -414,12 +368,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
     let photo_h = (hero_h - 42.0).max(320.0);
     let bg = th::bg();
 
-    let mut photo_layer = el()
-        .key("d-m-hero-photo")
-        .absolute(0.0, 0.0)
-        .w(page_w)
-        .h(photo_h)
-        .clip_fade(0.0, 0.0, 0.0, 220.0);
+    let mut photo_layer = el().key("d-m-hero-photo").absolute(0.0, 0.0).w(page_w).h(photo_h).clip_fade(0.0, 0.0, 0.0, 220.0);
     if let Some(tpl) = d.cover.as_deref() {
         photo_layer = photo_layer.child(kit::cover_rect_lg(s, Some(tpl), page_w, photo_h));
     }
@@ -431,14 +380,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         .absolute(0.0, 0.0)
         .w(page_w)
         .h(hero_h)
-        .linear_gradient(
-            std::f32::consts::PI,
-            [
-                (0.0, bg.alpha(if light { 0.14 } else { 0.34 })),
-                (0.28, bg.alpha(0.0)),
-                (1.0, bg.alpha(0.0)),
-            ],
-        );
+        .linear_gradient(std::f32::consts::PI, [(0.0, bg.alpha(if light { 0.14 } else { 0.34 })), (0.28, bg.alpha(0.0)), (1.0, bg.alpha(0.0))]);
 
     let title_style = TextStyle::new(30.0, 820.0).family(th::SANS).tracking(-0.6).lh(34.0);
     let mut name_block = col()
@@ -464,16 +406,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
             .gap(7.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(
-                row()
-                    .w(58.0)
-                    .h(58.0)
-                    .radius(29.0)
-                    .center()
-                    .fill(bg_col)
-                    .glow_press(29.0)
-                    .child(icon(ic, 23.0).color(ic_col)),
-            )
+            .child(row().w(58.0).h(58.0).radius(29.0).center().fill(bg_col).glow_press(29.0).child(icon(ic, 23.0).color(ic_col)))
             .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(84.0))
     };
 
@@ -483,8 +416,20 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         let like_ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
         let like_col = if liked { th::like_red() } else { th::text() };
         let like_cap = match lang {
-            Lang::Ru => if liked { "В коллекции" } else { "Нравится" },
-            Lang::En => if liked { "Saved" } else { "Like" },
+            Lang::Ru => {
+                if liked {
+                    "В коллекции"
+                } else {
+                    "Нравится"
+                }
+            }
+            Lang::En => {
+                if liked {
+                    "Saved"
+                } else {
+                    "Like"
+                }
+            }
         };
         actions = actions.child(action_circle("d-m-like", like_ic, like_col, circle_bg, like_cap).on_press(|s: &mut State| s.toggle_detail_like()));
     }
@@ -496,8 +441,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
             Lang::En => "Wave",
         };
         actions = actions.child(
-            action_circle("d-m-wave", &icons::SPARKLE, th::text(), circle_bg, wave_cap)
-                .on_press(move |s: &mut State| s.start_station(&Station::Artist(aid.clone()), &title)),
+            action_circle("d-m-wave", &icons::SPARKLE, th::text(), circle_bg, wave_cap).on_press(move |s: &mut State| s.start_station(&Station::Artist(aid.clone()), &title)),
         );
     }
     if !d.tracks.is_empty() {
@@ -505,16 +449,14 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         let playing = own && s.player.playing;
         let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        actions = actions.child(
-            action_circle("d-m-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
-                if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
-                    s.toggle_pause();
-                } else {
-                    let list = s.detail.tracks.clone();
-                    s.play_all(list, false);
-                }
-            }),
-        );
+        actions = actions.child(action_circle("d-m-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
+            if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
+                s.toggle_pause();
+            } else {
+                let list = s.detail.tracks.clone();
+                s.play_all(list, false);
+            }
+        }));
     }
 
     el().key("detail-head")
@@ -525,18 +467,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         .transition(Transition::none())
         .child(photo_layer)
         .child(fade)
-        .child(
-            col()
-                .absolute(0.0, 0.0)
-                .w(page_w)
-                .h(hero_h)
-                .justify_end()
-                .pb(0.0)
-                .gap(14.0)
-                .items_center()
-                .child(name_block)
-                .child(actions),
-        )
+        .child(col().absolute(0.0, 0.0).w(page_w).h(hero_h).justify_end().pb(0.0).gap(14.0).items_center().child(name_block).child(actions))
 }
 
 fn detail_wave_hsl(s: &State) -> [f32; 3] {
@@ -547,24 +478,13 @@ fn detail_wave_hsl(s: &State) -> [f32; 3] {
     {
         return [pal.wave[0], pal.wave[1].clamp(0.45, 0.88), pal.wave[2].clamp(0.44, 0.62)];
     }
-    if s.palette.wave[1] > 0.10 {
-        [s.palette.wave[0], s.palette.wave[1].clamp(0.45, 0.88), s.palette.wave[2].clamp(0.44, 0.62)]
-    } else {
-        [218.0, 0.56, 0.52]
-    }
+    if s.palette.wave[1] > 0.10 { [s.palette.wave[0], s.palette.wave[1].clamp(0.45, 0.88), s.palette.wave[2].clamp(0.44, 0.62)] } else { [218.0, 0.56, 0.52] }
 }
 
 fn mobile_artist_wave_banner(s: &State) -> Option<El> {
     let Page::Artist(id) = &s.page else { return None };
     let lang = s.lang;
-    Some(kit::wave_banner_mobile(
-        s,
-        "d-m-wave-banner",
-        S::WaveByArtist.get(lang),
-        &s.detail.title,
-        Station::Artist(id.clone()),
-        detail_wave_hsl(s),
-    ))
+    Some(kit::wave_banner_mobile(s, "d-m-wave-banner", S::WaveByArtist.get(lang), &s.detail.title, Station::Artist(id.clone()), detail_wave_hsl(s)))
 }
 
 /// Yandex Music-inspired centered mobile header for Albums and Playlists: cover-tinted gradient
@@ -620,16 +540,7 @@ fn mobile_collection_hero(s: &State, w: f32) -> El {
             .gap(7.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(
-                row()
-                    .w(58.0)
-                    .h(58.0)
-                    .radius(29.0)
-                    .center()
-                    .fill(bg_col)
-                    .glow_press(29.0)
-                    .child(icon(ic, 23.0).color(ic_col)),
-            )
+            .child(row().w(58.0).h(58.0).radius(29.0).center().fill(bg_col).glow_press(29.0).child(icon(ic, 23.0).color(ic_col)))
             .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(76.0))
     };
 
@@ -639,8 +550,20 @@ fn mobile_collection_hero(s: &State, w: f32) -> El {
         let like_ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
         let like_col = if liked { th::like_red() } else { th::text() };
         let like_cap = match lang {
-            Lang::Ru => if liked { "В коллекции" } else { "Нравится" },
-            Lang::En => if liked { "Saved" } else { "Like" },
+            Lang::Ru => {
+                if liked {
+                    "В коллекции"
+                } else {
+                    "Нравится"
+                }
+            }
+            Lang::En => {
+                if liked {
+                    "Saved"
+                } else {
+                    "Like"
+                }
+            }
         };
         actions = actions.child(action_circle("d-like", like_ic, like_col, circle_bg, like_cap).on_press(|s: &mut State| s.toggle_detail_like()));
     }
@@ -728,16 +651,14 @@ fn mobile_collection_hero(s: &State, w: f32) -> El {
         let playing = own && s.player.playing;
         let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        actions = actions.child(
-            action_circle("d-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
-                if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
-                    s.toggle_pause();
-                } else {
-                    let list = s.detail.tracks.clone();
-                    s.play_all(list, false);
-                }
-            }),
-        );
+        actions = actions.child(action_circle("d-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
+            if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
+                s.toggle_pause();
+            } else {
+                let list = s.detail.tracks.clone();
+                s.play_all(list, false);
+            }
+        }));
     }
     if let Some(Page::Album(id)) = &d.page {
         let aid = id.clone();
@@ -746,10 +667,8 @@ fn mobile_collection_hero(s: &State, w: f32) -> El {
             Lang::Ru => "Волна",
             Lang::En => "Wave",
         };
-        actions = actions.child(
-            action_circle("d-wave", &icons::SPARKLE, th::text(), circle_bg, wave_cap)
-                .on_press(move |s: &mut State| s.start_station(&Station::Album(aid.clone()), &title)),
-        );
+        actions = actions
+            .child(action_circle("d-wave", &icons::SPARKLE, th::text(), circle_bg, wave_cap).on_press(move |s: &mut State| s.start_station(&Station::Album(aid.clone()), &title)));
     } else if !d.tracks.is_empty() {
         let shuf_cap = match lang {
             Lang::Ru => "Вперемешку",
@@ -841,7 +760,13 @@ pub(super) fn detail(s: &State, w: f32) -> El {
     } else if !all_mode && !failed {
         let cw = column(w);
         let wide = cw >= 700.0;
-        let side = if wide { HEAD_SIDE } else if mobile { 128.0 } else { HEAD_SIDE_S };
+        let side = if wide {
+            HEAD_SIDE
+        } else if mobile {
+            128.0
+        } else {
+            HEAD_SIDE_S
+        };
         if let Some(b) = head_backdrop(s, w, side) {
             body = body.child(b);
         }
@@ -876,27 +801,18 @@ pub(super) fn detail(s: &State, w: f32) -> El {
                 facts_line(parts)
             };
             if !d.artists.is_empty() {
-                let mut by_row = row()
-                    .key("d-by")
-                    .w_full()
-                    .min_w(0.0)
-                    .mt(HEAD_STEP_BY)
-                    .gap(8.0)
-                    .items_center()
-                    .child(kit::artists_row_in_width(
-                        s,
-                        &d.artists,
-                        th::BYLINE_M,
-                        true,
-                        "d-art",
-                        th::text().alpha(0.88),
-                        (by_w * 0.65).max(120.0),
-                        true,
-                    ));
+                let mut by_row = row().key("d-by").w_full().min_w(0.0).mt(HEAD_STEP_BY).gap(8.0).items_center().child(kit::artists_row_in_width(
+                    s,
+                    &d.artists,
+                    th::BYLINE_M,
+                    true,
+                    "d-art",
+                    th::text().alpha(0.88),
+                    (by_w * 0.65).max(120.0),
+                    true,
+                ));
                 if !extra.is_empty() {
-                    by_row = by_row
-                        .child(label("·", th::BYLINE_M, th::text3()))
-                        .child(label(extra, th::BYLINE_M, th::text3()).truncate().min_w(0.0));
+                    by_row = by_row.child(label("·", th::BYLINE_M, th::text3())).child(label(extra, th::BYLINE_M, th::text3()).truncate().min_w(0.0));
                 }
                 meta = meta.child(by_row);
             } else if !extra.is_empty() {
@@ -956,16 +872,7 @@ pub(super) fn detail(s: &State, w: f32) -> El {
         }
         // Hero row sits directly on the page backdrop wash without a boxed frame.
         let head = if wide {
-            row()
-                .key("detail-head")
-                .w_full()
-                .pt(4.0)
-                .pb(8.0)
-                .gap(28.0)
-                .items_center()
-                .transition(Transition::none())
-                .child(head_picture(s, side))
-                .child(meta.grow(1.0).min_w(0.0))
+            row().key("detail-head").w_full().pt(4.0).pb(8.0).gap(28.0).items_center().transition(Transition::none()).child(head_picture(s, side)).child(meta.grow(1.0).min_w(0.0))
         } else {
             col()
                 .key("detail-head")
@@ -1070,23 +977,10 @@ pub(super) fn detail(s: &State, w: f32) -> El {
                         .child(icon(&icons::SORT, 18.0).color(if sort_active { s.pal().accent } else { th::text2() }));
                     let heading = if mobile {
                         let compact_actions = row().gap(6.0).items_center().child(sort_circle).child(shuf_circle).child(play_circle);
-                        row()
-                            .key("d-tracks-h")
-                            .w_full()
-                            .gap(10.0)
-                            .items_center()
-                            .child(label(count, th::SMALL, th::text2()).grow(1.0).min_w(0.0).truncate())
-                            .child(compact_actions)
+                        row().key("d-tracks-h").w_full().gap(10.0).items_center().child(label(count, th::SMALL, th::text2()).grow(1.0).min_w(0.0).truncate()).child(compact_actions)
                     } else {
                         let left_actions = row().gap(6.0).items_center().child(play_circle).child(shuf_circle).child(sort_circle);
-                        row()
-                            .key("d-tracks-h")
-                            .w_full()
-                            .gap(12.0)
-                            .items_center()
-                            .child(left_actions)
-                            .child(el().grow(1.0))
-                            .child(label(count, th::SMALL, th::text2()))
+                        row().key("d-tracks-h").w_full().gap(12.0).items_center().child(left_actions).child(el().grow(1.0)).child(label(count, th::SMALL, th::text2()))
                     };
                     col().key("d-tracks").mt(if mobile { 2.0 } else { 4.0 }).gap(12.0).transition(Transition::none()).child(heading).child(list)
                 } else if is_playlist {
@@ -1126,7 +1020,9 @@ pub(super) fn detail(s: &State, w: f32) -> El {
                 };
                 body = body.child(if all_mode { section } else { kit::rise(section, 2) });
             }
-            if !all_mode && mobile && d.is_artist
+            if !all_mode
+                && mobile
+                && d.is_artist
                 && let Some(banner) = mobile_artist_wave_banner(s)
             {
                 body = body.child(kit::rise(banner, 2));
@@ -1157,7 +1053,9 @@ pub(super) fn detail(s: &State, w: f32) -> El {
                         .child(releases),
                 );
             }
-            if !all_mode && mobile && d.is_artist
+            if !all_mode
+                && mobile
+                && d.is_artist
                 && let Some(bio_card) = mobile_artist_bio_card(s)
             {
                 body = body.child(kit::rise(bio_card, 3));
@@ -1192,11 +1090,7 @@ pub(super) fn detail(s: &State, w: f32) -> El {
         Load::Loading => body = body.child(kit::track_bones("d-track-bones", 8, !matches!(d.page, Some(Page::Album(_))))),
         Load::Idle => {}
     }
-    let page_el = if mobile && !all_mode && !failed {
-        kit::scroll_page_bleed_top(key, body)
-    } else {
-        kit::scroll_page_live(key, body)
-    };
+    let page_el = if mobile && !all_mode && !failed { kit::scroll_page_bleed_top(key, body) } else { kit::scroll_page_live(key, body) };
     if let Some((uid, kind)) = s.open_own_playlist() {
         page_el.on_drop_files(move |s: &mut State, paths: &[std::path::PathBuf], _tx: &mut Tx| {
             s.upload_playlist_files(uid, kind, paths.to_vec());
@@ -1212,4 +1106,3 @@ fn track_sort_button(s: &State) -> El {
     let now = (d.sort != TrackSort::Original).then(|| d.sort.name().get(s.lang));
     kit::sort_button("d-sort", s, now, open).on_press(|s: &mut State| s.open_popover(Popover::TrackSort { anchor: "d-sort".into() }))
 }
-

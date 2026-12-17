@@ -11,8 +11,8 @@ use ym_api::{Album, Artist, Playlist, TopArtist, Track};
 
 use super::detail::{HEAD_COVER_R, HEAD_GAP, HEAD_SIDE, HEAD_SIDE_S, HEAD_STEP_BY};
 use super::shared::{
-    CARD_GAP, GRID_GAP, Preview, album_card_lazy, artist_card_lazy, card_row_h, column, facts_line, fit, hscroll, hscroll_range, playlist_card_lazy, record_visible_rows, row_arrows, track_list_with_header,
-    virtual_grid, visible_row_window,
+    CARD_GAP, GRID_GAP, Preview, album_card_lazy, artist_card_lazy, card_row_h, column, facts_line, fit, hscroll, hscroll_range, playlist_card_lazy, record_visible_rows,
+    row_arrows, track_list_with_header, virtual_grid, visible_row_window,
 };
 use crate::app::{AlbumSort, ArtistSort, DiscKind, DislikeTab, DownloadState, LibTab, Load, Page, PinnedItem, PlaylistSort, PlaylistTab, Popover, State, Station, TrackSort};
 use crate::i18n::{Lang, S};
@@ -126,14 +126,7 @@ fn liked_filter_chips(tracks: &[Track], lang: Lang) -> Vec<(String, String)> {
     chips
 }
 
-fn filter_bar_with(
-    s: &State,
-    tracks: &[Track],
-    bar_key: &'static str,
-    prefix: &'static str,
-    active: &str,
-    on_pick: fn(&mut State, String),
-) -> Option<El> {
+fn filter_bar_with(s: &State, tracks: &[Track], bar_key: &'static str, prefix: &'static str, active: &str, on_pick: fn(&mut State, String)) -> Option<El> {
     type ChipCache = ((usize, usize, Lang), Vec<(String, String)>);
     static CACHE: std::sync::Mutex<ChipCache> = std::sync::Mutex::new(((0, 0, Lang::Ru), Vec::new()));
     let key = (tracks.as_ptr() as usize, tracks.len(), s.lang);
@@ -283,24 +276,12 @@ fn section_link(s: &State, key: &'static str, title: &str, target: LibTab, extra
 }
 
 fn small_pill(key: &'static str, text: &str, on: bool, on_press: fn(&mut State)) -> El {
-    let mut b = row()
-        .key(key)
-        .role("tab")
-        .label(text)
-        .checked(on)
-        .h(34.0)
-        .px(14.0)
-        .radius(17.0)
-        .center()
-        .cursor(Cursor::Pointer)
-        .glow_press(17.0)
-        .on_press(on_press)
-        .child(label(text.to_owned(), th::BODY_M, if on { th::text() } else { th::text2() }));
-    b = if on {
-        b.fill(th::veil(if th::light() { 0.11 } else { 0.15 }))
-    } else {
-        b.fill(rune::Color::TRANSPARENT).hov(th::glass_hover())
-    };
+    let mut b = row().key(key).role("tab").label(text).checked(on).h(34.0).px(14.0).radius(17.0).center().cursor(Cursor::Pointer).glow_press(17.0).on_press(on_press).child(label(
+        text.to_owned(),
+        th::BODY_M,
+        if on { th::text() } else { th::text2() },
+    ));
+    b = if on { b.fill(th::veil(if th::light() { 0.11 } else { 0.15 })) } else { b.fill(rune::Color::TRANSPARENT).hov(th::glass_hover()) };
     b
 }
 
@@ -318,44 +299,26 @@ fn compact_track_row(s: &State, t: &Track, src: ListSrc, key_prefix: &str, idx: 
 
     let play_ic = if playing && s.player.playing { &icons::PAUSE } else { &icons::PLAY };
     let cov_r = crate::ui::ds::cover_r_sm();
-    let cover = el()
-        .w(COMPACT_COVER)
-        .h(COMPACT_COVER)
-        .radius(cov_r)
-        .continuous_corners()
-        .child(kit::cover_sm(s, t.cover_template(), COMPACT_COVER, cov_r))
-        .child(
-            row()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(cov_r)
-                .continuous_corners()
-                .center()
-                .fill(th::rgba(0x000000, 0.45))
-                .gop(if playing { 0.85 } else { 0.0 }, 1.0)
-                .child(icon(play_ic, 16.0).color(th::rgb(0xffffff))),
-        );
+    let cover = el().w(COMPACT_COVER).h(COMPACT_COVER).radius(cov_r).continuous_corners().child(kit::cover_sm(s, t.cover_template(), COMPACT_COVER, cov_r)).child(
+        row()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .radius(cov_r)
+            .continuous_corners()
+            .center()
+            .fill(th::rgba(0x000000, 0.45))
+            .gop(if playing { 0.85 } else { 0.0 }, 1.0)
+            .child(icon(play_ic, 16.0).color(th::rgb(0xffffff))),
+    );
 
     let mut title_row = row().w_full().min_w(0.0).gap(5.0).items_center().child(label(t.full_title(), title_style, ink).truncate().min_w(0.0));
     if t.is_explicit() {
         title_row = title_row.child(kit::explicit_badge(s));
     }
-    let meta = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(1.0)
-        .justify_center()
-        .child(title_row)
-        .child(label(t.artists_line(), artist_style, th::text2()).truncate().min_w(0.0));
+    let meta = col().grow(1.0).min_w(0.0).gap(1.0).justify_center().child(title_row).child(label(t.artists_line(), artist_style, th::text2()).truncate().min_w(0.0));
 
-    let dl_mark = dl_done.then(|| {
-        row()
-            .w(24.0)
-            .h(24.0)
-            .center()
-            .child(icon(&icons::DOWNLOAD, 14.0).color(th::rgb(0x4bd27e)))
-    });
+    let dl_mark = dl_done.then(|| row().w(24.0).h(24.0).center().child(icon(&icons::DOWNLOAD, 14.0).color(th::rgb(0x4bd27e))));
 
     let heart_col = if liked { th::like_red() } else { th::text3() };
     let heart = row()
@@ -439,11 +402,7 @@ fn top_artist_card(s: &State, ta: &TopArtist, size: f32, load: bool) -> El {
     let id = ta.artist.id.clone();
     let light = th::light();
     let r = size * 0.5;
-    let pic = if load {
-        kit::cover(s, ta.artist.cover_template(), size, r)
-    } else {
-        kit::cover_placeholder(size, r)
-    };
+    let pic = if load { kit::cover(s, ta.artist.cover_template(), size, r) } else { kit::cover_placeholder(size, r) };
 
     let trend = if ta.position == 1 {
         icon(&icons::SHELF_CHART, 11.0).color(th::rgb(0xffdc4e))
@@ -471,13 +430,7 @@ fn top_artist_card(s: &State, ta: &TopArtist, size: f32, load: bool) -> El {
         .radius(r)
         .child(pic)
         .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(th::rgba(0x000000, 0.18)).gop(0.0, 1.0))
-        .child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(r)
-                .border(1.0, if light { th::rgba(0x000000, 0.09) } else { th::rgba(0xffffff, 0.11) }),
-        )
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, if light { th::rgba(0x000000, 0.09) } else { th::rgba(0xffffff, 0.11) }))
         .child(row().pin(Some(0.0), None, Some(0.0), Some(6.0)).justify_center().child(rank_pill));
 
     let hours = format_listen_hours(ta.seconds, lang);
@@ -506,31 +459,13 @@ fn top_artist_card(s: &State, ta: &TopArtist, size: f32, load: bool) -> El {
 fn new_playlist_card(lang: Lang, size: f32) -> El {
     let title = S::NewPlaylist.get(lang);
     let r = crate::ui::ds::cover_r_card();
-    crate::ui::ds::block_surface(
-        col()
-            .key("lib-new-pl-card")
-            .role("button")
-            .label(title)
-            .w(size)
-            .h(size)
-            .padding(14.0)
-            .gap(10.0)
-            .center(),
-        r,
-    )
-    .hov(th::glass_hover())
-    .cursor(Cursor::Pointer)
-    .on_press(|s: &mut State| s.ask_new_playlist(None))
-    .child(
-        el().w(42.0)
-            .h(42.0)
-            .radius(21.0)
-            .center()
-            .fill(th::glass_fill())
-            .child(icon(&icons::PLUS, 20.0).color(th::text())),
-    )
-    .child(label(title.to_owned(), TextStyle::new(13.0, 580.0).family(th::SANS).lh(17.0), th::text2()).align(Align::Center).max_lines(2).max_w(size - 22.0))
-    .glow_press(r)
+    crate::ui::ds::block_surface(col().key("lib-new-pl-card").role("button").label(title).w(size).h(size).padding(14.0).gap(10.0).center(), r)
+        .hov(th::glass_hover())
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut State| s.ask_new_playlist(None))
+        .child(el().w(42.0).h(42.0).radius(21.0).center().fill(th::glass_fill()).child(icon(&icons::PLUS, 20.0).color(th::text())))
+        .child(label(title.to_owned(), TextStyle::new(13.0, 580.0).family(th::SANS).lh(17.0), th::text2()).align(Align::Center).max_lines(2).max_w(size - 22.0))
+        .glow_press(r)
 }
 
 fn bento_nav_pill(key: &'static str, title: &str, count: Option<usize>, target: LibTab) -> El {
@@ -587,22 +522,14 @@ fn collection_wave_hsl(s: &State) -> [f32; 3] {
         let lit = (lit_sum / count as f32).clamp(0.46, 0.62);
         return [hue, sat, lit];
     }
-    if s.palette.wave[1] > 0.14 {
-        [s.palette.wave[0], s.palette.wave[1].clamp(0.55, 0.90), s.palette.wave[2].clamp(0.46, 0.62)]
-    } else {
-        [145.0, 0.78, 0.52]
-    }
+    if s.palette.wave[1] > 0.14 { [s.palette.wave[0], s.palette.wave[1].clamp(0.55, 0.90), s.palette.wave[2].clamp(0.46, 0.62)] } else { [145.0, 0.78, 0.52] }
 }
 
 fn overview(s: &State, w: f32) -> El {
     let lang = s.lang;
     let mobile = kit::is_mobile();
     let cw = column(w);
-    let card = if mobile {
-        ((cw - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor()
-    } else {
-        fit(w, 152.0, GRID_GAP, 7).1.min(188.0)
-    };
+    let card = if mobile { ((cw - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor() } else { fit(w, 152.0, GRID_GAP, 7).1.min(188.0) };
     let ar_card = card.min(if mobile { 126.0 } else { 154.0 });
     let mut body = col().gap(if mobile { 24.0 } else { 28.0 }).mt(if mobile { 6.0 } else { 0.0 });
 
@@ -610,16 +537,8 @@ fn overview(s: &State, w: f32) -> El {
     let liked_count = s.library.tracks.get().map(Vec::len);
 
     let top_hero = if mobile {
-        let wave_banner = kit::wave_banner_h(
-            s,
-            "lib-ov-wave-banner",
-            S::WaveByCollection.get(lang),
-            S::Collection.get(lang),
-            Station::Collection,
-            collection_wave_hsl(s),
-            64.0,
-            true,
-        );
+        let wave_banner =
+            kit::wave_banner_h(s, "lib-ov-wave-banner", S::WaveByCollection.get(lang), S::Collection.get(lang), Station::Collection, collection_wave_hsl(s), 64.0, true);
         let liked_head = row()
             .key("lib-ov-liked-h")
             .role("button")
@@ -661,21 +580,10 @@ fn overview(s: &State, w: f32) -> El {
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut State| s.load_library_tab(LibTab::Tracks))
             .child(liked_playlist_cover(s, "lib-ov-pic", 56.0, 12.0))
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(3.0)
-                    .child(liked_title)
-                    .children(liked_count.map(|n| label(lang.tracks(n), th::SMALL, th::text3()))),
-            )
+            .child(col().grow(1.0).min_w(0.0).gap(3.0).child(liked_title).children(liked_count.map(|n| label(lang.tracks(n), th::SMALL, th::text3()))))
     };
 
-    let dl_total = s
-        .download_order
-        .iter()
-        .filter(|id| matches!(s.downloads.get(*id), Some(DownloadState::Done)) && s.downloaded_tracks.contains_key(*id))
-        .count();
+    let dl_total = s.download_order.iter().filter(|id| matches!(s.downloads.get(*id), Some(DownloadState::Done)) && s.downloaded_tracks.contains_key(*id)).count();
     let dl_active = s.download_activity.map_or(0, |a| a.active);
     let pl_count = s.library.playlists.get().map(Vec::len);
     let al_count = s.library.albums.get().map(Vec::len);
@@ -696,11 +604,7 @@ fn overview(s: &State, w: f32) -> El {
             .cursor(Cursor::Pointer)
             .glow_press(18.0)
             .on_press(|s: &mut State| s.open_downloads_manager())
-            .child(if dl_active > 0 {
-                kit::spin(icon(&icons::SPINNER, 13.5).color(th::rgb(0x3dd27f)))
-            } else {
-                icon(&icons::DOWNLOAD, 14.0).color(th::rgb(0x3dd27f))
-            })
+            .child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 13.5).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 14.0).color(th::rgb(0x3dd27f)) })
             .child(label(S::DownloadManager.get(lang).to_owned(), TextStyle::new(13.0, 560.0).family(th::SANS).lh(16.0), th::text()));
         if dl_active > 0 {
             dl_mgr_pill = dl_mgr_pill.child(label(dl_active.to_string(), TextStyle::new(11.5, 600.0).family(th::SANS).lh(14.0), th::rgb(0x3dd27f)));
@@ -756,14 +660,7 @@ fn overview(s: &State, w: f32) -> El {
     let top = s.library.top_artists.get().filter(|v| !v.is_empty());
     let liked_ar = s.library.artists.get().filter(|v| !v.is_empty());
     if let Some(list) = top {
-        let extra: Vec<&Artist> = liked_ar
-            .map(|all| {
-                all.iter()
-                    .filter(|a| !list.iter().any(|ta| ta.artist.id == a.id))
-                    .take(16)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let extra: Vec<&Artist> = liked_ar.map(|all| all.iter().filter(|a| !list.iter().any(|ta| ta.artist.id == a.id)).take(16).collect()).unwrap_or_default();
         let total = list.len() + extra.len();
         let row_key = "lib-ov-top-ar".to_owned();
         let vis = hscroll_range(&row_key, total, ar_card, w);
@@ -808,14 +705,8 @@ fn overview(s: &State, w: f32) -> El {
                     .child(el().w(ar_card * 0.55).h(10.0).radius(5.0).fill(kit::bone_fill())),
             );
         }
-        body = body.child(
-            col()
-                .key("lib-ov-artists")
-                .w_full()
-                .gap(10.0)
-                .child(section_link(s, "lib-ov-artists-h", S::FavoriteArtists.get(lang), LibTab::Artists, None))
-                .child(bones),
-        );
+        body =
+            body.child(col().key("lib-ov-artists").w_full().gap(10.0).child(section_link(s, "lib-ov-artists-h", S::FavoriteArtists.get(lang), LibTab::Artists, None)).child(bones));
     }
 
     // ---- 3. My playlists (Created by you / You liked) ------------------------------------------
@@ -901,11 +792,7 @@ fn overview(s: &State, w: f32) -> El {
         } else {
             "No downloaded tracks".to_owned()
         };
-        let empty_sub = if lang == Lang::Ru {
-            "Откройте загрузки, чтобы слушать офлайн"
-        } else {
-            "Open downloads for offline listening"
-        };
+        let empty_sub = if lang == Lang::Ru { "Откройте загрузки, чтобы слушать офлайн" } else { "Open downloads for offline listening" };
         let card_r = crate::ui::ds::row_r();
         crate::ui::ds::block_surface(
             row()
@@ -923,20 +810,11 @@ fn overview(s: &State, w: f32) -> El {
                 .on_press(|s: &mut State| s.load_library_tab(LibTab::Downloads)),
             card_r,
         )
-        .child(
-            row()
-                .w(40.0)
-                .h(40.0)
-                .radius(12.0)
-                .continuous_corners()
-                .center()
-                .fill(th::rgb(0x3dd27f).alpha(0.14))
-                .child(if dl_active > 0 {
-                    kit::spin(icon(&icons::SPINNER, 18.0).color(th::rgb(0x3dd27f)))
-                } else {
-                    icon(&icons::DOWNLOAD, 18.0).color(th::rgb(0x3dd27f))
-                }),
-        )
+        .child(row().w(40.0).h(40.0).radius(12.0).continuous_corners().center().fill(th::rgb(0x3dd27f).alpha(0.14)).child(if dl_active > 0 {
+            kit::spin(icon(&icons::SPINNER, 18.0).color(th::rgb(0x3dd27f)))
+        } else {
+            icon(&icons::DOWNLOAD, 18.0).color(th::rgb(0x3dd27f))
+        }))
         .child(
             col()
                 .grow(1.0)
@@ -948,12 +826,7 @@ fn overview(s: &State, w: f32) -> El {
         .child(icon(&icons::CHEVRON_RIGHT, 17.0).color(th::text3()))
     };
     body = body.child(kit::rise(
-        col()
-            .key("lib-ov-downloads")
-            .w_full()
-            .gap(10.0)
-            .child(section_link(s, "lib-ov-dl-h", S::DownloadedTracks.get(lang), LibTab::Downloads, None))
-            .child(dl_body),
+        col().key("lib-ov-downloads").w_full().gap(10.0).child(section_link(s, "lib-ov-dl-h", S::DownloadedTracks.get(lang), LibTab::Downloads, None)).child(dl_body),
         3,
     ));
 
@@ -961,7 +834,16 @@ fn overview(s: &State, w: f32) -> El {
 }
 
 #[expect(clippy::too_many_arguments, reason = "two-option segmented tab switcher parameters")]
-fn mobile_seg_switch(key: &'static str, left_k: &'static str, left_l: &str, right_k: &'static str, right_l: &str, left_on: bool, on_left: fn(&mut State), on_right: fn(&mut State)) -> El {
+fn mobile_seg_switch(
+    key: &'static str,
+    left_k: &'static str,
+    left_l: &str,
+    right_k: &'static str,
+    right_l: &str,
+    left_on: bool,
+    on_left: fn(&mut State),
+    on_right: fn(&mut State),
+) -> El {
     let light = th::light();
     let active_bg = if light { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.14) };
     let seg = |k: &'static str, title: &str, on: bool, f: fn(&mut State)| {
@@ -981,24 +863,9 @@ fn mobile_seg_switch(key: &'static str, left_k: &'static str, left_l: &str, righ
             .hov(if on { active_bg } else { th::glass_hover() })
             .glow_press(18.0)
             .on_press(f)
-            .child(
-                label(
-                    title.to_owned(),
-                    TextStyle::new(13.5, if on { 620.0 } else { 500.0 }).family(th::SANS).lh(17.0),
-                    if on { th::text() } else { th::text2() },
-                )
-                .truncate(),
-            )
+            .child(label(title.to_owned(), TextStyle::new(13.5, if on { 620.0 } else { 500.0 }).family(th::SANS).lh(17.0), if on { th::text() } else { th::text2() }).truncate())
     };
-    row()
-        .key(key)
-        .w_full()
-        .padding(4.0)
-        .gap(4.0)
-        .radius(22.0)
-        .fill(th::glass_fill())
-        .child(seg(left_k, left_l, left_on, on_left))
-        .child(seg(right_k, right_l, !left_on, on_right))
+    row().key(key).w_full().padding(4.0).gap(4.0).radius(22.0).fill(th::glass_fill()).child(seg(left_k, left_l, left_on, on_left)).child(seg(right_k, right_l, !left_on, on_right))
 }
 
 fn mobile_artist_row(s: &State, a: &Artist, idx: usize, load_art: bool) -> El {
@@ -1008,12 +875,7 @@ fn mobile_artist_row(s: &State, a: &Artist, idx: usize, load_art: bool) -> El {
     let id = a.id.clone();
     let preview = Preview { title: a.name.clone(), cover: a.cover_template().map(str::to_owned), artists: Vec::new(), year: None };
     let pic = if load_art { kit::cover_sm(s, a.cover_template(), cov, cov * 0.5) } else { kit::cover_placeholder(cov, cov * 0.5) };
-    let avatar = el()
-        .w(cov)
-        .h(cov)
-        .radius(cov * 0.5)
-        .child(pic)
-        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(cov * 0.5).border(1.0, th::veil(0.10)));
+    let avatar = el().w(cov).h(cov).radius(cov * 0.5).child(pic).child(el().absolute(0.0, 0.0).w_full().h_full().radius(cov * 0.5).border(1.0, th::veil(0.10)));
     let name_style = TextStyle::new(16.0, 580.0).family(th::SANS).lh(21.0);
     let sub_style = TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.0);
     let info = col()
@@ -1053,19 +915,10 @@ fn mobile_playlist_row(s: &State, pl: &Playlist, idx: usize, load_art: bool) -> 
     let page = Page::Playlist(uid, kind);
     let preview = Preview { title: pl.title.clone(), cover: pl.cover_template().map(str::to_owned), artists: Vec::new(), year: None };
     let pic = if load_art { kit::cover_sm(s, pl.cover_template(), cov, 12.0) } else { kit::cover_placeholder(cov, 12.0) };
-    let art = el()
-        .w(cov)
-        .h(cov)
-        .radius(12.0)
-        .child(pic)
-        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(12.0).border(1.0, th::veil(0.09)));
+    let art = el().w(cov).h(cov).radius(12.0).child(pic).child(el().absolute(0.0, 0.0).w_full().h_full().radius(12.0).border(1.0, th::veil(0.09)));
     let (owner_label, is_ym) = crate::app::playlist_owner_display(pl.owner.as_ref(), lang);
     let tracks_txt = pl.track_count.map(|n| lang.tracks(n as usize)).unwrap_or_default();
-    let sub = if is_ym {
-        if owner_label.is_empty() { S::Playlist.get(lang).to_owned() } else { owner_label }
-    } else {
-        facts_line([tracks_txt, owner_label])
-    };
+    let sub = if is_ym { if owner_label.is_empty() { S::Playlist.get(lang).to_owned() } else { owner_label } } else { facts_line([tracks_txt, owner_label]) };
     let name_style = TextStyle::new(16.0, 580.0).family(th::SANS).lh(21.0);
     let sub_style = TextStyle::new(13.5, 430.0).family(th::SANS).lh(18.0);
     let info = col()
@@ -1102,21 +955,12 @@ fn mobile_new_playlist_row(s: &State) -> El {
     let cov = 56.0;
     let title = S::NewPlaylist.get(lang);
     let subtitle = if lang == Lang::Ru { "Соберите свою подборку треков" } else { "Create your own mix" };
-    let tile = row()
-        .w(cov)
-        .h(cov)
-        .radius(12.0)
-        .center()
-        .fill(th::veil(0.08))
-        .border(1.0, th::veil(0.10))
-        .child(icon(&icons::PLUS, 22.0).color(th::text()));
-    let info = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .justify_center()
-        .child(label(title.to_owned(), TextStyle::new(16.0, 620.0).family(th::SANS).lh(21.0), th::text()))
-        .child(label(subtitle.to_owned(), TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.0), th::text2()));
+    let tile = row().w(cov).h(cov).radius(12.0).center().fill(th::veil(0.08)).border(1.0, th::veil(0.10)).child(icon(&icons::PLUS, 22.0).color(th::text()));
+    let info = col().grow(1.0).min_w(0.0).gap(2.0).justify_center().child(label(title.to_owned(), TextStyle::new(16.0, 620.0).family(th::SANS).lh(21.0), th::text())).child(label(
+        subtitle.to_owned(),
+        TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.0),
+        th::text2(),
+    ));
     row()
         .key("lib-m-new-pl")
         .role("button")
@@ -1145,44 +989,26 @@ fn mobile_album_tile(s: &State, a: &Album, size: f32, load_art: bool) -> El {
     let preview = Preview { title: a.title.clone(), cover: a.cover_template().map(str::to_owned), artists: real_artists, year: a.year };
     let r = 14.0;
     let pic = if load_art { kit::cover(s, a.cover_template(), size, r) } else { kit::cover_placeholder(size, r) };
-    let mut art = el()
-        .w(size)
-        .h(size)
-        .radius(r)
-        .child(pic)
-        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, th::veil(0.09)));
+    let mut art = el().w(size).h(size).radius(r).child(pic).child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, th::veil(0.09)));
     if let Some(y) = a.year {
         art = art.child(
-            row()
-                .pin(Some(8.0), Some(8.0), None, None)
-                .h(20.0)
-                .px(7.0)
-                .radius(10.0)
-                .center()
-                .fill(th::rgba(0x0b0c10, 0.72))
-                .border(0.8, th::rgba(0xffffff, 0.14))
-                .child(label(y.to_string(), TextStyle::new(10.5, 620.0).family(th::SANS).lh(12.0), th::rgb(0xffffff))),
+            row().pin(Some(8.0), Some(8.0), None, None).h(20.0).px(7.0).radius(10.0).center().fill(th::rgba(0x0b0c10, 0.72)).border(0.8, th::rgba(0xffffff, 0.14)).child(label(
+                y.to_string(),
+                TextStyle::new(10.5, 620.0).family(th::SANS).lh(12.0),
+                th::rgb(0xffffff),
+            )),
         );
     }
     let title_style = TextStyle::new(14.5, 600.0).family(th::SANS).lh(19.0);
     let sub_style = TextStyle::new(12.5, 430.0).family(th::SANS).lh(16.5);
     let explicit = a.is_explicit();
     let title_max = (size - if explicit { 21.0 } else { 0.0 }).max(60.0);
-    let mut title_row = row()
-        .w(size)
-        .max_w(size)
-        .gap(5.0)
-        .items_center()
-        .child(kit::fade_text(format!("m-al-t-{}", a.id), a.title.clone(), title_style, th::text(), title_max));
+    let mut title_row = row().w(size).max_w(size).gap(5.0).items_center().child(kit::fade_text(format!("m-al-t-{}", a.id), a.title.clone(), title_style, th::text(), title_max));
     if explicit {
         title_row = title_row.child(kit::explicit_badge(s));
     }
     let by = a.artists_line();
-    let sub = if by.is_empty() {
-        crate::app::release_kind_name(a.kind.as_deref()).get(s.lang).to_owned()
-    } else {
-        by
-    };
+    let sub = if by.is_empty() { crate::app::release_kind_name(a.kind.as_deref()).get(s.lang).to_owned() } else { by };
     col()
         .key(format!("m-al-{}", a.id))
         .role("button")
@@ -1194,14 +1020,7 @@ fn mobile_album_tile(s: &State, a: &Album, size: f32, load_art: bool) -> El {
         .glow_press(r)
         .on_press(move |s: &mut State| s.go_preview(Page::Album(id.clone()), &preview))
         .child(art)
-        .child(
-            col()
-                .w(size)
-                .max_w(size)
-                .gap(2.0)
-                .child(title_row)
-                .child(kit::fade_text(format!("m-al-a-{}", a.id), sub, sub_style, th::text2(), size)),
-        )
+        .child(col().w(size).max_w(size).gap(2.0).child(title_row).child(kit::fade_text(format!("m-al-a-{}", a.id), sub, sub_style, th::text2(), size)))
 }
 
 fn disliked_track_row(s: &State, t: &Track, idx: usize, load_art: bool) -> El {
@@ -1213,11 +1032,7 @@ fn disliked_track_row(s: &State, t: &Track, idx: usize, load_art: bool) -> El {
     let id = t.id.clone();
     let t_rm = t.clone();
     let cov = if mobile { 52.0 } else { kit::ROW_COVER };
-    let cover = if load_art {
-        kit::cover_sm(s, t.cover_template(), cov, kit::ROW_COVER_R)
-    } else {
-        kit::cover_placeholder(cov, kit::ROW_COVER_R)
-    };
+    let cover = if load_art { kit::cover_sm(s, t.cover_template(), cov, kit::ROW_COVER_R) } else { kit::cover_placeholder(cov, kit::ROW_COVER_R) };
     let row_w = (s.win_w.get() - 2.0 * kit::page_pad()).max(260.0);
     let rm_sz = if mobile { 36.0 } else { 34.0 };
     let mobile_text_w = (row_w - 2.0 * kit::ROW_PAD - cov - rm_sz - 2.0 * 14.0 - if dl_done { 42.0 } else { 0.0 }).max(100.0);
@@ -1233,22 +1048,15 @@ fn disliked_track_row(s: &State, t: &Track, idx: usize, load_art: bool) -> El {
         title_row = title_row.child(kit::explicit_badge(s));
     }
     let meta = if mobile {
-        col()
-            .w(mobile_text_w)
-            .max_w(mobile_text_w)
-            .min_w(0.0)
-            .gap(2.0)
-            .justify_center()
-            .child(title_row)
-            .child(kit::fade_text(format!("dis-t-a-{idx}-{}", t.id), t.artists_line(), artist_style, th::text2(), mobile_text_w))
+        col().w(mobile_text_w).max_w(mobile_text_w).min_w(0.0).gap(2.0).justify_center().child(title_row).child(kit::fade_text(
+            format!("dis-t-a-{idx}-{}", t.id),
+            t.artists_line(),
+            artist_style,
+            th::text2(),
+            mobile_text_w,
+        ))
     } else {
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(2.0)
-            .justify_center()
-            .child(title_row)
-            .child(label(t.artists_line(), artist_style, th::text2()).truncate().min_w(0.0))
+        col().grow(1.0).min_w(0.0).gap(2.0).justify_center().child(title_row).child(label(t.artists_line(), artist_style, th::text2()).truncate().min_w(0.0))
     };
     let dl_mark = dl_done.then(|| row().w(28.0).h(28.0).center().child(icon(&icons::DOWNLOAD, 15.0).color(th::rgb(0x4bd27e))));
     let remove = row()
@@ -1298,11 +1106,7 @@ fn disliked_artist_row(s: &State, a: &Artist, idx: usize, load_art: bool) -> El 
     let id = a.id.clone();
     let a_rm = a.clone();
     let cov = if mobile { 52.0 } else { kit::ROW_COVER };
-    let cover = if load_art {
-        kit::cover_sm(s, a.cover_template(), cov, cov * 0.5)
-    } else {
-        kit::cover_placeholder(cov, cov * 0.5)
-    };
+    let cover = if load_art { kit::cover_sm(s, a.cover_template(), cov, cov * 0.5) } else { kit::cover_placeholder(cov, cov * 0.5) };
     let row_w = (s.win_w.get() - 2.0 * kit::page_pad()).max(260.0);
     let rm_sz = if mobile { 36.0 } else { 34.0 };
     let mobile_text_w = (row_w - 2.0 * kit::ROW_PAD - cov - rm_sz - 2.0 * 14.0).max(100.0);
@@ -1366,11 +1170,7 @@ fn dislikes_view(s: &State) -> El {
         None => S::Artists.get(lang).to_owned(),
     };
     let tabs = if mobile {
-        let note = if lang == Lang::Ru {
-            "Не попадаются в рекомендациях и Моей волне"
-        } else {
-            "Excluded from recommendations and My Wave"
-        };
+        let note = if lang == Lang::Ru { "Не попадаются в рекомендациях и Моей волне" } else { "Excluded from recommendations and My Wave" };
         col()
             .key("lib-dis-tabs-m")
             .w_full()
@@ -1476,12 +1276,8 @@ fn downloads_view(s: &State, _w: f32) -> El {
     let lang = s.lang;
     let p = s.pal();
     let mobile = kit::is_mobile();
-    let dl_tracks: Vec<Track> = s
-        .download_order
-        .iter()
-        .filter(|id| matches!(s.downloads.get(*id), Some(DownloadState::Done)))
-        .filter_map(|id| s.downloaded_tracks.get(id).cloned())
-        .collect();
+    let dl_tracks: Vec<Track> =
+        s.download_order.iter().filter(|id| matches!(s.downloads.get(*id), Some(DownloadState::Done))).filter_map(|id| s.downloaded_tracks.get(id).cloned()).collect();
     let total_done = dl_tracks.len();
     let total_secs: u64 = dl_tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
     let shown_n = s.ensure_downloaded_shown();
@@ -1559,24 +1355,14 @@ fn downloads_view(s: &State, _w: f32) -> El {
             let list = s.list(ListSrc::Downloads);
             s.play_all(list, true);
         });
-        let sort_btn = icon_btn("lib-dl-sort", &icons::SORT, S::SortBy.get(lang))
-            .checked(sort_on)
-            .on_press(|s: &mut State| s.open_popover(Popover::LibSort { anchor: "lib-dl-sort".into() }));
-        let mgr_btn = icon_btn("lib-dl-mgr", &icons::DOWNLOAD, S::DownloadManager.get(lang))
-            .on_press(|s: &mut State| s.open_downloads_manager());
+        let sort_btn =
+            icon_btn("lib-dl-sort", &icons::SORT, S::SortBy.get(lang)).checked(sort_on).on_press(|s: &mut State| s.open_popover(Popover::LibSort { anchor: "lib-dl-sort".into() }));
+        let mgr_btn = icon_btn("lib-dl-mgr", &icons::DOWNLOAD, S::DownloadManager.get(lang)).on_press(|s: &mut State| s.open_downloads_manager());
         let del_btn = icon_btn("lib-dl-delete", &icons::TRASH, S::DeleteContent.get(lang)).on_press(|s: &mut State| {
             let list = s.downloaded_list();
             s.ask_delete_downloads(list);
         });
-        row()
-            .key("lib-dl-buttons")
-            .gap(6.0)
-            .items_center()
-            .child(sort_btn)
-            .child(mgr_btn)
-            .child(del_btn)
-            .child(shuf_btn)
-            .child(play_circle)
+        row().key("lib-dl-buttons").gap(6.0).items_center().child(sort_btn).child(mgr_btn).child(del_btn).child(shuf_btn).child(play_circle)
     });
 
     let head = row()
@@ -1626,44 +1412,21 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
     let photo_h = (hero_h - 36.0).max(300.0);
     let bg = th::bg();
 
-    let backdrop = el()
-        .key("lib-m-hero-bg")
-        .absolute(0.0, 0.0)
-        .w(page_w)
-        .h(hero_h)
-        .linear_gradient(
-            std::f32::consts::PI,
-            if light {
-                [
-                    (0.0, th::rgb(0xe89a95).alpha(0.58)),
-                    (0.55, th::rgb(0xf2c4c0).alpha(0.30)),
-                    (1.0, bg.alpha(0.0)),
-                ]
-            } else {
-                [
-                    (0.0, th::rgb(0x6e1819).alpha(0.94)),
-                    (0.54, th::rgb(0x803734).alpha(0.72)),
-                    (1.0, bg.alpha(0.0)),
-                ]
-            },
-        );
+    let backdrop = el().key("lib-m-hero-bg").absolute(0.0, 0.0).w(page_w).h(hero_h).linear_gradient(
+        std::f32::consts::PI,
+        if light {
+            [(0.0, th::rgb(0xe89a95).alpha(0.58)), (0.55, th::rgb(0xf2c4c0).alpha(0.30)), (1.0, bg.alpha(0.0))]
+        } else {
+            [(0.0, th::rgb(0x6e1819).alpha(0.94)), (0.54, th::rgb(0x803734).alpha(0.72)), (1.0, bg.alpha(0.0))]
+        },
+    );
 
-    let mut photo_layer = el()
-        .key("lib-m-hero-art")
-        .absolute(0.0, 0.0)
-        .w(page_w)
-        .h(photo_h)
-        .clip_fade(0.0, 0.0, 0.0, 175.0);
+    let mut photo_layer = el().key("lib-m-hero-art").absolute(0.0, 0.0).w(page_w).h(photo_h).clip_fade(0.0, 0.0, 0.0, 175.0);
     if let Some(tpl) = s.library.liked_cover.as_deref() {
         photo_layer = photo_layer.child(kit::cover_rect_lg(s, Some(tpl), page_w, photo_h));
     } else {
-        photo_layer = photo_layer.child(
-            row()
-                .w(page_w)
-                .h(photo_h - 40.0)
-                .center()
-                .child(icon(&icons::HEART_FILL, 168.0).color(th::rgb(0xdf766d).alpha(if light { 0.36 } else { 0.44 }))),
-        );
+        photo_layer =
+            photo_layer.child(row().w(page_w).h(photo_h - 40.0).center().child(icon(&icons::HEART_FILL, 168.0).color(th::rgb(0xdf766d).alpha(if light { 0.36 } else { 0.44 }))));
     }
 
     let top_scrim = el()
@@ -1671,34 +1434,18 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         .absolute(0.0, 0.0)
         .w(page_w)
         .h(hero_h)
-        .linear_gradient(
-            std::f32::consts::PI,
-            [
-                (0.0, bg.alpha(if light { 0.12 } else { 0.30 })),
-                (0.24, bg.alpha(0.0)),
-                (1.0, bg.alpha(0.0)),
-            ],
-        );
+        .linear_gradient(std::f32::consts::PI, [(0.0, bg.alpha(if light { 0.12 } else { 0.30 })), (0.24, bg.alpha(0.0)), (1.0, bg.alpha(0.0))]);
 
     let title_style = TextStyle::new(30.0, 820.0).family(th::SANS).tracking(-0.6).lh(34.0);
     let sub_style = TextStyle::new(13.5, 500.0).family(th::SANS).lh(17.0);
-    let mut name_block = col()
-        .key("lib-m-hero-name")
-        .w_full()
-        .px(16.0)
-        .items_center()
-        .gap(5.0)
-        .child(label(S::Liked.get(lang).to_owned(), title_style, th::text()).align(Align::Center));
+    let mut name_block =
+        col().key("lib-m-hero-name").w_full().px(16.0).items_center().gap(5.0).child(label(S::Liked.get(lang).to_owned(), title_style, th::text()).align(Align::Center));
 
     let tracks_slice = s.library.tracks.get().filter(|v| !v.is_empty());
     if let Some(tracks) = tracks_slice {
         let total_secs: u64 = tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
         let count_str = lang.tracks(tracks.len());
-        let summary = if total_secs >= 60 {
-            format!("{count_str} · {}", format_listen_hours(total_secs, lang))
-        } else {
-            count_str
-        };
+        let summary = if total_secs >= 60 { format!("{count_str} · {}", format_listen_hours(total_secs, lang)) } else { count_str };
         name_block = name_block.child(label(summary, sub_style, th::text().alpha(0.76)).align(Align::Center));
     }
 
@@ -1713,16 +1460,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
             .gap(7.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(
-                row()
-                    .w(58.0)
-                    .h(58.0)
-                    .radius(29.0)
-                    .center()
-                    .fill(bg_col)
-                    .glow_press(29.0)
-                    .child(icon(ic, 23.0).color(ic_col)),
-            )
+            .child(row().w(58.0).h(58.0).radius(29.0).center().fill(bg_col).glow_press(29.0).child(icon(ic, 23.0).color(ic_col)))
             .child(label(cap.to_owned(), cap_style, th::text().alpha(0.84)).align(Align::Center).truncate().max_w(88.0))
     };
 
@@ -1819,16 +1557,14 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         let playing = own && s.player.playing;
         let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        actions = actions.child(
-            action_circle("lib-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
-                if s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::Liked) {
-                    s.toggle_pause();
-                } else {
-                    let list = s.list(ListSrc::Liked);
-                    s.play_all(list, false);
-                }
-            }),
-        );
+        actions = actions.child(action_circle("lib-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
+            if s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::Liked) {
+                s.toggle_pause();
+            } else {
+                let list = s.list(ListSrc::Liked);
+                s.play_all(list, false);
+            }
+        }));
     }
 
     el().key("lib-head")
@@ -1840,18 +1576,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         .child(backdrop)
         .child(photo_layer)
         .child(top_scrim)
-        .child(
-            col()
-                .absolute(0.0, 0.0)
-                .w(page_w)
-                .h(hero_h)
-                .justify_end()
-                .pb(4.0)
-                .gap(16.0)
-                .items_center()
-                .child(name_block)
-                .child(actions),
-        )
+        .child(col().absolute(0.0, 0.0).w(page_w).h(hero_h).justify_end().pb(4.0).gap(16.0).items_center().child(name_block).child(actions))
 }
 
 pub(super) fn library(s: &State, w: f32) -> El {
@@ -1929,13 +1654,8 @@ pub(super) fn library(s: &State, w: f32) -> El {
             mobile_liked_hero(s, w)
         } else {
             let side = if cw >= 640.0 { HEAD_SIDE } else { HEAD_SIDE_S };
-            let pic = liked_playlist_cover(s, "lib-tracks-pic", side, HEAD_COVER_R)
-                .shadow(8.0, 24.0, th::rgba(0x000000, if th::light() { 0.14 } else { 0.40 }));
-            let mut meta = col()
-                .key("lib-meta")
-                .grow(1.0)
-                .min_w(0.0)
-                .child(label(S::Liked.get(lang).to_owned(), th::RELEASE, th::text()).truncate().min_w(0.0));
+            let pic = liked_playlist_cover(s, "lib-tracks-pic", side, HEAD_COVER_R).shadow(8.0, 24.0, th::rgba(0x000000, if th::light() { 0.14 } else { 0.40 }));
+            let mut meta = col().key("lib-meta").grow(1.0).min_w(0.0).child(label(S::Liked.get(lang).to_owned(), th::RELEASE, th::text()).truncate().min_w(0.0));
             if let Some(lead) = lead {
                 meta = meta.child(label(lead, th::BYLINE_M, th::text2()).mt(HEAD_STEP_BY));
             }
@@ -2025,17 +1745,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
                 if more_on {
                     more_btn = more_btn.fill(th::veil(0.11));
                 }
-                let buttons = row()
-                    .key("lib-buttons")
-                    .w_full()
-                    .mt(14.0)
-                    .gap(6.0)
-                    .items_center()
-                    .child(play_circle)
-                    .child(shuf_btn)
-                    .child(dl_btn)
-                    .child(pin_btn)
-                    .child(more_btn);
+                let buttons = row().key("lib-buttons").w_full().mt(14.0).gap(6.0).items_center().child(play_circle).child(shuf_btn).child(dl_btn).child(pin_btn).child(more_btn);
                 meta = meta.child(buttons);
             }
             if cw < 640.0 {
@@ -2115,7 +1825,13 @@ pub(super) fn library(s: &State, w: f32) -> El {
     };
 
     let mobile_liked = mobile && tab == LibTab::Tracks;
-    let mut body = col().gap(if mobile_liked { 14.0 } else if mobile { 12.0 } else { 20.0 });
+    let mut body = col().gap(if mobile_liked {
+        14.0
+    } else if mobile {
+        12.0
+    } else {
+        20.0
+    });
     if tab == LibTab::Tracks || mobile {
         body = body.child(kit::rise(head, 0));
     }
@@ -2130,14 +1846,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
             Lang::Ru => "Моя волна по плейлисту",
             Lang::En => "My Wave by playlist",
         };
-        body = body.child(kit::wave_banner_mobile(
-            s,
-            "lib-m-wave-banner",
-            wave_cap,
-            S::Liked.get(lang),
-            Station::Collection,
-            [6.0, 0.56, 0.50],
-        ));
+        body = body.child(kit::wave_banner_mobile(s, "lib-m-wave-banner", wave_cap, S::Liked.get(lang), Station::Collection, [6.0, 0.56, 0.50]));
     }
 
     // On the Favorite Artists sub-view, show the monthly top-hours strip above all liked artists.
@@ -2145,11 +1854,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
         && q.is_empty()
         && let Some(top) = s.library.top_artists.get().filter(|v| !v.is_empty())
     {
-        let ar_card = if mobile {
-            108.0
-        } else {
-            fit(w, 152.0, GRID_GAP, 6).1.min(184.0)
-        };
+        let ar_card = if mobile { 108.0 } else { fit(w, 152.0, GRID_GAP, 6).1.min(184.0) };
         let row_key = "lib-sub-top-ar".to_owned();
         let vis = hscroll_range(&row_key, top.len(), ar_card, w);
         let arrows = row_arrows(s, &row_key, top.len(), ar_card, w);
@@ -2161,11 +1866,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
                 .w_full()
                 .gap(if mobile { 8.0 } else { 12.0 })
                 .transition(Transition::none())
-                .child(if mobile {
-                    label(top_title, th::LABEL, th::text3())
-                } else {
-                    kit::heading("lib-sub-top-h", top_title, arrows)
-                })
+                .child(if mobile { label(top_title, th::LABEL, th::text3()) } else { kit::heading("lib-sub-top-h", top_title, arrows) })
                 .child(hscroll(s, row_key, ar_card, cards)),
         );
     }
@@ -2235,11 +1936,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
                             },
                         )
                         .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range));
-                    if s.library.playlist_tab == PlaylistTab::Own && q.is_empty() {
-                        col().w_full().gap(8.0).child(mobile_new_playlist_row(s)).child(rows_el)
-                    } else {
-                        rows_el
-                    }
+                    if s.library.playlist_tab == PlaylistTab::Own && q.is_empty() { col().w_full().gap(8.0).child(mobile_new_playlist_row(s)).child(rows_el) } else { rows_el }
                 } else {
                     let row_h = card_row_h(card, false);
                     let list = v.clone();
@@ -2252,10 +1949,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
             Load::Ready(v) if v.is_empty() => nothing(Ill::Shelf),
             Load::Ready(v) => {
                 let kind = s.library.album_kind;
-                let mut shown: Vec<usize> = pick(v.len(), &|i| vec![v[i].title.clone(), v[i].artists_line()])
-                    .into_iter()
-                    .filter(|&i| kind.holds(v[i].kind.as_deref()))
-                    .collect();
+                let mut shown: Vec<usize> = pick(v.len(), &|i| vec![v[i].title.clone(), v[i].artists_line()]).into_iter().filter(|&i| kind.holds(v[i].kind.as_deref())).collect();
                 s.library.album_sort.sort_indices(v, &mut shown);
                 if shown.is_empty() {
                     nothing(Ill::Lens)
@@ -2283,10 +1977,7 @@ pub(super) fn library(s: &State, w: f32) -> El {
                     let list = v.clone();
                     let n = shown.len();
                     let key = "lib-ar-m-rows";
-                    let header = format!(
-                        "{} · {n}",
-                        if lang == Lang::Ru { "Все исполнители" } else { "All artists" }
-                    );
+                    let header = format!("{} · {n}", if lang == Lang::Ru { "Все исполнители" } else { "All artists" });
                     let rows_el = col()
                         .key(key)
                         .w_full()
@@ -2316,9 +2007,5 @@ pub(super) fn library(s: &State, w: f32) -> El {
         },
         LibTab::Overview | LibTab::Downloads | LibTab::Dislikes => el(),
     };
-    if mobile_liked {
-        kit::scroll_page_bleed_top(tab.scroll_key(), body.child(content))
-    } else {
-        kit::scroll_page_live(tab.scroll_key(), body.child(content))
-    }
+    if mobile_liked { kit::scroll_page_bleed_top(tab.scroll_key(), body.child(content)) } else { kit::scroll_page_live(tab.scroll_key(), body.child(content)) }
 }

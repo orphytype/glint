@@ -30,13 +30,7 @@ const FOOT_BTN: f32 = BAR_H * 0.5;
 const BAR_COVER: f32 = 56.0;
 /// The plate under a place on the rail: under the pointer, and (a little stronger) under the one open.
 fn nav_plate(on: bool) -> El {
-    el().absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .radius(14.0)
-        .continuous_corners()
-        .fill(if on { th::glass_hover() } else { th::veil(0.06) })
-        .gop(if on { 1.0 } else { 0.0 }, 1.0)
+    el().absolute(0.0, 0.0).w_full().h_full().radius(14.0).continuous_corners().fill(if on { th::glass_hover() } else { th::veil(0.06) }).gop(if on { 1.0 } else { 0.0 }, 1.0)
 }
 /// The round buttons of the window's chrome (back, close the player, the profile).
 pub const CHIP: f32 = kit::CHROME;
@@ -169,26 +163,13 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
     let mac_chrome = cfg!(target_os = "macos") || lead > 0.0;
     let np_e = np_t.clamp(0.0, 1.0);
     let np_e = 1.0 - (1.0 - np_e).powi(3);
-    let mut col_el = col()
-        .key("rail")
-        .absolute(0.0, 0.0)
-        .w(RAIL_W)
-        .h_full()
-        .items_center()
-        .offset(-16.0 * np_e, 0.0)
-        .transition(Transition::none())
-        .instant_changes();
+    let mut col_el = col().key("rail").absolute(0.0, 0.0).w(RAIL_W).h_full().items_center().offset(-16.0 * np_e, 0.0).transition(Transition::none()).instant_changes();
     if mac_chrome {
         // On macOS the window's traffic-light buttons sit in the top-left corner over `rail-top`,
         // so the profile avatar moves right below them instead of overlapping the buttons.
-        col_el = col_el
-            .child(row().key("rail-top").w(RAIL_W).h(TITLE_H).window_drag().transition(Transition::none()))
-            .child(profile(s).mt(2.0))
-            .child(places.mt(10.0));
+        col_el = col_el.child(row().key("rail-top").w(RAIL_W).h(TITLE_H).window_drag().transition(Transition::none())).child(profile(s).mt(2.0)).child(places.mt(10.0));
     } else {
-        col_el = col_el
-            .child(row().key("rail-top").w(RAIL_W).h(TITLE_H).center().window_drag().transition(Transition::none()).child(profile(s)))
-            .child(places.mt(8.0));
+        col_el = col_el.child(row().key("rail-top").w(RAIL_W).h(TITLE_H).center().window_drag().transition(Transition::none()).child(profile(s))).child(places.mt(8.0));
     }
     col_el
         // The pins take the room between the places and the foot buttons and scroll inside it,
@@ -319,14 +300,7 @@ pub fn account_picture(s: &State, size: f32, initial: &str) -> El {
     if !plus {
         return pic;
     }
-    row()
-        .w(size)
-        .h(size)
-        .radius(size * 0.5)
-        .center()
-        .transition(Transition::none())
-        .child(kit::plus_avatar_ring("plus-ring", size))
-        .child(pic)
+    row().w(size).h(size).radius(size * 0.5).center().transition(Transition::none()).child(kit::plus_avatar_ring("plus-ring", size)).child(pic)
 }
 
 /// The profile at the top of the rail: the account's picture; it opens the menu.
@@ -417,16 +391,8 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
                 .transition(Transition::none()),
         )
         .children(
-            super::blobs::cover_tint(s.palette.wave, th::light(), (if th::light() { 0.06 } else { 0.14 }) * vis).map(|tint| {
-                el().key("bar-cover-tint")
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .radius(dock_r)
-                    .continuous_corners()
-                    .fill(tint)
-                    .transition(Transition::none())
-            }),
+            super::blobs::cover_tint(s.palette.wave, th::light(), (if th::light() { 0.06 } else { 0.14 }) * vis)
+                .map(|tint| el().key("bar-cover-tint").absolute(0.0, 0.0).w_full().h_full().radius(dock_r).continuous_corners().fill(tint).transition(Transition::none())),
         )
         .children(seek_track)
         .child(if s.player.wave_fetching && s.wave_label.is_some() { desktop_bar_skeleton(s, width, vis) } else { playing(s, width, vis) })
@@ -456,13 +422,7 @@ fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f32, bar_vis
     let fill_col = th::text().alpha(a);
     let (glow_blur, glow_col) = if light { (4.0, th::rgba(0x1c1c1b, 0.16 * a)) } else { (8.0, th::rgba(0xffffff, 0.45 * a)) };
 
-    let mut line = el()
-        .key("dock-seek-line")
-        .absolute(inset, 0.0)
-        .w(w)
-        .h(2.0)
-        .fill(th::veil(if light { 0.11 } else { 0.13 } * a))
-        .transition(Transition::none());
+    let mut line = el().key("dock-seek-line").absolute(inset, 0.0).w(w).h(2.0).fill(th::veil(if light { 0.11 } else { 0.13 } * a)).transition(Transition::none());
     if buf_w > 1.0 && a > 0.01 {
         line = line.child(el().key("dock-seek-buf").absolute(0.0, 0.0).w(buf_w).h(2.0).fill(th::veil(if light { 0.14 } else { 0.17 } * a)).transition(Transition::none()));
     }
@@ -475,14 +435,7 @@ fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f32, bar_vis
     if a > 0.01 {
         line = line.child(el().key("dock-seek-fill").fill(fill_col).shadow(0.0, glow_blur, glow_col).live_rect(live).transition(Transition::none()));
     }
-    let clipped_track = el()
-        .key("bar-top-seek-clip")
-        .absolute(0.0, 0.0)
-        .w(width)
-        .h(BAR_H)
-        .clip_rounded(super::ds::dock_r())
-        .transition(Transition::none())
-        .child(line);
+    let clipped_track = el().key("bar-top-seek-clip").absolute(0.0, 0.0).w(width).h(BAR_H).clip_rounded(super::ds::dock_r()).transition(Transition::none()).child(line);
 
     let drag = move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
         let f = if d.w > 0.0 { (d.x / d.w).clamp(0.0, 1.0) } else { 0.0 };
@@ -526,16 +479,14 @@ fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f32, bar_vis
         .on_drag(drag)
         .on_pointer_move_local(on_move)
         .on_hover_change(on_hover)
-        .children(
-            (a > 0.01 && thumb_show).then(|| {
-                el().key("dock-seek-thumb-band")
-                    .absolute(0.0, 2.0)
-                    .w(w)
-                    .h(8.0)
-                    .transition(Transition::none())
-                    .child(el().key("dock-seek-thumb").radius(4.0).fill(fill_col).shadow(0.0, glow_blur, glow_col).live_rect(thumb_live).transition(Transition::none()))
-            }),
-        )
+        .children((a > 0.01 && thumb_show).then(|| {
+            el().key("dock-seek-thumb-band")
+                .absolute(0.0, 2.0)
+                .w(w)
+                .h(8.0)
+                .transition(Transition::none())
+                .child(el().key("dock-seek-thumb").radius(4.0).fill(fill_col).shadow(0.0, glow_blur, glow_col).live_rect(thumb_live).transition(Transition::none()))
+        }))
         .children(tip);
     (clipped_track, hit)
 }
@@ -582,12 +533,7 @@ fn desktop_bar_skeleton(s: &State, width: f32, vis: f32) -> El {
         .items_center()
         .child(el().w(BAR_COVER).h(BAR_COVER).radius(super::ds::dock_r() - (BAR_H - BAR_COVER) * 0.5).continuous_corners().fill(bone))
         .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(5.0)
-                .child(label(wave_title, th::H3, th::text().alpha(0.84 * vis)).truncate())
-                .child(el().w(92.0).h(9.0).radius(4.5).fill(bone_soft)),
+            col().grow(1.0).min_w(0.0).gap(5.0).child(label(wave_title, th::H3, th::text().alpha(0.84 * vis)).truncate()).child(el().w(92.0).h(9.0).radius(4.5).fill(bone_soft)),
         );
 
     let t_btn: f32 = if narrow { 34.0 } else { 36.0 };
@@ -602,15 +548,7 @@ fn desktop_bar_skeleton(s: &State, width: f32, vis: f32) -> El {
         .child(dot(t_btn, 16.0))
         .child(dot(t_btn, 16.0))
         .child(dot(t_skip, 18.0))
-        .child(
-            row()
-                .w(t_play)
-                .h(t_play)
-                .radius(t_play * 0.5)
-                .center()
-                .fill(th::veil(0.11 * vis))
-                .child(kit::spin(icon(&icons::SPINNER, 16.0).color(th::text().alpha(0.88 * vis)))),
-        )
+        .child(row().w(t_play).h(t_play).radius(t_play * 0.5).center().fill(th::veil(0.11 * vis)).child(kit::spin(icon(&icons::SPINNER, 16.0).color(th::text().alpha(0.88 * vis)))))
         .child(dot(t_skip, 18.0))
         .child(dot(t_btn, 16.0))
         .child(dot(t_btn, 16.0));
@@ -650,13 +588,7 @@ fn desktop_bar_skeleton(s: &State, width: f32, vis: f32) -> El {
         right = right.child(dot(rbtn, 16.0));
     }
     if inline_vol {
-        right = right.child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .child(dot(rbtn, 16.0))
-                .child(el().w(VOL_SLIDER_W).h(4.0).radius(2.0).fill(bone_soft)),
-        );
+        right = right.child(row().gap(6.0).items_center().child(dot(rbtn, 16.0)).child(el().w(VOL_SLIDER_W).h(4.0).radius(2.0).fill(bone_soft)));
     } else {
         right = right.child(dot(rbtn, 16.0));
     }
@@ -664,17 +596,7 @@ fn desktop_bar_skeleton(s: &State, width: f32, vis: f32) -> El {
         right = right.child(dot(rbtn, 16.0));
     }
 
-    row()
-        .key("bar-skeleton")
-        .w(width)
-        .h(BAR_H)
-        .pl((BAR_H - BAR_COVER) * 0.5)
-        .pr(12.0)
-        .items_center()
-        .justify_between()
-        .child(left)
-        .child(middle)
-        .child(right)
+    row().key("bar-skeleton").w(width).h(BAR_H).pl((BAR_H - BAR_COVER) * 0.5).pr(12.0).items_center().justify_between().child(left).child(middle).child(right)
 }
 
 fn playing(s: &State, width: f32, vis: f32) -> El {
@@ -750,9 +672,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .child({
             let disliked = s.is_disliked(&t.id);
             let col = if disliked { th::rgb(0xef5350) } else { th::text3() };
-            kit::quiet_btn("dock-dislike", &ni::DISLIKE, t_glyph, t_btn, col, S::Dislike.get(lang))
-                .checked(disliked)
-                .on_press(move |s: &mut State| s.toggle_dislike(&bad))
+            kit::quiet_btn("dock-dislike", &ni::DISLIKE, t_glyph, t_btn, col, S::Dislike.get(lang)).checked(disliked).on_press(move |s: &mut State| s.toggle_dislike(&bad))
         });
     let mut middle = row().key("bar-mid").w(mid_w).h_full().gap(10.0).items_center().justify_center().offset(0.0, (1.0 - vis) * 8.0);
     if show_times {
@@ -812,9 +732,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
     // card on hover and mutes on click.
     right = if inline_vol { right.child(volume_inline(s)) } else { right.child(volume_btn(s, rbtn)) };
     if mini_on {
-        right = right.child(
-            kit::quiet_toggle("bar-mini", &ni::MINI, rglyph, rbtn, s.mini_open, S::MiniPlayer.get(lang)).on_press(|s: &mut State| s.toggle_mini_player()),
-        );
+        right = right.child(kit::quiet_toggle("bar-mini", &ni::MINI, rglyph, rbtn, s.mini_open, S::MiniPlayer.get(lang)).on_press(|s: &mut State| s.toggle_mini_player()));
     }
     right = right.offset(0.0, (1.0 - vis) * 8.0);
     if vis < 0.999 {
@@ -877,15 +795,7 @@ pub(super) fn volume_slider(s: &State, key: &'static str, w: f32) -> El {
         fill_el = fill_el.gcol(th::text());
     }
     let thumb_el = (!mobile || dragging).then(|| {
-        let mut t = el()
-            .key(format!("{key}-thumb"))
-            .absolute(thumb_x, thumb_y)
-            .w(thumb_d)
-            .h(thumb_d)
-            .radius(thumb_d * 0.5)
-            .fill(th::text())
-            .animated_changes()
-            .motion(vol_spring);
+        let mut t = el().key(format!("{key}-thumb")).absolute(thumb_x, thumb_y).w(thumb_d).h(thumb_d).radius(thumb_d * 0.5).fill(th::text()).animated_changes().motion(vol_spring);
         if !dragging {
             t = t.gop(0.0, 1.0);
         }
@@ -1009,8 +919,7 @@ pub(super) fn quality_btn_at(s: &State, key: &'static str, size: f32, rest: rune
 
 /// Whether My Wave (one of the Home arc wheel waves, not a standalone artist/track/collection wave) is playing.
 pub fn wave_playing(s: &State) -> bool {
-    s.current().is_some()
-        && matches!(&s.player.source, Source::Wave { preset, .. } if (!preset.contains(':') && preset != "collection") || s.wheel_wave(preset).is_some())
+    s.current().is_some() && matches!(&s.player.source, Source::Wave { preset, .. } if (!preset.contains(':') && preset != "collection") || s.wheel_wave(preset).is_some())
 }
 
 // ---- shared with the player page ----------------------------------------------------------------------
@@ -1054,17 +963,7 @@ pub fn seek_time_tip(s: &State, key: &'static str, bar_w: f32, top_y: f32) -> Op
             .h(ph + 7.0)
             .transition(Transition::none())
             .instant_changes()
-            .child(
-                row()
-                    .w(pw)
-                    .h(ph)
-                    .radius(12.0)
-                    .center()
-                    .fill(bg)
-                    .border(1.0, rim)
-                    .shadow(6.0, 16.0, sh_col)
-                    .child(label(txt, style, th::text())),
-            )
+            .child(row().w(pw).h(ph).radius(12.0).center().fill(bg).border(1.0, rim).shadow(6.0, 16.0, sh_col).child(label(txt, style, th::text())))
             .child(icon(&icons::TOOLTIP_DROPLET, 12.0).color(bg).absolute(tip_x, ph - 2.0)),
     )
 }
@@ -1105,16 +1004,8 @@ pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: 
     };
     let w = width.max(40.0);
     let tip = (a > 0.5).then(|| seek_time_tip(s, key, w, if h < 24.0 { -30.0 } else { -26.0 })).flatten();
-    let slot = el()
-        .key(key)
-        .role("slider")
-        .w_full()
-        .h(h)
-        .cursor(Cursor::Pointer)
-        .transition(Transition::none())
-        .on_drag(drag)
-        .on_pointer_move_local(on_move)
-        .on_hover_change(on_hover);
+    let slot =
+        el().key(key).role("slider").w_full().h(h).cursor(Cursor::Pointer).transition(Transition::none()).on_drag(drag).on_pointer_move_local(on_move).on_hover_change(on_hover);
     if !dock && s.settings.stage.waveform && fx::bars_ready() {
         let (pitch, bar) = if h < 24.0 { (5.0, 2.5) } else { (6.0, 3.0) };
         return slot
@@ -1124,11 +1015,7 @@ pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: 
     let frac = if s.player.dur_ms > 0 { (s.player.pos_ms as f32 / s.player.dur_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
     let buf_frac = if s.player.loading { 0.0 } else { s.player.buffered_frac.clamp(0.0, 1.0).max(frac) };
     let buf_w = (w * buf_frac).round();
-    let hover_w = if kit::is_mobile() && !s.scrubbing {
-        None
-    } else {
-        s.seek_hover.and_then(|(k, _, lx)| (k == key).then_some(lx.clamp(0.0, w).round()))
-    };
+    let hover_w = if kit::is_mobile() && !s.scrubbing { None } else { s.seek_hover.and_then(|(k, _, lx)| (k == key).then_some(lx.clamp(0.0, w).round())) };
     let mobile = kit::is_mobile();
     let band_h: f32 = if dock { 10.0 } else { 12.0 };
     let line_h: f32 = if dock {
@@ -1156,11 +1043,8 @@ pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: 
     let show_thumb = s.scrubbing || !mobile;
     let light = th::light();
     let fill_col = tint.unwrap_or_else(th::text).alpha(a);
-    let (glow_blur, glow_col) = if light {
-        (6.0, tint.unwrap_or_else(|| th::rgb(0x1c1c1b)).alpha(0.22 * a))
-    } else {
-        (11.0, tint.unwrap_or_else(|| th::rgb(0xffffff)).alpha(0.55 * a))
-    };
+    let (glow_blur, glow_col) =
+        if light { (6.0, tint.unwrap_or_else(|| th::rgb(0x1c1c1b)).alpha(0.22 * a)) } else { (11.0, tint.unwrap_or_else(|| th::rgb(0xffffff)).alpha(0.55 * a)) };
     let mut track = el()
         .key(format!("{key}-track"))
         .absolute(0.0, line_y)
@@ -1171,54 +1055,34 @@ pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: 
         .transition(Transition::none())
         // Full-hit-box hover wash driven by `slot.hov_group()` so hovering anywhere inside the
         // tall slider zone lights up the line, matching the tooltip's hit area.
-        .child(el().key(format!("{key}-hov")).absolute(0.0, 0.0).w_full().h_full().radius(line_r).fill(th::veil(if light { 0.09 } else { 0.11 } * a)).gop(0.0, 1.0).transition(Transition::none()));
+        .child(
+            el().key(format!("{key}-hov"))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .radius(line_r)
+                .fill(th::veil(if light { 0.09 } else { 0.11 } * a))
+                .gop(0.0, 1.0)
+                .transition(Transition::none()),
+        );
     if buf_w > 1.0 {
         track = track.child(
-            el().key(format!("{key}-buf"))
-                .absolute(0.0, 0.0)
-                .w(buf_w)
-                .h(line_h)
-                .radius(line_r)
-                .fill(th::veil(if light { 0.14 } else { 0.17 } * a))
-                .transition(Transition::none()),
+            el().key(format!("{key}-buf")).absolute(0.0, 0.0).w(buf_w).h(line_h).radius(line_r).fill(th::veil(if light { 0.14 } else { 0.17 } * a)).transition(Transition::none()),
         );
     }
     if let Some(hw) = hover_w
         && hw > 1.0
     {
-        track = track.child(
-            el().key(format!("{key}-preview"))
-                .absolute(0.0, 0.0)
-                .w(hw)
-                .h(line_h)
-                .radius(line_r)
-                .fill(fill_col.alpha(0.32 * a))
-                .transition(Transition::none()),
-        );
+        track = track.child(el().key(format!("{key}-preview")).absolute(0.0, 0.0).w(hw).h(line_h).radius(line_r).fill(fill_col.alpha(0.32 * a)).transition(Transition::none()));
     }
     track = track.child(el().key(format!("{key}-fill")).radius(line_r).fill(fill_col).shadow(0.0, glow_blur, glow_col).live_rect(live).transition(Transition::none()));
     slot.hov_group()
-        .child(
-            el().key(format!("{key}-band"))
-                .absolute(0.0, band_top)
-                .w(w)
-                .h(band_h)
-                .transition(Transition::none())
-                .child(track)
-                .children(show_thumb.then(|| {
-                    let th_el = el()
-                        .key(format!("{key}-thumb"))
-                        .radius(band_h * 0.5)
-                        .fill(fill_col)
-                        .shadow(0.0, glow_blur, glow_col)
-                        .live_rect(thumb_live)
-                        .transition(Transition::none());
-                    if s.scrubbing { th_el } else { th_el.gop(0.0, 1.0) }
-                })),
-        )
+        .child(el().key(format!("{key}-band")).absolute(0.0, band_top).w(w).h(band_h).transition(Transition::none()).child(track).children(show_thumb.then(|| {
+            let th_el = el().key(format!("{key}-thumb")).radius(band_h * 0.5).fill(fill_col).shadow(0.0, glow_blur, glow_col).live_rect(thumb_live).transition(Transition::none());
+            if s.scrubbing { th_el } else { th_el.gop(0.0, 1.0) }
+        })))
         .children(tip)
 }
-
 
 // ---- mobile navigation & floating mini-player bar ---------------------------------------------
 
@@ -1237,12 +1101,7 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
     let dy = (total_h + 12.0) * np_e;
     let here = s.page.rail();
 
-    let mut tabs = row()
-        .key("mobile-nav-row")
-        .w_full()
-        .h(kit::MOBILE_NAV_H)
-        .px(10.0)
-        .items_center();
+    let mut tabs = row().key("mobile-nav-row").w_full().h(kit::MOBILE_NAV_H).px(10.0).items_center();
 
     for (page, off, on_icon, name) in items {
         let on = !s.settings_open && here == page;
@@ -1353,23 +1212,9 @@ fn mobile_bar_skeleton(s: &State, w: f32, vis: f32, bottom: f32, dy: f32) -> El 
                         .child(el().w(104.0).h(9.0).radius(4.5).fill(bone_soft)),
                 )
                 .child(el().w(20.0).h(20.0).radius(10.0).fill(bone_soft))
-                .child(
-                    row()
-                        .w(40.0)
-                        .h(40.0)
-                        .radius(20.0)
-                        .center()
-                        .fill(th::veil(0.10 * vis))
-                        .child(kit::spin(icon(&icons::SPINNER, 18.0).color(th::text().alpha(0.90 * vis)))),
-                ),
+                .child(row().w(40.0).h(40.0).radius(20.0).center().fill(th::veil(0.10 * vis)).child(kit::spin(icon(&icons::SPINNER, 18.0).color(th::text().alpha(0.90 * vis))))),
         );
-    el().key("bar")
-        .pin(Some(0.0), None, Some(0.0), Some(bottom))
-        .h(kit::MOBILE_BAR_H)
-        .offset(0.0, dy)
-        .transition(Transition::none())
-        .instant_changes()
-        .child(card)
+    el().key("bar").pin(Some(0.0), None, Some(0.0), Some(bottom)).h(kit::MOBILE_BAR_H).offset(0.0, dy).transition(Transition::none()).instant_changes().child(card)
 }
 
 fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_tab: bool) -> El {
@@ -1405,11 +1250,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
         let card_vis = (vis * (1.0 - 0.58 * dist)).clamp(0.0, 1.0);
         let left_x = ((w - card_w) * 0.5 + slot_dx).round();
 
-        let cover_mark = if is_cur {
-            if in_np_tab { "np-mini-cov" } else { "bar-cover-mark" }
-        } else {
-            "mbar-side-cov"
-        };
+        let cover_mark = if is_cur { if in_np_tab { "np-mini-cov" } else { "bar-cover-mark" } } else { "mbar-side-cov" };
         let cov_r = (super::ds::dock_r() - (kit::MOBILE_BAR_H - cov_sz) * 0.5).max(8.0);
         let mut cover = kit::playing_cover(s, track, cov_sz, cov_r, cover_mark);
         if is_cur && !in_np_tab {
@@ -1436,11 +1277,8 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
             .child(info);
 
         if is_cur {
-            track_area = track_area
-                .role("button")
-                .label(if in_np_tab { S::BackToPlayer.get(lang) } else { S::NowPlaying.get(lang) })
-                .cursor(Cursor::Pointer)
-                .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+            track_area = track_area.role("button").label(if in_np_tab { S::BackToPlayer.get(lang) } else { S::NowPlaying.get(lang) }).cursor(Cursor::Pointer).on_drag(
+                move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
                     Phase::Down => {
                         d.data = 0.0;
                         s.mbar_swiping = false;
@@ -1503,42 +1341,23 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
                             }
                         }
                     }
-                });
+                },
+            );
         }
 
-        let mut content = row()
-            .key(format!("{key_pfx}-body-{idx}"))
-            .w_full()
-            .h_full()
-            .pl(9.0)
-            .pr(10.0)
-            .gap(10.0)
-            .items_center()
-            .child(track_area);
+        let mut content = row().key(format!("{key_pfx}-body-{idx}")).w_full().h_full().pl(9.0).pr(10.0).gap(10.0).items_center().child(track_area);
 
         if is_cur {
-            content = content
-                .child(kit::np_like_button(s, track, 42.0, 20.5))
-                .child(kit::bar_play_btn(s, 42.0, 19.0));
+            content = content.child(kit::np_like_button(s, track, 42.0, 20.5)).child(kit::bar_play_btn(s, 42.0, 19.0));
         } else {
             let liked = s.is_liked(&track.id);
             content = content
-                .child(
-                    row()
-                        .w(42.0)
-                        .h(42.0)
-                        .center()
-                        .child(icon(if liked { &ni::HEART_FILL } else { &ni::HEART }, 20.5).color(if liked { th::like_red().alpha(card_vis) } else { th::fade(th::text2(), card_vis) })),
-                )
-                .child(
-                    row()
-                        .w(42.0)
-                        .h(42.0)
-                        .radius(21.0)
-                        .center()
-                        .fill(th::veil(0.10 * card_vis))
-                        .child(icon(&ni::PLAY, 19.0).color(th::text().alpha(card_vis))),
-                );
+                .child(row().w(42.0).h(42.0).center().child(icon(if liked { &ni::HEART_FILL } else { &ni::HEART }, 20.5).color(if liked {
+                    th::like_red().alpha(card_vis)
+                } else {
+                    th::fade(th::text2(), card_vis)
+                })))
+                .child(row().w(42.0).h(42.0).radius(21.0).center().fill(th::veil(0.10 * card_vis)).child(icon(&ni::PLAY, 19.0).color(th::text().alpha(card_vis))));
         }
 
         let bar_r = super::ds::dock_r();
@@ -1553,28 +1372,12 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
             .h_full()
             .clip_rounded(bar_r)
             .transition(Transition::none())
-            .children(bar_tint.map(|tint| {
-                el().key(format!("{key_pfx}-tint-{idx}"))
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .fill(tint)
-                    .transition(Transition::none())
-            }));
+            .children(bar_tint.map(|tint| el().key(format!("{key_pfx}-tint-{idx}")).absolute(0.0, 0.0).w_full().h_full().fill(tint).transition(Transition::none())));
 
         if is_cur {
             let wall_live = s.update_dock_wall_live(card_w, kit::MOBILE_BAR_H, frac);
-            let wall_col = if light {
-                th::rgba(0x000000, 0.065 * card_vis)
-            } else {
-                th::rgba(0xffffff, 0.095 * card_vis)
-            };
-            inner = inner.child(
-                el().key(format!("{key_pfx}-prog-wall"))
-                    .fill(wall_col)
-                    .live_rect(wall_live)
-                    .transition(Transition::none()),
-            );
+            let wall_col = if light { th::rgba(0x000000, 0.065 * card_vis) } else { th::rgba(0xffffff, 0.095 * card_vis) };
+            inner = inner.child(el().key(format!("{key_pfx}-prog-wall")).fill(wall_col).live_rect(wall_live).transition(Transition::none()));
         }
         inner = inner.child(content);
 

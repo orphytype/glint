@@ -387,8 +387,7 @@ impl PlaylistTrack {
         if id.is_empty() {
             return false;
         }
-        id_base(&self.id) == id
-            || self.track.as_ref().is_some_and(|t| id_base(&t.id) == id || t.real_id.as_deref().is_some_and(|r| id_base(r) == id))
+        id_base(&self.id) == id || self.track.as_ref().is_some_and(|t| id_base(&t.id) == id || t.real_id.as_deref().is_some_and(|r| id_base(r) == id))
     }
 }
 

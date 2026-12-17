@@ -261,13 +261,7 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
             .radius(r)
             .child(cover_el)
             .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(th::rgba(0x000000, 0.22)).gop(0.0, 1.0))
-            .child(
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .radius(r)
-                    .border(1.0, if th::light() { th::rgba(0x000000, 0.09) } else { th::rgba(0xffffff, 0.11) }),
-            );
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, if th::light() { th::rgba(0x000000, 0.09) } else { th::rgba(0xffffff, 0.11) }));
         let name_style = TextStyle::new(if mobile { 13.0 } else { 13.5 }, 600.0).family(th::SANS).lh(18.0);
         let name_w = rune::text::measure(&title, &[], name_style, None).0.ceil();
         let name = title.clone();
@@ -293,20 +287,9 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
     let cover_el = if load_art { kit::cover(s, tpl, art_side, art_r) } else { kit::cover_placeholder(art_side, art_r) };
     let light = th::light();
 
-    let mut art = el()
-        .w(art_side)
-        .h(art_side)
-        .radius(art_r)
-        .continuous_corners()
-        .shadow(6.0, 18.0, th::rgba(0x000000, if light { 0.14 } else { 0.36 }))
-        .child(cover_el)
-        .child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(art_r)
-                .continuous_corners()
-                .border(1.0, if light { th::rgba(0x000000, 0.07) } else { th::rgba(0xffffff, 0.085) }),
+    let mut art =
+        el().w(art_side).h(art_side).radius(art_r).continuous_corners().shadow(6.0, 18.0, th::rgba(0x000000, if light { 0.14 } else { 0.36 })).child(cover_el).child(
+            el().absolute(0.0, 0.0).w_full().h_full().radius(art_r).continuous_corners().border(1.0, if light { th::rgba(0x000000, 0.07) } else { th::rgba(0xffffff, 0.085) }),
         );
 
     let mut ctx_menu: Option<CardMenu> = None;
@@ -316,14 +299,7 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
         if let Some(ov) = overlay {
             let own_playing = s.queue_from(&ov.page) && s.player.playing;
             let page_play = ov.page.clone();
-            ctx_menu = Some(CardMenu {
-                page: ov.page,
-                title: ov.title,
-                cover: ov.cover,
-                like_key: ov.like_key,
-                link: ov.link,
-                station: ov.station,
-            });
+            ctx_menu = Some(CardMenu { page: ov.page, title: ov.title, cover: ov.cover, like_key: ov.like_key, link: ov.link, station: ov.station });
             if let Some(play) = play {
                 let play_tip = if own_playing { S::Pause.get(lang) } else { S::Play.get(lang) };
                 let play_ic = if own_playing { &icons::PAUSE } else { &icons::PLAY };
@@ -493,9 +469,12 @@ pub(super) fn artist_card_lazy(s: &State, a: &Artist, size: f32, load_art: bool)
     let id = a.id.clone();
     let preview = Preview { title: a.name.clone(), cover: a.cover_template().map(str::to_owned), artists: Vec::new(), year: None };
     let text = CardText { by: S::Artist.get(s.lang).to_owned(), ..CardText::default() };
-    media_card(s, CardSpec { key: format!("ar-{}", a.id), tpl: a.cover_template(), title: a.name.clone(), text, size, round: true, load_art, overlay: None }, None, move |s: &mut State| {
-        s.go_preview(Page::Artist(id.clone()), &preview)
-    })
+    media_card(
+        s,
+        CardSpec { key: format!("ar-{}", a.id), tpl: a.cover_template(), title: a.name.clone(), text, size, round: true, load_art, overlay: None },
+        None,
+        move |s: &mut State| s.go_preview(Page::Artist(id.clone()), &preview),
+    )
 }
 
 pub(super) fn track_card_lazy(s: &State, t: &Track, size: f32, shelf: usize, load_art: bool) -> El {
@@ -582,11 +561,7 @@ impl State {
         };
         let start = if shuffle {
             let good: Vec<usize> = tracks.iter().enumerate().filter(|(_, t)| !self.is_disliked(&t.id)).map(|(i, _)| i).collect();
-            if !good.is_empty() {
-                good[(self.now.to_bits() as usize) % good.len()]
-            } else {
-                (self.now.to_bits() as usize) % tracks.len()
-            }
+            if !good.is_empty() { good[(self.now.to_bits() as usize) % good.len()] } else { (self.now.to_bits() as usize) % tracks.len() }
         } else {
             0
         };
@@ -649,25 +624,20 @@ pub(super) fn track_list(key: &'static str, n: usize, src: ListSrc) -> El {
 pub(super) fn track_list_with_header(key: &'static str, n: usize, src: ListSrc, lang: Option<crate::i18n::Lang>) -> El {
     let under = kit::under();
     let vlist = col()
-            .key(key)
-            .no_scroll_anchor()
-            .motion(rune::Spring::NONE)
-            .growth(GrowthSpec::default())
-            .virtual_rows(
-                n,
-                kit::row_h(),
-                move |s: &State, i: usize| Cow::Owned(s.list_id(src, i)),
-                move |s: &State, i: usize| {
-                    s.with_list_track(src, i, |t| kit::built_under(under, || kit::track_row_lazy(s, t, i + 1, src, true)))
-                        .unwrap_or_else(|| el().h(kit::row_h()))
-                },
-            )
-            .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range));
-    let body = if let Some(l) = lang.filter(|_| !kit::is_mobile() && src != ListSrc::Queue) {
-        col().w_full().child(kit::track_list_header(l)).child(vlist)
-    } else {
-        vlist
-    };
+        .key(key)
+        .no_scroll_anchor()
+        .motion(rune::Spring::NONE)
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            n,
+            kit::row_h(),
+            move |s: &State, i: usize| Cow::Owned(s.list_id(src, i)),
+            move |s: &State, i: usize| {
+                s.with_list_track(src, i, |t| kit::built_under(under, || kit::track_row_lazy(s, t, i + 1, src, true))).unwrap_or_else(|| el().h(kit::row_h()))
+            },
+        )
+        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range));
+    let body = if let Some(l) = lang.filter(|_| !kit::is_mobile() && src != ListSrc::Queue) { col().w_full().child(kit::track_list_header(l)).child(vlist) } else { vlist };
     kit::bleed(body)
 }
 

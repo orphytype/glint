@@ -123,11 +123,7 @@ impl StreamQuality {
 #[cfg(feature = "tooling")]
 pub fn fixture_max_quality(track: &Track) -> StreamQuality {
     let h = track.id.bytes().fold(2166136261u32, |a, b| (a ^ u32::from(b)).wrapping_mul(16777619));
-    if h % 3 != 0 {
-        StreamQuality { codec: AudioCodec::Flac, bitrate_kbps: 840 + (h % 180) }
-    } else {
-        StreamQuality { codec: AudioCodec::Mp3, bitrate_kbps: 320 }
-    }
+    if h % 3 != 0 { StreamQuality { codec: AudioCodec::Flac, bitrate_kbps: 840 + (h % 180) } } else { StreamQuality { codec: AudioCodec::Mp3, bitrate_kbps: 320 } }
 }
 
 #[cfg(feature = "tooling")]
@@ -188,9 +184,7 @@ impl StreamSource {
     async fn open(&mut self, client: &Client, from: u64, refresh_url: bool) -> Result<ym_api::AudioResponse> {
         match self {
             StreamSource::Yandex { track_id, quality, info } => {
-                if refresh_url
-                    && let Ok(fresh) = client.stream(track_id, *quality).await
-                {
+                if refresh_url && let Ok(fresh) = client.stream(track_id, *quality).await {
                     *info = fresh;
                 }
                 match client.open_audio(info, from).await {
@@ -209,11 +203,7 @@ impl StreamSource {
 
 /// Opens a progressive on-disk stream, pulls the first ~32 KiB so the codec and bitrate can be
 /// identified right away, and spawns a background tokio task to transfer the rest while playing.
-async fn start_progressive_stream(
-    client: Client,
-    mut source: StreamSource,
-    mut resp: ym_api::AudioResponse,
-) -> Result<(ym_audio::AudioData, u64, Vec<u8>)> {
+async fn start_progressive_stream(client: Client, mut source: StreamSource, mut resp: ym_api::AudioResponse) -> Result<(ym_audio::AudioData, u64, Vec<u8>)> {
     let total_hint = resp.total_len;
     let (handle, writer) = ym_audio::StreamBuf::create(total_hint, resp.accepts_ranges).map_err(|e| ym_api::Error::Api(e.to_string()))?;
     let mut head = Vec::with_capacity(4096);
@@ -903,10 +893,7 @@ impl Backend {
                     && !rs.tracks.is_empty()
                 {
                     crate::diag_log::event("wave", &format!("session_new ok={}", rs.tracks.len()));
-                    return Ok(WaveBatch {
-                        session: (!rs.id.is_empty()).then_some(rs.id),
-                        batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks },
-                    });
+                    return Ok(WaveBatch { session: (!rs.id.is_empty()).then_some(rs.id), batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks } });
                 }
 
                 if let Some(k) = knobs {
@@ -1139,10 +1126,7 @@ impl Backend {
                 }
                 if let Some(replacement) = replacement {
                     let fetched = if local.is_some() {
-                        tokio::time::timeout(std::time::Duration::from_secs(4), c.fetch_fkcensor_audio_to_file(&replacement.url, tmp_path))
-                            .await
-                            .ok()
-                            .and_then(Result::ok)
+                        tokio::time::timeout(std::time::Duration::from_secs(4), c.fetch_fkcensor_audio_to_file(&replacement.url, tmp_path)).await.ok().and_then(Result::ok)
                     } else {
                         c.fetch_fkcensor_audio_to_file(&replacement.url, tmp_path).await.ok()
                     };

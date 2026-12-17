@@ -196,10 +196,7 @@ impl State {
             Load::Ready(h) => h.clone(),
             _ => Vec::new(),
         };
-        self.store.save_snapshot(
-            "home.json",
-            HomeSnapshot { account: self.account.clone(), avatar: self.avatar.clone(), home, wheel: self.wheel_waves.clone() },
-        );
+        self.store.save_snapshot("home.json", HomeSnapshot { account: self.account.clone(), avatar: self.avatar.clone(), home, wheel: self.wheel_waves.clone() });
     }
 
     /// Saves liked tracks, playlists, albums, and artists for the next launch.

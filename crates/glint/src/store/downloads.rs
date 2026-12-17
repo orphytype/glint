@@ -55,12 +55,7 @@ impl DownloadStore {
                 }
             }
         }
-        Ok(Self {
-            dir,
-            write: Arc::new(Mutex::new(())),
-            audio_files: Arc::new(RwLock::new(files)),
-            art_files: Arc::new(RwLock::new(arts)),
-        })
+        Ok(Self { dir, write: Arc::new(Mutex::new(())), audio_files: Arc::new(RwLock::new(files)), art_files: Arc::new(RwLock::new(arts)) })
     }
 
     /// Allocates a unique temporary file path inside the download directory so finished tracks can

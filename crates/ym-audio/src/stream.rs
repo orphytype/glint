@@ -351,14 +351,7 @@ pub(crate) struct StreamReader {
 impl StreamReader {
     pub fn new(handle: Arc<StreamHandle>) -> Self {
         let buf = handle.buf.clone();
-        StreamReader {
-            _keep: handle,
-            buf,
-            pos: 0,
-            cache: vec![0u8; READER_CACHE_BYTES],
-            cache_start: 0,
-            cache_len: 0,
-        }
+        StreamReader { _keep: handle, buf, pos: 0, cache: vec![0u8; READER_CACHE_BYTES], cache_start: 0, cache_len: 0 }
     }
 
     fn wait_available(&self, offset: u64) -> io::Result<u64> {

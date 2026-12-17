@@ -13,10 +13,7 @@ use crate::ui::{
 };
 
 fn modal_desc(text: impl Into<String>) -> El {
-    label(text.into(), TextStyle::new(13.5, 430.0).family(th::SANS).lh(19.0), th::text2())
-        .wrap()
-        .w_full()
-        .align(Align::Center)
+    label(text.into(), TextStyle::new(13.5, 430.0).family(th::SANS).lh(19.0), th::text2()).wrap().w_full().align(Align::Center)
 }
 
 pub fn download_confirm(s: &State, w: f32, _h: f32) -> El {
@@ -25,18 +22,10 @@ pub fn download_confirm(s: &State, w: f32, _h: f32) -> El {
     let total_secs: u64 = tracks.iter().map(|t| t.duration_ms.unwrap_or(195_000) / 1000).sum();
     let lang = s.lang;
 
-    let summary_text = if total_secs > 0 {
-        format!("{} · {}", lang.tracks(count), lang.duration(total_secs))
-    } else {
-        lang.tracks(count)
-    };
+    let summary_text = if total_secs > 0 { format!("{} · {}", lang.tracks(count), lang.duration(total_secs)) } else { lang.tracks(count) };
     let summary = modal_desc(summary_text);
 
-    let quality_section = col()
-        .key("download-quality-section")
-        .w_full()
-        .gap(6.0)
-        .child(download_quality_choice(s, total_secs));
+    let quality_section = col().key("download-quality-section").w_full().gap(6.0).child(download_quality_choice(s, total_secs));
 
     kit::dialog_head(
         "download-confirm",
@@ -55,15 +44,10 @@ pub fn download_confirm(s: &State, w: f32, _h: f32) -> El {
 /// Quality for this batch only. Minimalist list matching the playback quality popover.
 fn download_quality_choice(s: &State, total_secs: u64) -> El {
     let lang = s.lang;
-    let mut choice = col()
-        .key("download-quality")
-        .w_full()
-        .gap(4.0);
-    for (quality, desc, kbps) in [
-        (QualityPref::Saver, S::QualitySaverDesc, 64_u64),
-        (QualityPref::Balanced, S::QualityBalancedDesc, 192_u64),
-        (QualityPref::Best, S::QualityBestDesc, 680_u64),
-    ] {
+    let mut choice = col().key("download-quality").w_full().gap(4.0);
+    for (quality, desc, kbps) in
+        [(QualityPref::Saver, S::QualitySaverDesc, 64_u64), (QualityPref::Balanced, S::QualityBalancedDesc, 192_u64), (QualityPref::Best, S::QualityBestDesc, 680_u64)]
+    {
         let on = s.download_quality == quality;
         let title = np_icons::quality_label(quality).get(lang);
         let approx_bytes = total_secs.saturating_mul(kbps * 1000 / 8);
@@ -136,11 +120,7 @@ pub fn name_dialog(s: &State, w: f32) -> El {
     let creating = matches!(s.name_dialog, Some(crate::playlists::NamePurpose::Create { .. }));
     let (title, action) = if creating { (S::NewPlaylist, S::Create) } else { (S::RenamePlaylist, S::Save) };
     let p = s.pal();
-    let input_style = if kit::is_mobile() {
-        TextStyle::new(16.0, 480.0).family(th::SANS).lh(22.0)
-    } else {
-        th::BODY
-    };
+    let input_style = if kit::is_mobile() { TextStyle::new(16.0, 480.0).family(th::SANS).lh(22.0) } else { th::BODY };
     let field = rune::text_input(&s.name_edit, input_style)
         .key("name-field")
         .single_line()

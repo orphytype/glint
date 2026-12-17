@@ -19,16 +19,19 @@ use crate::i18n::S;
 use crate::theme::{self as th, Pal};
 
 pub use controls::{
-    BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_fill, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small, btn_small_disabled, button_bone, button_width,
-    ctl_radius, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn, np_play_btn_quiet, quiet_btn, quiet_off, quiet_toggle, search_clear,
-    search_field, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
+    BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_fill, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small, btn_small_disabled, button_bone,
+    button_width, ctl_radius, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn, np_play_btn_quiet, quiet_btn,
+    quiet_off, quiet_toggle, search_clear, search_field, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
 };
 pub use marquee::{marquee, marquee_hover, marquee_on};
 pub use media::{
-    artist_line_width, artists_row_in_width, cover, cover_border, cover_placeholder, cover_rect_lg, cover_sm, cover_tile, picture_url, playing_cover, playing_cover_lg, roll,
-    plus_avatar_ring, progress_ring, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_card_alpha, wave_glyph, wheel_art,
+    artist_line_width, artists_row_in_width, cover, cover_border, cover_placeholder, cover_rect_lg, cover_sm, cover_tile, picture_url, playing_cover, playing_cover_lg,
+    plus_avatar_ring, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_card_alpha, wave_glyph, wheel_art,
 };
-pub use rows::{ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, row_h, track_bones, track_fields, track_list_header, track_row, track_row_lazy};
+pub use rows::{
+    ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, row_h, track_bones, track_fields,
+    track_list_header, track_row, track_row_lazy,
+};
 
 pub const TITLE_H: f32 = 52.0;
 #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -65,12 +68,7 @@ struct LayoutEnv {
     menu_w: f32,
 }
 
-static ENV: Mutex<LayoutEnv> = Mutex::new(LayoutEnv {
-    safe_area: [0.0; 4],
-    keyboard_inset: 0.0,
-    chrome_insets: [0.0; 2],
-    menu_w: 0.0,
-});
+static ENV: Mutex<LayoutEnv> = Mutex::new(LayoutEnv { safe_area: [0.0; 4], keyboard_inset: 0.0, chrome_insets: [0.0; 2], menu_w: 0.0 });
 
 /// Resets the adaptive menu width accumulator before building a dropdown/popover's entries.
 pub fn begin_menu_measure() {
@@ -198,11 +196,7 @@ pub trait Hover {
 
 impl Hover for El {
     fn hov(self, c: Color) -> El {
-        if is_mobile() {
-            self
-        } else {
-            self.hover(if under() { c.alpha(0.001) } else { c })
-        }
+        if is_mobile() { self } else { self.hover(if under() { c.alpha(0.001) } else { c }) }
     }
 
     fn hov_group(self) -> El {
@@ -334,22 +328,9 @@ pub fn frost(radius: f32, skin: f32) -> [El; 2] {
     let blur_layer = if fx::glass_enabled() {
         glass_alpha(Glass::Menu, radius, skin)
     } else {
-        el().absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .radius(radius)
-            .continuous_corners()
-            .fill(th::menu_fill(skin))
-            .transition(Transition::none())
+        el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::menu_fill(skin)).transition(Transition::none())
     };
-    let rim_layer = el()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .radius(radius)
-        .continuous_corners()
-        .border(1.0, th::menu_border(skin))
-        .transition(Transition::none());
+    let rim_layer = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, th::menu_border(skin)).transition(Transition::none());
     [blur_layer, rim_layer]
 }
 
@@ -398,18 +379,8 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
     };
     let title_style = TextStyle::new(if mobile { 17.5 } else { 17.0 }, 620.0).family(th::SANS).tracking(-0.25).lh(22.5);
     let head = match badge {
-        Some(b) => col()
-            .w_full()
-            .px(6.0)
-            .gap(6.0)
-            .items_center()
-            .child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center))
-            .child(b),
-        None => row()
-            .w_full()
-            .px(6.0)
-            .justify_center()
-            .child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)),
+        Some(b) => col().w_full().px(6.0).gap(6.0).items_center().child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)).child(b),
+        None => row().w_full().px(6.0).justify_center().child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)),
     };
     let card_r = 28.0;
     let card_tr = Transition::asymmetric(
@@ -419,16 +390,7 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
     .springs(th::RISE);
     let kb = if mobile { keyboard_inset() } else { 0.0 };
     let card = crate::ui::ds::sheet_surface(
-        col()
-            .key(format!("{key}-card"))
-            .role("dialog")
-            .label(title.to_owned())
-            .w(width)
-            .px(18.0)
-            .pt(24.0)
-            .pb(18.0)
-            .gap(16.0)
-            .offset(0.0, -(kb * 0.45)),
+        col().key(format!("{key}-card")).role("dialog").label(title.to_owned()).w(width).px(18.0).pt(24.0).pb(18.0).gap(16.0).offset(0.0, -(kb * 0.45)),
         card_r,
         1.0,
     )
@@ -445,34 +407,21 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
         .w_full()
         .h_full()
         .transition(Transition::none())
-        .child(
-            el().key(format!("{key}-scrim"))
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .fill(th::scrim(1.0))
-                .transition(scrim_tr),
-        )
-        .child(
-            el().key(format!("{key}-center"))
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .center()
-                .transition(Transition::none())
-                .on_press(dismiss)
-                .child(card),
-        )
+        .child(el().key(format!("{key}-scrim")).absolute(0.0, 0.0).w_full().h_full().fill(th::scrim(1.0)).transition(scrim_tr))
+        .child(el().key(format!("{key}-center")).absolute(0.0, 0.0).w_full().h_full().center().transition(Transition::none()).on_press(dismiss).child(card))
 }
 
 pub fn heading(key: impl Into<String>, title: &str, more: Option<El>) -> El {
     let key: String = key.into();
-    let style = if is_mobile() {
-        TextStyle::new(17.5, 660.0).family(th::SANS).tracking(-0.2).lh(22.0)
-    } else {
-        th::SECTION
-    };
-    let mut r = row().key(key).w_full().h(if is_mobile() { 32.0 } else { 36.0 }).items_center().gap(10.0).child(label(title.to_owned(), style, th::text()).truncate().min_w(0.0)).child(el().grow(1.0));
+    let style = if is_mobile() { TextStyle::new(17.5, 660.0).family(th::SANS).tracking(-0.2).lh(22.0) } else { th::SECTION };
+    let mut r = row()
+        .key(key)
+        .w_full()
+        .h(if is_mobile() { 32.0 } else { 36.0 })
+        .items_center()
+        .gap(10.0)
+        .child(label(title.to_owned(), style, th::text()).truncate().min_w(0.0))
+        .child(el().grow(1.0));
     if let Some(m) = more {
         r = r.child(m);
     }
@@ -505,28 +454,22 @@ fn page_shell(key: impl Into<String>, body: El, top_pad: f32, clamp_overscroll: 
     let watch_key = key.clone();
     crate::app::set_page_key(&key);
     let mobile = is_mobile();
-    let mut sc = col()
-        .key(key)
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .scroll(ScrollSpec { stick_bottom: false });
+    let mut sc = col().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).scroll(ScrollSpec { stick_bottom: false });
     if clamp_overscroll {
         sc = sc.overscroll_behavior_y(rune::OverscrollBehavior::None);
     }
-    sc
-        .on_wheel(move |s: &mut State, _e: rune::WheelEvent, _tx: &mut Tx| {
-            // RUNE scrolls this container itself. A wheel takes priority over a pending restore.
-            s.scroll_restore = None;
-            false
-        })
-        .on_scroll_offset(move |p: rune::ScrollPos| crate::app::report_scroll(&watch_key, p))
-        .transition(Transition::none())
-        .child(
-            row()
-                .w_full()
-                .justify_center()
-                .transition(Transition::none())
-                .child(body.w_full().max_w(PAGE_MAX).px(page_pad()).pt(top_pad).pb(foot_room()).gap(if mobile { 24.0 } else { 32.0 })),
-        )
+    sc.on_wheel(move |s: &mut State, _e: rune::WheelEvent, _tx: &mut Tx| {
+        // RUNE scrolls this container itself. A wheel takes priority over a pending restore.
+        s.scroll_restore = None;
+        false
+    })
+    .on_scroll_offset(move |p: rune::ScrollPos| crate::app::report_scroll(&watch_key, p))
+    .transition(Transition::none())
+    .child(row().w_full().justify_center().transition(Transition::none()).child(body.w_full().max_w(PAGE_MAX).px(page_pad()).pt(top_pad).pb(foot_room()).gap(if mobile {
+        24.0
+    } else {
+        32.0
+    })))
 }
 
 const SCROLLBAR_HIT_W: f32 = 14.0;
@@ -707,23 +650,17 @@ pub fn list_state<T>(l: &Load<T>, s: &State) -> Option<El> {
             let sub_style = TextStyle::new(14.0, 440.0).family(th::SANS).lh(20.5);
 
             Some(
-                row()
-                    .w_full()
-                    .pt(if mobile { 84.0 } else { 128.0 })
-                    .pb(64.0)
-                    .px(if mobile { 20.0 } else { 32.0 })
-                    .justify_center()
-                    .child(
-                        col()
-                            .w_full()
-                            .max_w(420.0)
-                            .gap(12.0)
-                            .items_center()
-                            .child(status)
-                            .child(label(title, title_style, th::text()).wrap().w_full().align(Align::Center))
-                            .child(label(subtitle, sub_style, th::text2()).wrap().w_full().max_w(340.0).align(Align::Center))
-                            .child(actions),
-                    ),
+                row().w_full().pt(if mobile { 84.0 } else { 128.0 }).pb(64.0).px(if mobile { 20.0 } else { 32.0 }).justify_center().child(
+                    col()
+                        .w_full()
+                        .max_w(420.0)
+                        .gap(12.0)
+                        .items_center()
+                        .child(status)
+                        .child(label(title, title_style, th::text()).wrap().w_full().align(Align::Center))
+                        .child(label(subtitle, sub_style, th::text2()).wrap().w_full().max_w(340.0).align(Align::Center))
+                        .child(actions),
+                ),
             )
         }
         Load::Idle | Load::Loading | Load::Ready(_) => None,

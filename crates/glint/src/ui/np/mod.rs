@@ -60,10 +60,13 @@ fn classic_controls_h(s: &State, h: f32) -> f32 {
     let tight = h < 660.0;
     let mut v = (if tight { 12.0 } else { 16.0 })
         + 56.0
-        + if tight { 8.0 } else { 10.0 } + 22.0
+        + if tight { 8.0 } else { 10.0 }
+        + 22.0
         + 18.0
-        + if tight { 10.0 } else { 14.0 } + if tight { 50.0 } else { 54.0 }
-        + if tight { 10.0 } else { 14.0 } + 34.0;
+        + if tight { 10.0 } else { 14.0 }
+        + if tight { 50.0 } else { 54.0 }
+        + if tight { 10.0 } else { 14.0 }
+        + 34.0;
     if classic_has_wave(s, h) {
         v += 12.0 + 58.0;
     }
@@ -72,13 +75,7 @@ fn classic_controls_h(s: &State, h: f32) -> f32 {
 
 fn classic_rest(s: &State, h: f32) -> f32 {
     if kit::is_mobile() {
-        return classic_controls_h(s, h)
-            + MOBILE_WAVE_GAP
-            + MOBILE_WAVE_H
-            + MOBILE_UTIL_H
-            + MOBILE_WAVE_BOTTOM_GAP
-            + 40.0
-            + 8.0;
+        return classic_controls_h(s, h) + MOBILE_WAVE_GAP + MOBILE_WAVE_H + MOBILE_UTIL_H + MOBILE_WAVE_BOTTOM_GAP + 40.0 + 8.0;
     }
     let pill = if s.playing_from.is_some() { if h < 660.0 { 40.0 } else { 42.0 } } else { 0.0 };
     classic_controls_h(s, h) + pill
@@ -125,7 +122,13 @@ fn classic_cover_max(shape: Layout) -> f32 {
 pub fn cover_side(s: &State, w: f32, h: f32) -> f32 {
     let shape = layout(s, h);
     let safe_v = kit::safe_top() + kit::safe_bottom();
-    let pad = if kit::is_mobile() { 20.0 } else if w < 760.0 { 16.0 } else { PAGE_PAD };
+    let pad = if kit::is_mobile() {
+        20.0
+    } else if w < 760.0 {
+        16.0
+    } else {
+        PAGE_PAD
+    };
     let avail_h = (h - safe_v).max(320.0);
     if !s.settings.stage.card {
         let rest = classic_rest(s, avail_h);
@@ -153,11 +156,7 @@ pub fn columns(s: &State, w: f32, h: f32, panel: bool) -> (f32, f32, f32, f32) {
         let full_col = (w - 2.0 * mpad).max(240.0);
         let min_col = CLASSIC_CONTROLS_W.min(full_col);
         if !panel {
-            let side = if kit::is_mobile() {
-                full_col.min(CLASSIC_CONTROLS_MAX).round()
-            } else {
-                cov.max(min_col).min(full_col).round()
-            };
+            let side = if kit::is_mobile() { full_col.min(CLASSIC_CONTROLS_MAX).round() } else { cov.max(min_col).min(full_col).round() };
             return (((w - side) * 0.5).round(), side, w, 0.0);
         }
         let gap = (w * 0.042).clamp(24.0, 56.0);
@@ -250,7 +249,14 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     let (cover_h, top) = if card_style {
         let inner_close = x < 72.0 || tight_h;
         let lower_h = if tight_h { CARD_LOWER_TIGHT } else { CARD_LOWER };
-        let min_top = safe_t + if kit::is_mobile() { 22.0 } else if inner_close { 18.0 } else { TITLE_H * 0.65 };
+        let min_top = safe_t
+            + if kit::is_mobile() {
+                22.0
+            } else if inner_close {
+                18.0
+            } else {
+                TITLE_H * 0.65
+            };
         let min_bot = safe_b + if tight_h { 18.0 } else { 28.0 };
         let max_card_h = (h - min_top - min_bot).max(lower_h + 148.0);
         let ch = (max_card_h - lower_h).clamp(148.0, side).round();
@@ -299,11 +305,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             );
         }
         if curtain > 0.01 {
-            let (focus_x, focus_y) = if mobile {
-                (0.5, 0.36)
-            } else {
-                ((x + side * 0.5) / w.max(1.0), (top + cover_h * 0.5) / h.max(1.0))
-            };
+            let (focus_x, focus_y) = if mobile { (0.5, 0.36) } else { ((x + side * 0.5) / w.max(1.0), (top + cover_h * 0.5) / h.max(1.0)) };
             let stage = el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::STAGE).fx_data([
                 curtain,
                 17.3 + 100.0 * side.round(),
@@ -321,9 +323,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             .child(el().key("np-stage-dim").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::rgba(0x000000, dim * 0.85 * curtain)));
     } else if let Some(stage_px) = State::cover_key(t.cover_template()).and_then(|k| s.art.soft_stage(&k, th::canvas(), light)) {
         // Static pre-blended backdrop quad when background effects are off: zero shader work at rest.
-        root = root.child(
-            el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(curtain).pixels_fit(&stage_px, rune::SurfaceFit::Fill),
-        );
+        root = root.child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(curtain).pixels_fit(&stage_px, rune::SurfaceFit::Fill));
     } else {
         root = root.child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::bg().alpha(curtain)));
     }
@@ -380,42 +380,38 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         } else {
             el().key("np-cover-gap").w(cover_h).h(cover_h)
         };
-        let source_pill = (!mobile).then(|| {
-            s.playing_from.as_ref().map(|from| {
-                let src_text = from.line_for_track(lang, Some(t));
-                let src_style = TextStyle::new(12.5, 560.0).family(th::SANS).lh(16.0);
-                let glyph = kit::source_glyph(from, th::fade(th::text2(), c_body), 13.5);
-                let mut pill = row()
-                    .key("np-source")
-                    .h(30.0)
-                    .pl(10.0)
-                    .pr(12.0)
-                    .gap(6.0)
-                    .radius(15.0)
-                    .items_center()
-                    // Slightly narrower than the cover, whatever the text length.
-                    .max_w((cover_h - 12.0).max(120.0))
-                    .transition(Transition::none())
-                    .child(kit::glass_alpha(Glass::Chip, 15.0, c_body))
-                    .child(glyph)
-                    .child(label(src_text.clone(), src_style, th::text().alpha(0.92 * c_body)).truncate().min_w(0.0));
-                if let Some(target) = from.page.clone()
-                    && front
-                {
-                    pill = pill
-                        .role("link")
-                        .label(src_text)
-                        .cursor(Cursor::Pointer)
-                        .hov(th::glass_hover())
-                        .glow_press(15.0)
-                        .on_press(move |s: &mut State| {
+        let source_pill = (!mobile)
+            .then(|| {
+                s.playing_from.as_ref().map(|from| {
+                    let src_text = from.line_for_track(lang, Some(t));
+                    let src_style = TextStyle::new(12.5, 560.0).family(th::SANS).lh(16.0);
+                    let glyph = kit::source_glyph(from, th::fade(th::text2(), c_body), 13.5);
+                    let mut pill = row()
+                        .key("np-source")
+                        .h(30.0)
+                        .pl(10.0)
+                        .pr(12.0)
+                        .gap(6.0)
+                        .radius(15.0)
+                        .items_center()
+                        // Slightly narrower than the cover, whatever the text length.
+                        .max_w((cover_h - 12.0).max(120.0))
+                        .transition(Transition::none())
+                        .child(kit::glass_alpha(Glass::Chip, 15.0, c_body))
+                        .child(glyph)
+                        .child(label(src_text.clone(), src_style, th::text().alpha(0.92 * c_body)).truncate().min_w(0.0));
+                    if let Some(target) = from.page.clone()
+                        && front
+                    {
+                        pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(15.0).on_press(move |s: &mut State| {
                             s.set_np(false);
                             s.go(target.clone());
                         });
-                }
-                pill
+                    }
+                    pill
+                })
             })
-        }).flatten();
+            .flatten();
         let small_btn = if mobile { 38.0 } else { 36.0 };
         let small_glyph = if mobile { 20.0 } else { 19.0 };
         let info = if mobile {
@@ -430,13 +426,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .child(kit::roll("np-title", &full_title, kit::track_title(s, t, "np-title-link", title_style, text_w)))
                 .child(kit::roll("np-artist", &t.artists_line(), artist_line));
             let circle_bg = th::veil(if light { 0.08 } else { 0.12 });
-            let like_circle = row()
-                .w(36.0)
-                .h(36.0)
-                .radius(18.0)
-                .center()
-                .fill(circle_bg)
-                .child(kit::np_like_button(s, t, 36.0, 20.0));
+            let like_circle = row().w(36.0).h(36.0).radius(18.0).center().fill(circle_bg).child(kit::np_like_button(s, t, 36.0, 20.0));
             let more_circle = row()
                 .key("np-more")
                 .role("button")
@@ -452,40 +442,36 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .glow_press(18.0)
                 .on_press(|s: &mut State| s.open_player_menu(rune::PopupAnchor::Key("np-more".into())))
                 .child(icon(&icons::MORE_VERT, 18.5).color(th::text().alpha(0.92)));
-            let actions = row()
-                .gap(8.0)
-                .items_center()
-                .child(like_circle)
-                .child(more_circle);
-            row()
-                .key("np-info")
-                .w(ctl)
-                .gap(10.0)
-                .items_center()
-                .child(text_col)
-                .child(actions)
+            let actions = row().gap(8.0).items_center().child(like_circle).child(more_circle);
+            row().key("np-info").w(ctl).gap(10.0).items_center().child(text_col).child(actions)
         } else {
-            let mine = row()
-                .gap(4.0)
-                .items_center()
-                .child(kit::np_like_button(s, t, small_btn, small_glyph))
-                .child(
-                    kit::quiet_btn("np-more", &icons::MORE_VERT, small_glyph, small_btn, th::text3(), S::More.get(lang))
-                        .on_press(|s: &mut State| s.open_player_menu(rune::PopupAnchor::Key("np-more".into()))),
-                );
+            let mine = row().gap(4.0).items_center().child(kit::np_like_button(s, t, small_btn, small_glyph)).child(
+                kit::quiet_btn("np-more", &icons::MORE_VERT, small_glyph, small_btn, th::text3(), S::More.get(lang))
+                    .on_press(|s: &mut State| s.open_player_menu(rune::PopupAnchor::Key("np-more".into()))),
+            );
             let head = row()
                 .w(ctl)
                 .h(34.0)
                 .gap(8.0)
                 .items_center()
-                .child(col().grow(1.0).min_w(0.0).child(kit::roll("np-title", &full_title, kit::track_title(s, t, "np-title-link", th::H2, (ctl - 2.0 * small_btn - 12.0).max(80.0)))))
+                .child(col().grow(1.0).min_w(0.0).child(kit::roll(
+                    "np-title",
+                    &full_title,
+                    kit::track_title(s, t, "np-title-link", th::H2, (ctl - 2.0 * small_btn - 12.0).max(80.0)),
+                )))
                 .child(mine);
             let artist = kit::artist_line_width(s, t, th::BODY, true, "np-art", ctl);
             col().key("np-info").w(ctl).gap(2.0).child(head).child(kit::roll("np-artist", &t.artists_line(), artist))
         };
         let seek_bar = row()
             .w(ctl)
-            .mt(if mobile { 14.0 } else if tight_h { 8.0 } else { 10.0 })
+            .mt(if mobile {
+                14.0
+            } else if tight_h {
+                8.0
+            } else {
+                10.0
+            })
             .instant_changes()
             .child(dock::seek_bars_tinted(s, "seek", seed, ctl, 22.0, false, 1.0, Some(bar_accent(s))));
         let times = if mobile {
@@ -507,7 +493,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .child(row().grow(1.0).h_full())
                 .child(label("-0:00", th::MONO, th::text3()).live_text(&s.lives.remaining).w(52.0).align(Align::End))
         };
-        let play_btn = if mobile { 60.0 } else if tight_h { 50.0 } else { 54.0 };
+        let play_btn = if mobile {
+            60.0
+        } else if tight_h {
+            50.0
+        } else {
+            54.0
+        };
         let play_glyph = if mobile || tight_h { 30.0 } else { 32.0 };
         let skip_btn = if mobile { 46.0 } else { 42.0 };
         let skip_glyph = if mobile { 28.0 } else { 24.0 };
@@ -519,7 +511,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let transport = row()
             .w(ctl)
             .h(play_btn)
-            .mt(if mobile { 20.0 } else if tight_h { 10.0 } else { 14.0 })
+            .mt(if mobile {
+                20.0
+            } else if tight_h {
+                10.0
+            } else {
+                14.0
+            })
             .items_center()
             .justify_between()
             .child(kit::quiet_toggle("np-shuffle", &np_icons::SHUFFLE, small_glyph, small_btn, s.player.shuffle, S::Shuffle.get(lang)).on_press(|s: &mut State| s.toggle_shuffle()))
@@ -531,11 +529,19 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                     .child(center_play)
                     .child(kit::skip_btn(s, true, "np-next", &np_icons::NEXT, skip_glyph, skip_btn, th::text())),
             )
-            .child(kit::quiet_toggle("np-repeat", repeat_icon, small_glyph, small_btn, s.player.repeat != Repeat::Off, S::Repeat.get(lang)).on_press(|s: &mut State| s.cycle_repeat()));
+            .child(
+                kit::quiet_toggle("np-repeat", repeat_icon, small_glyph, small_btn, s.player.repeat != Repeat::Off, S::Repeat.get(lang)).on_press(|s: &mut State| s.cycle_repeat()),
+            );
         let mut controls = col()
             .key("np-controls")
             .w(ctl)
-            .mt(if mobile { 20.0 } else if tight_h { 12.0 } else { 16.0 })
+            .mt(if mobile {
+                20.0
+            } else if tight_h {
+                12.0
+            } else {
+                16.0
+            })
             .items_center()
             .child(info)
             .child(seek_bar)
@@ -614,16 +620,10 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 if let Some(target) = from.page.clone()
                     && front
                 {
-                    src_el = src_el
-                        .role("link")
-                        .label(name_txt)
-                        .cursor(Cursor::Pointer)
-                        .hov(th::glass_hover())
-                        .glow_press(10.0)
-                        .on_press(move |s: &mut State| {
-                            s.set_np(false);
-                            s.go(target.clone());
-                        });
+                    src_el = src_el.role("link").label(name_txt).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(10.0).on_press(move |s: &mut State| {
+                        s.set_np(false);
+                        s.go(target.clone());
+                    });
                 }
                 row().grow(1.0).min_w(0.0).h_full().center().child(src_el)
             } else {
@@ -635,25 +635,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             };
             let mut share_btn = top_icon_btn("np-share", S::CopyLink.get(lang), &icons::SHARE, 19.5);
             if front {
-                share_btn = share_btn
-                    .cursor(Cursor::Pointer)
-                    .hov(th::glass_hover())
-                    .glow_press(18.0)
-                    .on_press(move |s: &mut State, tx: &mut Tx| {
-                        tx.copy(track_link.clone());
-                        let text = s.tr(S::LinkCopied);
-                        s.toast(text);
-                    });
+                share_btn = share_btn.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(18.0).on_press(move |s: &mut State, tx: &mut Tx| {
+                    tx.copy(track_link.clone());
+                    let text = s.tr(S::LinkCopied);
+                    s.toast(text);
+                });
             }
-            let mut top_bar = row()
-                .key("np-mobile-topbar")
-                .w(ctl)
-                .h(40.0)
-                .gap(8.0)
-                .items_center()
-                .child(close_btn)
-                .child(center_source)
-                .child(share_btn);
+            let mut top_bar = row().key("np-mobile-topbar").w(ctl).h(40.0).gap(8.0).items_center().child(close_btn).child(center_source).child(share_btn);
             if c_body < 0.999 {
                 top_bar = top_bar.opacity(c_body);
             }
@@ -723,18 +711,9 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 })
                 .child(controls)
                 .child(
-                    kit::wave_banner_h(
-                        s,
-                        "np-mobile-wave",
-                        S::WaveByTrack.get(lang),
-                        &full_title,
-                        Station::Track(t.id.clone()),
-                        s.palette.wave,
-                        MOBILE_WAVE_H,
-                        false,
-                    )
-                    .w(ctl)
-                    .mt(MOBILE_WAVE_GAP),
+                    kit::wave_banner_h(s, "np-mobile-wave", S::WaveByTrack.get(lang), &full_title, Station::Track(t.id.clone()), s.palette.wave, MOBILE_WAVE_H, false)
+                        .w(ctl)
+                        .mt(MOBILE_WAVE_GAP),
                 )
         } else {
             let mut column = col()
@@ -760,11 +739,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let card_h = (cover_h + lower_h).round();
         let ctl = (side - 2.0 * card_pad).max(196.0);
 
-        let title_style = if tight_h {
-            TextStyle::new(19.5, 700.0).family(th::SANS).tracking(-0.3).lh(24.0)
-        } else {
-            TextStyle::new(21.0, 700.0).family(th::SANS).tracking(-0.35).lh(26.0)
-        };
+        let title_style =
+            if tight_h { TextStyle::new(19.5, 700.0).family(th::SANS).tracking(-0.3).lh(24.0) } else { TextStyle::new(21.0, 700.0).family(th::SANS).tracking(-0.35).lh(26.0) };
         let art_style = TextStyle::new(13.5, 500.0).family(th::SANS).lh(18.0);
         let album_id = t.albums.first().map(|a| a.id.clone());
         let mut title_btn = row()
@@ -791,11 +767,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         } else {
             let raw_w = kit::measure_w(&t.artists_line(), art_style).ceil() + 4.0;
             let art_w = raw_w.min(ctl);
-            row()
-                .w(ctl)
-                .h(18.0)
-                .center()
-                .child(kit::artists_row_in_width(s, &t.artists, art_style, false, "np-art", th::text().alpha(0.66), art_w, true))
+            row().w(ctl).h(18.0).center().child(kit::artists_row_in_width(s, &t.artists, art_style, false, "np-art", th::text().alpha(0.66), art_w, true))
         };
         let title_h = if tight_h { 28.0 } else { 30.0 };
         let info = col()
@@ -807,11 +779,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             .child(row().w(ctl).h(18.0).center().child(kit::roll("np-artist", &t.artists_line(), artist_el)));
 
         let seek_h = if tight_h { 20.0 } else { 22.0 };
-        let seek_bar = row()
-            .w(ctl)
-            .mt(if tight_h { 6.0 } else { 10.0 })
-            .instant_changes()
-            .child(dock::seek_bars_tinted(s, "seek", seed, ctl, seek_h, false, 1.0, Some(bar_accent(s))));
+        let seek_bar =
+            row().w(ctl).mt(if tight_h { 6.0 } else { 10.0 }).instant_changes().child(dock::seek_bars_tinted(s, "seek", seed, ctl, seek_h, false, 1.0, Some(bar_accent(s))));
         let time_style = TextStyle::new(11.5, 500.0).family(th::SANS).tracking(0.15).lh(15.0).features("'tnum' 1");
         let times = row()
             .w(ctl)
@@ -822,12 +791,48 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             .child(row().grow(1.0).h_full())
             .child(label("-0:00", time_style, th::text3()).live_text(&s.lives.remaining).w(52.0).align(Align::End));
 
-        let play_btn = if tight_h { 48.0 } else if mobile { 56.0 } else { PLAY_BTN + 2.0 };
-        let play_glyph = if tight_h { 22.0 } else if mobile { 26.0 } else { PLAY_GLYPH + 2.0 };
-        let skip_btn = if tight_h { 38.0 } else if mobile { 44.0 } else { SKIP_BTN + 2.0 };
-        let skip_glyph = if tight_h { 22.0 } else if mobile { 25.0 } else { SKIP_GLYPH + 2.0 };
-        let side_btn = if tight_h { 36.0 } else if mobile { 40.0 } else { SIDE_BTN + 2.0 };
-        let side_glyph = if tight_h { 19.0 } else if mobile { 21.0 } else { SIDE_GLYPH + 1.5 };
+        let play_btn = if tight_h {
+            48.0
+        } else if mobile {
+            56.0
+        } else {
+            PLAY_BTN + 2.0
+        };
+        let play_glyph = if tight_h {
+            22.0
+        } else if mobile {
+            26.0
+        } else {
+            PLAY_GLYPH + 2.0
+        };
+        let skip_btn = if tight_h {
+            38.0
+        } else if mobile {
+            44.0
+        } else {
+            SKIP_BTN + 2.0
+        };
+        let skip_glyph = if tight_h {
+            22.0
+        } else if mobile {
+            25.0
+        } else {
+            SKIP_GLYPH + 2.0
+        };
+        let side_btn = if tight_h {
+            36.0
+        } else if mobile {
+            40.0
+        } else {
+            SIDE_BTN + 2.0
+        };
+        let side_glyph = if tight_h {
+            19.0
+        } else if mobile {
+            21.0
+        } else {
+            SIDE_GLYPH + 1.5
+        };
         let bad = t.clone();
         let disliked = s.is_disliked(&t.id);
         let dislike_col = if disliked { th::rgb(0xef5350) } else { th::text().alpha(0.90) };
@@ -862,8 +867,20 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                     .on_press(|s: &mut State| s.set_volume(if s.player.volume < 0.99 { (s.player.volume + 0.15).min(1.0) } else { 1.0 })),
             );
 
-        let pill_btn = if tight_h || tight_w { 32.0 } else if mobile { 36.0 } else { PILL_BTN + 2.0 };
-        let pill_glyph = if tight_h || tight_w { 16.5 } else if mobile { 18.5 } else { PILL_GLYPH + 1.5 };
+        let pill_btn = if tight_h || tight_w {
+            32.0
+        } else if mobile {
+            36.0
+        } else {
+            PILL_BTN + 2.0
+        };
+        let pill_glyph = if tight_h || tight_w {
+            16.5
+        } else if mobile {
+            18.5
+        } else {
+            PILL_GLYPH + 1.5
+        };
         let pill_h = pill_btn + 6.0;
         let lyrics_btn = if s.lyrics_missing() {
             kit::quiet_off("np-lyrics-btn", &np_icons::LYRICS, pill_glyph, pill_btn, S::NoLyricsShort.get(lang))
@@ -883,7 +900,9 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             .fill(pill_fill)
             .border(1.0, pill_rim)
             .child(kit::quiet_toggle("np-shuffle", &np_icons::SHUFFLE, pill_glyph, pill_btn, s.player.shuffle, S::Shuffle.get(lang)).on_press(|s: &mut State| s.toggle_shuffle()))
-            .child(kit::quiet_toggle("np-repeat", repeat_icon, pill_glyph, pill_btn, s.player.repeat != Repeat::Off, S::Repeat.get(lang)).on_press(|s: &mut State| s.cycle_repeat()))
+            .child(
+                kit::quiet_toggle("np-repeat", repeat_icon, pill_glyph, pill_btn, s.player.repeat != Repeat::Off, S::Repeat.get(lang)).on_press(|s: &mut State| s.cycle_repeat()),
+            )
             .children((!mobile).then(|| dock::quality_btn_at(s, "np-quality", pill_btn, th::text2())))
             .child(lyrics_btn)
             .child(panel_toggle("np-queue-btn", &np_icons::QUEUE, pill_glyph, pill_btn, S::Queue.get(lang), NpTab::Queue))
@@ -995,9 +1014,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             if c_body < 0.999 {
                 pill = pill.offset(0.0, -(1.0 - c_body) * 8.0);
             }
-            if front
-                && let Some(pg) = page
-            {
+            if front && let Some(pg) = page {
                 pill = pill.cursor(Cursor::Pointer).hov(th::rgba(0xffffff, 0.14)).glow_press(14.0).on_press(move |s: &mut State| s.go(pg.clone()));
             }
             let scrim = el()
@@ -1040,15 +1057,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         if c_body < 0.999 {
             controls = controls.offset(0.0, (1.0 - c_body) * if front { 22.0 } else { 16.0 }).scale(0.975 + 0.025 * c_body).opacity(c_body);
         }
-        let card_rim = el()
-            .key("np-card-rim")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .radius(CARD_R)
-            .continuous_corners()
-            .border(1.0, th::sheet_border(c_body))
-            .transition(Transition::none());
+        let card_rim =
+            el().key("np-card-rim").absolute(0.0, 0.0).w_full().h_full().radius(CARD_R).continuous_corners().border(1.0, th::sheet_border(c_body)).transition(Transition::none());
         el().key("np-left")
             .absolute(x, top)
             .w(side)
@@ -1130,19 +1140,11 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 })
                 .child(label(S::Queue.get(lang).to_owned(), tab_style, th::text().alpha(0.92 * c_body)));
             if q_len > 0 {
-                q_tab = q_tab.child(
-                    row()
-                        .h(20.0)
-                        .px(7.0)
-                        .radius(10.0)
-                        .center()
-                        .fill(th::veil(if light { 0.09 } else { 0.13 }))
-                        .child(label(
-                            q_len.to_string(),
-                            TextStyle::new(11.5, 580.0).family(th::SANS).lh(14.0).features("'tnum' 1"),
-                            th::text2().alpha(0.92 * c_body),
-                        )),
-                );
+                q_tab = q_tab.child(row().h(20.0).px(7.0).radius(10.0).center().fill(th::veil(if light { 0.09 } else { 0.13 })).child(label(
+                    q_len.to_string(),
+                    TextStyle::new(11.5, 580.0).family(th::SANS).lh(14.0).features("'tnum' 1"),
+                    th::text2().alpha(0.92 * c_body),
+                )));
             }
 
             let lyrics_missing = s.lyrics_missing();
@@ -1153,11 +1155,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .grow(1.0)
                 .h(MOBILE_UTIL_H)
                 .center()
-                .child(label(
-                    S::Lyrics.get(lang).to_owned(),
-                    tab_style,
-                    if lyrics_missing { th::fade(th::text3(), 0.45 * c_body) } else { th::text().alpha(0.92 * c_body) },
-                ));
+                .child(label(S::Lyrics.get(lang).to_owned(), tab_style, if lyrics_missing { th::fade(th::text3(), 0.45 * c_body) } else { th::text().alpha(0.92 * c_body) }));
             if !lyrics_missing {
                 l_tab = l_tab.cursor(Cursor::Pointer).hov(th::veil(0.06)).on_press(|s: &mut State| {
                     s.set_np_tab(NpTab::Lyrics);
@@ -1177,15 +1175,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .fill(arch_bg)
                 .items_center()
                 .transition(Transition::none())
-                .child(
-                    row()
-                        .key("np-mobile-util")
-                        .w_full()
-                        .h(MOBILE_UTIL_H)
-                        .items_center()
-                        .child(q_tab)
-                        .child(l_tab),
-                );
+                .child(row().key("np-mobile-util").w_full().h(MOBILE_UTIL_H).items_center().child(q_tab).child(l_tab));
             root = root.child(util_bar);
         }
     }
