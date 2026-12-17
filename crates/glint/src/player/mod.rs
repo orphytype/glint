@@ -90,12 +90,16 @@ impl State {
                     {
                         engine.load(p.token, p.data, p.hint, s.player.playing, p.start);
                     }
+                    #[cfg(target_os = "android")]
+                    let engine = crate::desktop::android::register_engine(engine);
                     s.player.engine = Some(engine);
                     if s.player.sim_started {
                         s.prefetch_next();
                     }
                 } else {
-                    s.player.engine_failed = true;
+                    // A route change can temporarily leave Android without an output.
+                    // Let the next track load try again.
+                    s.player.engine_failed = !cfg!(target_os = "android");
                     s.player.pending_load = None;
                     let text = s.tr(S::NoAudioDevice);
                     s.toast(text);

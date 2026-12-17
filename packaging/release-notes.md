@@ -36,6 +36,7 @@ Fixed:
 
 - Fixed Android crashes with `fatal runtime error: out of TLS keys, aborting` by replacing all 27 `thread_local!` slots in Glint with shared static atomics and mutexes.
 - Fixed streaming playback crashes on Android by storing progressive stream buffers and update APKs in the app cache directory instead of `/data/local/tmp`, and capped consecutive auto-skips after repeated playback failures.
+- Android now keeps the current track and queue when Bluetooth headphones reconnect. Unplugging headphones pauses playback.
 - Fixed Artist, Album, and Playlist pages hanging or crashing on mobile by adding a 1.5s timeout and retry cooldown to `fkcensor` fetches, unmounting outgoing mobile scroll pages cleanly during navigation, separating loading/ready hero keys, and adding the missing top-left back button.
 - Fixed editorial, generated, and other users' playlists showing the "Upload track" button or accepting drag-and-drop uploads and reordering.
 - Fixed crashes when navigating between playlists, artists, and virtualized lists by updating RUNE's nested growth handling and restoring growth specs on all vertical virtual lists.

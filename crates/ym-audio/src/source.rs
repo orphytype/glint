@@ -569,6 +569,15 @@ impl Playback {
         p
     }
 
+    #[cfg(target_os = "android")]
+    pub(super) fn restart_output(&mut self) {
+        self.out_idx = self.cur.channels;
+        self.frame_ctr = 0;
+        self.fade = 0.0;
+        self.fade_step = 1.0 / (FADE_SECS * self.cur.rate.max(1) as f32);
+        // fill_frame polls pause, stop and pending seeks before reading the next frame.
+    }
+
     fn publish_position(&self) {
         // While a seek waits for its fade-out, the frames still played are from before the jump:
         // publishing them would pull the position back from where the seek already put it, and

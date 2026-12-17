@@ -4,6 +4,9 @@
 //! Pause, seek, volume and EQ do not go through the thread at all — they flip atomics the audio
 //! callback reads — so they take effect within a few milliseconds and never block the UI.
 
+#[cfg(target_os = "android")]
+mod android;
+
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -23,6 +26,12 @@ enum Cmd {
     Unqueue,
     Stop,
     Wake,
+    #[cfg(target_os = "android")]
+    RefreshOutput,
+    #[cfg(target_os = "android")]
+    SinkDied(u64),
+    #[cfg(target_os = "android")]
+    EnsureOutput,
     Shutdown,
 }
 
@@ -92,6 +101,8 @@ impl Engine {
                 prev_next.cancel();
             }
         }
+        #[cfg(target_os = "android")]
+        self.set_paused(!play);
         self.send(Cmd::Load { token, audio, hint, play, start });
     }
 
@@ -137,8 +148,17 @@ impl Engine {
         self.send(Cmd::Stop);
     }
 
+    #[cfg(target_os = "android")]
+    pub fn refresh_output(&self) {
+        self.send(Cmd::RefreshOutput);
+    }
+
     pub fn set_paused(&self, paused: bool) {
         self.shared.paused.store(paused, Ordering::Relaxed);
+        #[cfg(target_os = "android")]
+        if !paused {
+            self.send(Cmd::EnsureOutput);
+        }
     }
 
     pub fn play(&self) {
@@ -223,17 +243,16 @@ impl Drop for Engine {
 }
 
 struct Live {
+    #[cfg(target_os = "android")]
+    route: android::Route,
     ctl: Arc<SourceCtl>,
     token: u64,
     seen_joins: u32,
 }
 
-fn open_sink(on_event: &Arc<dyn Fn(Event) + Send + Sync>) -> Result<MixerDeviceSink, AudioError> {
+fn open_sink(callback: impl FnMut(rodio::CpalError) + Clone + Send + 'static) -> Result<MixerDeviceSink, AudioError> {
     let device_err = |e: &dyn std::fmt::Display| AudioError::Device(e.to_string());
-    let builder = DeviceSinkBuilder::from_default_device().map_err(|e| device_err(&e))?.with_error_callback({
-        let on_event = on_event.clone();
-        move |err| on_event(Event::DeviceError(err.to_string()))
-    });
+    let builder = DeviceSinkBuilder::from_default_device().map_err(|e| device_err(&e))?.with_error_callback(callback);
     let mut sink = builder.open_sink_or_fallback().map_err(|e| device_err(&e))?;
     sink.log_on_drop(false);
     Ok(sink)
@@ -250,17 +269,31 @@ fn start_playback(
     play: bool,
 ) {
     let old = live.take();
-    shared.paused.store(!play, Ordering::Relaxed);
+    // Android publishes play intent when queueing Load. A later headset pause
+    // must win even if the decoder was still opening.
+    if !cfg!(target_os = "android") {
+        shared.paused.store(!play, Ordering::Relaxed);
+    }
     shared.seek_us.store(NO_SEEK, Ordering::Relaxed);
     shared.tap.clear();
     shared.token.store(track.token, Ordering::Release);
     shared.dur_us.store(track.duration.map_or(0, |d| d.as_micros() as u64), Ordering::Relaxed);
     let (token, ctl) = (track.token, Arc::new(SourceCtl::new(wake.clone())));
-    sink.mixer().add(Playback::new(track, ctl.clone(), shared.clone(), start, SWITCH_FADE_SECS));
+    let playback = Playback::new(track, ctl.clone(), shared.clone(), start, SWITCH_FADE_SECS);
+    #[cfg(target_os = "android")]
+    let route = android::attach(sink, Box::new(playback));
+    #[cfg(not(target_os = "android"))]
+    sink.mixer().add(playback);
     if let Some(old) = old {
         old.ctl.stop_with_fade(SWITCH_FADE_SECS);
     }
-    *live = Some(Live { ctl, token, seen_joins: 0 });
+    *live = Some(Live {
+        #[cfg(target_os = "android")]
+        route,
+        ctl,
+        token,
+        seen_joins: 0,
+    });
 }
 
 fn run(
@@ -271,14 +304,25 @@ fn run(
     on_event: Arc<dyn Fn(Event) + Send + Sync>,
     ready: mpsc::SyncSender<Result<(), AudioError>>,
 ) {
-    let sink = match open_sink(&on_event) {
+    #[cfg(target_os = "android")]
+    let initial = android::Output::new(wake_tx.clone());
+    #[cfg(not(target_os = "android"))]
+    let initial = open_sink({
+        let on_event = on_event.clone();
+        move |err| on_event(Event::DeviceError(err.to_string()))
+    });
+    let output = match initial {
         Ok(sink) => sink,
         Err(e) => {
             let _ = ready.send(Err(e));
             return;
         }
     };
-    let _ = ready.send(Ok(()));
+    if ready.send(Ok(())).is_err() {
+        return;
+    }
+    #[cfg(target_os = "android")]
+    let mut output = output;
     let emit = |e: Event| on_event(e);
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
         let _ = wake_tx.send(Cmd::Wake);
@@ -287,8 +331,18 @@ fn run(
 
     // Event-driven: blocks until a control command arrives or the audio source signals a track
     // advance / end via `Cmd::Wake` (zero periodic polling when paused or playing).
-    while let Ok(cmd) = rx.recv() {
+    loop {
+        #[cfg(target_os = "android")]
+        let Some(cmd) = output.receive(&rx, &mut live, &emit) else { break };
+        #[cfg(target_os = "android")]
+        let sink = &output.sink;
+        #[cfg(not(target_os = "android"))]
+        let Ok(cmd) = rx.recv() else { break };
+        #[cfg(not(target_os = "android"))]
+        let sink = &output;
         match cmd {
+            #[cfg(target_os = "android")]
+            Cmd::RefreshOutput | Cmd::EnsureOutput | Cmd::SinkDied(_) => continue,
             Cmd::Shutdown => break,
             Cmd::Wake => {}
             Cmd::Load { token, audio, hint, play, start } => {
@@ -297,7 +351,7 @@ fn run(
                 }
                 let check = audio.clone();
                 match Track::open(token, audio, &hint, start) {
-                    Ok(track) => start_playback(&sink, &wake, &shared, &mut live, track, start, play),
+                    Ok(track) => start_playback(sink, &wake, &shared, &mut live, track, start, play),
                     Err(_) if check.is_cancelled() => {}
                     Err(e) => {
                         // The old track must not keep playing under the name of the one that failed.
@@ -368,7 +422,7 @@ fn run(
                             st.current = st.next.take();
                         }
                     }
-                    start_playback(&sink, &wake, &shared, &mut live, track, Duration::ZERO, play);
+                    start_playback(sink, &wake, &shared, &mut live, track, Duration::ZERO, play);
                     emit(Event::Advanced { token });
                 }
                 None => {
@@ -390,5 +444,5 @@ fn run(
         // Let the fade-out play so the stream does not end on a click.
         thread::sleep(Duration::from_millis(40));
     }
-    drop(sink);
+    drop(output);
 }

@@ -28,7 +28,7 @@ macro_rules! dlog {
 pub mod glue;
 mod icon;
 #[cfg(target_os = "android")]
-mod android;
+pub(crate) mod android;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "linux")]
@@ -167,7 +167,9 @@ impl Playback<'_> {
     pub fn status(&self) -> Status {
         match (self.track, self.loading, self.playing) {
             (None, ..) => Status::Closed,
-            (_, true, _) => Status::Changing,
+            // Android treats Changing as a request for audio focus. A headset
+            // pause while buffering must leave the session paused.
+            (_, true, playing) if playing || !cfg!(target_os = "android") => Status::Changing,
             (_, _, true) => Status::Playing,
             _ => Status::Paused,
         }

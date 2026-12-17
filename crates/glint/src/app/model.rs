@@ -138,7 +138,10 @@ pub struct PendingLoad {
 }
 
 pub struct Player {
+    #[cfg(not(target_os = "android"))]
     pub engine: Option<Engine>,
+    #[cfg(target_os = "android")]
+    pub engine: Option<std::sync::Arc<Engine>>,
     pub engine_init: bool,
     pub engine_failed: bool,
     pub pending_load: Option<PendingLoad>,

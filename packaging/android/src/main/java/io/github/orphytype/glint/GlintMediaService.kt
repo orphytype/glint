@@ -5,10 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -24,28 +32,125 @@ class GlintMediaService : Service() {
 
     private var mediaSession: MediaSession? = null
 
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private var hasFocus = false
+    private var resumeOnGain = false
+    private val focus by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build())
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener { change -> onFocusChange(change) }
+            .build()
+    }
+
+    private val outputs = object : AudioDeviceCallback() {
+        private var initial = true
+
+        override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) {
+            // Registration first delivers an inventory of devices already connected.
+            if (initial) {
+                initial = false
+                return
+            }
+            if (devices.any { it.isSink }) nativeOnCommand(CMD_REFRESH_OUTPUT, 0L)
+        }
+
+        override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
+            if (devices.any { it.isSink }) nativeOnCommand(CMD_REFRESH_OUTPUT, 0L)
+        }
+    }
+
+    private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                pausePlayback(false)
+            }
+        }
+    }
+
+    private fun abandonFocus() {
+        val requested = hasFocus || resumeOnGain
+        hasFocus = false
+        resumeOnGain = false
+        if (requested) audio?.abandonAudioFocusRequest(focus)
+    }
+
+    private fun requestFocus(): Boolean {
+        if (!hasFocus) {
+            hasFocus = audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+        return hasFocus
+    }
+
+    private fun playPlayback() {
+        if (!requestFocus()) return
+        resumeOnGain = false
+        cachedPlaying = true
+        nativeOnCommand(CMD_PLAY, 0L)
+        applyCurrent()
+    }
+
+    private fun pausePlayback(transient: Boolean) {
+        if (transient) {
+            resumeOnGain = cachedPlaying || resumeOnGain
+            hasFocus = false
+        } else {
+            abandonFocus()
+        }
+        cachedPlaying = false
+        nativeOnCommand(CMD_PAUSE, 0L)
+        applyCurrent()
+    }
+
+    private fun onFocusChange(change: Int) {
+        if (instance !== this) return
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnGain) {
+                hasFocus = true
+                playPlayback()
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> pausePlayback(false)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> pausePlayback(true)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
         val session = MediaSession(this, "GlintMediaSession")
         session.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() = nativeOnCommand(CMD_PLAY, 0L)
-            override fun onPause() = nativeOnCommand(CMD_PAUSE, 0L)
+            override fun onPlay() = playPlayback()
+            override fun onPause() = pausePlayback(false)
             override fun onSkipToNext() = nativeOnCommand(CMD_NEXT, 0L)
             override fun onSkipToPrevious() = nativeOnCommand(CMD_PREV, 0L)
-            override fun onStop() = nativeOnCommand(CMD_STOP, 0L)
+            override fun onStop() {
+                cachedPlaying = false
+                abandonFocus()
+                nativeOnCommand(CMD_STOP, 0L)
+            }
             override fun onSeekTo(pos: Long) = nativeOnCommand(CMD_SEEK, pos.coerceAtLeast(0L))
         })
         session.isActive = true
         mediaSession = session
         instance = this
+        audio?.registerAudioDeviceCallback(outputs, null)
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(noisy, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(noisy, filter)
+        }
         applyCurrent()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PLAY -> nativeOnCommand(CMD_PLAY, 0L)
-            ACTION_PAUSE -> nativeOnCommand(CMD_PAUSE, 0L)
+            ACTION_PLAY -> playPlayback()
+            ACTION_PAUSE -> pausePlayback(false)
             ACTION_NEXT -> nativeOnCommand(CMD_NEXT, 0L)
             ACTION_PREV -> nativeOnCommand(CMD_PREV, 0L)
             ACTION_STOP -> {
@@ -62,6 +167,9 @@ class GlintMediaService : Service() {
 
     override fun onDestroy() {
         instance = null
+        audio?.unregisterAudioDeviceCallback(outputs)
+        unregisterReceiver(noisy)
+        abandonFocus()
         mediaSession?.isActive = false
         mediaSession?.release()
         mediaSession = null
@@ -111,9 +219,17 @@ class GlintMediaService : Service() {
             .build()
         session.setPlaybackState(state)
         postNotification(title, cachedArtist, cachedPlaying, bmp)
+        // Android 15+ requires a foreground service before a background focus request.
+        if (cachedPlaying) {
+            resumeOnGain = false
+            if (!requestFocus()) pausePlayback(false)
+        } else if (!resumeOnGain) {
+            abandonFocus()
+        }
     }
 
     fun stopMedia() {
+        abandonFocus()
         try {
             mediaSession?.setPlaybackState(
                 PlaybackState.Builder()
@@ -242,6 +358,7 @@ class GlintMediaService : Service() {
         private const val CMD_PREV = 5
         private const val CMD_STOP = 6
         private const val CMD_SEEK = 7
+        private const val CMD_REFRESH_OUTPUT = 8
 
         @Volatile
         var instance: GlintMediaService? = null
