@@ -892,11 +892,16 @@ pub(super) fn update_entries(s: &State) -> Vec<Entry> {
         let android_install = cfg!(target_os = "android") && matches!(s.update, Ui::Available(_)) && s.update_method.can_install();
         out.push(Entry::Divider);
         if ready || android_install {
-            let lbl = if ready { S::UpdateRestart } else { S::UpdateInstall };
+            let lbl = if ready { S::UpdateRestart } else { S::UpdateDownload };
             let ic = if ready { &icons::UPDATE_RING } else { &icons::DOWNLOAD };
-            out.push(Entry::Row(menu_row("upd-install", ic, lbl.get(lang), false).on_press(|s: &mut State| {
+            let install_url = r.page_url.clone();
+            out.push(Entry::Row(menu_row("upd-install", ic, lbl.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.close_popover();
-                s.install_update();
+                if ready {
+                    s.install_update();
+                } else {
+                    let _ = tx.open_url(&install_url);
+                }
             })));
         }
         let url = r.page_url.clone();

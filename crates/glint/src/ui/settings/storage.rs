@@ -127,6 +127,7 @@ pub(super) fn storage(s: &State) -> Vec<El> {
 fn updates(s: &State, k: &rune_kit::Kit) -> El {
     use crate::update::Ui;
     let lang = s.lang;
+    let mobile = kit::is_mobile();
     let check = || kit::btn_small("update-check", S::CheckNow.get(lang), None).on_press(|s: &mut State| s.check_updates(true));
     let page = |url: String| {
         kit::btn_small("update-page", S::UpdateReleasePage.get(lang), Some(&icons::EXTERNAL)).on_press(move |_s: &mut State, tx: &mut Tx| {
@@ -140,9 +141,15 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
         Ui::Latest => (S::UpToDate.get(lang).to_owned(), None, check()),
         Ui::Failed(why) => (why.get(lang).to_owned(), None, check()),
         Ui::Available(r) => {
-            let mut buttons = row().gap(8.0).items_center().child(page(r.page_url.clone()));
+            let mut buttons = row().gap(8.0).items_center().flex_wrap();
             if cfg!(target_os = "android") && installable {
-                buttons = buttons.child(kit::btn_small("update-install", S::UpdateInstall.get(lang), Some(&icons::DOWNLOAD)).on_press(|s: &mut State| s.install_update()));
+                // Android cannot install the APK from the app, so go to the release page instead.
+                let url = r.page_url.clone();
+                buttons = buttons.child(kit::btn_small("update-page", S::UpdateDownload.get(lang), Some(&icons::DOWNLOAD)).on_press(move |_s: &mut State, tx: &mut Tx| {
+                    let _ = tx.open_url(&url);
+                }));
+            } else {
+                buttons = buttons.child(page(r.page_url.clone()));
             }
             let note = (!cfg!(target_os = "android") || !installable).then(|| S::UpdateManual.get(lang));
             (format!("{} {}", S::UpdateAvailable.get(lang), r.version), note, buttons)
@@ -166,21 +173,37 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
         }
         Ui::Installing => (S::UpdateInstalling.get(lang).to_owned(), None, el()),
     };
-    let mut says = col().grow(1.0).min_w(0.0).gap(2.5).child(label(status, crate::ui::ds::row_title(), th::text()).wrap().align(Align::Start));
+    let mut says = col().min_w(0.0).gap(2.5).child(label(status, crate::ui::ds::row_title(), th::text()).wrap().align(Align::Start));
+    if !mobile {
+        says = says.grow(1.0);
+    }
     if let Some(n) = note {
         says = says.child(label(n.to_owned(), crate::ui::ds::row_sub(), th::text2()).wrap().align(Align::Start));
     }
-    let now = row()
-        .key("set-version")
-        .w_full()
-        .min_h(crate::ui::ds::row_min_h())
-        .px(crate::ui::ds::row_pad_x())
-        .py(if crate::ui::ds::is_touch() { 13.0 } else { 10.0 })
-        .gap(14.0)
-        .items_center()
-        .children(found_mark("set-version"))
-        .child(says)
-        .child(control);
+    let pad_y = if crate::ui::ds::is_touch() { 13.0 } else { 10.0 };
+    let now = if mobile {
+        col()
+            .key("set-version")
+            .w_full()
+            .px(crate::ui::ds::row_pad_x())
+            .py(pad_y)
+            .gap(10.0)
+            .children(found_mark("set-version"))
+            .child(says)
+            .child(row().w_full().min_w(0.0).child(control))
+    } else {
+        row()
+            .key("set-version")
+            .w_full()
+            .min_h(crate::ui::ds::row_min_h())
+            .px(crate::ui::ds::row_pad_x())
+            .py(pad_y)
+            .gap(14.0)
+            .items_center()
+            .children(found_mark("set-version"))
+            .child(says)
+            .child(control)
+    };
     let auto = toggle(k, s.settings.auto_update, S::AutoUpdate.get(lang), |s| {
         s.set_auto_update(!s.settings.auto_update);
     });
