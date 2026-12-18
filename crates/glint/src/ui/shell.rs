@@ -634,7 +634,7 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
             r = r.child(label(title.to_owned(), title_style, th::text()).truncate().min_w(0.0));
         }
 
-        if !s.network.online {
+        if !s.network.online && !is_home {
             r = r.child(
                 row()
                     .key("offline-pill")
@@ -659,10 +659,34 @@ fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
             );
         }
         if is_home {
-            let offline_w = if !s.network.online { 98.0 } else { 0.0 };
-            let avail = (s.win_w.get() - pad_l - pad_r - 38.0 - 38.0 - 20.0 - offline_w).max(96.0);
-            let center_slot = row().key("mtop-home-center").grow(1.0).min_w(0.0).h_full().clip_rounded(0.0).center().children(pages::mobile_source_pill(s, avail));
-            r = r.child(center_slot);
+            let avail = (s.win_w.get() - pad_l - pad_r - 38.0 - 38.0 - 20.0).max(96.0);
+            let center = row().key("mtop-home-center").clip_rounded(0.0).center().children(pages::mobile_source_pill(s, avail));
+            let mut stack = col().grow(1.0).min_w(0.0).h_full().items_center().justify_start().pt(9.0).gap(1.0).child(center);
+            if !s.network.online {
+                stack = stack.child(
+                    row()
+                        .key("offline-pill")
+                        .role("button")
+                        .label(S::OfflineShort.get(lang))
+                        .h(20.0)
+                        .px(8.0)
+                        .gap(4.0)
+                        .radius(10.0)
+                        .center()
+                        .cursor(Cursor::Pointer)
+                        .fill(top_btn_fill)
+                        .hov(top_btn_hov)
+                        .border(1.0, th::rgba(0xff6b5e, if light { 0.45 } else { 0.42 }))
+                        .glow_press(10.0)
+                        .on_press(|s: &mut State| {
+                            s.go(Page::Library);
+                            s.load_library_tab(LibTab::Downloads);
+                        })
+                        .child(super::shapes::ill_unplugged_inline(12.0, th::rgb(0xff6b5e)))
+                        .child(label(S::OfflineShort.get(lang).to_owned(), th::SMALL, th::text())),
+                );
+            }
+            r = r.child(stack);
         } else if is_liked && s.library.search_open {
             let p = s.pal();
             let input = rune::text_input(&s.library.filter, th::BODY)
