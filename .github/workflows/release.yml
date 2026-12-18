@@ -191,13 +191,16 @@ jobs:
         id: meta
         run: |
           version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
-          rune_rev=$(grep -m1 'anomalyco/rune' Cargo.toml | sed -E 's/.*rev = "([^"]+)".*/\1/')
+          rune_line=$(grep -m1 '^rune = ' Cargo.toml)
+          rune_repo=$(echo "$rune_line" | sed -E 's/.*git = "([^"]+)".*/\1/')
+          rune_rev=$(echo "$rune_line" | sed -E 's/.*rev = "([^"]+)".*/\1/')
           compile_sdk=$(grep -m1 '^compile_sdk = ' crates/glint/Cargo.toml | awk '{print $3}')
-          if [ -z "$version" ] || [ -z "$rune_rev" ] || [ -z "$compile_sdk" ]; then
-            echo "::error::Failed to parse version, rune rev, or compile_sdk from Cargo.toml"
+          if [ -z "$version" ] || [ -z "$rune_repo" ] || [ -z "$rune_rev" ] || [ -z "$compile_sdk" ]; then
+            echo "::error::Failed to parse version, rune repo/rev, or compile_sdk from Cargo.toml"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "rune_repo=$rune_repo" >> "$GITHUB_OUTPUT"
           echo "rune_rev=$rune_rev" >> "$GITHUB_OUTPUT"
           echo "compile_sdk=$compile_sdk" >> "$GITHUB_OUTPUT"
       - name: Add Android Rust target
@@ -210,7 +213,7 @@ jobs:
           key: rune-cli-linux-x86_64-${{ steps.meta.outputs.rune_rev }}
       - name: Install rune CLI
         if: steps.rune-cache.outputs.cache-hit != 'true'
-        run: cargo install --git https://github.com/anomalyco/rune --rev "${{ steps.meta.outputs.rune_rev }}" --locked rune-cli
+        run: cargo install --git "${{ steps.meta.outputs.rune_repo }}" --rev "${{ steps.meta.outputs.rune_rev }}" --locked rune-cli
       - name: Cache Kotlin compiler
         id: kotlin-cache
         uses: actions/cache@v6
