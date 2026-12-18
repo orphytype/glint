@@ -2,7 +2,7 @@ Glint 0.14.2 updates RUNE to the latest build, fixes rendering on Android phones
 
 Changed:
 
-- Updated RUNE to commit `0bfde93` with DX12/Metal encoder scratch pooling, lower Win32 mouse-move overhead, GPU pose-only scrolling over backdrop filters, `El::cache` reuse for offset animations, smoother drag release velocity, Android system-bar and IME fixes, macOS hide/minimize stability improvements, and one Vulkan SPIR-V module per shader stage.
+- Updated RUNE to commit `b05128a` with DX12/Metal encoder scratch pooling, lower Win32 mouse-move overhead, GPU pose-only scrolling over backdrop filters, `El::cache` reuse for offset animations, smoother drag release velocity, Android system-bar and IME fixes, macOS hide/minimize stability improvements, and one Vulkan SPIR-V module per shader stage.
 - Added an interactive artwork lightbox with shared-element morph transitions from the clicked cover or photo, spring physics, elastic pull-to-dismiss, horizontal swipe and keyboard navigation (`Escape`, `Left`/`Right`), and progressive 1000×1000 decoding. Works on artist profile photos, artist photo galleries in the details modal, album and playlist covers, and Now Playing track covers on desktop and mobile.
 - Removed the outline border from the desktop My Wave button (including the inner ribbon shader edge highlight) and slightly tightened its corner radius.
 

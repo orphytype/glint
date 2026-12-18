@@ -12,13 +12,13 @@ repository = "https://github.com/orphytype/glint"
 
 [workspace.dependencies]
 # RUNE is pre-release: pin a rev of the fork's `fix/vulkan-single-entry-spv` branch (upstream `dev` plus the Adreno single-entry SPIR-V fix) until upstream picks it up. Same rev for every RUNE crate.
-rune = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4", default-features = false, features = ["full-runtime", "desktop-shell", "native-file-dialog", "retained-paint", "partial-damage", "layer-effects", "uber-shaders", "wgsl-compiler", "virtual-list", "text-selection", "icons", "jpeg", "png", "webp", "svg", "svg-raster", "text-edit", "text-full", "json", "metal-backend", "metal-wgsl-compiler", "wayland-csd-frame", "wayland-csd-title", "x11", "dbus"] }
-rune-fx = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4" }
-rune-kit = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4" }
-rune-motion = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4" }
-rune-dbus = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4" }
-procwatch = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4" }
-rune-update = { git = "https://github.com/orphytype/rune", rev = "0bfde93f9f811ddb9dd20d25b0cb48c9927fe1a4", default-features = false, features = ["in-app", "net", "tar-zst", "delta"] }
+rune = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea", default-features = false, features = ["full-runtime", "desktop-shell", "native-file-dialog", "retained-paint", "partial-damage", "layer-effects", "uber-shaders", "wgsl-compiler", "virtual-list", "text-selection", "icons", "jpeg", "png", "webp", "svg", "svg-raster", "text-edit", "text-full", "json", "metal-backend", "metal-wgsl-compiler", "wayland-csd-frame", "wayland-csd-title", "x11", "dbus"] }
+rune-fx = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea" }
+rune-kit = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea" }
+rune-motion = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea" }
+rune-dbus = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea" }
+procwatch = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea" }
+rune-update = { git = "https://github.com/orphytype/rune", rev = "b05128a3219dda20fb172612e6420e312be279ea", default-features = false, features = ["in-app", "net", "tar-zst", "delta"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 reqwest = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
