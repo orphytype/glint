@@ -93,7 +93,7 @@ jobs:
           apt-get -o Acquire::Check-Valid-Until=false update
           apt-get install -y --no-install-recommends \
             build-essential pkg-config curl ca-certificates git file dpkg-dev \
-            libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev gnupg cmake perl
+            libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 gnupg cmake perl
       - uses: actions/checkout@v7
       - name: Install Rust
         run: |

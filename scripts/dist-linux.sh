@@ -12,6 +12,7 @@
 # Needs: a C compiler, pkg-config, and the ALSA, fontconfig and Wayland headers to build
 # (Debian: build-essential pkg-config libasound2-dev libfontconfig1-dev libwayland-dev);
 # cargo-deb and cargo-generate-rpm for those two; curl for appimagetool, fetched on first use.
+# The AppImage bundles libxkbcommon-x11, so Debian needs libxkbcommon-x11-0 installed.
 # Build on the oldest system you want to support: the binary needs that glibc or newer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -80,7 +81,23 @@ if want appimage; then
     cp packaging/linux/glint.desktop "$app/glint.desktop"
     cp packaging/linux/icons/256.png "$app/glint.png"
     ln -s glint.png "$app/.DirIcon"
-    ln -s usr/bin/glint "$app/AppRun"
+    # winit dlopens libxkbcommon-x11 for the X11 backend, so ldd on the binary
+    # never lists it. Bundle it with its dependencies, or the AppImage cannot
+    # open a window on systems that do not have them.
+    libdir="$app/usr/lib"
+    mkdir -p "$libdir"
+    for lib in libxkbcommon-x11.so.0 libxkbcommon.so.0 libxcb-xkb.so.1; do
+        path=$(find /usr/lib /lib -name "$lib" 2>/dev/null | head -n1)
+        [ -n "$path" ] || { echo "missing $lib; install libxkbcommon-x11-0" >&2; exit 1; }
+        cp -L "$path" "$libdir/"
+    done
+    cat > "$app/AppRun" <<'EOF'
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$here/usr/bin/glint" "$@"
+EOF
+    chmod +x "$app/AppRun"
     # Without FUSE (a container, CI) the tool unpacks itself instead of mounting.
     ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$app" "$dist/Glint-$version-$arch.AppImage"
     rm -rf "$app"
