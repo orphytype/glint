@@ -42,6 +42,19 @@ impl Pop {
         self.spring(target, std::f32::consts::TAU / response, zeta, dt)
     }
 
+    pub fn lightbox(&mut self, open: bool, dt: f32, reduce_motion: bool) -> bool {
+        let target = if open { 1.0 } else { 0.0 };
+        if self.t == target && self.v == 0.0 {
+            return false;
+        }
+        if reduce_motion {
+            (self.t, self.v) = (target, 0.0);
+            return true;
+        }
+        let (response, zeta) = if open { (0.36, 0.90) } else { (0.26, 0.96) };
+        self.spring(target, std::f32::consts::TAU / response, zeta, dt)
+    }
+
     /// Springs to any `target` value with `response` seconds and damping ratio `zeta`.
     pub fn settle(&mut self, target: f32, response: f32, zeta: f32, dt: f32) -> bool {
         if self.t == target && self.v == 0.0 {

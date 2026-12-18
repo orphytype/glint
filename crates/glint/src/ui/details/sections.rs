@@ -6,7 +6,7 @@ use ym_api::Track;
 use super::icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
 use super::links::{link_badge, link_pill};
-use crate::app::{Load, Page, Sheet, State};
+use crate::app::{LightboxItem, Load, Page, Sheet, State};
 use crate::i18n::S;
 use crate::theme as th;
 
@@ -181,9 +181,36 @@ fn photos(s: &State, width: f32) -> Option<El> {
     }
     let gap = 8.0;
     let cell = ((width - gap * (PHOTO_COLS as f32 - 1.0)) / PHOTO_COLS as f32).floor();
+    let all_items: Vec<LightboxItem> = s
+        .detail
+        .photos
+        .iter()
+        .take(count)
+        .enumerate()
+        .map(|(idx, tpl)| LightboxItem {
+            template: tpl.clone(),
+            title: s.detail.title.clone(),
+            subtitle: String::new(),
+            source_key: format!("sheet-photo-{idx}"),
+            source_radius: 12.0,
+        })
+        .collect();
     let mut grid = row().key("sheet-photos").w(width).gap(gap).flex_wrap();
     for (i, tpl) in s.detail.photos.iter().take(count).enumerate() {
-        grid = grid.child(el().key(format!("sheet-photo-{i}")).w(cell).h(cell).radius(12.0).child(kit::cover(s, Some(tpl.as_str()), cell, 12.0)));
+        let items = all_items.clone();
+        grid = grid.child(
+            el().key(format!("sheet-photo-{i}"))
+                .role("button")
+                .label(s.detail.title.as_str())
+                .w(cell)
+                .h(cell)
+                .radius(12.0)
+                .cursor(Cursor::Pointer)
+                .hov_group()
+                .on_press(move |s: &mut State| s.open_lightbox(items.clone(), i))
+                .child(kit::cover(s, Some(tpl.as_str()), cell, 12.0))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(12.0).continuous_corners().fill(th::rgba(0xffffff, 0.08)).gop(0.0, 1.0)),
+        );
     }
     Some(section("sheet-photos-sec", S::ArtistPhotos.get(s.lang), grid))
 }

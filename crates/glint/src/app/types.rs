@@ -544,3 +544,18 @@ pub fn album_kind_name(al: &Album) -> S {
         _ => S::Album,
     }
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LightboxItem {
+    pub template: String,
+    pub title: String,
+    pub subtitle: String,
+    pub source_key: String,
+    pub source_radius: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lightbox {
+    pub items: Vec<LightboxItem>,
+    pub index: usize,
+}

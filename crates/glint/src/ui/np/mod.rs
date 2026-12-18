@@ -369,6 +369,12 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             let mut cov = kit::playing_cover_lg(s, t, cover_h, cover_h, [cover_r; 4], "np-cover-mark", settled, true).key("np-cover");
             if mobile {
                 cov = cov.shadow(0.0, 22.0, th::rgba(0x000000, if light { 0.18 } else { 0.44 } * c_body));
+            } else if let Some(tpl) = t.cover_template().map(str::to_owned) {
+                let title = full_title.clone();
+                let sub = t.artists_line();
+                cov = cov.cursor(Cursor::Pointer).on_press(move |s: &mut State| {
+                    s.open_lightbox_one(tpl.clone(), title.clone(), sub.clone(), "np-cover", cover_r);
+                });
             }
             if (cov_scale - 1.0).abs() > 0.001 {
                 cov = cov.scale(cov_scale);
@@ -660,6 +666,9 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                     let has_prev = s.can_prev();
                     let has_next = s.can_next();
                     let step = (side + 24.0).max(240.0);
+                    let tap_cover = t.cover_template().map(str::to_owned);
+                    let tap_title = full_title.clone();
+                    let tap_sub = t.artists_line();
                     row()
                         .key("np-cover-place")
                         .w_full()
@@ -704,6 +713,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                                     } else {
                                         s.np_swipe.v = vx.clamp(-1600.0, 1600.0);
                                     }
+                                } else if !d.cancelled()
+                                    && d.data == 0.0
+                                    && d.dx.abs() < 6.0
+                                    && d.dy.abs() < 6.0
+                                    && let Some(tpl) = &tap_cover
+                                {
+                                    s.open_lightbox_one(tpl.clone(), tap_title.clone(), tap_sub.clone(), "np-cover", cover_r);
                                 }
                             }
                         })
@@ -918,6 +934,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let cov_scale = s.cover_scale.t.clamp(0.86, 1.04);
         let cover_slot = if front {
             let mut cov = kit::playing_cover_lg(s, t, side, cover_h, cover_corners, "np-cover-mark", settled, false).key("np-cover");
+            if let Some(tpl) = t.cover_template().map(str::to_owned) {
+                let title = full_title;
+                let sub = t.artists_line();
+                cov = cov.cursor(Cursor::Pointer).on_press(move |s: &mut State| {
+                    s.open_lightbox_one(tpl.clone(), title.clone(), sub.clone(), "np-cover", top_r);
+                });
+            }
             if feather > 1.0 {
                 cov = cov.clip_fade(0.0, 0.0, 0.0, feather);
             }

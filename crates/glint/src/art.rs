@@ -16,12 +16,14 @@ pub const COVER_SM: u32 = 100;
 pub const COVER_CARD: u32 = 200;
 /// Large cover size loaded only inside open Now Playing for the active track's hero cover.
 pub const COVER_LG: u32 = 400;
+/// Full cover size loaded on demand inside the artwork lightbox.
+pub const COVER_FULL: u32 = 1000;
 /// Default cover size shared by desktop media cards, downloads, and palettes.
 pub const COVER_PX: u32 = COVER_CARD;
 
-/// Target decoded side derived from a cover URL's trailing `WxH` segment (`100`, `200`, or `600`).
+/// Target decoded side derived from a cover URL's trailing `WxH` segment (`100`, `200`, `400`, or `1000`).
 pub fn decode_px_for_key(key: &str) -> u32 {
-    let max_px = COVER_LG;
+    let max_px = COVER_FULL;
     let path = key.split(['?', '#']).next().unwrap_or(key);
     let seg = path.rsplit('/').next().unwrap_or("");
     if let Some((w, h)) = seg.split_once('x')

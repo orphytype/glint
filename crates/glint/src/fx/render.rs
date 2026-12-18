@@ -258,9 +258,8 @@ impl Gfx {
                         || (stage_live && job.pipe == Pipe::Stage)
                 });
             let key = if fast_dynamic {
-                // 15 Hz pyramid refresh is visually indistinguishable through sigma=24..36 blur
-                // while halving dynamic blur GPU bandwidth on desktop and mobile.
-                look ^ ((f.rt.clock * 15.0) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                let pyr_hz = if st.window_focused { 60.0 } else { 30.0 };
+                look ^ ((f.rt.clock * pyr_hz) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             } else {
                 look
             };

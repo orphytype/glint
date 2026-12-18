@@ -3,7 +3,7 @@
 use rune::PopupAnchor;
 use ym_api::Track;
 
-use super::{Load, NpTab, Pop, Popover, Sheet, State, TrackMenu};
+use super::{Lightbox, LightboxItem, Load, NpTab, Pop, Popover, Sheet, State, TrackMenu};
 
 impl State {
     /// Closes the dock volume popover and resets its hover grace state.
@@ -40,6 +40,8 @@ impl State {
             }
         };
         let sheet_drag_moved = settle_zero(&mut self.sheet_drag, self.sheet_dragging, 0.42, 0.86);
+        let lightbox_dy_moved = settle_zero(&mut self.lightbox_drag_y, self.lightbox_dragging, 0.34, 0.84);
+        let lightbox_dx_moved = settle_zero(&mut self.lightbox_drag_x, self.lightbox_dragging, 0.30, 0.86);
         let home_swipe_moved = settle_zero(&mut self.home_swipe, self.home_swiping, 0.34, 0.74);
         let mbar_swipe_moved = settle_zero(&mut self.mbar_swipe, self.mbar_swiping, 0.34, 0.74);
         let np_swipe_moved = settle_zero(&mut self.np_swipe, self.np_swiping, 0.34, 0.74);
@@ -75,6 +77,9 @@ impl State {
             | if self.np_dragging { false } else { self.np.glide(np_target, dt, instant) }
             | self.pop.step(self.popover_open, dt, instant)
             | self.sheet_pop.morph(self.sheet_open, dt, instant)
+            | self.lightbox_pop.lightbox(self.lightbox_open, dt, instant)
+            | lightbox_dy_moved
+            | lightbox_dx_moved
             | self.settings_pop.step(self.settings_open, dt, instant)
             | self.bar_pop.step(bar_target, dt, instant)
             | self.page_pop.nav(dt, instant)
@@ -86,6 +91,13 @@ impl State {
             | island_moved;
         if !self.sheet_open && self.sheet_pop.t == 0.0 && self.sheet_pop.v == 0.0 && self.sheet.is_some() {
             self.sheet = None;
+            changed = true;
+        }
+        if !self.lightbox_open && self.lightbox_pop.t == 0.0 && self.lightbox_pop.v == 0.0 && self.lightbox.is_some() {
+            self.lightbox = None;
+            self.lightbox_origin.set(None);
+            self.lightbox_drag_y = Pop::default();
+            self.lightbox_drag_x = Pop::default();
             changed = true;
         }
         if !self.popover_open && self.pop.t == 0.0 && self.pop.v == 0.0 && self.popover.is_some() {
@@ -126,6 +138,8 @@ impl State {
             || self.np.moving(self.np_open && self.current().is_some())
             || self.pop.moving(self.popover_open)
             || self.sheet_pop.moving(self.sheet_open)
+            || self.lightbox_pop.moving(self.lightbox_open)
+            || (!self.lightbox_dragging && (self.lightbox_drag_y.t != 0.0 || self.lightbox_drag_y.v != 0.0 || self.lightbox_drag_x.t != 0.0 || self.lightbox_drag_x.v != 0.0))
             || self.settings_pop.moving(self.settings_open)
             || self.bar_pop.moving(bar_target)
             || self.page_pop.moving(true)
@@ -201,6 +215,48 @@ impl State {
 
     pub fn sheet_visible(&self) -> bool {
         self.sheet.is_some() && (self.sheet_open || self.sheet_pop.t > 0.001 || self.sheet_pop.v != 0.0)
+    }
+
+    pub fn open_lightbox(&mut self, items: Vec<LightboxItem>, index: usize) {
+        if items.is_empty() {
+            return;
+        }
+        self.close_track_menu();
+        self.close_popover();
+        self.menu_open = false;
+        self.close_volume();
+        let idx = index.min(items.len() - 1);
+        self.lightbox = Some(Lightbox { items, index: idx });
+        self.lightbox_open = true;
+        self.lightbox_drag_y = Pop::default();
+        self.lightbox_drag_x = Pop::default();
+        self.lightbox_dragging = false;
+        self.lightbox_drag_axis = 0;
+        self.lightbox_origin.set(None);
+    }
+
+    pub fn open_lightbox_one(&mut self, template: impl Into<String>, title: impl Into<String>, subtitle: impl Into<String>, source_key: impl Into<String>, source_radius: f32) {
+        self.open_lightbox(vec![LightboxItem { template: template.into(), title: title.into(), subtitle: subtitle.into(), source_key: source_key.into(), source_radius }], 0);
+    }
+
+    pub fn close_lightbox(&mut self) {
+        self.lightbox_open = false;
+    }
+
+    pub fn lightbox_step(&mut self, delta: isize) {
+        let Some(lb) = &mut self.lightbox else { return };
+        if lb.items.len() <= 1 {
+            return;
+        }
+        let next = (lb.index as isize + delta).clamp(0, (lb.items.len() - 1) as isize) as usize;
+        if next != lb.index {
+            lb.index = next;
+            self.lightbox_origin.set(None);
+        }
+    }
+
+    pub fn lightbox_visible(&self) -> bool {
+        self.lightbox.is_some() && (self.lightbox_open || self.lightbox_pop.t > 0.001 || self.lightbox_pop.v != 0.0)
     }
 
     pub fn close_track_menu(&mut self) {

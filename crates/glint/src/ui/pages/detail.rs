@@ -5,7 +5,7 @@ use rune::{Align, Cursor, El, FileDialogOptions, TextStyle, Transition, Tx, col,
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
 use super::shared::{GRID_GAP, album_card_lazy, artist_card_lazy, column, facts_line, fit, heading_side, hscroll, hscroll_range, row_arrows, track_list_with_header};
-use crate::app::{DiscKind, DiscSort, Load, Page, Popover, Sheet, State, Station, TrackSort};
+use crate::app::{DiscKind, DiscSort, LightboxItem, Load, Page, Popover, Sheet, State, Station, TrackSort};
 use crate::i18n::{Lang, S};
 use crate::theme::{self as th, Pal};
 use crate::ui::shapes::Ill;
@@ -30,11 +30,19 @@ fn head_picture(s: &State, side: f32) -> El {
     if d.cover.is_none() {
         return kit::cover(s, None, side, radius);
     }
-    let about = if d.is_artist { S::AboutArtist } else { S::Details }.get(lang);
+    let subtitle = if d.is_artist {
+        d.monthly_listeners.map(|n| format!("{} {}", crate::i18n::group_digits(n, lang), S::ListenersPerMonth.get(lang))).unwrap_or_default()
+    } else if !d.artists.is_empty() {
+        d.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
+    } else {
+        d.subtitle.clone()
+    };
+    let title = d.title.clone();
+    let cover_tpl = d.cover.clone().unwrap_or_default();
+    let artist_photos = if d.is_artist { d.photos.clone() } else { Vec::new() };
     el().key("detail-cover")
         .role("button")
-        .label(about)
-        .help(about)
+        .label(title.as_str())
         .w(side)
         .h(side)
         .radius(radius)
@@ -43,7 +51,23 @@ fn head_picture(s: &State, side: f32) -> El {
         .cursor(Cursor::Pointer)
         .transition(Transition::none())
         .hov_group()
-        .on_press(|s: &mut State| s.open_sheet(Sheet::Page))
+        .on_press(move |s: &mut State| {
+            if artist_photos.len() > 1 {
+                let items = artist_photos
+                    .iter()
+                    .map(|tpl| LightboxItem {
+                        template: tpl.clone(),
+                        title: title.clone(),
+                        subtitle: subtitle.clone(),
+                        source_key: "detail-cover".to_owned(),
+                        source_radius: radius,
+                    })
+                    .collect();
+                s.open_lightbox(items, 0);
+            } else if !cover_tpl.is_empty() {
+                s.open_lightbox_one(cover_tpl.clone(), title.clone(), subtitle.clone(), "detail-cover", radius);
+            }
+        })
         .child(kit::cover(s, d.cover.as_deref(), side, radius))
         .child(el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::rgba(0xffffff, 0.06)).gop(0.0, 1.0))
 }
@@ -459,6 +483,29 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         }));
     }
 
+    let hero_tap = d.cover.clone().map(|cover_tpl| {
+        let title = d.title.clone();
+        let subtitle = d.monthly_listeners.map(|n| format!("{} {}", crate::i18n::group_digits(n, lang), S::ListenersPerMonth.get(lang))).unwrap_or_default();
+        let photos = d.photos.clone();
+        el().key("d-m-hero-tap").absolute(0.0, 0.0).w(page_w).h((hero_h - 170.0).max(160.0)).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
+            if photos.len() > 1 {
+                let items = photos
+                    .iter()
+                    .map(|tpl| LightboxItem {
+                        template: tpl.clone(),
+                        title: title.clone(),
+                        subtitle: subtitle.clone(),
+                        source_key: "d-m-hero-photo".to_owned(),
+                        source_radius: 0.0,
+                    })
+                    .collect();
+                s.open_lightbox(items, 0);
+            } else {
+                s.open_lightbox_one(cover_tpl.clone(), title.clone(), subtitle.clone(), "d-m-hero-photo", 0.0);
+            }
+        })
+    });
+
     el().key("detail-head")
         .w(page_w)
         .h(hero_h)
@@ -468,6 +515,7 @@ fn mobile_artist_hero(s: &State, w: f32) -> El {
         .child(photo_layer)
         .child(fade)
         .child(col().absolute(0.0, 0.0).w(page_w).h(hero_h).justify_end().pb(0.0).gap(14.0).items_center().child(name_block).child(actions))
+        .children(hero_tap)
 }
 
 fn detail_wave_hsl(s: &State) -> [f32; 3] {

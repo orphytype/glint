@@ -65,7 +65,6 @@ fn fs_ribbon(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     } else {
         col = col * (1.0 - 0.38 * under_text) * 0.92;
     }
-    col = col + vec3<f32>(smoothstep(-1.4 * k, 0.0, d) * select(0.07, -0.05, light));
     // Printed in ordered dither, coarser where the ribbons glow.
     let cell = max(1.0, round(k * 1.5));
     let cp = floor((p - u.rect.xy) / cell);

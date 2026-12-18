@@ -573,6 +573,23 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return s.record_key(act, ev, tx);
     }
     let typing = tx.text_focused();
+    if s.lightbox_open {
+        match ev.key {
+            Key::Escape => {
+                s.close_lightbox();
+                return true;
+            }
+            Key::Left => {
+                s.lightbox_step(-1);
+                return true;
+            }
+            Key::Right => {
+                s.lightbox_step(1);
+                return true;
+            }
+            _ => {}
+        }
+    }
     if matches!(ev.key, Key::Escape) {
         // A menu opened from Settings closes before Settings does.
         if s.popover_open && s.settings_open {

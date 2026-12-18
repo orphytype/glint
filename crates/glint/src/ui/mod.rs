@@ -6,6 +6,7 @@ mod dock;
 mod ds;
 mod icons;
 pub mod kit;
+mod lightbox;
 mod login;
 mod menu;
 pub mod mini;

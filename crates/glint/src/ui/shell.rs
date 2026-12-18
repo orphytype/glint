@@ -152,6 +152,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 || s.track_menu_visible()
                 || s.popover_visible()
                 || s.sheet_visible()
+                || s.lightbox_visible()
                 || s.settings_visible()
                 || s.name_dialog.is_some()
                 || s.download_confirm.is_some()
@@ -190,7 +191,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // Snapshot the Now Playing layer for desktop frosted glass chrome (`np_close`, desktop popovers).
         // Mobile Now Playing uses opaque sheets and has no glass close button, so skipping this avoids
         // an extra full-screen framebuffer copy and blur pyramid every frame on phones.
-        let np_overlay = s.menu_visible() || s.track_menu_visible() || s.popover_visible() || s.sheet_visible();
+        let np_overlay = s.menu_visible() || s.track_menu_visible() || s.popover_visible() || s.sheet_visible() || s.lightbox_visible();
         if !mobile && ((np_full && np_overlay) || ((np_open || np_moving) && fx::glass_enabled())) {
             app = app.child(kit::snapshot().key("np-top-snap"));
         }
@@ -267,6 +268,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if logged_in && s.popover_visible() && over_settings {
         app = app.child(super::menu::popover(s, cx, w, h));
+    }
+    if logged_in && s.lightbox_visible() {
+        app = app.child(super::lightbox::view(s, cx, w, h));
     }
     let app = app.child(island(s, w));
     // The launch screen covers everything while the app starts under it.

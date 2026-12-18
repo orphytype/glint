@@ -34,8 +34,8 @@ pub use model::{
 };
 pub use motion::{LYRIC_LEAD_MS, Pop, WHEEL_STEP, clear_page_key, clear_scroll, page_key, page_scroll, report_scroll, scroll_thumb, set_page_key};
 pub use types::{
-    AlbumSort, ArtistSort, Detail, DiscKind, DiscSort, DislikeTab, DownloadFail, DownloadManagerTab, DownloadState, LibTab, Load, LoginUi, NpTab, Page, PinnedItem, PlaylistSort,
-    PlaylistTab, SearchTab, SearchUi, Session, TrackSort, album_kind_name, release_kind_name,
+    AlbumSort, ArtistSort, Detail, DiscKind, DiscSort, DislikeTab, DownloadFail, DownloadManagerTab, DownloadState, LibTab, Lightbox, LightboxItem, Load, LoginUi, NpTab, Page,
+    PinnedItem, PlaylistSort, PlaylistTab, SearchTab, SearchUi, Session, TrackSort, album_kind_name, release_kind_name,
 };
 
 /// The app's home page, sent to lrc.red as the contact required by its API terms.
@@ -164,6 +164,14 @@ pub struct State {
     pub sheet_open: bool,
     pub sheet_pop: Pop,
     pub sheet_seq: u64,
+    pub lightbox: Option<Lightbox>,
+    pub lightbox_open: bool,
+    pub lightbox_pop: Pop,
+    pub lightbox_drag_y: Pop,
+    pub lightbox_drag_x: Pop,
+    pub lightbox_dragging: bool,
+    pub lightbox_drag_axis: i8,
+    pub lightbox_origin: Cell<Option<[f32; 4]>>,
     pub id_peek: bool,
     pub backdrop: Option<Arc<crate::backdrop::Image>>,
     pub backdrop_rev: Option<u32>,
@@ -452,6 +460,14 @@ impl State {
             sheet_open: false,
             sheet_pop: Pop::default(),
             sheet_seq: 0,
+            lightbox: None,
+            lightbox_open: false,
+            lightbox_pop: Pop::default(),
+            lightbox_drag_y: Pop::default(),
+            lightbox_drag_x: Pop::default(),
+            lightbox_dragging: false,
+            lightbox_drag_axis: 0,
+            lightbox_origin: Cell::new(None),
             id_peek: false,
             backdrop: None,
             backdrop_rev: None,

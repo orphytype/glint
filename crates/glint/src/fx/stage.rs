@@ -214,7 +214,7 @@ impl Gfx {
         }
         let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
         let raw_t = if still { 3.0 } else { self.shape_t + m[3] };
-        let shape_t = if pipe == Pipe::Ribbon { (raw_t * 20.0).floor() / 20.0 } else { raw_t };
+        let shape_t = raw_t;
         u.p0 = [d[0], d[1], hue, shape_t];
         u.p1 = [m[0], m[1], appear, if still { 0.0 } else { self.shape_music }];
         let mix = if hue < 0.0 && !whole { ctx.cover_mix } else { 1.0 };

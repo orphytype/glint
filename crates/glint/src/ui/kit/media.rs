@@ -320,7 +320,7 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
     let hovered = !under() && s.wave_hover.as_deref() == Some(key);
     let owner = key.to_owned();
     let wave_name = name.to_owned();
-    let wave_r = 20.0;
+    let wave_r = 15.0;
     let go = col()
         .key(format!("{key}-go"))
         .role("button")
@@ -361,7 +361,6 @@ pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station:
         .items_center()
         .radius(wave_r)
         .clip_rounded(wave_r)
-        .border(1.0, th::fade(th::glass_border(), a))
         .transition(Transition::none())
         .on_hover_change(move |s: &mut State, over: bool, _tx: &mut Tx| {
             if over {

@@ -12,7 +12,7 @@ use rune::{Cursor, Cx, Drag, El, Phase, TextStyle, Transition, Tx, col, el, row}
 use super::icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
 use super::menu::track_link;
-use crate::app::{Page, Sheet, State};
+use crate::app::{LightboxItem, Page, Sheet, State};
 use crate::fx;
 use crate::i18n::S;
 use crate::theme as th;
@@ -175,12 +175,36 @@ fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> 
         cover_side,
         cover_r,
     ));
-    let tap: Tap = match &head.release {
-        Some(page) => {
-            let page = page.clone();
-            Rc::new(move |s: &mut State, _tx: &mut Tx| sections::go_to(s, page.clone()))
+    let tap: Tap = match head.cover.clone() {
+        Some(tpl) => {
+            let title = head.title.clone();
+            let subtitle = if !head.artists.is_empty() { head.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ") } else { head.sub.clone() };
+            let photos = if head.round { s.detail.photos.clone() } else { Vec::new() };
+            Rc::new(move |s: &mut State, _tx: &mut Tx| {
+                if photos.len() > 1 {
+                    let items = photos
+                        .iter()
+                        .map(|p| LightboxItem {
+                            template: p.clone(),
+                            title: title.clone(),
+                            subtitle: subtitle.clone(),
+                            source_key: "sheet-cover".to_owned(),
+                            source_radius: cover_r,
+                        })
+                        .collect();
+                    s.open_lightbox(items, 0);
+                } else {
+                    s.open_lightbox_one(tpl.clone(), title.clone(), subtitle.clone(), "sheet-cover", cover_r);
+                }
+            })
         }
-        None => Rc::new(|s: &mut State, _tx: &mut Tx| s.sheet_open = false),
+        None => match &head.release {
+            Some(page) => {
+                let page = page.clone();
+                Rc::new(move |s: &mut State, _tx: &mut Tx| sections::go_to(s, page.clone()))
+            }
+            None => Rc::new(|s: &mut State, _tx: &mut Tx| s.sheet_open = false),
+        },
     };
     let pic = pull_handle(pic, ch, Some(tap));
 
