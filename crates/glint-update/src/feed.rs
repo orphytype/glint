@@ -13,7 +13,8 @@ use serde::Deserialize;
 
 use crate::{ReleaseInfo, clean_notes};
 
-const RELEASES_URL: &str = "https://api.github.com/repos/orphytype/glint/releases?per_page=30";
+const RELEASES_URL: &str = "https://api.github.com/repos/orphytype/glint/releases?per_page=5";
+const LATEST_URL: &str = "https://api.github.com/repos/orphytype/glint/releases/latest";
 const DOWNLOADS_PREFIX: &str = "https://github.com/orphytype/glint/releases/download/";
 
 #[derive(Deserialize)]
@@ -112,10 +113,16 @@ impl Feed for GlintFeed {
             return Err(UpdateError::format(format!("invalid current version: {}", ctx.current_version)));
         }
         let headers = [("Accept".to_owned(), "application/vnd.github+json".to_owned()), ("X-GitHub-Api-Version".to_owned(), "2022-11-28".to_owned())];
-        let fetched = ctx.fetch_manifest_cached(RELEASES_URL, &headers)?;
-        let list: Vec<ApiRelease> = serde_json::from_str(&fetched.body).map_err(|e| UpdateError::format(format!("invalid GitHub releases JSON: {e}")))?;
-
+        // A stable build only needs the latest full release: the whole release list
+        // outgrew rune-update's manifest size cap. Prerelease builds still read the list.
         let cur_pre = is_prerelease(cur);
+        let fetched = ctx.fetch_manifest_cached(if cur_pre { RELEASES_URL } else { LATEST_URL }, &headers)?;
+        let list: Vec<ApiRelease> = if cur_pre {
+            serde_json::from_str(&fetched.body).map_err(|e| UpdateError::format(format!("invalid GitHub releases JSON: {e}")))?
+        } else {
+            vec![serde_json::from_str(&fetched.body).map_err(|e| UpdateError::format(format!("invalid GitHub release JSON: {e}")))?]
+        };
+
         let mut best: Option<(String, ApiRelease)> = None;
         for r in list.into_iter().filter(|r| !r.draft) {
             let ver = clean_tag(&r.tag_name);

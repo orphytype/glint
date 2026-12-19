@@ -11,7 +11,8 @@ use sha2::{Digest, Sha256};
 
 use crate::{Method, clean_notes};
 
-const RELEASES: &str = "https://api.github.com/repos/orphytype/glint/releases?per_page=30";
+const RELEASES: &str = "https://api.github.com/repos/orphytype/glint/releases?per_page=5";
+const LATEST: &str = "https://api.github.com/repos/orphytype/glint/releases/latest";
 const DOWNLOADS: &str = "https://github.com/orphytype/glint/releases/download/";
 const MAX_DOWNLOAD: u64 = 400 * 1024 * 1024;
 
@@ -93,9 +94,16 @@ pub async fn check(current: &str, _method: Method) -> Result<Option<Release>> {
     if compare_semver(cur, cur).is_none() {
         return Err(Error::Unexpected(format!("own version {current:?}")));
     }
-    let list: Vec<ApiRelease> =
-        http()?.get(RELEASES).header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28").send().await?.error_for_status()?.json().await?;
     let cur_pre = is_prerelease(cur);
+    // A stable build only needs the latest full release: the whole release list
+    // outgrew rune-update's manifest size cap. Prerelease builds still read the list.
+    let url = if cur_pre { RELEASES } else { LATEST };
+    let text = http()?.get(url).header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28").send().await?.error_for_status()?.text().await?;
+    let list: Vec<ApiRelease> = if cur_pre {
+        serde_json::from_str(&text).map_err(|e| Error::Unexpected(format!("releases JSON: {e}")))?
+    } else {
+        vec![serde_json::from_str(&text).map_err(|e| Error::Unexpected(format!("release JSON: {e}")))?]
+    };
     let mut best: Option<(String, ApiRelease)> = None;
     for r in list.into_iter().filter(|r| !r.draft) {
         let ver = clean_tag(&r.tag_name);
