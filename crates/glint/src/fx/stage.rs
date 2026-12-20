@@ -111,7 +111,7 @@ impl Gfx {
         let SlotRef { idx: slot_idx, inst: i, scale: k, data: d } = slot_ref;
         let song = &mut self.song;
         let look = ctx.st.settings.stage;
-        let hide_rays = crate::ui::kit::is_mobile() && ctx.st.np_panel() != crate::app::NpTab::Closed;
+        let hide_rays = (crate::ui::kit::is_mobile() || ctx.st.win_w.get() < crate::ui::kit::MOBILE_BREAKPOINT) && ctx.st.np_panel() != crate::app::NpTab::Closed;
         let mut live = [[0.0f32; 4]; 11];
         for (j, t) in live.iter_mut().take(8).enumerate() {
             t.copy_from_slice(&song.spec[j * 4..j * 4 + 4]);
@@ -126,29 +126,15 @@ impl Gfx {
         let [sx, sy, sw, sh] = i.rect;
         let mut half = cover_pt * 0.5 * k;
         let min_hero = 120.0 * k;
-        if let Some([cx, cy, cw, ch]) = ctx.cover_rect.filter(|r| r[2] >= min_hero && r[3] >= min_hero) {
+        if hide_rays {
+            song.peak_primed = false;
+        } else if let Some([cx, cy, cw, ch]) = ctx.cover_rect.filter(|r| r[2] >= min_hero && r[3] >= min_hero) {
             let want = [(cx + cw * 0.5 - sx) / sw.max(1.0), (cy + ch * 0.5 - sy) / sh.max(1.0)];
-            if !song.peak_primed || ctx.reduced {
-                (song.peak, song.peak_primed) = (want, true);
-            } else {
-                let e = 1.0 - (-ctx.dt * 10.0).exp();
-                for j in 0..2 {
-                    song.peak[j] += (want[j] - song.peak[j]) * e;
-                }
-                summary.moving |= (want[0] - song.peak[0]).abs() + (want[1] - song.peak[1]).abs() > 0.0005;
-            }
+            (song.peak, song.peak_primed) = (want, true);
             half = cw.min(ch) * 0.5;
         } else {
             let want = [d[2], d[3]];
-            if !song.peak_primed || ctx.reduced {
-                (song.peak, song.peak_primed) = (want, true);
-            } else {
-                let e = 1.0 - (-ctx.dt * 7.0).exp();
-                for j in 0..2 {
-                    song.peak[j] += (want[j] - song.peak[j]) * e;
-                }
-                summary.moving |= (want[0] - song.peak[0]).abs() + (want[1] - song.peak[1]).abs() > 0.0005;
-            }
+            (song.peak, song.peak_primed) = (want, true);
         }
         let bd = ctx.st.backdrop.as_ref().filter(|_| ctx.st.settings.backdrop.on);
         if let Some(img) = bd {

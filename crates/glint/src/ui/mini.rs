@@ -8,12 +8,12 @@ use std::hash::{Hash, Hasher};
 use rune::{AppHandle, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Pixels, SurfaceFit, TextStyle, Transition, Tx, WheelEvent, col, el, icon, row};
 
 use super::kit::{Hover as _, label};
-use super::np_icons as ni;
 use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::player::fmt_time;
 use crate::store::{MiniStyle, Repeat};
 use crate::theme as th;
+use crate::ui::np::icons as ni;
 
 const MINI_TITLE: TextStyle = TextStyle::new(13.5, 620.0).family(th::SANS).lh(17.5);
 const MINI_TITLE_LG: TextStyle = TextStyle::new(14.5, 640.0).family(th::SANS).lh(18.5);
@@ -227,19 +227,19 @@ impl State {
                 // clamped strictly inside the nearest monitor's work area.
                 let sz = self.settings.mini_style.size();
                 match self.settings.mini_pos {
-                    Some(pos) if mini_pos_on_screen(pos) => win.set_position(crate::desktop::place::clamp_pos(pos, sz)),
+                    Some(pos) if mini_pos_on_screen(pos) => win.set_position(crate::platform::place::clamp_pos(pos, sz)),
                     _ => {
                         win.place(rune::DisplayTarget::Primary, rune::OverlayPlacement::Edge { edge: rune::ScreenEdge::Bottom, margin: 72.0, align: rune::Align::End, inset: 24.0 })
                     }
                 }
                 win.open();
                 #[cfg(windows)]
-                crate::desktop::resize::install_mini_clamp(win);
+                crate::platform::resize::install_mini_clamp(win);
             }
             if let Some(app) = self.app.clone()
                 && app.is_visible()
             {
-                self.remax = crate::desktop::place::hold(&app);
+                self.remax = crate::platform::place::hold(&app);
                 crate::ui::splash::arm_reopen(self);
                 app.hide();
             }
@@ -299,7 +299,7 @@ impl State {
                 let pos = win.placement().map(|p| p.position);
                 win.resize_instant(sz);
                 if let Some(pos) = pos {
-                    win.set_position(crate::desktop::place::clamp_pos(pos, sz));
+                    win.set_position(crate::platform::place::clamp_pos(pos, sz));
                 }
             } else {
                 win.resize_instant(sz);
@@ -428,7 +428,7 @@ impl State {
 
 /// Whether a saved mini-player position is still on a display (a monitor unplugged since).
 fn mini_pos_on_screen(position: (i32, i32)) -> bool {
-    crate::desktop::place::rect_on_screen(position, (160, 60))
+    crate::platform::place::rect_on_screen(position, (160, 60))
 }
 
 fn mini_wheel(m: &mut MiniState, e: WheelEvent, _tx: &mut Tx) -> bool {
