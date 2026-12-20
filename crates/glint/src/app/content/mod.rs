@@ -354,9 +354,11 @@ impl State {
         }
         let (b, uid, t) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid), track.clone());
         let text = self.tr(S::RemovedFromDislikes);
-        self.toast(text);
+        self.toast_success(text);
+        let rollback_id = id;
         self.job(async move { b.undislike_track(uid, &t).await }, move |s, _, res| {
             if let Err(e) = res {
+                s.disliked.insert(rollback_id);
                 s.library.disliked_tracks = Load::Idle;
                 s.error_toast(&e);
             }
@@ -371,7 +373,7 @@ impl State {
         }
         let (b, uid) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid));
         let text = self.tr(S::RemovedFromDislikes);
-        self.toast(text);
+        self.toast_success(text);
         self.job(async move { b.undislike_artist(uid, &id).await }, move |s, _, res| {
             if let Err(e) = res {
                 s.library.disliked_artists = Load::Idle;

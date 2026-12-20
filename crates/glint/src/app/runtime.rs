@@ -185,6 +185,10 @@ impl State {
         self.push_toast(text, ToastKind::Info, None, 2.7);
     }
 
+    pub fn toast_success(&mut self, text: impl Into<String>) {
+        self.push_toast(text, ToastKind::Success, None, 2.4);
+    }
+
     #[cfg(feature = "dev-tools")]
     pub fn toast_error(&mut self, text: impl Into<String>) {
         self.push_toast(text, ToastKind::Error, None, 3.8);
@@ -237,6 +241,9 @@ impl State {
                 t.closing = true;
             }
         }
+        if let Some(last) = &mut self.island_last {
+            last.action = None;
+        }
         self.toast_hover = false;
         self.toast_dragging = false;
     }
@@ -246,6 +253,11 @@ impl State {
             self.toasts.retain(|t| t.id != id);
         } else if let Some(t) = self.toasts.iter_mut().find(|t| t.id == id) {
             t.closing = true;
+        }
+        if let Some(last) = &mut self.island_last
+            && last.id == id
+        {
+            last.action = None;
         }
         if !self.toasts.iter().any(|t| !t.closing) {
             self.toast_hover = false;
@@ -258,13 +270,13 @@ impl State {
             self.run_toast_action_by_id(id);
             return;
         }
-        let action = self.island_last.as_ref().and_then(|t| t.action.clone());
+        let action = self.island_last.as_mut().and_then(|t| t.action.take());
         self.dismiss_toast();
         self.apply_toast_action(action);
     }
 
     pub fn run_toast_action_by_id(&mut self, id: u64) {
-        let action = self.toasts.iter().find(|t| t.id == id).and_then(|t| t.action.clone());
+        let action = self.toasts.iter_mut().find(|t| t.id == id && !t.closing).and_then(|t| t.action.take());
         self.dismiss_toast_by_id(id);
         self.apply_toast_action(action);
     }
@@ -274,8 +286,6 @@ impl State {
             match act {
                 ToastAction::UndoDislike(track) => {
                     self.undislike_track(&track);
-                    let msg = self.tr(S::RemovedFromDislikes);
-                    self.push_toast(msg, ToastKind::Success, None, 2.4);
                 }
             }
         }

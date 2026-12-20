@@ -217,8 +217,11 @@ impl State {
         self.disliked.insert(track.id.clone());
         self.library.disliked_tracks = Load::Idle;
         let (b, uid, t) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid), track.clone());
-        self.job(async move { b.set_dislike(uid, &t).await }, |s, _, res| {
+        let rollback_id = track.id.clone();
+        self.job(async move { b.set_dislike(uid, &t).await }, move |s, _, res| {
             if let Err(e) = res {
+                s.disliked.remove(&rollback_id);
+                s.library.disliked_tracks = Load::Idle;
                 s.error_toast(&e);
             }
         });
