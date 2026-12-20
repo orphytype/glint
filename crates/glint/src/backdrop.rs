@@ -89,36 +89,54 @@ impl State {
         });
     }
 
+    fn apply_backdrop_handle(&mut self, handle: rune::FileHandle) {
+        let Some(dest) = self.store.backdrop_file() else { return };
+        self.job(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    let bytes = handle.read_bytes().ok()?;
+                    build(&bytes)?;
+                    std::fs::write(&dest, &bytes).ok()
+                })
+                .await
+                .ok()
+                .flatten()
+                .is_some()
+            },
+            |s, _, ok| {
+                if ok {
+                    s.settings.backdrop.on = true;
+                    s.settings.backdrop.rev = s.settings.backdrop.rev.wrapping_add(1);
+                    s.mark_settings_dirty();
+                } else {
+                    let text = s.tr(S::BdFailed);
+                    s.toast(text);
+                }
+            },
+        );
+    }
+
     /// Asks for a picture and, when one is chosen, copies it in and shows it.
     pub fn pick_backdrop(&mut self, tx: &mut rune::Tx) {
-        let options = rune::FileDialogOptions { title: self.tr(S::BdPick).to_owned(), ..Default::default() }.filter(self.tr(S::BdImages), &["jpg", "jpeg", "png", "webp"]);
-        tx.pick_file(options, |s: &mut State, result, _tx| {
-            let Ok(Some(handle)) = result else { return };
-            let Some(dest) = s.store.backdrop_file() else { return };
-            s.job(
-                async move {
-                    tokio::task::spawn_blocking(move || {
-                        let bytes = handle.read_bytes().ok()?;
-                        build(&bytes)?;
-                        std::fs::write(&dest, &bytes).ok()
-                    })
-                    .await
-                    .ok()
-                    .flatten()
-                    .is_some()
-                },
-                |s, _, ok| {
-                    if ok {
-                        s.settings.backdrop.on = true;
-                        s.settings.backdrop.rev = s.settings.backdrop.rev.wrapping_add(1);
-                        s.mark_settings_dirty();
-                    } else {
-                        let text = s.tr(S::BdFailed);
-                        s.toast(text);
-                    }
-                },
-            );
-        });
+        #[cfg(target_os = "android")]
+        {
+            tx.pick_photos(rune::PhotoPickerOptions::new(), |s: &mut State, result, _tx| {
+                if let Ok(Some(mut handles)) = result
+                    && let Some(handle) = handles.drain(..).next()
+                {
+                    s.apply_backdrop_handle(handle);
+                }
+            });
+            return;
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let options = rune::FileDialogOptions { title: self.tr(S::BdPick).to_owned(), ..Default::default() }.filter(self.tr(S::BdImages), &["jpg", "jpeg", "png", "webp"]);
+            tx.pick_file(options, |s: &mut State, result, _tx| {
+                let Ok(Some(handle)) = result else { return };
+                s.apply_backdrop_handle(handle);
+            });
+        }
     }
 
     /// Back to the cover's colours; the copied picture is deleted.

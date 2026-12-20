@@ -45,6 +45,8 @@ pub const BUTTERFLY: u32 = 30;
 /// Soft blurred click-glow ripple (`fs_ripple`).
 #[allow(dead_code)]
 pub const RIPPLE: u32 = 31;
+/// Lightweight winter snowfall and optional New Year sparkle overlay (`fs_snow`).
+pub const SNOW: u32 = 32;
 // rune-fx layers.
 pub const SPARKLES: u32 = 6;
 
@@ -291,6 +293,9 @@ pub struct Gfx {
     wave_tempo: f32,
     wave_rgb: [f32; 3],
     wave_rgb_init: bool,
+    wave_fade: f32,
+    field_fade: f32,
+    snow_fade: f32,
     /// Wall-clock timestamp of the previous compositor frame so shader motion stays framerate-
     /// independent across 30 Hz idle wakes and 60–144 Hz UI animations.
     prev_frame_at: Option<std::time::Instant>,
@@ -357,6 +362,9 @@ impl Gfx {
             wave_tempo: 1.0,
             wave_rgb: [0.16, 0.16, 0.18],
             wave_rgb_init: false,
+            wave_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
+            field_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
+            snow_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
             prev_frame_at: None,
             last_pyr_key: 0,
             shapes: HashMap::new(),

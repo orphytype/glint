@@ -6,6 +6,7 @@
 
 mod chrome;
 mod island;
+mod new_year;
 
 use rune::{Cx, El, Transition, col, el};
 
@@ -136,7 +137,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .paint_order(PAINT_PAGE)
                     .transition(Transition::none())
                     .motion(rune::Spring::NONE);
-                if !stage_home {
+                if mobile && (np_open || np_moving) && !np_full && np_t > 0.001 {
+                    let bg_r = (20.0 * np_t).round();
+                    st = st.scale(1.0 - 0.055 * np_t).radius(bg_r).continuous_corners().clip_rounded(bg_r);
+                } else if !stage_home {
                     st = st.clip_rounded(0.0);
                 }
                 st.child(page)
@@ -155,7 +159,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 || s.name_dialog.is_some()
                 || s.download_confirm.is_some()
                 || s.delete_playlist_confirm.is_some()
-                || s.delete_download_confirm.is_some();
+                || s.delete_download_confirm.is_some()
+                || !s.toasts.is_empty()
+                || s.island_pop.t > 0.002
+                || s.new_year_open
+                || s.new_year_pop.t > 0.002;
             let need_snap = mobile || !stage_home || any_overlay;
             app = app.child(stage);
             if need_snap {
@@ -184,6 +192,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // Mount Now Playing on the very same commit `np_open` flips true so `hm-cover`/`bar-cover`
         // leaves and `np-cover` enters together, letting `matched("np-cover")` fly smoothly on open.
         if np_open || np_moving {
+            if mobile && !np_full && np_t > 0.001 {
+                app = app.child(el().key("np-mobile-scrim").absolute(0.0, 0.0).w_full().h_full().fill(th::rgba(0x000000, 0.48 * np_t)).transition(Transition::none()));
+            }
             app = app.child(np::page(s, w, h, if np_full { 1.0 } else { np_t }, np_open, np_full));
         }
         // Snapshot the Now Playing layer for desktop frosted glass chrome (`np_close`, desktop popovers).
@@ -242,7 +253,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         app = app.child(super::menu::overlay(s, cx, w, h));
     }
     // A menu opened from Settings goes over its dialog; every other one under it.
-    let over_settings = matches!(s.popover, Some(crate::app::Popover::EqPreset { .. }));
+    let over_settings = matches!(s.popover, Some(crate::app::Popover::EqPreset { .. } | crate::app::Popover::OutputDevice { .. }));
     if logged_in && s.popover_visible() && !over_settings {
         app = app.child(super::menu::popover(s, cx, w, h));
     }
@@ -270,7 +281,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if logged_in && s.lightbox_visible() {
         app = app.child(super::lightbox::view(s, cx, w, h));
     }
-    let app = app.child(island(s, w));
+    let blizzard = s.blizzard_active();
+    if logged_in && s.settings.winter_fx && !s.settings.reduce_motion && !blizzard && !s.new_year_open && s.new_year_pop.t <= 0.002 {
+        app = app.child(kit::snow_overlay(s, 0.0, 0.88));
+    }
+    if s.new_year_open || s.new_year_pop.t > 0.002 {
+        app = app.child(new_year::view(s, w, h));
+    }
+    if logged_in && blizzard {
+        app = app.child(kit::snow_overlay(s, 0.0, 1.0));
+    }
+    let app = app.child(island(s, w, h));
     // The launch screen covers everything while the app starts under it.
     match super::splash::view(s) {
         Some(launch) => app.child(launch),

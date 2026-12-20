@@ -25,6 +25,8 @@ pub enum Pipe {
     Butterfly,
     /// Boundless soft click-glow ripple (`fs_ripple`).
     Ripple,
+    /// Lightweight winter snowfall & New Year fireworks (`fs_snow`).
+    Snow,
     /// The first pyramid level (bilinear from backdrop), and every level after it (`textureLoad`).
     Down0,
     Down,
@@ -43,6 +45,7 @@ impl Pipe {
             Pipe::Ribbon => "fs_ribbon",
             Pipe::Butterfly => "fs_butterfly",
             Pipe::Ripple => "fs_ripple",
+            Pipe::Snow => "fs_snow",
             Pipe::Stage => "fs_stage",
             Pipe::Down0 => "fs_down0",
             Pipe::Down => "fs_down",
@@ -66,7 +69,7 @@ impl Pipe {
 /// The format of RUNE's layers, and the slots that can be drawn into one (all but the ones that
 /// read the frame behind them).
 const LAYER: wgpu::TextureFormat = HDR;
-const LAYER_PIPES: [Pipe; 10] = [Pipe::Field, Pipe::Glass, Pipe::Morph, Pipe::Bars, Pipe::Wave, Pipe::Mood, Pipe::Ribbon, Pipe::Butterfly, Pipe::Stage, Pipe::Ripple];
+const LAYER_PIPES: [Pipe; 11] = [Pipe::Field, Pipe::Glass, Pipe::Morph, Pipe::Bars, Pipe::Wave, Pipe::Mood, Pipe::Ribbon, Pipe::Butterfly, Pipe::Stage, Pipe::Ripple, Pipe::Snow];
 
 fn shader_source(pipe: Pipe) -> String {
     const COMMON: &str = include_str!("../../shaders/common.wgsl");
@@ -91,6 +94,7 @@ fn shader_source(pipe: Pipe) -> String {
         Pipe::Ribbon => include_str!("../../shaders/ribbon.wgsl"),
         Pipe::Butterfly => include_str!("../../shaders/butterfly.wgsl"),
         Pipe::Ripple => include_str!("../../shaders/ripple.wgsl"),
+        Pipe::Snow => include_str!("../../shaders/snow.wgsl"),
         Pipe::Stage => include_str!("../../shaders/stage.wgsl"),
         Pipe::Down0 | Pipe::Down => unreachable!(),
     };

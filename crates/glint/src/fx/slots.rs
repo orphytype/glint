@@ -5,7 +5,7 @@ use rune::wgpu;
 use rune_fx::{Fx, FxLayer, FxSlot, Shape, SparkleParams, rgb};
 
 use super::gpu::{Gpu, Pipe, Region, U};
-use super::{BARS, BUTTERFLY, FIELD, GLASS, Gfx, MORPH, RIPPLE, SHAPE, SNAP, SPARKLES, STAGE, VEIL, WAVE_N, hex3, off_kind};
+use super::{BARS, BUTTERFLY, FIELD, GLASS, Gfx, MORPH, RIPPLE, SHAPE, SNAP, SNOW, SPARKLES, STAGE, VEIL, WAVE_N, hex3, off_kind};
 use crate::app::State;
 use crate::theme;
 
@@ -200,14 +200,16 @@ impl Gfx {
                     let login = ctx.st.session == crate::app::Session::LoggedOut;
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
                     u.misc[2] = if login { ctx.t } else { self.field_t };
-                    u.p0 = [if theme::light() { 0.09 } else { 0.12 }, 1.0, self.smooth.level, self.smooth.beat];
-                    u.p1 = if login { [1.0, (ctx.st.home_seed % 97) as f32 * 0.37, 0.0, 0.0] } else { [0.0; 4] };
+                    let ff = self.field_fade.clamp(0.0, 1.0);
+                    let field_alpha = ff * ff * (3.0 - 2.0 * ff);
+                    u.p0 = [(if theme::light() { 0.09 } else { 0.12 }) * field_alpha, 1.0, self.smooth.level, self.smooth.beat];
+                    u.p1 = if login { [1.0, (ctx.st.home_seed % 97) as f32 * 0.37, 0.0, field_alpha] } else { [0.0; 4] };
                     u.tint = rgb4(ctx.canvas, 1.0);
                     u.ink = rgb4(ctx.ink, 0.0);
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Field, u, region: None, tag: 0, shared: false }));
                     summary.audio_reactive = !login;
-                    summary.moving |= (login || ctx.playing_level) && !ctx.reduced;
+                    summary.moving |= (login || ctx.playing_level || ff < 1.0) && !ctx.reduced;
                 }
                 GLASS => {
                     let s = &SPECS[(variant as usize).min(SPECS.len() - 1)];
@@ -256,7 +258,24 @@ impl Gfx {
                     u.p1 = [0.0, sat, 0.0, s.ambient];
                     u.p2 = [s.spec, s.spec_exp, s.rim, s.rim_w];
                     u.p3 = [region.map_or(0.0, |r| r.levels as f32), 1.0 - hide, -0.9, 2.0];
-                    u.p4 = [0.0, 0.0, 0.0, 0.0];
+                    let mut frost = if ctx.st.settings.winter_fx { 1.0 } else { 0.0 };
+                    let mut freeze_flash = 0.0f32;
+                    if ctx.st.blizzard_active() {
+                        let bp = ((ctx.st.now - ctx.st.blizzard_at) as f32 / 2.45).clamp(0.0, 1.0);
+                        let pass_w = (ctx.pass_size[0] as f32).max(1.0);
+                        let pass_h = (ctx.pass_size[1] as f32).max(1.0);
+                        let cx = ((i.rect[0] + i.rect[2] * 0.5) / pass_w).clamp(0.0, 1.0);
+                        let cy = ((i.rect[1] + i.rect[3] * 0.5) / pass_h).clamp(0.0, 1.0);
+                        let front = (1.0 - cx) * 0.65 + cy * 0.35;
+                        let sweep = bp * 1.65 - 0.25;
+                        let t_rev = ((sweep - (front - 0.18)) / 0.36).clamp(0.0, 1.0);
+                        frost = t_rev * t_rev * (3.0 - 2.0 * t_rev);
+                        let d_front = (front - sweep) / 0.22;
+                        freeze_flash = (-d_front * d_front).exp() * (1.0 - bp).clamp(0.0, 1.0);
+                        summary.moving = true;
+                    }
+                    let ice_surface = d[3].clamp(0.0, 1.0);
+                    u.p4 = [frost, if ctx.reduced { 0.0 } else { ctx.t }, ice_surface, freeze_flash];
                     u.tint = rgb4(glass_tint, tint.clamp(0.0, 0.95));
                     u.ink = rgb4(ctx.ink, 0.0);
                     let u = gpu.stage(ctx.device, &u);
@@ -335,6 +354,25 @@ impl Gfx {
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Ripple, u, region: None, tag: 0, shared: false }));
                     summary.moving = true;
+                }
+                SNOW => {
+                    let festive = d[0].clamp(0.0, 1.0);
+                    let strength = d[1].clamp(0.0, 1.0);
+                    if strength <= 0.001 && festive <= 0.001 {
+                        continue;
+                    }
+                    let mode = d[2].clamp(0.0, 2.0);
+                    let density = if d[3] > 0.05 { d[3].clamp(0.25, 2.5) } else { 1.0 };
+                    let sf = self.snow_fade.clamp(0.0, 1.0);
+                    let snow_alpha = sf * sf * (3.0 - 2.0 * sf);
+                    let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.t, 0.0, true);
+                    let blizzard = ctx.st.blizzard_active();
+                    let bp = if blizzard { ((ctx.st.now - ctx.st.blizzard_at) as f32 / 2.45).clamp(0.0, 1.0) } else { 0.0 };
+                    u.p0 = [festive * snow_alpha, strength * snow_alpha, mode, density];
+                    u.p1 = [bp, if blizzard { 1.0 } else { 0.0 }, 0.0, 0.0];
+                    let u = gpu.stage(ctx.device, &u);
+                    self.jobs.push((n as u32, Job { pipe: Pipe::Snow, u, region: None, tag: 0, shared: false }));
+                    summary.moving |= !ctx.reduced;
                 }
                 SNAP => {
                     // Snapshot slots only trigger backdrop capture; nothing is staged or drawn.

@@ -260,7 +260,12 @@ impl Gfx {
                 f32::from_bits(WAVE_FRAME[3].load(Ordering::Relaxed)),
             ];
             let print_mode = (d[0].fract() * 64.0).floor() as i32 / 8;
-            u.p3 = rgb4(shadow, appear);
+            let wf = self.wave_fade.clamp(0.0, 1.0);
+            let wave_alpha = wf * wf * (3.0 - 2.0 * wf);
+            u.p3 = rgb4(shadow, appear * wave_alpha);
+            if !still && wf < 1.0 {
+                summary.moving = true;
+            }
             u.tint = rgb4(wash, print_mode as f32);
             u.p4 = rgb4(crest, seed as f32);
         } else {

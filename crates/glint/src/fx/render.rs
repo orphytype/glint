@@ -145,6 +145,9 @@ impl Gfx {
                 self.fx = None;
                 self.prof = None;
                 self.wave_rgb_init = false;
+                self.wave_fade = 0.0;
+                self.field_fade = 0.0;
+                self.snow_fade = 0.0;
                 Gpu::new(device, f.device_key())
             }
         };
@@ -164,7 +167,10 @@ impl Gfx {
                 || st.delete_playlist_confirm.is_some()
                 || st.delete_download_confirm.is_some()
                 || st.np_open
-                || st.np.t > 0.001;
+                || st.np.t > 0.001
+                || st.new_year_open
+                || st.new_year_pop.t > 0.002
+                || st.blizzard_active();
             let wave_up = gpu.wave_ready(f.format);
             let want_bars = st.settings.stage.waveform;
             if st.page == Page::Home {
@@ -211,6 +217,18 @@ impl Gfx {
         let mut building = !gpu.ready();
         let came_up = first_gpu || ready_up || glass_up || wave_up || stage_up || bars_up || mood_up || ribbon_up;
         gpu.begin();
+        let step_fade = |cur: &mut f32, ready: bool, dur: f32| {
+            if st.headless || reduced {
+                *cur = if ready { 1.0 } else { 0.0 };
+            } else if ready {
+                *cur = (*cur + dt / dur).min(1.0);
+            } else {
+                *cur = 0.0;
+            }
+        };
+        step_fade(&mut self.wave_fade, gpu.wave_ready(f.format), 0.65);
+        step_fade(&mut self.field_fade, gpu.has_pipe(f.format, Pipe::Field), 0.55);
+        step_fade(&mut self.snow_fade, gpu.has_pipe(f.format, Pipe::Snow), 0.50);
         if let Some(th) = &st.cover_thumb
             && gpu.set_art(device, queue, art_id(st.palette_key.as_deref()), th)
         {

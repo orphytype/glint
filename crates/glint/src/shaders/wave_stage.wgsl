@@ -161,7 +161,7 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         rgb = clamp(rgb + (ign(p) - 0.5) / 255.0, vec3<f32>(0.0), vec3<f32>(1.0));
     }
 
-    let alpha = clip * smoothstep(0.0, 0.08, m.x + m.y * 0.8);
+    let alpha = clip * smoothstep(0.0, 0.08, m.x + m.y * 0.8) * clamp(u.p3.w, 0.0, 1.0);
     if (alpha <= 0.001) { discard; }
     return vec4<f32>(work(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0))) * alpha, alpha);
 }

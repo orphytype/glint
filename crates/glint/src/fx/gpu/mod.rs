@@ -437,7 +437,9 @@ impl Gpu {
                 let level = b.pyr.and_then(|d| self.pyrs.get(&(d[0], d[1], b.tag))).map_or(&self.dummy, |p| &p.full);
                 (b.bd.unwrap_or(&self.dummy), level)
             }
-            Pipe::Wave | Pipe::Field | Pipe::Morph | Pipe::Mood | Pipe::Ribbon | Pipe::Butterfly | Pipe::Ripple | Pipe::Down0 | Pipe::Down => (&self.dummy, &self.dummy),
+            Pipe::Wave | Pipe::Field | Pipe::Morph | Pipe::Mood | Pipe::Ribbon | Pipe::Butterfly | Pipe::Ripple | Pipe::Snow | Pipe::Down0 | Pipe::Down => {
+                (&self.dummy, &self.dummy)
+            }
         };
         let bind_idx = if let Some(idx) = self.binds.iter().position(|(a, c, _, _)| a == bd && c == pyr) {
             self.binds[idx].3 = self.frame;

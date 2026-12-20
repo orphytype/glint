@@ -68,7 +68,7 @@ fn fs_field(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let vig = 1.0 - smoothstep(0.38, 1.05, dist) * select(0.52, 0.22, light);
 
         let base_col = select(work(vec3<f32>(0.032, 0.034, 0.044)), canvas, light);
-        let strength = select(0.68, 0.34, light);
+        let strength = select(0.68, 0.34, light) * clamp(u.p1.w, 0.0, 1.0);
         var col = mix(base_col, aurora, lum * strength * vig);
         col = col + (ign(p) - 0.5) * (1.2 / 255.0);
         return out_px(col, rect_clip(p));
