@@ -30,7 +30,7 @@ use std::time::Duration;
 pub use analyzer::Analyzer;
 pub use cache::DiskCache;
 pub use drive::Drive;
-pub use engine::Engine;
+pub use engine::{Engine, list_output_devices};
 pub use eq::{BAND_HZ, BANDS, EqSettings, MAX_GAIN_DB, PRESETS};
 pub use source::AudioData;
 pub use stream::{StreamBuf, StreamHandle, StreamWriter, set_stream_dir};

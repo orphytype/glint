@@ -1,10 +1,11 @@
-//! Sound (quality, FckCensor, autoplay, collapsible 10-band equalizer) and Player (Now Playing
-//! layout, backdrop, lyrics, and Mini Player) pages of Settings.
+//! Sound (audio quality, desktop output device, EBU R128 loudness normalization, crossfade,
+//! behavior, 10-band equalizer) and Player/Screen (Home & My Wave, full-screen backdrop, lyrics,
+//! and desktop-only Mini Player) pages of Settings.
 
 use rune::{Cursor, Drag, El, Tx, col, el, icon, row};
 use ym_audio::{BANDS, MAX_GAIN_DB};
 
-use super::{ROW_PAD, figure, group, item, item_below, item_responsive, segmented, toggle};
+use super::{ROW_PAD, figure, group, is_desktop_ui, item, item_below, item_responsive, segmented, toggle};
 use crate::app::{Popover, State};
 use crate::i18n::{Lang, S};
 use crate::store::{MiniStyle, PlayerLayout, QualityPref};
@@ -23,6 +24,7 @@ const HZ_LABELS: [&str; BANDS] = ["31.5", "63", "125", "250", "500", "1k", "2k",
 
 pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
+    let desktop = is_desktop_ui();
     let qs = [QualityPref::Saver, QualityPref::Balanced, QualityPref::Best];
     let q = segmented(
         k,
@@ -30,40 +32,99 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         qs.iter().position(|q| *q == s.settings.quality).unwrap_or(2),
         move |s, i| s.set_quality(qs[i]),
     );
+    let norm = toggle(k, s.settings.normalize_volume, S::NormalizeVolume.get(lang), |s| s.set_normalize_volume(!s.settings.normalize_volume));
+    let cf_vals: [u8; 6] = [0, 2, 4, 6, 8, 12];
+    let cf_idx = cf_vals
+        .iter()
+        .position(|&v| v == s.settings.crossfade_secs)
+        .unwrap_or_else(|| cf_vals.iter().enumerate().min_by_key(|(_, v)| v.abs_diff(s.settings.crossfade_secs)).map_or(0, |(i, _)| i));
+    let cf_labels: [&str; 6] =
+        if lang == Lang::Ru { [S::CrossfadeOff.get(lang), "2с", "4с", "6с", "8с", "12с"] } else { [S::CrossfadeOff.get(lang), "2s", "4s", "6s", "8s", "12s"] };
+    let crossfade = segmented(k, &cf_labels, cf_idx, move |s, i| s.set_crossfade_secs(cf_vals[i]));
+
+    let mut audio_rows = vec![item_responsive(S::Quality.get(lang), None, q)];
+    if desktop {
+        let cur_dev = s.settings.output_device.as_deref().unwrap_or_else(|| S::SystemDefault.get(lang));
+        let open = s.popover_open && matches!(s.popover, Some(Popover::OutputDevice { .. }));
+        let picker = kit::btn_select("out-dev", cur_dev, 200.0, open).on_press(|s: &mut State| s.open_popover(Popover::OutputDevice { anchor: "out-dev".into() }));
+        audio_rows.push(item(S::OutputDevice.get(lang), None, picker));
+    }
+    audio_rows.push(item(S::NormalizeVolume.get(lang), Some(S::NormalizeVolumeNote.get(lang)), norm));
+    audio_rows.push(item_responsive(S::Crossfade.get(lang), None, crossfade));
+
     let censor = toggle(k, s.settings.fkcensor, S::FckCensor.get(lang), |s| s.set_fkcensor(!s.settings.fkcensor));
     let launch = toggle(k, s.settings.play_on_launch, S::PlayOnLaunch.get(lang), |s| {
         s.settings.play_on_launch = !s.settings.play_on_launch;
         s.mark_settings_dirty();
     });
-    vec![
-        group(
-            "set-sound",
-            kit::is_mobile().then(|| S::SetSound.get(lang)),
-            vec![
-                item_responsive(S::Quality.get(lang), None, q),
-                item(S::FckCensor.get(lang), Some(S::FckCensorNote.get(lang)), censor),
-                item(S::PlayOnLaunch.get(lang), None, launch),
-            ],
+    let behavior_rows = vec![item(S::FckCensor.get(lang), Some(S::FckCensorNote.get(lang)), censor), item(S::PlayOnLaunch.get(lang), None, launch)];
+
+    vec![group("set-sound", Some(S::SetAudio.get(lang)), audio_rows, None), group("set-behavior", Some(S::SetBehavior.get(lang)), behavior_rows, None), equalizer(s, k)]
+}
+
+fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
+    let ru = s.lang == Lang::Ru;
+    let mobile = kit::is_mobile();
+    let sizes: [&str; 3] = if ru { ["Малая", "Средняя", "Крупная"] } else { ["Small", "Medium", "Large"] };
+    let styles: [&str; 3] = if ru { ["Стекло", "Минимал", "Плотный"] } else { ["Glass", "Minimal", "Solid"] };
+
+    let size_ctl = segmented(k, &sizes, usize::from(s.settings.home_look.cover_size.min(2)), |s, i| {
+        s.settings.home_look.cover_size = i as u8;
+        s.mark_settings_dirty();
+    });
+    let style_ctl = segmented(k, &styles, usize::from(s.settings.home_look.bar_style.min(2)), |s, i| {
+        s.settings.home_look.bar_style = i as u8;
+        s.mark_settings_dirty();
+    });
+
+    let mut rows = vec![item_responsive(if ru { "Размер обложки" } else { "Cover size" }, None, size_ctl)];
+    if mobile {
+        rows.push(item_responsive(if ru { "Стиль кнопок" } else { "Controls style" }, None, style_ctl));
+        rows.push(item(
+            if ru { "Соседние обложки" } else { "Side cover peek" },
             None,
-        ),
-        equalizer(s, k),
-    ]
+            toggle(k, s.settings.home_look.show_peek, if ru { "Соседние обложки" } else { "Side cover peek" }, |s| {
+                s.settings.home_look.show_peek = !s.settings.home_look.show_peek;
+                s.mark_settings_dirty();
+            }),
+        ));
+        rows.push(item(
+            if ru { "Прогресс трека" } else { "Track progress" },
+            None,
+            toggle(k, s.settings.home_look.show_progress, if ru { "Прогресс трека" } else { "Track progress" }, |s| {
+                s.settings.home_look.show_progress = !s.settings.home_look.show_progress;
+                s.mark_settings_dirty();
+            }),
+        ));
+        rows.push(item(
+            if ru { "Лента Моих волн" } else { "My Waves strip" },
+            None,
+            toggle(k, s.settings.home_look.show_waves, if ru { "Лента Моих волн" } else { "My Waves strip" }, |s| {
+                s.settings.home_look.show_waves = !s.settings.home_look.show_waves;
+                s.mark_settings_dirty();
+            }),
+        ));
+    }
+    group("set-home-player", Some(if ru { "Главная и Моя волна" } else { "Home & My Wave" }), rows, None)
 }
 
 pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
-    let layouts = [PlayerLayout::Auto, PlayerLayout::Comfortable, PlayerLayout::Compact, PlayerLayout::Cover];
-    let layout = segmented(
-        k,
-        &[S::PlayerLayoutAuto.get(lang), S::PlayerLayoutComfortable.get(lang), S::PlayerLayoutCompact.get(lang), S::PlayerLayoutCover.get(lang)],
-        layouts.iter().position(|l| *l == s.settings.player_layout).unwrap_or(0),
-        move |s, i| {
-            s.settings.player_layout = layouts[i];
-            s.mark_settings_dirty();
-        },
-    );
-    let mut screen = vec![item_responsive(S::PlayerLayout.get(lang), None, layout)];
-    // The player backdrop shader keeps its own switch; it is not the removed global one.
+    let desktop = is_desktop_ui();
+    let mut screen = Vec::new();
+    if desktop {
+        let layouts = [PlayerLayout::Auto, PlayerLayout::Comfortable, PlayerLayout::Compact, PlayerLayout::Cover];
+        let layout = segmented(
+            k,
+            &[S::PlayerLayoutAuto.get(lang), S::PlayerLayoutComfortable.get(lang), S::PlayerLayoutCompact.get(lang), S::PlayerLayoutCover.get(lang)],
+            layouts.iter().position(|l| *l == s.settings.player_layout).unwrap_or(0),
+            move |s, i| {
+                s.settings.player_layout = layouts[i];
+                s.mark_settings_dirty();
+            },
+        );
+        screen.push(item_responsive(S::PlayerLayout.get(lang), None, layout));
+    }
     let stage_fx = toggle(k, s.settings.stage.effects > 0, S::Effects.get(lang), |s| {
         s.settings.stage.effects = u8::from(s.settings.stage.effects == 0);
         s.mark_settings_dirty();
@@ -71,7 +132,11 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     screen.push(item(S::Effects.get(lang), None, stage_fx));
     screen.extend(backdrop_rows(s, k));
 
-    vec![group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None), lyrics(s, k), mini_section(s, k)]
+    let mut out = vec![home_player_group(s, k), group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None), lyrics(s, k)];
+    if desktop {
+        out.push(mini_section(s, k));
+    }
+    out
 }
 
 fn look_choice(s: &State, k: &rune_kit::Kit, i: usize, opts: [S; 3]) -> El {
@@ -217,25 +282,36 @@ pub(crate) fn preset_label(name: &str, lang: Lang) -> String {
     }
 }
 
-fn eq_band(s: &State, i: usize) -> El {
+const HZ_LABELS_COMPACT: [&str; BANDS] = ["32", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+
+fn eq_band(s: &State, i: usize, mobile: bool) -> El {
     let g = s.player.eq.gains_db[i];
-    let usable = EQ_H - 2.0 * EQ_PAD;
+    let eq_h = if mobile { 132.0 } else { EQ_H };
+    let band_w = if mobile { 28.0 } else { EQ_W };
+    let usable = eq_h - 2.0 * EQ_PAD;
     let knob_y = EQ_PAD + (0.5 - g / (2.0 * MAX_GAIN_DB)) * usable;
     let mid_y = EQ_PAD + 0.5 * usable;
     let (top, height) = if knob_y < mid_y { (knob_y, mid_y - knob_y) } else { (mid_y, knob_y - mid_y) };
     let color = th::text();
     let rail = veil(0.12);
     let tick = veil(0.22);
-    let value = if g.abs() < 0.05 { "0".to_owned() } else { format!("{g:+.1}") };
-    let mx = EQ_W * 0.5;
-    let hz = HZ_LABELS[i];
+    let value = if g.abs() < 0.05 {
+        "0".to_owned()
+    } else if mobile && (g - g.round()).abs() < 0.05 {
+        format!("{:+.0}", g.round())
+    } else {
+        format!("{g:+.1}")
+    };
+    let mx = band_w * 0.5;
+    let hz = if mobile { HZ_LABELS_COMPACT[i] } else { HZ_LABELS[i] };
+    let mono = if mobile { rune::TextStyle::new(10.0, 500.0).family(th::SANS).lh(12.0).features("'tnum' 1") } else { th::MONO };
 
     let slider = el()
         .key(format!("eq-{i}"))
         .role("slider")
         .label(format!("{hz} Hz"))
-        .w(EQ_W)
-        .h(EQ_H)
+        .w(band_w)
+        .h(eq_h)
         .cursor(Cursor::Pointer)
         .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
             let f = ((d.y - EQ_PAD) / usable).clamp(0.0, 1.0);
@@ -249,11 +325,13 @@ fn eq_band(s: &State, i: usize) -> El {
             }
         })
         .child(el().absolute(mx - 1.0, EQ_PAD).w(2.0).h(usable).radius(1.0).fill(rail))
-        .child(el().absolute(mx - 6.0, mid_y - 0.5).w(12.0).h(1.0).fill(tick))
+        .child(el().absolute(mx - 5.0, mid_y - 0.5).w(10.0).h(1.0).fill(tick))
         .child(el().absolute(mx - 1.5, top).w(3.0).h(height.max(0.5)).radius(1.5).fill(color))
         .child(el().absolute(mx - 5.5, knob_y - 5.5).w(11.0).h(11.0).radius(5.5).fill(color));
 
-    col().key(format!("eq-col-{i}")).w(EQ_W).gap(3.0).items_center().child(label(value, th::MONO, th::text2())).child(slider).child(label(hz, th::MONO, th::text3()))
+    let mut c = col().key(format!("eq-col-{i}")).gap(4.0).items_center();
+    c = if mobile { c.grow(1.0).min_w(0.0) } else { c.w(EQ_W) };
+    c.child(label(value, mono, th::text2())).child(slider).child(label(hz, mono, th::text3()))
 }
 
 fn equalizer(s: &State, k: &rune_kit::Kit) -> El {
@@ -273,8 +351,13 @@ fn equalizer(s: &State, k: &rune_kit::Kit) -> El {
             s.player.eq.preamp_db = 0.0;
             s.apply_eq();
         });
-        let bands = row().w_full().px(ROW_PAD - 4.0).pt(12.0).pb(10.0).justify_between().children((0..BANDS).map(|i| eq_band(s, i)));
-        rows.push(item(S::EqPreset.get(lang), None, row().gap(8.0).items_center().child(presets).child(reset)));
+        let mobile = kit::is_mobile();
+        let bands = if mobile {
+            row().w_full().px(8.0).pt(12.0).pb(12.0).children((0..BANDS).map(|i| eq_band(s, i, true)))
+        } else {
+            row().w_full().px(ROW_PAD - 4.0).pt(12.0).pb(10.0).justify_between().children((0..BANDS).map(|i| eq_band(s, i, false)))
+        };
+        rows.push(item_responsive(S::EqPreset.get(lang), None, row().gap(8.0).items_center().child(presets).child(reset)));
         rows.push(bands);
     }
     group("set-eq", Some(S::Equalizer.get(lang)), rows, None)

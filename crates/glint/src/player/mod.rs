@@ -63,11 +63,12 @@ impl State {
             return false;
         }
         let Some(app) = self.app.clone() else { return false };
+        let device = self.settings.output_device.clone();
         self.player.engine_init = true;
         self.job(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    Engine::new(move |ev| {
+                    Engine::new_with_device(device, move |ev| {
                         let app = app.clone();
                         app.update(move |s, tx| {
                             let was = s.track_mark();
@@ -85,6 +86,10 @@ impl State {
                 if let Some(engine) = engine {
                     engine.set_volume(taper(s.player.volume));
                     engine.set_eq(&s.player.eq);
+                    engine.set_crossfade(s.settings.crossfade_secs);
+                    if let Some(t) = s.current() {
+                        engine.set_track_gain(s.track_norm_gain(t));
+                    }
                     if let Some(p) = s.player.pending_load.take()
                         && p.token == s.player.token
                     {
@@ -243,10 +248,29 @@ impl State {
             self.remember_max_quality(track.id.clone(), net::fixture_max_quality(&track));
             return;
         }
+        if self.settings.offline_mode && !track.id.starts_with("local:") && !matches!(self.downloads.get(&track.id), Some(DownloadState::Done)) {
+            self.player.loading = false;
+            if let Some(i) = self.next_downloaded() {
+                self.play_index(i);
+            } else {
+                self.player.playing = false;
+                let text = self.tr(S::OfflineOnlyTrack);
+                self.toast(text);
+            }
+            return;
+        }
+        if let Some(e) = &self.player.engine {
+            e.set_track_gain(self.track_norm_gain(&track));
+            e.set_crossfade(self.settings.crossfade_secs);
+        }
         self.engine_ready();
         let (b, q, downloads, fkcensor, fkcensor_on) =
             (self.backend.clone(), self.settings.quality.api(), self.download_store.clone(), self.fkcensor.clone(), self.settings.fkcensor);
         self.job(async move { b.audio_stream(&track, q, downloads, &fkcensor, fkcensor_on).await }, move |s, _, res| s.on_audio(token, q, res, start));
+    }
+
+    pub(crate) fn track_norm_gain(&self, track: &Track) -> f32 {
+        if self.settings.normalize_volume { track.r128_gain_linear() } else { 1.0 }
     }
 
     pub(super) fn remember_max_quality(&mut self, id: String, quality: net::StreamQuality) {
@@ -340,13 +364,16 @@ impl State {
                 }
             }
             Err(e) => {
-                self.error_toast(&e);
-                if matches!(e, ym_api::Error::Network(_))
-                    && let Some(i) = self.next_downloaded()
-                {
-                    self.play_index(i);
-                    return;
+                if matches!(e, ym_api::Error::Network(_)) || !self.network.online {
+                    if let Some(i) = self.next_downloaded() {
+                        self.play_index(i);
+                        return;
+                    }
+                    if self.play_offline_collection_fallback() {
+                        return;
+                    }
                 }
+                self.error_toast(&e);
                 self.skip_failed();
             }
         }
@@ -462,12 +489,16 @@ impl State {
         if self.player.engine.is_none() || self.player.next.is_some() || self.player.next_loading.is_some() || !self.player.sim_started {
             return;
         }
-        if self.player.dur_ms > 0 && self.player.dur_ms.saturating_sub(self.player.pos_ms) > 18_000 {
+        let window_ms = 18_000 + u64::from(self.settings.crossfade_secs) * 1000;
+        if self.player.dur_ms > 0 && self.player.dur_ms.saturating_sub(self.player.pos_ms) > window_ms {
             return;
         }
         let Some(ni) = self.next_index() else { return };
         let Some(track) = self.player.queue.get(ni).cloned() else { return };
         if !self.track_playable(&track) {
+            return;
+        }
+        if self.settings.offline_mode && !track.id.starts_with("local:") && !matches!(self.downloads.get(&track.id), Some(DownloadState::Done)) {
             return;
         }
         self.player.token_seed += 1;
@@ -493,9 +524,11 @@ impl State {
                 self.remember_max_quality(t.id, a.quality);
             }
         }
+        let next_gain = self.player.queue.get(index).map_or(1.0, |t| self.track_norm_gain(t));
         let dur = self.player.queue.get(index).and_then(|t| t.duration_ms);
         if let Some(e) = &self.player.engine {
             self.player.next_stream_data = Some(a.data.clone());
+            e.set_next_track_gain(next_gain);
             e.enqueue(token, a.data, hint(a.ext, dur));
             self.player.next = Some((token, index));
             self.player.next_audio = Some(a.quality);

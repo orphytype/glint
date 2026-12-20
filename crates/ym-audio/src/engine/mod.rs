@@ -36,6 +36,8 @@ enum Cmd {
     Unqueue,
     Stop,
     Wake,
+    #[cfg(not(target_os = "android"))]
+    SetOutputDevice(Option<String>),
     #[cfg(target_os = "android")]
     RefreshOutput,
     #[cfg(target_os = "android")]
@@ -47,8 +49,8 @@ enum Cmd {
 
 #[derive(Default)]
 struct ActiveStreams {
-    current: Option<(u64, AudioData)>,
-    next: Option<(u64, AudioData)>,
+    current: Option<(u64, AudioData, LoadHint)>,
+    next: Option<(u64, AudioData, LoadHint)>,
 }
 
 pub struct Engine {
@@ -63,6 +65,11 @@ impl Engine {
     /// Opens the default output device. `on_event` is called on the engine thread, so it should
     /// hand the event over (to a channel, an `AppHandle`, ...) and return quickly.
     pub fn new(on_event: impl Fn(Event) + Send + Sync + 'static) -> Result<Engine, AudioError> {
+        Self::new_with_device(None, on_event)
+    }
+
+    /// Opens a specific output device by name (or the system default when `None` or not found).
+    pub fn new_with_device(device_name: Option<String>, on_event: impl Fn(Event) + Send + Sync + 'static) -> Result<Engine, AudioError> {
         let shared = Arc::new(Shared::default());
         let streams = Arc::new(Mutex::new(ActiveStreams::default()));
         let (tx, rx) = mpsc::channel();
@@ -74,7 +81,7 @@ impl Engine {
             .spawn({
                 let shared = shared.clone();
                 let streams = streams.clone();
-                move || run(rx, wake_tx, shared, streams, on_event, ready_tx)
+                move || run(device_name, rx, wake_tx, shared, streams, on_event, ready_tx)
             })
             .map_err(|e| AudioError::Device(e.to_string()))?;
         match ready_rx.recv_timeout(Duration::from_secs(4)) {
@@ -104,10 +111,10 @@ impl Engine {
         let audio = audio.into();
         {
             let mut st = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some((_, prev)) = st.current.replace((token, audio.clone())) {
+            if let Some((_, prev, _)) = st.current.replace((token, audio.clone(), hint.clone())) {
                 prev.cancel();
             }
-            if let Some((_, prev_next)) = st.next.take() {
+            if let Some((_, prev_next, _)) = st.next.take() {
                 prev_next.cancel();
             }
         }
@@ -123,7 +130,7 @@ impl Engine {
         let audio = audio.into();
         {
             let mut st = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some((prev_tok, prev)) = st.next.replace((token, audio.clone()))
+            if let Some((prev_tok, prev, _)) = st.next.replace((token, audio.clone(), hint.clone()))
                 && self.shared.token.load(Ordering::Acquire) != prev_tok
             {
                 prev.cancel();
@@ -136,7 +143,7 @@ impl Engine {
     pub fn unqueue(&self) {
         {
             let mut st = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some((prev_tok, prev)) = st.next.take()
+            if let Some((prev_tok, prev, _)) = st.next.take()
                 && self.shared.token.load(Ordering::Acquire) != prev_tok
             {
                 prev.cancel();
@@ -148,10 +155,10 @@ impl Engine {
     pub fn stop(&self) {
         {
             let mut st = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some((_, prev)) = st.current.take() {
+            if let Some((_, prev, _)) = st.current.take() {
                 prev.cancel();
             }
-            if let Some((_, prev)) = st.next.take() {
+            if let Some((_, prev, _)) = st.next.take() {
                 prev.cancel();
             }
         }
@@ -202,6 +209,29 @@ impl Engine {
 
     pub fn eq(&self) -> EqSettings {
         self.shared.eq.get()
+    }
+
+    /// Sets per-track loudness normalization gain (linear, clamped to `0.25..=2.0`; `1.0` disables).
+    pub fn set_track_gain(&self, gain: f32) {
+        let gain = if gain.is_finite() { gain.clamp(0.25, 2.0) } else { 1.0 };
+        self.shared.track_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Sets loudness normalization gain for the queued next track.
+    pub fn set_next_track_gain(&self, gain: f32) {
+        let gain = if gain.is_finite() { gain.clamp(0.25, 2.0) } else { 1.0 };
+        self.shared.next_track_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Sets crossfade overlap between consecutive tracks in seconds (`0` = gapless, `1..=12` = crossfade).
+    pub fn set_crossfade(&self, secs: u8) {
+        self.shared.crossfade_secs.store(u32::from(secs.min(12)), Ordering::Relaxed);
+    }
+
+    /// Switches the desktop output device without interrupting the current track position.
+    #[cfg(not(target_os = "android"))]
+    pub fn set_output_device(&self, name: Option<String>) {
+        self.send(Cmd::SetOutputDevice(name));
     }
 
     pub fn state(&self) -> PlaybackState {
@@ -260,9 +290,42 @@ struct Live {
     seen_joins: u32,
 }
 
-fn open_sink(callback: impl FnMut(rodio::CpalError) + Clone + Send + 'static) -> Result<MixerDeviceSink, AudioError> {
+/// Lists available audio output device names on desktop platforms (empty on Android).
+pub fn list_output_devices() -> Vec<String> {
+    #[cfg(target_os = "android")]
+    {
+        Vec::new()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        let host = rodio::cpal::default_host();
+        let Ok(devices) = host.output_devices() else {
+            return Vec::new();
+        };
+        let mut names = Vec::new();
+        for dev in devices {
+            if let Ok(desc) = dev.description() {
+                let name = desc.name().to_owned();
+                if !name.is_empty() && !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+        names
+    }
+}
+
+fn open_sink(device_name: Option<&str>, callback: impl FnMut(rodio::CpalError) + Clone + Send + 'static) -> Result<MixerDeviceSink, AudioError> {
+    use rodio::cpal::traits::{DeviceTrait, HostTrait};
     let device_err = |e: &dyn std::fmt::Display| AudioError::Device(e.to_string());
-    let builder = DeviceSinkBuilder::from_default_device().map_err(|e| device_err(&e))?.with_error_callback(callback);
+    let chosen = device_name.and_then(|wanted| rodio::cpal::default_host().output_devices().ok()?.find(|d| d.description().ok().is_some_and(|desc| desc.name() == wanted)));
+    let builder = match chosen {
+        Some(dev) => DeviceSinkBuilder::from_device(dev).or_else(|_| DeviceSinkBuilder::from_default_device()),
+        None => DeviceSinkBuilder::from_default_device(),
+    }
+    .map_err(|e| device_err(&e))?
+    .with_error_callback(callback);
     let mut sink = builder.open_sink_or_fallback().map_err(|e| device_err(&e))?;
     sink.log_on_drop(false);
     Ok(sink)
@@ -299,6 +362,7 @@ fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, sh
 }
 
 fn run(
+    device_name: Option<String>,
     rx: mpsc::Receiver<Cmd>,
     wake_tx: Sender<Cmd>,
     shared: Arc<Shared>,
@@ -307,13 +371,15 @@ fn run(
     ready: mpsc::SyncSender<Result<(), AudioError>>,
 ) {
     #[cfg(target_os = "android")]
+    let _ = device_name;
+    #[cfg(target_os = "android")]
     let initial = android::Output::new(wake_tx.clone());
     #[cfg(not(target_os = "android"))]
-    let initial = open_sink({
+    let initial = open_sink(device_name.as_deref(), {
         let on_event = on_event.clone();
         move |err| on_event(Event::DeviceError(err.to_string()))
     });
-    let output = match initial {
+    let mut output = match initial {
         Ok(sink) => sink,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -323,8 +389,6 @@ fn run(
     if ready.send(Ok(())).is_err() {
         return;
     }
-    #[cfg(target_os = "android")]
-    let mut output = output;
     let emit = |e: Event| on_event(e);
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
         let _ = wake_tx.send(Cmd::Wake);
@@ -336,13 +400,50 @@ fn run(
     loop {
         #[cfg(target_os = "android")]
         let Some(cmd) = output.receive(&rx, &mut live, &emit) else { break };
-        #[cfg(target_os = "android")]
-        let sink = &output.sink;
         #[cfg(not(target_os = "android"))]
         let Ok(cmd) = rx.recv() else { break };
         #[cfg(not(target_os = "android"))]
+        if let Cmd::SetOutputDevice(name) = cmd {
+            match open_sink(name.as_deref(), {
+                let on_event = on_event.clone();
+                move |err| on_event(Event::DeviceError(err.to_string()))
+            }) {
+                Ok(new_sink) => {
+                    let was_paused = shared.paused.load(Ordering::Relaxed);
+                    let pos = Duration::from_micros(shared.pos_us.load(Ordering::Relaxed));
+                    if let Some(old) = live.take() {
+                        old.ctl.stop_with_fade(0.012);
+                    }
+                    output = new_sink;
+                    let (cur, next) = {
+                        let st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+                        (st.current.clone(), st.next.clone())
+                    };
+                    if let Some((tok, audio, hint)) = cur
+                        && !audio.is_cancelled()
+                        && let Ok(track) = Track::open(tok, audio, &hint, pos)
+                    {
+                        start_playback(&output, &wake, &shared, &mut live, track, pos, !was_paused);
+                        if let Some((ntok, naudio, nhint)) = next
+                            && !naudio.is_cancelled()
+                            && let Some(l) = &live
+                            && let Ok(ntrack) = Track::open(ntok, naudio, &nhint, Duration::ZERO)
+                        {
+                            *l.ctl.lock_next() = Some(ntrack);
+                        }
+                    }
+                }
+                Err(e) => emit(Event::DeviceError(e.to_string())),
+            }
+            continue;
+        }
+        #[cfg(target_os = "android")]
+        let sink = &output.sink;
+        #[cfg(not(target_os = "android"))]
         let sink = &output;
         match cmd {
+            #[cfg(not(target_os = "android"))]
+            Cmd::SetOutputDevice(_) => continue,
             #[cfg(target_os = "android")]
             Cmd::RefreshOutput | Cmd::EnsureOutput | Cmd::SinkDied(_) => continue,
             Cmd::Shutdown => break,
@@ -402,7 +503,7 @@ fn run(
             l.token = shared.token.load(Ordering::Acquire);
             {
                 let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                if st.next.as_ref().is_some_and(|(t, _)| *t == l.token) {
+                if st.next.as_ref().is_some_and(|(t, _, _)| *t == l.token) {
                     st.current = st.next.take();
                 }
             }
@@ -420,7 +521,7 @@ fn run(
                     let play = !shared.paused.load(Ordering::Relaxed);
                     {
                         let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                        if st.next.as_ref().is_some_and(|(t, _)| *t == token) {
+                        if st.next.as_ref().is_some_and(|(t, _, _)| *t == token) {
                             st.current = st.next.take();
                         }
                     }
@@ -430,7 +531,7 @@ fn run(
                 None => {
                     {
                         let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                        if st.current.as_ref().is_some_and(|(t, _)| *t == ended) {
+                        if st.current.as_ref().is_some_and(|(t, _, _)| *t == ended) {
                             st.current = None;
                         }
                     }

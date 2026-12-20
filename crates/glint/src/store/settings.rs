@@ -264,6 +264,23 @@ pub struct Settings {
     pub mini_on_close: bool,
     /// Last screen position of the floating mini-player window.
     pub mini_pos: Option<(i32, i32)>,
+    /// Normalize track loudness using EBU R128 metadata (-14 LUFS target).
+    pub normalize_volume: bool,
+    /// Crossfade overlap duration between tracks in seconds (`0..=12`, `0` = gapless).
+    pub crossfade_secs: u8,
+    /// Preferred desktop audio output device name (`None` = system default).
+    pub output_device: Option<String>,
+    /// Custom directory for cache and offline downloads (`None` = default OS cache folder).
+    pub custom_cache_dir: Option<String>,
+    /// Play only downloaded tracks and skip network fetches.
+    pub offline_mode: bool,
+    /// Broadcast current track status to Discord Rich Presence on desktop.
+    pub discord_rpc: bool,
+    pub winter_fx: bool,
+    pub snow_style: SnowStyle,
+    pub snow_density: SnowDensity,
+    pub new_year_greeted: u16,
+    pub new_year_upcoming_greeted: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -317,6 +334,17 @@ impl Default for Settings {
             mini_opacity: 0.95,
             mini_on_close: false,
             mini_pos: None,
+            normalize_volume: false,
+            crossfade_secs: 0,
+            output_device: None,
+            custom_cache_dir: None,
+            offline_mode: false,
+            discord_rpc: true,
+            winter_fx: true,
+            snow_style: SnowStyle::Flakes,
+            snow_density: SnowDensity::Normal,
+            new_year_greeted: 0,
+            new_year_upcoming_greeted: 0,
         }
     }
 }
@@ -326,6 +354,13 @@ impl Settings {
     pub fn sanitized(mut self) -> Settings {
         self.accent = self.accent.min(crate::theme::ACCENTS.len() - 1);
         self.butterfly_count = self.butterfly_count.clamp(1, 10);
+        self.crossfade_secs = self.crossfade_secs.min(12);
+        if self.output_device.as_deref().is_some_and(|d| d.trim().is_empty()) {
+            self.output_device = None;
+        }
+        if self.custom_cache_dir.as_deref().is_some_and(|d| d.trim().is_empty()) {
+            self.custom_cache_dir = None;
+        }
         self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.8 };
         self.mini_opacity = if self.mini_opacity.is_finite() { self.mini_opacity.clamp(0.65, 1.0) } else { 0.95 };
         self.eq_preamp = if self.eq_preamp.is_finite() { self.eq_preamp.clamp(-12.0, 12.0) } else { 0.0 };
@@ -451,5 +486,41 @@ impl HomePlayerLook {
     pub fn sanitized(self) -> Self {
         let bar_style = if self.v < HOME_LOOK_V && self.bar_style == 1 { 0 } else { self.bar_style.min(2) };
         Self { cover_size: self.cover_size.min(2), bar_style, v: HOME_LOOK_V, ..self }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SnowStyle {
+    #[default]
+    Flakes,
+    Morph,
+    Snow,
+}
+
+impl SnowStyle {
+    pub fn shader_value(self) -> f32 {
+        match self {
+            SnowStyle::Flakes => 0.0,
+            SnowStyle::Morph => 1.0,
+            SnowStyle::Snow => 2.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SnowDensity {
+    Light,
+    #[default]
+    Normal,
+    Heavy,
+}
+
+impl SnowDensity {
+    pub fn shader_value(self) -> f32 {
+        match self {
+            SnowDensity::Light => 0.42,
+            SnowDensity::Normal => 1.0,
+            SnowDensity::Heavy => 1.75,
+        }
     }
 }

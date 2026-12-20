@@ -481,10 +481,11 @@ impl State {
             }
             // Defer prefetching the next track until the final 18 s so two live streams never
             // compete for bandwidth or hold extra temporary files for the whole track.
+            let window_ms = 18_000 + u64::from(self.settings.crossfade_secs) * 1000;
             if playing
                 && self.player.next.is_none()
                 && self.player.next_loading.is_none()
-                && (self.player.dur_ms == 0 || self.player.dur_ms.saturating_sub(self.player.pos_ms) <= 18_000)
+                && (self.player.dur_ms == 0 || self.player.dur_ms.saturating_sub(self.player.pos_ms) <= window_ms)
             {
                 self.prefetch_next();
             }
@@ -578,6 +579,9 @@ impl State {
     /// Reports the track that was playing (a second or more of it).
     pub fn finish_listen(&mut self) {
         let Some(l) = self.listen.take() else { return };
+        if self.settings.offline_mode {
+            return;
+        }
         let Some(uid) = self.account.as_ref().map(|a| a.uid).filter(|uid| *uid != 0) else { return };
         if l.played_secs < 1.0 {
             return;

@@ -310,14 +310,9 @@ pub(in crate::ui::menu) fn update_entries(s: &State) -> Vec<Entry> {
         if ready || android_install {
             let lbl = if ready { S::UpdateRestart } else { S::UpdateDownload };
             let ic = if ready { &icons::UPDATE_RING } else { &icons::DOWNLOAD };
-            let install_url = r.page_url.clone();
-            out.push(Entry::Row(menu_row("upd-install", ic, lbl.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            out.push(Entry::Row(menu_row("upd-install", ic, lbl.get(lang), false).on_press(move |s: &mut State| {
                 s.close_popover();
-                if ready {
-                    s.install_update();
-                } else {
-                    let _ = tx.open_url(&install_url);
-                }
+                s.install_update();
             })));
         }
         let url = r.page_url.clone();
@@ -325,6 +320,34 @@ pub(in crate::ui::menu) fn update_entries(s: &State) -> Vec<Entry> {
             s.close_popover();
             let _ = tx.open_url(&url);
         })));
+    }
+    out
+}
+
+pub(in crate::ui::menu) fn output_device_entries(s: &State) -> Vec<Entry> {
+    let lang = s.lang;
+    let current = s.settings.output_device.as_deref();
+    let mut out = Vec::new();
+    let is_default = current.is_none();
+    out.push(Entry::Row(menu_row("out-dev-default", &icons::VOLUME, S::SystemDefault.get(lang), is_default).on_press(|s: &mut State| {
+        s.close_popover();
+        #[cfg(not(target_os = "android"))]
+        s.set_output_device(None);
+    })));
+    #[cfg(not(target_os = "android"))]
+    {
+        let devices = ym_audio::list_output_devices();
+        if !devices.is_empty() {
+            out.push(Entry::Divider);
+        }
+        for (i, dev) in devices.into_iter().enumerate() {
+            let selected = current == Some(dev.as_str());
+            let name = dev.clone();
+            out.push(Entry::Row(menu_row(format!("out-dev-{i}"), &icons::VOLUME, &dev, selected).on_press(move |s: &mut State| {
+                s.close_popover();
+                s.set_output_device(Some(name.clone()));
+            })));
+        }
     }
     out
 }

@@ -76,7 +76,7 @@ impl Source for RoutedSource {
 
 fn open(tx: Sender<Cmd>, generation: u64) -> Result<MixerDeviceSink, AudioError> {
     let reported = Arc::new(AtomicBool::new(false));
-    open_sink(move |err| {
+    open_sink(None, move |err: rodio::CpalError| {
         if matches!(err.kind(), CpalErrorKind::Xrun | CpalErrorKind::RealtimeDenied | CpalErrorKind::DeviceChanged) {
             return;
         }

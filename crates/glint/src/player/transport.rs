@@ -45,7 +45,7 @@ impl State {
         self.run_wave(&id);
     }
 
-    fn play_offline_collection_fallback(&mut self) -> bool {
+    pub(super) fn play_offline_collection_fallback(&mut self) -> bool {
         let mut tracks: Vec<Track> = self.download_order.iter().filter_map(|id| self.downloaded_tracks.get(id).cloned()).collect();
         if tracks.is_empty() {
             tracks.extend(self.downloaded_tracks.values().cloned());
@@ -54,10 +54,11 @@ impl State {
             return false;
         }
         self.wave_label = None;
+        self.playing_from = Some(PlayingFrom { wave: false, kind: S::DownloadedTracks, name: FromName::Word(S::DownloadedTracks), page: Some(Page::Downloads) });
         self.play_all(tracks, true);
         let msg = match self.lang {
-            crate::i18n::Lang::Ru => "Нет сети — включены скачанные треки",
-            crate::i18n::Lang::En => "Offline — playing downloaded tracks",
+            crate::i18n::Lang::Ru => "Нет интернета — включены скачанные треки в случайном порядке",
+            crate::i18n::Lang::En => "No internet — playing downloaded tracks on shuffle",
         };
         self.toast(msg);
         true
@@ -101,9 +102,8 @@ impl State {
                     s.toast(text);
                 }
                 Err(e) => {
-                    let is_col = p == Station::Collection.id();
                     s.wave_label = None;
-                    if is_col && s.play_offline_collection_fallback() {
+                    if (matches!(e, ym_api::Error::Network(_)) || !s.network.online) && s.play_offline_collection_fallback() {
                         return;
                     }
                     s.error_toast(&e);
@@ -167,6 +167,10 @@ impl State {
                 Err(e) => {
                     crate::diag_log::event("wave", &format!("topup err: {e}"));
                     s.player.queue_retry_at = s.now + 2.0;
+                    let at_end = s.player.index.is_some_and(|i| i + 1 >= s.player.queue.len());
+                    if (advance_pending || (!s.player.playing && at_end)) && (matches!(e, ym_api::Error::Network(_)) || !s.network.online) && s.play_offline_collection_fallback() {
+                        return;
+                    }
                     return;
                 }
             };
@@ -300,6 +304,7 @@ impl State {
     /// Moves off the playing track because it was disliked. Unlike `next`, this does not stop
     /// at the end of the queue: a disliked track must not keep playing just because it is last.
     /// With nothing after it, the queue refills ahead, repeat-all wraps, and otherwise playback stops.
+    #[allow(dead_code)]
     pub fn skip_current(&mut self) {
         let Some(i) = self.player.index else { return };
         let skipped = self.player.pos_ms as f64 / 1000.0;
