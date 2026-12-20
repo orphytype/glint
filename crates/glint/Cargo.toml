@@ -36,6 +36,7 @@ ym-audio = { path = "../ym-audio" }
 glint-update = { path = "../glint-update" }
 bytemuck.workspace = true
 serde.workspace = true
+reqwest = { workspace = true, features = ["json", "form", "rustls", "system-proxy"] }
 serde_json.workspace = true
 tokio.workspace = true
 # `std` also turns on `zeno/std`, without which its float helpers do not compile.
@@ -89,6 +90,8 @@ tooling = ["rune/tooling"]
 # Per-frame timings for measuring (RUNE_FRAME_LOG=FILE); never in a shipped build.
 profile = ["rune/frame-profile"]
 diag = ["rune/alloc-sites", "dep:procwatch"]
+# Interactive developer tab in Settings for testing seasonal screens, toasts, and UI states.
+dev-tools = []
 
 # ---- Linux packages (scripts/dist-linux.sh) ---------------------------------------------------
 # Paths are relative to this crate; `target/release/glint` means the workspace's build.
