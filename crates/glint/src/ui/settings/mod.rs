@@ -797,6 +797,7 @@ fn reset_general(s: &mut State) {
 fn reset_sound(s: &mut State) {
     let d = crate::store::Settings::default();
     s.set_quality(d.quality);
+    #[cfg(not(target_os = "android"))]
     s.set_output_device(None);
     s.set_normalize_volume(d.normalize_volume);
     s.set_crossfade_secs(d.crossfade_secs);
@@ -832,6 +833,7 @@ fn reset_about(s: &mut State) {
     let d = crate::store::Settings::default();
     s.set_auto_update(d.auto_update);
     s.settings.logging = d.logging;
+    crate::diag_log::set_enabled(d.logging);
     s.settings.show_fps = d.show_fps;
     s.mark_settings_dirty();
 }
