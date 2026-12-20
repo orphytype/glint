@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.orphytype.glint"
-    android:versionCode="1402"
-    android:versionName="0.14.2">
+    android:versionCode="1600"
+    android:versionName="0.16.0">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -48,11 +48,29 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="music.yandex.ru" android:pathPrefix="/album/" />
+                <data android:scheme="https" android:host="music.yandex.ru" android:pathPrefix="/track/" />
+                <data android:scheme="https" android:host="music.yandex.ru" android:pathPrefix="/artist/" />
+                <data android:scheme="https" android:host="music.yandex.ru" android:pathPrefix="/users/" />
+                <data android:scheme="https" android:host="music.yandex.com" android:pathPrefix="/album/" />
+                <data android:scheme="https" android:host="music.yandex.com" android:pathPrefix="/track/" />
+                <data android:scheme="https" android:host="music.yandex.com" android:pathPrefix="/artist/" />
+                <data android:scheme="https" android:host="music.yandex.com" android:pathPrefix="/users/" />
+            </intent-filter>
         </activity>
 
         <service
             android:name="io.github.orphytype.glint.GlintMediaService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name="io.github.orphytype.glint.GlintInstallReceiver"
+            android:exported="false" />
     </application>
 </manifest>

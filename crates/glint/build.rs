@@ -13,6 +13,13 @@ fn main() {
 
     // RUNE aligns the APK entries. Align the ELF segments as well on older NDKs.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        println!("cargo:rerun-if-changed=../../packaging/android/AndroidManifest.xml");
+        if let (Ok(ver), Ok(xml)) = (std::env::var("CARGO_PKG_VERSION"), std::fs::read_to_string("../../packaging/android/AndroidManifest.xml")) {
+            let expected = format!("android:versionName=\"{ver}\"");
+            if !xml.contains(&expected) {
+                println!("cargo:warning=packaging/android/AndroidManifest.xml does not match Cargo.toml version {ver}; release builds override it automatically");
+            }
+        }
         println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
         println!("cargo:rustc-link-arg-cdylib=-Wl,-z,common-page-size=16384");
         return;

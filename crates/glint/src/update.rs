@@ -342,6 +342,16 @@ mod mobile {
             self.job(
                 async move {
                     let dest = glint_update::download_path(updates_dir.as_deref(), &asset)?;
+                    if let Some(dir) = dest.parent()
+                        && let Ok(entries) = std::fs::read_dir(dir)
+                    {
+                        for entry in entries.flatten() {
+                            let p = entry.path();
+                            if p != dest && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("apk")) {
+                                let _ = std::fs::remove_file(p);
+                            }
+                        }
+                    }
                     let mut last = Instant::now() - Duration::from_secs(1);
                     let info_for_progress = info.clone();
                     glint_update::download(&asset, &dest, move |done, total| {
@@ -356,11 +366,13 @@ mod mobile {
                         }
                     })
                     .await?;
-                    Ok::<(std::path::PathBuf, ReleaseInfo), glint_update::Error>((dest, info))
+                    let install_path = dest.clone();
+                    let installed = tokio::task::spawn_blocking(move || crate::platform::android::install_apk(&install_path)).await.unwrap_or(false);
+                    Ok::<(bool, ReleaseInfo), glint_update::Error>((installed, info))
                 },
                 move |s, tx, res| match res {
-                    Ok((path, rel)) => {
-                        if tx.open_path(&path).is_err() {
+                    Ok((installed, rel)) => {
+                        if !installed {
                             let _ = tx.open_url(&rel.page_url);
                         }
                         s.update = Ui::Available(rel);

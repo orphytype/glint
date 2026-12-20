@@ -1,22 +1,108 @@
 package io.github.orphytype.glint
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
+import java.io.File
+import java.io.FileInputStream
 
 class GlintApp : Application() {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var lastHandledDeepLink: String? = null
 
     override fun onCreate() {
         super.onCreate()
         System.loadLibrary("glint")
         nativeInitAndroidContext(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                deliverIntentUrl(activity.intent)
+            }
+            override fun onActivityResumed(activity: Activity) {
+                deliverIntentUrl(activity.intent)
+            }
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
+
+    private fun deliverIntentUrl(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val url = intent.dataString ?: return
+        if (url == lastHandledDeepLink) return
+        if (url.startsWith("https://music.yandex.ru/") || url.startsWith("https://music.yandex.com/")) {
+            lastHandledDeepLink = url
+            intent.data = null
+            nativeOnDeepLink(url)
+        }
+    }
+
+    fun installApk(apkPath: String): Boolean {
+        val file = File(apkPath)
+        if (!file.isFile) return false
+        if (!packageManager.canRequestPackageInstalls()) {
+            mainHandler.post {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                } catch (_: Throwable) {
+                }
+            }
+            return true
+        }
+        var session: PackageInstaller.Session? = null
+        return try {
+            val installer = packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setSize(file.length())
+            params.setAppPackageName(packageName)
+            val sessionId = installer.createSession(params)
+            session = installer.openSession(sessionId)
+            session.openWrite("glint-update.apk", 0L, file.length()).use { out ->
+                FileInputStream(file).use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                    }
+                }
+                session.fsync(out)
+            }
+            val callback = Intent(this, GlintInstallReceiver::class.java)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val pending = PendingIntent.getBroadcast(this, sessionId, callback, flags)
+            session.commit(pending.intentSender)
+            session.close()
+            session = null
+            true
+        } catch (_: Throwable) {
+            try {
+                session?.abandon()
+            } catch (_: Throwable) {
+            }
+            false
+        }
     }
 
     fun haptic(durationMs: Int, amplitude: Int) {
@@ -92,4 +178,5 @@ class GlintApp : Application() {
     }
 
     private external fun nativeInitAndroidContext(context: Context)
+    private external fun nativeOnDeepLink(url: String)
 }

@@ -1,0 +1,32 @@
+name: Dev Portable Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: Windows architecture
+        required: true
+        default: x64
+        type: choice
+        options:
+          - x64
+          - arm64
+
+permissions:
+  contents: read
+
+jobs:
+  windows-dev-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build portable dev package
+        shell: pwsh
+        run: .\scripts\dist-windows.ps1 -Only portable -Arch ${{ inputs.arch }} -Dev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glint-dev-windows-${{ inputs.arch }}-portable
+          path: dist/Glint-*-dev-windows-*-portable.zip
+          if-no-files-found: error

@@ -22,7 +22,7 @@ impl State {
         }
         let Some(app) = self.app.clone() else { return };
         let app_toggle = app.clone();
-        self.desktop = Some(Desktop::start(self.lang, self.settings.show_tray, move |command| match command {
+        self.desktop = Some(Desktop::start(self.lang, self.settings.show_tray, self.settings.discord_rpc, move |command| match command {
             // The window takes the mini player's place, as the mini player's own expand does.
             Command::Show => app.update(|s, _| s.expand_mini_player()),
             Command::ToggleWindow => {
@@ -60,6 +60,10 @@ impl State {
         // With no frames coming the player position goes stale, and a push from the
         // notification would show where the last frame left the track, not where it is.
         self.sync_engine_position();
+        #[cfg(target_os = "android")]
+        if let Some(url) = super::android::take_pending_deep_link() {
+            self.open_yandex_url(&url);
+        }
         let p = &self.player;
         let window_visible = self.app.as_ref().is_none_or(rune::AppHandle::is_visible);
         let view = Playback {
@@ -68,7 +72,6 @@ impl State {
             loading: p.loading,
             pos_ms: p.pos_ms,
             dur_ms: p.dur_ms,
-            // What `next()` would do: a following track, the queue's start again, or a fresh batch.
             has_next: self.can_next(),
             has_prev: self.can_prev(),
             window_visible,
@@ -164,6 +167,9 @@ impl State {
                 let end = self.player.dur_ms.saturating_sub(1);
                 self.seek_ms(ms.min(end));
             }
+            Command::OpenUrl(url) => {
+                self.open_yandex_url(&url);
+            }
             _ => {}
         }
         // The window may be hidden, so no frame is coming to do this.
@@ -180,6 +186,15 @@ impl State {
     /// Whether the close button should leave the app running in the tray instead of quitting.
     pub fn keeps_running_when_closed(&self) -> bool {
         self.settings.close_to_tray && self.desktop.as_ref().is_some_and(Desktop::tray_alive)
+    }
+
+    pub fn set_discord_rpc(&mut self, on: bool) {
+        self.settings.discord_rpc = on;
+        if let Some(desktop) = self.desktop.as_mut() {
+            desktop.set_discord_rpc(on);
+        }
+        self.mark_settings_dirty();
+        self.sync_desktop();
     }
 
     pub fn set_show_tray(&mut self, on: bool) {

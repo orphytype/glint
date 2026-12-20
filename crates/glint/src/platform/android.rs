@@ -26,6 +26,40 @@ pub(crate) fn register_engine(engine: Engine) -> Arc<Engine> {
 type CommandSink = Arc<dyn Fn(Command) + Send + Sync>;
 
 static SINK: OnceLock<Mutex<Option<CommandSink>>> = OnceLock::new();
+static PENDING_DEEP_LINK: Mutex<Option<String>> = Mutex::new(None);
+
+pub(crate) fn take_pending_deep_link() -> Option<String> {
+    PENDING_DEEP_LINK.lock().ok().and_then(|mut slot| slot.take())
+}
+
+/// JNI entry point invoked by `GlintApp` when Android delivers a `music.yandex.*` VIEW intent.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_orphytype_glint_GlintApp_nativeOnDeepLink(env: *mut jni_sys::JNIEnv, _obj: jni_sys::jobject, url: jni_sys::jstring) {
+    if env.is_null() || url.is_null() {
+        return;
+    }
+    // SAFETY: `env` and `url` are valid JNI references supplied by the JVM; UTF chars are released before returning.
+    let parsed = unsafe {
+        let Some(get_utf) = (**env).GetStringUTFChars else { return };
+        let Some(rel_utf) = (**env).ReleaseStringUTFChars else { return };
+        let ptr = get_utf(env, url, std::ptr::null_mut());
+        if ptr.is_null() {
+            return;
+        }
+        let text = std::ffi::CStr::from_ptr(ptr).to_string_lossy().into_owned();
+        rel_utf(env, url, ptr);
+        text
+    };
+    if parsed.trim().is_empty() {
+        return;
+    }
+    let has_sink = sink_cell().lock().ok().is_some_and(|g| g.is_some());
+    if has_sink {
+        dispatch(Command::OpenUrl(parsed));
+    } else if let Ok(mut slot) = PENDING_DEEP_LINK.lock() {
+        *slot = Some(parsed);
+    }
+}
 
 fn sink_cell() -> &'static Mutex<Option<CommandSink>> {
     SINK.get_or_init(|| Mutex::new(None))
@@ -257,6 +291,33 @@ impl AndroidSession {
             }
         });
     }
+}
+
+/// Hands a downloaded APK directly to Android's native `PackageInstaller` via `GlintApp.installApk`.
+pub(crate) fn install_apk(path: &std::path::Path) -> bool {
+    let Some(path_str) = path.to_str() else {
+        return false;
+    };
+    let mut launched = false;
+    with_app_jni(|env, app, cls| {
+        // SAFETY: `env`, `app`, and `cls` are valid JNI handles; `installApk(Ljava/lang/String;)Z` returns a jboolean and `j_path` is deleted before returning.
+        unsafe {
+            let Some(get_mid) = (**env).GetMethodID else { return };
+            let Some(call_bool) = (**env).CallBooleanMethod else { return };
+            let mid = get_mid(env, cls, b"installApk\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;)Z\0".as_ptr().cast::<c_char>());
+            if mid.is_null() {
+                return;
+            }
+            let j_path = to_jstring(env, path_str);
+            if !j_path.is_null() {
+                launched = call_bool(env, app, mid, j_path) != 0;
+                if let Some(del_local) = (**env).DeleteLocalRef {
+                    del_local(env, j_path as jni_sys::jobject);
+                }
+            }
+        }
+    });
+    launched
 }
 
 impl Drop for AndroidSession {

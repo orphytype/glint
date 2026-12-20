@@ -12,7 +12,8 @@
 param(
     [ValidateSet("all", "setup", "portable")] [string] $Only = "all",
     [ValidateSet("x64", "arm64")] [string] $Arch = "",
-    [switch] $NoBuild
+    [switch] $NoBuild,
+    [switch] $Dev
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,7 +27,9 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 if (-not $NoBuild) {
     Get-Process glint -ErrorAction SilentlyContinue | Stop-Process -Force
-    cargo build --release --locked -p glint --bin glint --no-default-features
+    $cargoArgs = @("build", "--release", "--locked", "-p", "glint", "--bin", "glint", "--no-default-features")
+    if ($Dev) { $cargoArgs += @("--features", "dev-tools") }
+    cargo @cargoArgs
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 if (-not (Test-Path $exe)) { throw "no $exe; build it first" }
@@ -40,7 +43,8 @@ if ($Only -in "all", "portable") {
     Set-Content -Path (Join-Path $stage "glint.portable") -Encoding ascii -Value "Glint keeps its data in the data folder next to glint.exe while this file is here."
     Copy-Item LICENSE (Join-Path $stage "LICENSE.txt")
     Copy-Item NOTICE.md $stage
-    $zip = Join-Path $dist "Glint-$version-windows-$Arch-portable.zip"
+    $suffix = if ($Dev) { "-dev" } else { "" }
+    $zip = Join-Path $dist "Glint-$version$suffix-windows-$Arch-portable.zip"
     Remove-Item -Force $zip -ErrorAction SilentlyContinue
     Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
     Remove-Item -Recurse -Force $stage
@@ -56,7 +60,8 @@ if ($Only -in "all", "setup") {
     }
     if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found: install it, or run with -Only portable" }
     $archAllowed = if ($Arch -eq "arm64") { "arm64" } else { "x64compatible" }
-    & $iscc /Q "/DAppVersion=$version" "/DArch=$Arch" "/DArchAllowed=$archAllowed" "/DSourceExe=$exe" "/DOutDir=$dist" "packaging\windows\glint.iss"
+    $suffix = if ($Dev) { "-dev" } else { "" }
+    & $iscc /Q "/DAppVersion=$version" "/DOutSuffix=$suffix" "/DArch=$Arch" "/DArchAllowed=$archAllowed" "/DSourceExe=$exe" "/DOutDir=$dist" "packaging\windows\glint.iss"
     if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
-    Write-Host "setup: $(Join-Path $dist "Glint-$version-windows-$Arch-setup.exe")"
+    Write-Host "setup: $(Join-Path $dist "Glint-$version$suffix-windows-$Arch-setup.exe")"
 }

@@ -20,6 +20,9 @@
 #ifndef ArchAllowed
   #define ArchAllowed "x64compatible"
 #endif
+#ifndef OutSuffix
+  #define OutSuffix ""
+#endif
 
 [Setup]
 ; Never change this id: it is how an update finds the installed copy.
@@ -33,7 +36,9 @@ AppSupportURL=https://github.com/orphytype/glint/issues
 DefaultDirName={localappdata}\Programs\Glint
 DefaultGroupName=Glint
 DisableWelcomePage=yes
-DisableDirPage=yes
+DisableDirPage=no
+UsePreviousAppDir=yes
+AppendDefaultDirName=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
 DisableProgramGroupPage=yes
@@ -45,7 +50,7 @@ SetupIconFile=..\..\crates\glint\assets\glint.ico
 UninstallDisplayIcon={app}\glint.exe
 UninstallDisplayName=Glint
 OutputDir={#OutDir}
-OutputBaseFilename=Glint-{#AppVersion}-windows-{#Arch}-setup
+OutputBaseFilename=Glint-{#AppVersion}{#OutSuffix}-windows-{#Arch}-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

@@ -27,6 +27,11 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
+env:
+  GLINT_SANTA_ENDPOINT: ${{ secrets.GLINT_SANTA_ENDPOINT }}
+  GLINT_SANTA_KEY: ${{ secrets.GLINT_SANTA_KEY }}
+  GLINT_SANTA_FIELD: ${{ secrets.GLINT_SANTA_FIELD }}
+
 permissions:
   contents: read
 
@@ -201,7 +206,11 @@ jobs:
             echo "::error::Failed to parse version, rune repo/rev, or compile_sdk from Cargo.toml"
             exit 1
           fi
+          ver_core="${version%%-*}"
+          IFS=. read -r v_major v_minor v_patch <<< "$ver_core"
+          version_code=$(( 10#${v_major:-0} * 10000 + 10#${v_minor:-0} * 100 + 10#${v_patch:-0} ))
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           echo "rune_repo=$rune_repo" >> "$GITHUB_OUTPUT"
           echo "rune_rev=$rune_rev" >> "$GITHUB_OUTPUT"
           echo "compile_sdk=$compile_sdk" >> "$GITHUB_OUTPUT"
@@ -257,7 +266,13 @@ jobs:
         run: |
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/glint-release.jks"
-          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          MANIFEST_PATH="$RUNNER_TEMP/AndroidManifest.xml"
+          trap 'rm -f "$KEYSTORE_PATH" "$MANIFEST_PATH"' EXIT
+
+          sed -E \
+            -e "s/android:versionCode=\"[^\"]+\"/android:versionCode=\"${{ steps.meta.outputs.version_code }}\"/" \
+            -e "s/android:versionName=\"[^\"]+\"/android:versionName=\"${{ steps.meta.outputs.version }}\"/" \
+            packaging/android/AndroidManifest.xml > "$MANIFEST_PATH"
 
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
@@ -272,7 +287,7 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set; building debug-signed APK."
           fi
 
-          rune android build --manifest-path crates/glint/Cargo.toml --release --abi arm64-v8a
+          rune android build --manifest-path crates/glint/Cargo.toml --android-manifest "$MANIFEST_PATH" --release --abi arm64-v8a
 
           apk=$(find target -type f -name '*.apk' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
           if [ -z "$apk" ] || [ ! -f "$apk" ]; then
