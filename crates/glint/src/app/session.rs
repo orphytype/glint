@@ -320,6 +320,7 @@ impl State {
                 self.wheel_waves = super::content::filter_wheel_waves(snap.wheel);
             }
             self.launch_play = !self.headless && self.settings.play_on_launch;
+            self.check_new_year_greeting();
         }
         let Some(handle) = self.app.clone() else { return };
         let store = self.store.clone();

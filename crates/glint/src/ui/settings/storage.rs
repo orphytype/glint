@@ -125,7 +125,28 @@ pub(super) fn storage(s: &State) -> Vec<El> {
     } else {
         used
     };
-    vec![used_block, super::general::history(s)]
+    let mut out = vec![used_block];
+    if super::is_desktop_ui() {
+        let cur_path = s.settings.custom_cache_dir.clone().unwrap_or_else(|| S::DefaultFolder.get(lang).to_owned());
+        let choose = kit::btn_small("cache-dir-pick", S::ChooseFolder.get(lang), Some(&icons::FOLDER)).on_press(|s: &mut State, tx: &mut Tx| {
+            let mut opts = rune::FileDialogOptions { title: S::CacheFolder.get(s.lang).into(), ..Default::default() };
+            if let Some(dir) = s.store.cache_root() {
+                opts.directory = Some(dir.to_path_buf());
+            }
+            tx.open_folder(opts, |s: &mut State, res, _| {
+                if let Ok(Some(path)) = res {
+                    s.set_custom_cache_dir(Some(path.to_string_lossy().into_owned()));
+                }
+            });
+        });
+        let mut ctls = row().gap(8.0).items_center().child(choose);
+        if s.settings.custom_cache_dir.is_some() {
+            ctls = ctls.child(kit::btn_small("cache-dir-reset", S::ResetFolder.get(lang), None).on_press(|s: &mut State| s.set_custom_cache_dir(None)));
+        }
+        out.push(group("set-cache-dir", None, vec![item_responsive(S::CacheFolder.get(lang), Some(&cur_path), ctls)], None));
+    }
+    out.push(super::general::history(s));
+    out
 }
 
 fn updates(s: &State, k: &rune_kit::Kit) -> El {
@@ -147,11 +168,9 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
         Ui::Available(r) => {
             let mut buttons = row().gap(8.0).items_center().flex_wrap();
             if cfg!(target_os = "android") && installable {
-                // Android cannot install the APK from the app, so go to the release page instead.
-                let url = r.page_url.clone();
-                buttons = buttons.child(kit::btn_small("update-page", S::UpdateDownload.get(lang), Some(&icons::DOWNLOAD)).on_press(move |_s: &mut State, tx: &mut Tx| {
-                    let _ = tx.open_url(&url);
-                }));
+                buttons = buttons
+                    .child(page(r.page_url.clone()))
+                    .child(kit::btn_small("update-install", S::UpdateDownload.get(lang), Some(&icons::DOWNLOAD)).on_press(|s: &mut State| s.install_update()));
             } else {
                 buttons = buttons.child(page(r.page_url.clone()));
             }

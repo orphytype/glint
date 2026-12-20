@@ -17,7 +17,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use downloads::{DownloadStore, DownloadedTrack};
-pub use settings::{BackdropLook, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, Settings, StageLook, ThemeMode, WaveLook, WaveTune};
+pub use settings::{
+    BackdropLook, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, Settings, SnowDensity, SnowStyle, StageLook, ThemeMode, WaveLook, WaveTune,
+};
 pub use snapshots::{HomeSnapshot, LibrarySnapshot, PlaybackSnapshot};
 
 /// Locally uploaded tracks and custom track ordering for a playlist (`"{uid}:{kind}"`).
@@ -53,6 +55,7 @@ const CRED_ACCOUNT: &str = "yandex-music";
 pub struct Store {
     pub(super) config: Option<PathBuf>,
     pub(super) cache: Option<PathBuf>,
+    default_cache: Option<PathBuf>,
     /// True when `GLINT_DATA_DIR` or `glint.portable` is active, keeping the token inside the
     /// folder instead of the OS credential store.
     portable: bool,
@@ -77,12 +80,12 @@ impl Store {
             }
             None => (None, None),
         };
-        Store { config, cache, portable }
+        Store { config, default_cache: cache.clone(), cache, portable }
     }
 
     /// A store that keeps nothing (headless snapshots).
     pub fn none() -> Store {
-        Store { config: None, cache: None, portable: true }
+        Store { config: None, cache: None, default_cache: None, portable: true }
     }
 
     /// Where the picture picked for behind the player is kept.
@@ -106,6 +109,19 @@ impl Store {
     /// Root cache folder used by RUNE's launch-page prefetcher (`launch-pages.bin`).
     pub fn cache_root(&self) -> Option<&std::path::Path> {
         self.cache.as_deref()
+    }
+
+    /// Overrides the active cache/downloads root when a custom folder is configured (or restores
+    /// the OS default when `None`).
+    pub fn apply_cache_override(&mut self, custom: Option<&str>) {
+        if let Some(raw) = custom.map(str::trim).filter(|p| !p.is_empty()) {
+            let dir = PathBuf::from(raw);
+            if std::fs::create_dir_all(&dir).is_ok() {
+                self.cache = Some(dir);
+                return;
+            }
+        }
+        self.cache = self.default_cache.clone();
     }
 
     /// Folder holding local anonymized diagnostic logs (`glint.log`, `glint.prev.log`, `system.txt`).

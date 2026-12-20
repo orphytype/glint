@@ -1,15 +1,16 @@
-//! General (account, appearance, graphics, system) and Shortcuts pages of Settings.
+//! General (account, prominent holiday theme toggle, appearance, desktop system/integrations)
+//! and desktop-only Shortcuts pages of Settings.
 
-use rune::{Color, Cursor, El, Tx, col, icon, row};
+use rune::{Align, Color, Cursor, El, Tx, col, icon, row};
 
-use super::{ROW_PAD, figure, found_mark, group, item, item_enabled, item_key, item_responsive, segmented, toggle, toggle_enabled};
+use super::{ROW_PAD, figure, found_mark, group, is_desktop_ui, item, item_enabled, item_key, item_responsive, segmented, toggle, toggle_enabled};
 use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::keys::{self, Act};
-use crate::store::ThemeMode;
+use crate::store::{SnowDensity, SnowStyle, ThemeMode};
 use crate::theme::{self as th, veil};
 use crate::ui::{
-    dock, icons,
+    design as ds, dock, icons,
     kit::{self, GlowPress as _, Hover as _, label},
 };
 
@@ -23,13 +24,13 @@ fn account_card(s: &State) -> El {
         None => (String::new(), None),
     };
     let first = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-    let title = row().gap(8.0).items_center().child(label(name, crate::ui::design::row_title(), th::text()).truncate().min_w(0.0));
+    let title = row().gap(8.0).items_center().child(label(name, ds::row_title(), th::text()).truncate().min_w(0.0));
     let mut info = col().grow(1.0).min_w(0.0).gap(2.5).child(title);
     if let Some(login) = login {
         let peek = s.id_peek;
         let shown = if peek { login } else { "•".repeat(login.chars().count().clamp(6, 10)) };
         info = info.child(
-            label(shown, crate::ui::design::row_sub(), if peek { th::text2() } else { th::text3() })
+            label(shown, ds::row_sub(), if peek { th::text2() } else { th::text3() })
                 .key("set-login")
                 .truncate()
                 .min_w(0.0)
@@ -40,13 +41,13 @@ fn account_card(s: &State) -> El {
     }
     let mobile = kit::is_mobile();
     let sign_out = if mobile {
-        let sh = crate::ui::design::btn_sm_h();
+        let sh = ds::btn_sm_h();
         let sr = sh * 0.5;
         row()
             .key("set-signout")
             .role("button")
-            .label(S::SignOut.get(lang))
-            .help(S::SignOut.get(lang))
+            .label(S::SignOutAccount.get(lang))
+            .help(S::SignOutAccount.get(lang))
             .w(sh)
             .h(sh)
             .radius(sr)
@@ -59,20 +60,93 @@ fn account_card(s: &State) -> El {
             .on_press(|s: &mut State| s.sign_out())
             .child(icon(&icons::SIGN_OUT, 16.0).color(th::text2()))
     } else {
-        kit::btn_small("set-signout", S::SignOut.get(lang), Some(&icons::SIGN_OUT)).on_press(|s: &mut State| s.sign_out())
+        kit::btn_small("set-signout", S::SignOutAccount.get(lang), Some(&icons::SIGN_OUT)).on_press(|s: &mut State| s.sign_out())
     };
-    crate::ui::design::block_surface(
-        row().key("set-account").w_full().px(crate::ui::design::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(14.0).items_center(),
-        crate::ui::design::card_r(),
-    )
-    .children(found_mark("set-account"))
-    .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
-    .child(info)
-    .child(sign_out)
+    ds::block_surface(row().key("set-account").w_full().px(ds::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(14.0).items_center(), ds::card_r())
+        .children(found_mark("set-account"))
+        .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
+        .child(info)
+        .child(sign_out)
+}
+
+/// Prominent one-tap Holiday / Winter mode card right on the first page of Settings, so snowfall,
+/// frosted glass, holiday splash, and New Year greeting can all be toggled effortlessly.
+fn holiday_card(s: &State, k: &rune_kit::Kit) -> El {
+    let lang = s.lang;
+    let on = s.settings.winter_fx;
+    let mobile = kit::is_mobile();
+
+    let copy = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.5)
+        .child(label(S::HolidayMode.get(lang).to_owned(), ds::row_title(), th::text()))
+        .child(label(S::HolidayModeHint.get(lang).to_owned(), ds::row_sub(), th::text2()).wrap().align(Align::Start));
+
+    let sw = toggle(k, on, S::HolidayMode.get(lang), |s| {
+        s.settings.winter_fx = !s.settings.winter_fx;
+        s.mark_settings_dirty();
+    });
+
+    let preview_btn = on.then(|| {
+        kit::btn_small("set-ny-preview", S::NewYearPreview.get(lang), Some(&icons::SPARKLE)).on_press(|s: &mut State| {
+            s.close_settings();
+            s.open_new_year_greeting(None);
+        })
+    });
+
+    let styles = [SnowStyle::Flakes, SnowStyle::Morph, SnowStyle::Snow];
+    let style_ctrl = segmented(
+        k,
+        &[S::SnowFlakes.get(lang), S::SnowMorph.get(lang), S::SnowDots.get(lang)],
+        styles.iter().position(|m| *m == s.settings.snow_style).unwrap_or(0),
+        move |s, i| {
+            s.settings.snow_style = styles[i];
+            s.mark_settings_dirty();
+        },
+    );
+
+    let densities = [SnowDensity::Light, SnowDensity::Normal, SnowDensity::Heavy];
+    let density_ctrl = segmented(
+        k,
+        &[S::SnowLight.get(lang), S::SnowNormal.get(lang), S::SnowHeavy.get(lang)],
+        densities.iter().position(|m| *m == s.settings.snow_density).unwrap_or(1),
+        move |s, i| {
+            s.settings.snow_density = densities[i];
+            s.mark_settings_dirty();
+        },
+    );
+
+    let mut inner = col().key("set-holiday").w_full().px(ds::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(12.0);
+    if mobile {
+        inner = inner.child(row().w_full().gap(12.0).items_center().child(copy).child(sw));
+        if let Some(btn) = preview_btn {
+            inner = inner.child(row().w_full().child(btn));
+        }
+    } else {
+        inner = inner.child(row().w_full().gap(14.0).items_center().child(copy).children(preview_btn).child(sw));
+    }
+
+    if on {
+        let sep = || rune::el().w_full().h(1.0).fill(veil(0.07));
+        let sub_row = |title: &str, ctrl: El| {
+            if mobile {
+                col().w_full().gap(8.0).child(label(title.to_owned(), ds::row_sub(), th::text2())).child(ctrl)
+            } else {
+                row().w_full().gap(12.0).items_center().justify_between().child(label(title.to_owned(), ds::row_sub(), th::text2())).child(ctrl)
+            }
+        };
+        inner = inner.child(sep()).child(sub_row(S::SnowStyleLabel.get(lang), style_ctrl)).child(sub_row(S::SnowDensityLabel.get(lang), density_ctrl));
+    }
+
+    ds::block_surface(inner, ds::card_r()).children(found_mark("set-holiday"))
 }
 
 pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
+    let desktop = is_desktop_ui();
+    let mobile = kit::is_mobile();
+
     let modes = [ThemeMode::Dark, ThemeMode::Light, ThemeMode::System];
     let theme =
         segmented(k, &[S::ThemeDark.get(lang), S::ThemeLight.get(lang), S::ThemeSystem.get(lang)], modes.iter().position(|m| *m == s.settings.theme).unwrap_or(0), move |s, i| {
@@ -82,20 +156,24 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let langs = [Lang::En, Lang::Ru];
     let language = segmented(k, &["English", "Русский"], langs.iter().position(|l| *l == s.lang).unwrap_or(0), move |s, i| s.set_lang(langs[i]));
 
+    let bugs_ok = !s.settings.reduce_motion;
+    let butterflies = toggle_enabled(k, s.settings.butterflies && bugs_ok, bugs_ok, S::Butterflies.get(lang), |s| {
+        s.settings.butterflies = !s.settings.butterflies;
+        s.mark_settings_dirty();
+    });
     let motion = toggle(k, s.settings.reduce_motion, S::ReduceMotion.get(lang), |s| {
         s.settings.reduce_motion = !s.settings.reduce_motion;
         s.mark_settings_dirty();
     });
 
-    if kit::is_mobile() {
-        let bugs_ok = !s.settings.reduce_motion;
-        let butterflies = toggle_enabled(k, s.settings.butterflies && bugs_ok, bugs_ok, S::Butterflies.get(lang), |s| {
-            s.settings.butterflies = !s.settings.butterflies;
-            s.mark_settings_dirty();
-        });
-        let mut gfx_rows = vec![item_enabled(S::Butterflies.get(lang), None, butterflies, bugs_ok)];
-        if s.settings.butterflies && bugs_ok {
-            let count = s.settings.butterfly_count.clamp(1, 10);
+    let mut appearance_rows = vec![
+        item_responsive(S::Theme.get(lang), None, theme),
+        item_responsive(S::Language.get(lang), None, language),
+        item_enabled(S::Butterflies.get(lang), None, butterflies, bugs_ok),
+    ];
+    if s.settings.butterflies && bugs_ok {
+        let count = s.settings.butterfly_count.clamp(1, 10);
+        if mobile {
             let step_btn = |key: &'static str, glyph: &'static str, enabled: bool, delta: i8| {
                 let mut b =
                     row().key(key).role("button").label(glyph).w(32.0).h(32.0).radius(16.0).center().fill(th::chip_fill(1.0)).border(1.0, th::chip_border(1.0)).child(label(
@@ -117,71 +195,54 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             };
             let val_pill = row().min_w(44.0).h(32.0).px(12.0).radius(16.0).center().fill(th::glass_fill()).border(1.0, th::glass_border()).child(figure(count.to_string()));
             let ctl = row().gap(6.0).items_center().child(step_btn("set-bug-dec", "−", count > 1, -1)).child(val_pill).child(step_btn("set-bug-inc", "+", count < 10, 1));
-            gfx_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
+            appearance_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
+        } else {
+            let frac = f32::from(count - 1) / 9.0;
+            let ctl = row().gap(10.0).items_center().child(figure(count.to_string())).child(super::level_w("set-bug-count", frac, 110.0, |s, f| {
+                let next = (1.0 + f.clamp(0.0, 1.0) * 9.0).round() as u8;
+                let next = next.clamp(1, 10);
+                if s.settings.butterfly_count != next {
+                    s.settings.butterfly_count = next;
+                    s.mark_settings_dirty();
+                }
+            }));
+            appearance_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
         }
-        gfx_rows.push(item(S::ReduceMotion.get(lang), None, motion));
-        return vec![
-            account_card(s),
-            group(
-                "set-appearance",
-                Some(S::SetAppearance.get(lang)),
-                vec![item_responsive(S::Theme.get(lang), None, theme), item_responsive(S::Language.get(lang), None, language)],
-                None,
-            ),
-            home_player_group(s, k),
-            group("set-graphics", Some(S::SetGraphics.get(lang)), gfx_rows, None),
+    }
+    appearance_rows.push(item(S::ReduceMotion.get(lang), None, motion));
+
+    let offline = toggle(k, s.settings.offline_mode, S::OfflineMode.get(lang), |s| s.set_offline_mode(!s.settings.offline_mode));
+
+    let mut groups = vec![account_card(s), holiday_card(s, k), group("set-appearance", Some(S::SetAppearance.get(lang)), appearance_rows, None)];
+
+    if desktop {
+        let rpc = toggle(k, s.settings.discord_rpc, S::DiscordRpc.get(lang), |s| s.set_discord_rpc(!s.settings.discord_rpc));
+        let tray = s.settings.show_tray;
+        let auto = s.settings.autostart;
+        let mut sys_rows = vec![
+            item(S::OfflineMode.get(lang), Some(S::OfflineModeNote.get(lang)), offline),
+            item(S::DiscordRpc.get(lang), Some(S::DiscordRpcNote.get(lang)), rpc),
+            item(S::Autostart.get(lang), None, toggle(k, auto, S::Autostart.get(lang), |s| s.set_autostart(!s.settings.autostart))),
         ];
+        if auto && tray {
+            sys_rows.push(item(
+                S::AutostartHidden.get(lang),
+                None,
+                toggle(k, s.settings.autostart_hidden, S::AutostartHidden.get(lang), |s| {
+                    s.settings.autostart_hidden = !s.settings.autostart_hidden;
+                    s.mark_settings_dirty();
+                }),
+            ));
+        }
+        sys_rows.push(item(S::TrayIcon.get(lang), None, toggle(k, tray, S::TrayIcon.get(lang), |s| s.set_show_tray(!s.settings.show_tray))));
+        if tray {
+            sys_rows.push(item(S::CloseToTray.get(lang), None, toggle(k, s.settings.close_to_tray, S::CloseToTray.get(lang), |s| s.set_close_to_tray(!s.settings.close_to_tray))));
+        }
+        groups.push(group("set-system", Some(S::SetSystemAndSync.get(lang)), sys_rows, None));
+    } else {
+        groups.push(group("set-offline-m", None, vec![item(S::OfflineMode.get(lang), Some(S::OfflineModeNote.get(lang)), offline)], None));
     }
 
-    let bugs_ok = !s.settings.reduce_motion;
-    let butterflies = toggle_enabled(k, s.settings.butterflies && bugs_ok, bugs_ok, S::Butterflies.get(lang), |s| {
-        s.settings.butterflies = !s.settings.butterflies;
-        s.mark_settings_dirty();
-    });
-
-    let tray = s.settings.show_tray;
-    let auto = s.settings.autostart;
-    let mut sys_rows = vec![item(S::Autostart.get(lang), None, toggle(k, auto, S::Autostart.get(lang), |s| s.set_autostart(!s.settings.autostart)))];
-    if auto && tray {
-        sys_rows.push(item(
-            S::AutostartHidden.get(lang),
-            None,
-            toggle(k, s.settings.autostart_hidden, S::AutostartHidden.get(lang), |s| {
-                s.settings.autostart_hidden = !s.settings.autostart_hidden;
-                s.mark_settings_dirty();
-            }),
-        ));
-    }
-    sys_rows.push(item(S::TrayIcon.get(lang), None, toggle(k, tray, S::TrayIcon.get(lang), |s| s.set_show_tray(!s.settings.show_tray))));
-    if tray {
-        sys_rows.push(item(S::CloseToTray.get(lang), None, toggle(k, s.settings.close_to_tray, S::CloseToTray.get(lang), |s| s.set_close_to_tray(!s.settings.close_to_tray))));
-    }
-
-    let mut gfx_rows = vec![item_enabled(S::Butterflies.get(lang), None, butterflies, bugs_ok)];
-    if s.settings.butterflies && bugs_ok {
-        let count = s.settings.butterfly_count.clamp(1, 10);
-        let frac = f32::from(count - 1) / 9.0;
-        let ctl = row().gap(10.0).items_center().child(figure(count.to_string())).child(super::level_w("set-bug-count", frac, 110.0, |s, f| {
-            let next = (1.0 + f.clamp(0.0, 1.0) * 9.0).round() as u8;
-            let next = next.clamp(1, 10);
-            if s.settings.butterfly_count != next {
-                s.settings.butterfly_count = next;
-                s.mark_settings_dirty();
-            }
-        }));
-        gfx_rows.push(item(S::ButterflyCount.get(lang), None, ctl));
-    }
-    gfx_rows.push(item(S::ReduceMotion.get(lang), None, motion));
-
-    let mut groups = vec![
-        account_card(s),
-        group("set-appearance", Some(S::SetAppearance.get(lang)), vec![item_responsive(S::Theme.get(lang), None, theme), item(S::Language.get(lang), None, language)], None),
-        home_player_group(s, k),
-        group("set-graphics", Some(S::SetGraphics.get(lang)), gfx_rows, None),
-    ];
-    if !cfg!(target_os = "android") {
-        groups.push(group("set-system", Some(S::SetSystem.get(lang)), sys_rows, None));
-    }
     groups
 }
 
@@ -280,50 +341,4 @@ pub(super) fn shortcuts(s: &State) -> Vec<El> {
             .child(key_cap("Esc")),
     );
     vec![group("set-keys", None, rows, Some(S::KeyHint.get(lang)))]
-}
-
-fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
-    let ru = s.lang == Lang::Ru;
-    let mobile = kit::is_mobile();
-    let sizes: [&str; 3] = if ru { ["Малая", "Средняя", "Крупная"] } else { ["Small", "Medium", "Large"] };
-    let styles: [&str; 3] = if ru { ["Стекло", "Минимал", "Плотный"] } else { ["Glass", "Minimal", "Solid"] };
-
-    let size_ctl = segmented(k, &sizes, usize::from(s.settings.home_look.cover_size.min(2)), |s, i| {
-        s.settings.home_look.cover_size = i as u8;
-        s.mark_settings_dirty();
-    });
-    let style_ctl = segmented(k, &styles, usize::from(s.settings.home_look.bar_style.min(2)), |s, i| {
-        s.settings.home_look.bar_style = i as u8;
-        s.mark_settings_dirty();
-    });
-
-    let mut rows = vec![item_responsive(if ru { "Размер обложки" } else { "Cover size" }, None, size_ctl)];
-    if mobile {
-        rows.push(item_responsive(if ru { "Стиль кнопок" } else { "Controls style" }, None, style_ctl));
-        rows.push(item(
-            if ru { "Соседние обложки" } else { "Side cover peek" },
-            None,
-            toggle(k, s.settings.home_look.show_peek, if ru { "Соседние обложки" } else { "Side cover peek" }, |s| {
-                s.settings.home_look.show_peek = !s.settings.home_look.show_peek;
-                s.mark_settings_dirty();
-            }),
-        ));
-        rows.push(item(
-            if ru { "Прогресс трека" } else { "Track progress" },
-            None,
-            toggle(k, s.settings.home_look.show_progress, if ru { "Прогресс трека" } else { "Track progress" }, |s| {
-                s.settings.home_look.show_progress = !s.settings.home_look.show_progress;
-                s.mark_settings_dirty();
-            }),
-        ));
-        rows.push(item(
-            if ru { "Лента Моих волн" } else { "My Waves strip" },
-            None,
-            toggle(k, s.settings.home_look.show_waves, if ru { "Лента Моих волн" } else { "My Waves strip" }, |s| {
-                s.settings.home_look.show_waves = !s.settings.home_look.show_waves;
-                s.mark_settings_dirty();
-            }),
-        ));
-    }
-    group("set-home-player", Some(if ru { "Главная и Моя волна" } else { "Home & My Wave" }), rows, None)
 }

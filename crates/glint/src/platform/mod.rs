@@ -28,6 +28,8 @@ macro_rules! dlog {
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 pub mod bridge;
+#[cfg(not(target_os = "android"))]
+mod discord;
 mod icon;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -104,7 +106,7 @@ pub fn debug_on() -> bool {
 }
 
 /// Something the user asked of the player from outside the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Play,
     Pause,
@@ -120,6 +122,9 @@ pub enum Command {
     ToggleWindow,
     /// Check for updates from the tray menu.
     CheckUpdates,
+    /// Open a Yandex Music deep link received from the OS (e.g. Android VIEW intent).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    OpenUrl(String),
     /// Bring the window back (left-clicking the tray icon).
     Show,
     Quit,
@@ -370,23 +375,40 @@ pub struct Desktop {
     tray: Option<Tray>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android"))]
     session: Option<Session>,
+    #[cfg(not(target_os = "android"))]
+    discord: Option<discord::DiscordRpc>,
     sent: Sent,
 }
 
 impl Desktop {
     /// Starts the media session and, when `want_tray`, adds the tray icon. `on_command` runs on
     /// other threads: keep it short and hand the work to the UI thread.
-    pub fn start(lang: Lang, want_tray: bool, on_command: impl Fn(Command) + Send + Sync + 'static) -> Desktop {
+    pub fn start(lang: Lang, want_tray: bool, want_discord: bool, on_command: impl Fn(Command) + Send + Sync + 'static) -> Desktop {
         let on_command: Arc<dyn Fn(Command) + Send + Sync> = Arc::new(on_command);
         let mut d = Desktop {
             #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android"))]
             session: Session::start(on_command.clone()),
+            #[cfg(not(target_os = "android"))]
+            discord: None,
             on_command,
             tray: None,
             sent: Sent::new(lang),
         };
         d.set_tray(want_tray);
+        d.set_discord_rpc(want_discord);
         d
+    }
+
+    /// Enables or disables Discord Rich Presence on desktop platforms.
+    pub fn set_discord_rpc(&mut self, on: bool) {
+        #[cfg(not(target_os = "android"))]
+        match (on, self.discord.is_some()) {
+            (true, false) => self.discord = Some(discord::DiscordRpc::start()),
+            (false, true) => self.discord = None,
+            _ => {}
+        }
+        #[cfg(target_os = "android")]
+        let _ = on;
     }
 
     /// Shows or removes the tray icon.
@@ -460,6 +482,13 @@ impl Desktop {
             if plan.timeline {
                 session.timeline(now.pos_ms, now.dur_ms);
             }
+        }
+        #[cfg(not(target_os = "android"))]
+        if let Some(rpc) = &mut self.discord
+            && (plan.meta || plan.status || plan.timeline)
+        {
+            let presence = now.track.map(|t| discord::Presence::from_track(t, now.playing && !now.loading, now.pos_ms, now.dur_ms));
+            rpc.update(presence);
         }
         self.sent.record(plan, now, lang, at);
         if plan.tray

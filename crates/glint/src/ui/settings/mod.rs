@@ -1,5 +1,8 @@
-//! Minimalist Settings dialog shell, 6-tab navigation, instant search, and shared form controls.
+//! Platform-adapted Settings shell: desktop 6-tab sidebar with instant search, and mobile
+//! 5-category pill navigation tailored for touchscreens without desktop-only clutter.
 
+#[cfg(feature = "dev-tools")]
+mod dev;
 mod general;
 mod playback;
 mod storage;
@@ -31,9 +34,18 @@ pub enum SetTab {
     Keys,
     Storage,
     About,
+    #[cfg(feature = "dev-tools")]
+    Dev,
 }
 
-const TABS: [SetTab; 6] = [SetTab::General, SetTab::Sound, SetTab::Player, SetTab::Keys, SetTab::Storage, SetTab::About];
+#[cfg(not(feature = "dev-tools"))]
+const DESKTOP_TABS: [SetTab; 6] = [SetTab::General, SetTab::Sound, SetTab::Player, SetTab::Keys, SetTab::Storage, SetTab::About];
+#[cfg(feature = "dev-tools")]
+const DESKTOP_TABS: [SetTab; 7] = [SetTab::General, SetTab::Sound, SetTab::Player, SetTab::Keys, SetTab::Storage, SetTab::About, SetTab::Dev];
+#[cfg(not(feature = "dev-tools"))]
+const MOBILE_TABS: [SetTab; 5] = [SetTab::General, SetTab::Sound, SetTab::Player, SetTab::Storage, SetTab::About];
+#[cfg(feature = "dev-tools")]
+const MOBILE_TABS: [SetTab; 6] = [SetTab::General, SetTab::Sound, SetTab::Player, SetTab::Storage, SetTab::About, SetTab::Dev];
 
 impl SetTab {
     fn name(self) -> S {
@@ -44,6 +56,15 @@ impl SetTab {
             SetTab::Keys => S::SetKeys,
             SetTab::Storage => S::Storage,
             SetTab::About => S::AboutApp,
+            #[cfg(feature = "dev-tools")]
+            SetTab::Dev => S::SetDev,
+        }
+    }
+
+    fn mobile_name(self) -> S {
+        match self {
+            SetTab::Player => S::SetScreen,
+            other => other.name(),
         }
     }
 
@@ -52,11 +73,20 @@ impl SetTab {
     }
 }
 
+/// Whether desktop-only settings (output device, Discord RPC, tray, mini player, cache folder)
+/// should be shown for the current viewport and target platform.
+pub(super) fn is_desktop_ui() -> bool {
+    !cfg!(target_os = "android") && !kit::is_mobile()
+}
+
 impl State {
     pub fn open_settings(&mut self) {
         self.menu_open = false;
         self.close_popover();
         self.blur_edits();
+        if !is_desktop_ui() && self.settings_tab == SetTab::Keys {
+            self.settings_tab = SetTab::General;
+        }
         self.settings_open = true;
         if self.settings.reduce_motion {
             self.settings_pop = crate::app::Pop { t: 1.0, v: 0.0 };
@@ -102,22 +132,23 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     let k = ds::kit(s);
     let lang = s.lang;
     let light = th::light();
-    let tab = s.settings_tab;
     let mobile = kit::is_mobile();
     let tablet = kit::is_tablet();
+    let tab = if !is_desktop_ui() && s.settings_tab == SetTab::Keys { SetTab::General } else { s.settings_tab };
+
     let cw = if mobile {
         w
     } else if tablet {
         (w - 32.0).clamp(320.0, 820.0)
     } else {
-        (w - 48.0).clamp(320.0, 848.0)
+        (w - 48.0).clamp(320.0, 868.0)
     };
     let ch = if mobile {
         h
     } else if tablet {
         (h - 48.0).clamp(320.0, 660.0)
     } else {
-        (h - 80.0).clamp(320.0, 624.0)
+        (h - 72.0).clamp(320.0, 648.0)
     };
     let narrow = !mobile && cw < 680.0;
 
@@ -126,87 +157,6 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     }
 
     let active_pill_bg = if light { th::rgb(0xffffff) } else { th::block_raised() };
-    let mut nav = col()
-        .key("set-nav")
-        .w(if narrow {
-            60.0
-        } else if tablet {
-            188.0
-        } else {
-            222.0
-        })
-        .h_full()
-        .corners([MODAL_R, 0.0, 0.0, MODAL_R])
-        .continuous_corners()
-        .padding(14.0)
-        .gap(4.0)
-        .fill(surface_rail())
-        .focusable(true)
-        .tab_index(-1);
-    nav = nav.pt(if narrow { 56.0 } else { 16.0 });
-    let finding = !narrow && !s.settings_find.text.trim().is_empty();
-    if !narrow {
-        nav = nav.child(find_field(s)).child(el().h(10.0));
-    }
-    if finding {
-        nav = nav.child(found_list(s));
-    }
-    for t in TABS.into_iter().filter(|_| !finding) {
-        let on = t == tab;
-        let tab_r = 18.0;
-        let mut item = row()
-            .key(format!("set-tab-{t:?}"))
-            .role("tab")
-            .label(t.name().get(lang))
-            .checked(on)
-            .w_full()
-            .h(38.0)
-            .px(if narrow { 0.0 } else { 12.0 })
-            .gap(10.0)
-            .radius(tab_r)
-            .items_center()
-            .cursor(Cursor::Pointer)
-            .hov(veil(if on { 0.0 } else { 0.05 }))
-            .glow_press(tab_r)
-            .on_press(move |s: &mut State| {
-                s.settings_tab = t;
-                s.settings_find.focused = false;
-                s.rebind = None;
-                s.close_popover();
-            });
-        if on {
-            item = item.child(
-                el().key("set-tab-pill")
-                    .matched("set-tab-pill")
-                    .matched_in_place()
-                    .animated_changes()
-                    .motion(th::SLIDE)
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .radius(tab_r)
-                    .fill(active_pill_bg),
-            );
-        }
-        item = item.child(tab_tile(t, on));
-        if narrow {
-            item = item.justify_center().help(t.name().get(lang));
-        } else {
-            item = item.child(label(t.name().get(lang).to_owned(), if on { th::BODY_M } else { th::BODY }, if on { th::text() } else { th::text2() }).truncate().min_w(0.0));
-        }
-        if t.starts_set() {
-            nav = nav.child(row().w_full().h(14.0).px(8.0).items_center().child(el().w_full().h(1.0).fill(th::block_sep())));
-        }
-        nav = nav.child(item);
-    }
-    if !narrow && !finding {
-        nav = nav.child(el().grow(1.0)).child(row().w_full().px(10.0).pb(2.0).items_center().child(label(
-            format!("Glint {}", env!("CARGO_PKG_VERSION")),
-            th::MONO,
-            th::fade(th::text3(), 0.80),
-        )));
-    }
-
     let groups: Vec<El> = match tab {
         SetTab::General => general::general(s, &k),
         SetTab::Sound => playback::sound(s, &k),
@@ -214,66 +164,30 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         SetTab::Keys => general::shortcuts(s),
         SetTab::Storage => storage::storage(s),
         SetTab::About => storage::about(s, &k),
+        #[cfg(feature = "dev-tools")]
+        SetTab::Dev => dev::dev(s, &k),
     };
-    let list = col().key(format!("set-groups-{tab:?}")).w_full().gap(22.0).animated_changes().transition(Transition::none()).children(groups);
 
     let reset_action = match tab {
         SetTab::Player if menu::look_changed(s) => Some(ghost_action("set-look-reset", S::StageReset.get(lang), menu::reset_look)),
         SetTab::Keys if keys::changed(&s.settings) => Some(ghost_action("keys-reset", S::StageReset.get(lang), State::reset_keys)),
         _ => None,
     };
-    let close = IconButton::new(&icons::CLOSE)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Regular)
-        .label(S::Close.get(lang))
-        .help(S::Close.get(lang))
-        .on_press(|s: &mut State| s.close_settings())
-        .build(&k)
-        .key("set-close");
-    let pane_px = if mobile {
-        14.0
-    } else if tablet {
-        20.0
-    } else {
-        PANE_PAD
-    };
-    let head_pl = if mobile {
-        14.0 + kit::chrome_leading()
-    } else if tablet {
-        20.0
-    } else {
-        PANE_PAD
-    };
-    let head_pr = if mobile { 14.0 + kit::chrome_trailing() } else { 16.0 };
-    let head = row()
-        .key("set-head")
-        .w_full()
-        .h(if mobile { 52.0 } else { 58.0 })
-        .pl(head_pl)
-        .pr(head_pr)
-        .gap(10.0)
-        .items_center()
-        .child(label(tab.name().get(lang).to_owned(), th::H1, th::text()).grow(1.0).min_w(0.0).truncate())
-        .children(reset_action)
-        .child(close);
-    let scroll = col()
-        .key(format!("set-scroll-{tab:?}"))
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec { stick_bottom: false })
-        .child(col().w_full().px(pane_px).pt(16.0).pb(28.0).child(list));
+
     let t = if s.headless && s.settings_open && s.settings_pop.t == 0.0 { 1.0 } else { s.settings_pop.t.clamp(0.0, 1.0) };
     let e = t * t * (3.0 - 2.0 * t);
     let shell_shadow = th::rgba(0x000000, (if light { 0.16 } else { 0.62 }) * e);
-    let mut card = if mobile {
-        let mut mobile_groups: Vec<El> = Vec::new();
-        mobile_groups.extend(general::general(s, &k));
-        mobile_groups.extend(playback::sound(s, &k));
-        mobile_groups.push(playback::lyrics(s, &k));
-        mobile_groups.extend(storage::storage(s));
-        mobile_groups.extend(storage::about(s, &k));
 
+    let head_pl = if mobile {
+        16.0 + kit::chrome_leading()
+    } else if tablet {
+        20.0
+    } else {
+        PANE_PAD
+    };
+    let head_pr = if mobile { 16.0 + kit::chrome_trailing() } else { 16.0 };
+
+    let mut card = if mobile {
         let m_head = row()
             .key("set-head")
             .w_full()
@@ -283,11 +197,13 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .gap(10.0)
             .items_center()
             .child(label(S::Settings.get(lang).to_owned(), rune::TextStyle::new(24.0, 780.0).family(th::SANS).tracking(-0.5).lh(28.0), th::text()).grow(1.0).min_w(0.0).truncate())
+            .children(reset_action)
             .child(
                 row()
                     .key("set-close")
                     .role("button")
                     .label(S::Close.get(lang))
+                    .help(S::Close.get(lang))
                     .w(ds::btn_sm_h())
                     .h(ds::btn_sm_h())
                     .radius(ds::btn_sm_h() * 0.5)
@@ -300,8 +216,40 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                     .on_press(|s: &mut State| s.close_settings())
                     .child(rune::icon(&icons::CLOSE, 16.0).color(th::text().alpha(0.88))),
             );
-        let m_list = col().key("set-mobile-all").w_full().px(16.0).pt(6.0).pb(44.0).gap(20.0).children(mobile_groups);
-        let m_scroll = col().key("set-mobile-scroll").w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(m_list);
+
+        // Mobile horizontal pill navigation strip — clean, thumb-friendly category switching.
+        let mut pills = row().key("set-m-pills").px(16.0).py(6.0).gap(8.0).items_center();
+        for mt in MOBILE_TABS {
+            let on = mt == tab;
+            let text_col = if on { if light { th::rgb(0xffffff) } else { th::rgb(0x111216) } } else { th::text2() };
+            let bg = if on { if light { th::rgb(0x14161c) } else { th::rgb(0xf4f2ee) } } else { th::chip_fill(1.0) };
+            let border_c = if on { Color::TRANSPARENT } else { th::chip_border(1.0) };
+            let pill = row()
+                .key(format!("set-mtab-{mt:?}"))
+                .role("tab")
+                .label(mt.mobile_name().get(lang))
+                .checked(on)
+                .h(36.0)
+                .px(14.0)
+                .gap(7.0)
+                .radius(18.0)
+                .items_center()
+                .fill(bg)
+                .border(1.0, border_c)
+                .cursor(Cursor::Pointer)
+                .glow_press(18.0)
+                .on_press(move |s: &mut State| {
+                    s.settings_tab = mt;
+                    s.rebind = None;
+                    s.close_popover();
+                })
+                .child(label(mt.mobile_name().get(lang).to_owned(), if on { th::BODY_M } else { th::BODY }, text_col));
+            pills = pills.child(pill);
+        }
+        let pill_strip = kit::wheel_to_page(row().key("set-m-strip").w_full().min_w(0.0).scroll_x().scroll_edge_fade(18.0).child(pills));
+
+        let m_list = col().key(format!("set-mobile-{tab:?}")).w_full().px(16.0).pt(10.0).pb(44.0).gap(18.0).children(groups);
+        let m_scroll = col().key(format!("set-scroll-{tab:?}")).w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(m_list);
 
         col()
             .key("set-card")
@@ -317,8 +265,121 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .animated_changes()
             .on_press(|_s: &mut State| {})
             .child(m_head)
+            .child(pill_strip)
             .child(m_scroll)
     } else {
+        let mut nav = col()
+            .key("set-nav")
+            .w(if narrow {
+                60.0
+            } else if tablet {
+                188.0
+            } else {
+                222.0
+            })
+            .h_full()
+            .corners([MODAL_R, 0.0, 0.0, MODAL_R])
+            .continuous_corners()
+            .padding(14.0)
+            .gap(4.0)
+            .fill(surface_rail())
+            .focusable(true)
+            .tab_index(-1);
+        nav = nav.pt(if narrow { 56.0 } else { 16.0 });
+        let finding = !narrow && !s.settings_find.text.trim().is_empty();
+        if !narrow {
+            nav = nav.child(find_field(s)).child(el().h(10.0));
+        }
+        if finding {
+            nav = nav.child(found_list(s));
+        }
+        let tabs: &[SetTab] = if is_desktop_ui() { &DESKTOP_TABS } else { &MOBILE_TABS };
+        for &t_item in tabs.iter().filter(|_| !finding) {
+            let on = t_item == tab;
+            let tab_r = 18.0;
+            let mut item = row()
+                .key(format!("set-tab-{t_item:?}"))
+                .role("tab")
+                .label(t_item.name().get(lang))
+                .checked(on)
+                .w_full()
+                .h(38.0)
+                .px(if narrow { 0.0 } else { 12.0 })
+                .gap(10.0)
+                .radius(tab_r)
+                .items_center()
+                .cursor(Cursor::Pointer)
+                .hov(veil(if on { 0.0 } else { 0.05 }))
+                .glow_press(tab_r)
+                .on_press(move |s: &mut State| {
+                    s.settings_tab = t_item;
+                    s.settings_find.focused = false;
+                    s.rebind = None;
+                    s.close_popover();
+                });
+            if on {
+                item = item.child(
+                    el().key("set-tab-pill")
+                        .matched("set-tab-pill")
+                        .matched_in_place()
+                        .animated_changes()
+                        .motion(th::SLIDE)
+                        .absolute(0.0, 0.0)
+                        .w_full()
+                        .h_full()
+                        .radius(tab_r)
+                        .fill(active_pill_bg),
+                );
+            }
+            item = item.child(tab_tile(t_item, on));
+            if narrow {
+                item = item.justify_center().help(t_item.name().get(lang));
+            } else {
+                item =
+                    item.child(label(t_item.name().get(lang).to_owned(), if on { th::BODY_M } else { th::BODY }, if on { th::text() } else { th::text2() }).truncate().min_w(0.0));
+            }
+            if t_item.starts_set() {
+                nav = nav.child(row().w_full().h(14.0).px(8.0).items_center().child(el().w_full().h(1.0).fill(th::block_sep())));
+            }
+            nav = nav.child(item);
+        }
+        if !narrow && !finding {
+            nav = nav.child(el().grow(1.0)).child(row().w_full().px(10.0).pb(2.0).items_center().child(label(
+                format!("Glint {}{}", env!("CARGO_PKG_VERSION"), if cfg!(feature = "dev-tools") { "-dev" } else { "" }),
+                th::MONO,
+                th::fade(th::text3(), 0.80),
+            )));
+        }
+
+        let list = col().key(format!("set-groups-{tab:?}")).w_full().gap(20.0).animated_changes().transition(Transition::none()).children(groups);
+        let close = IconButton::new(&icons::CLOSE)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Regular)
+            .label(S::Close.get(lang))
+            .help(S::Close.get(lang))
+            .on_press(|s: &mut State| s.close_settings())
+            .build(&k)
+            .key("set-close");
+        let pane_px = if tablet { 20.0 } else { PANE_PAD };
+        let head = row()
+            .key("set-head")
+            .w_full()
+            .h(58.0)
+            .pl(head_pl)
+            .pr(head_pr)
+            .gap(10.0)
+            .items_center()
+            .child(label(tab.name().get(lang).to_owned(), th::H1, th::text()).grow(1.0).min_w(0.0).truncate())
+            .children(reset_action)
+            .child(close);
+        let scroll = col()
+            .key(format!("set-scroll-{tab:?}"))
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(rune::ScrollSpec { stick_bottom: false })
+            .child(col().w_full().px(pane_px).pt(16.0).pb(28.0).child(list));
+
         let pane = col()
             .key("set-pane")
             .grow(1.0)
@@ -401,45 +462,58 @@ struct Entry {
 
 fn entries(s: &State) -> Vec<Entry> {
     let lang = s.lang;
+    let desktop = is_desktop_ui();
     let page = |tab: SetTab| Entry { tab, name: tab.name(), also: None, key: None };
     let set = |tab: SetTab, name: S, also: Option<S>| Entry { tab, name, also, key: Some(item_key(name.get(lang))) };
     let at = |tab: SetTab, name: S, key: &str| Entry { tab, name, also: None, key: Some(key.to_owned()) };
+
     let mut v = vec![
         page(SetTab::General),
         at(SetTab::General, S::Account, "set-account"),
         at(SetTab::General, S::SignOut, "set-account"),
+        at(SetTab::General, S::HolidayMode, "set-holiday"),
+        at(SetTab::General, S::WinterFx, "set-holiday"),
         set(SetTab::General, S::Theme, Some(S::SetAppearance)),
         set(SetTab::General, S::Language, Some(S::SetAppearance)),
-        set(SetTab::General, S::Butterflies, Some(S::SetGraphics)),
-        set(SetTab::General, S::ReduceMotion, Some(S::SetGraphics)),
-        set(SetTab::General, S::Autostart, Some(S::SetSystem)),
-        set(SetTab::General, S::TrayIcon, Some(S::SetSystem)),
+        set(SetTab::General, S::Butterflies, Some(S::SetAppearance)),
+        set(SetTab::General, S::ReduceMotion, Some(S::SetAppearance)),
+        set(SetTab::General, S::OfflineMode, Some(S::SetSystemAndSync)),
     ];
     if s.settings.butterflies && !s.settings.reduce_motion {
-        v.push(set(SetTab::General, S::ButterflyCount, Some(S::SetGraphics)));
+        v.push(set(SetTab::General, S::ButterflyCount, Some(S::SetAppearance)));
     }
-    if s.settings.show_tray {
-        v.push(set(SetTab::General, S::CloseToTray, Some(S::SetSystem)));
-        if s.settings.autostart {
-            v.push(set(SetTab::General, S::AutostartHidden, Some(S::SetSystem)));
+    if desktop {
+        v.push(set(SetTab::General, S::DiscordRpc, Some(S::SetSystemAndSync)));
+        v.push(set(SetTab::General, S::Autostart, Some(S::SetSystemAndSync)));
+        v.push(set(SetTab::General, S::TrayIcon, Some(S::SetSystemAndSync)));
+        if s.settings.show_tray {
+            v.push(set(SetTab::General, S::CloseToTray, Some(S::SetSystemAndSync)));
+            if s.settings.autostart {
+                v.push(set(SetTab::General, S::AutostartHidden, Some(S::SetSystemAndSync)));
+            }
         }
     }
+
     v.extend([
         page(SetTab::Sound),
-        set(SetTab::Sound, S::Quality, None),
-        set(SetTab::Sound, S::FckCensor, Some(S::FckCensorNote)),
-        set(SetTab::Sound, S::PlayOnLaunch, None),
+        set(SetTab::Sound, S::Quality, Some(S::SetAudio)),
+        set(SetTab::Sound, S::NormalizeVolume, Some(S::SetAudio)),
+        set(SetTab::Sound, S::Crossfade, Some(S::SetAudio)),
+        set(SetTab::Sound, S::FckCensor, Some(S::SetBehavior)),
+        set(SetTab::Sound, S::PlayOnLaunch, Some(S::SetBehavior)),
         set(SetTab::Sound, S::EqEnabled, Some(S::Equalizer)),
     ]);
+    if desktop {
+        v.push(set(SetTab::Sound, S::OutputDevice, Some(S::SetAudio)));
+    }
     if s.player.eq.enabled {
         v.push(set(SetTab::Sound, S::EqPreset, Some(S::Equalizer)));
     }
-    v.extend([
-        page(SetTab::Player),
-        set(SetTab::Player, S::PlayerLayout, Some(S::SetPlayerScreen)),
-        set(SetTab::Player, S::Effects, Some(S::SetPlayerScreen)),
-        set(SetTab::Player, S::Backdrop, Some(S::SetPlayerScreen)),
-    ]);
+
+    v.extend([page(SetTab::Player), set(SetTab::Player, S::Effects, Some(S::SetPlayerScreen)), set(SetTab::Player, S::Backdrop, Some(S::SetPlayerScreen))]);
+    if desktop {
+        v.push(set(SetTab::Player, S::PlayerLayout, Some(S::SetPlayerScreen)));
+    }
     if s.settings.backdrop.on {
         v.extend([
             set(SetTab::Player, S::BdBlur, Some(S::SetPlayerScreen)),
@@ -452,19 +526,26 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::Player, S::LyricsFont, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricSize, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricAlign, Some(S::SetLyrics)),
-        set(SetTab::Player, S::MiniStyle, Some(S::MiniPlayer)),
-        set(SetTab::Player, S::MiniAlwaysOnTop, Some(S::MiniPlayer)),
-        set(SetTab::Player, S::MiniOpacity, Some(S::MiniPlayer)),
     ]);
-    if s.settings.show_tray && s.settings.close_to_tray {
-        v.push(set(SetTab::Player, S::MiniOnClose, Some(S::MiniPlayer)));
+    if desktop {
+        v.extend([
+            set(SetTab::Player, S::MiniStyle, Some(S::MiniPlayer)),
+            set(SetTab::Player, S::MiniAlwaysOnTop, Some(S::MiniPlayer)),
+            set(SetTab::Player, S::MiniOpacity, Some(S::MiniPlayer)),
+        ]);
+        if s.settings.show_tray && s.settings.close_to_tray {
+            v.push(set(SetTab::Player, S::MiniOnClose, Some(S::MiniPlayer)));
+        }
+        v.push(page(SetTab::Keys));
+        v.extend(keys::Act::ALL.into_iter().map(|a| set(SetTab::Keys, a.name(), Some(S::SetKeys))));
+        v.push(set(SetTab::Keys, S::ScBack, Some(S::SetKeys)));
     }
-    v.push(page(SetTab::Keys));
-    v.extend(keys::Act::ALL.into_iter().map(|a| set(SetTab::Keys, a.name(), Some(S::SetKeys))));
+
+    v.extend([page(SetTab::Storage), at(SetTab::Storage, S::StorageUsed, "store-used")]);
+    if desktop {
+        v.push(set(SetTab::Storage, S::CacheFolder, Some(S::Storage)));
+    }
     v.extend([
-        set(SetTab::Keys, S::ScBack, Some(S::SetKeys)),
-        page(SetTab::Storage),
-        at(SetTab::Storage, S::StorageUsed, "store-used"),
         set(SetTab::Storage, S::SearchHistory, Some(S::SetHistory)),
         set(SetTab::Storage, S::ListeningHistory, Some(S::SetHistory)),
         page(SetTab::About),
