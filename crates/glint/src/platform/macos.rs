@@ -68,7 +68,7 @@ impl NowPlaying {
             for (command, sends) in simple {
                 let cb = on_command.clone();
                 let handler = RcBlock::new(move |_: NonNull<MPRemoteCommandEvent>| {
-                    cb(sends);
+                    cb(sends.clone());
                     MPRemoteCommandHandlerStatus::Success
                 });
                 command.setEnabled(true);
