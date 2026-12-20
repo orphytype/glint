@@ -8,8 +8,26 @@ This repository has no tests, on purpose. Do not write any.
   directories, no `[dev-dependencies]` added for testing, no test steps in CI.
 - Do not run `cargo test`; there is nothing to run.
 - Check a change by reading the code it touches, `cargo build --release`, and
-  `cargo clippy --release --workspace --all-targets` with no warnings. For anything on screen,
-  look at it: run the app, or render a scene (`glint --scene <name> --frames 40 --snap out.png`).
+  `cargo clippy --release --workspace --all-targets -- -D warnings` with no warnings. For anything
+  on screen, look at it: run the app, or render a scene (`glint --scene <name> --frames 40 --snap out.png`).
+
+## Architecture and file naming
+
+Keep the module tree predictable so any file is easy to find by domain and platform.
+
+- Use `lowercase_snake_case.rs` for all Rust source files and directories.
+- Use `folder/mod.rs` for directory modules everywhere in the workspace. Never mix `foo.rs` +
+  `foo/` sibling modules.
+- Name files clearly for what they own. Avoid cryptic two-letter names (`ds.rs` -> `design.rs`)
+  and prefixed sibling files (`np_icons.rs` -> `np/icons.rs`).
+- Use `platform/` for OS integrations (Windows, macOS, Linux, Android), not `desktop/`.
+- Split a file into a subfolder when it grows past roughly 600-800 lines or starts holding more
+  than one distinct responsibility (for example `ui/dock/{mod.rs, seek.rs, mobile.rs}` and
+  `ui/pages/library/{mod.rs, filters.rs, overview.rs, sections.rs}`).
+- Keep caches bounded and clearable. Never add unbounded `static Mutex<HashMap<...>>` caches; cap
+  every cache and clear it from `State::reset_session()`.
+- Keep crate boundaries strict: `ym-api` stays UI-free, `ym-audio` owns DSP and audio decoding,
+  `glint-update` owns release checks and installers, and `glint` owns UI and app state.
 
 ## Write like a person
 
@@ -47,7 +65,7 @@ Keep history readable and reviewable. Never dump an entire release into one comm
   - Common types: `feat`, `fix`, `ui`, `perf`, `refactor`, `chore`, `build`, `docs`.
   - Examples: `feat(downloads): add dedicated downloads manager page`,
     `fix(ui): keep backdrop blur active during modal transitions`,
-    `chore(deps): update RUNE to 42be125`.
+    `chore(deps): update RUNE to 23ebebb`.
 - When a commit needs context (why something broke or why a trade-off was chosen), add a short
   plain-text body wrapped at 72 characters explaining the root cause and fix.
 - Keep commits clean: no unrelated edits, no stray scratch files, no commented-out code, and no

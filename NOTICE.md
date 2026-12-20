@@ -20,10 +20,11 @@ Licence files shipped with release builds live in the `licenses/` directory.
 |---|---|---|
 | [RUNE](https://github.com/anomalyco/rune) (`rune`, `rune-fx`, `rune-motion`, `rune-kit`) | GPU UI framework, text layout, animation and SVG icon rendering | MIT (`licenses/RUNE-MIT.txt`) |
 | [Kubai Icons](https://github.com/kubai087/kubai-icons) | Interface SVG icons, line style | MIT (`licenses/KUBAI-MIT.txt`) |
-| [Commissioner](https://fonts.google.com/specimen/Commissioner) | Primary UI sans-serif font | OFL 1.1 (`licenses/Commissioner-OFL-1.1.txt`) |
+| [Onest](https://fonts.google.com/specimen/Onest) | Primary UI sans-serif font (bundled in `assets/fonts`) | OFL 1.1 |
+| [Commissioner](https://fonts.google.com/specimen/Commissioner) | Optional lyrics sans-serif font | OFL 1.1 (`licenses/Commissioner-OFL-1.1.txt`) |
 | [Cormorant](https://fonts.google.com/specimen/Cormorant) | Display serif font for lyrics and wave names | OFL 1.1 (`licenses/Cormorant-OFL-1.1.txt`) |
-| [Inter](https://github.com/rsms/inter) | Fallback sans-serif glyphs (bundled via RUNE) | OFL 1.1 (`licenses/Inter-OFL-1.1.txt`) |
-| [Mustica Pro](https://www.fonts.uprock.ru/fonts/mustica-pro-semibold) by Alifinart Studio | Primary UI sans-serif font (SemiBold, bundled in `assets/fonts`) | Free for personal and commercial use, with foundry attribution (`licenses/MusticaPro-Free.txt`) |
+| [Inter](https://fonts.google.com/rsms/inter) | Fallback sans-serif glyphs (bundled via RUNE) | OFL 1.1 (`licenses/Inter-OFL-1.1.txt`) |
+| [Mustica Pro](https://www.fonts.uprock.ru/fonts/mustica-pro-semibold) by Alifinart Studio | Legacy bundled sans-serif font (`assets/fonts`) | Free for personal and commercial use, with foundry attribution (`licenses/MusticaPro-Free.txt`) |
 | [LRCLIB](https://lrclib.net) | Fallback line-synced lyrics (queried by artist, title and duration) | Public service (see site terms) |
 | [lrc.red](https://lrc.red) | Optional word-synced lyrics (toggleable in Settings; sends track title, artist and Glint's GitHub URL as contact; credited on Now Playing) | Public service ([API terms](https://lrc.red/api)) |
 | [FckCensor](https://github.com/Hazzz895/FckCensor) | Reference behaviour for clean-track replacement (no code bundled) | MIT |

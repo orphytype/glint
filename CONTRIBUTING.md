@@ -12,6 +12,7 @@ Glint talks to Yandex Music's private API and to outside services (LRCLIB, lrc.r
      ```bash
      sudo apt install build-essential pkg-config libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev
      ```
+   - Android: Android SDK, NDK, Kotlin compiler (`kotlinc`), and the `rune` CLI (`rune android build`).
 3. Clone the repository and build the workspace:
    ```bash
    git clone https://github.com/orphytype/glint.git
@@ -48,7 +49,7 @@ cargo run --release
 | `GLINT_LANG=ru` or `en` | Overrides the system interface language |
 | `GLINT_STARTUP=1` | Prints startup phase timings on the first frame; `=exit` quits after printing |
 | `GLINT_AUTOPLAY=1` | Starts playing Liked on launch; `=np` also opens the player screen |
-| `GLINT_DEBUG=1` | Prints desktop integration diagnostics (SMTC, MPRIS, tray) to stderr |
+| `GLINT_DEBUG=1` | Prints platform integration diagnostics (SMTC, MPRIS, tray) to stderr |
 | `GLINT_FXOFF=<list>` | Disables individual GPU passes (`glass,veil,snap,field,morph,bars,shapes,stage`) or logs GPU frame time (`fps`) |
 | `GLINT_PIPE_TIMES=1` | Prints shader pipeline compilation times to stderr |
 | `GLINT_DIAG_SCENE=<name>` | Opens a real window populated with a fixture scene (requires `--features diag`) |
@@ -68,35 +69,44 @@ When you change anything on screen, inspect the relevant scene snapshots and att
 
 | Path | Responsibility |
 |---|---|
-| `crates/glint/src/main.rs` | Window setup, event loop, keyboard dispatch and frame pacing |
-| `crates/glint/src/app/` | Application state, navigation, session boot, search, cover loading and overlays |
-| `crates/glint/src/player/` | Playback queue, shuffle/repeat, gapless preload, My Wave and offline downloads |
+| `crates/glint/src/main.rs`, `lib.rs` | Desktop binary entry point, Android library entry point, window setup, event loop and keyboard dispatch |
+| `crates/glint/src/app/` | Application state, navigation, session boot/reset, search, cover loading, motion and overlays |
+| `crates/glint/src/player/` | Playback queue, shuffle/repeat, gapless preload, My Wave, Ynison sync and offline downloads |
 | `crates/glint/src/store/` | Token storage, settings, snapshots and download index on disk |
-| `crates/glint/src/net.rs` | Async runtime and backend bridge between UI state and `ym-api` or fixtures |
-| `crates/glint/src/art.rs` | Cover art cache (300x300 single-size cache, decode throttling, PNG encoding) |
+| `crates/glint/src/net/` | Async runtime (`mod.rs`), stream codecs (`stream.rs`), catalog API (`catalog.rs`) and audio streaming (`playback.rs`) |
+| `crates/glint/src/art.rs` | Cover art cache, decode throttling and multi-size texture uploads |
 | `crates/glint/src/fx/`, `shaders/` | Custom wgpu compositor passes, blur pyramids, audio-reactive visuals and WGSL shaders |
-| `crates/glint/src/desktop/` | Windows SMTC, Linux MPRIS, macOS Now Playing, tray integration, window placement and resize throttling |
-| `crates/glint/src/ui/pages/` | Main screens: Home, mood garden, Search, Library, Album, Artist and Playlist |
-| `crates/glint/src/ui/np/` | Now Playing overlay: cover stage, synced lyrics, countdown animation and queue |
+| `crates/glint/src/platform/` | OS integrations: Windows SMTC, Linux MPRIS, macOS Now Playing, Android hooks, tray and window placement |
+| `crates/glint/src/ui/pages/` | Main screens: Home (`garden/`), Search, Library (`library/`), Album/Artist/Playlist (`detail/`) and Downloads |
+| `crates/glint/src/ui/np/` | Now Playing overlay: orchestrator (`mod.rs`), geometry (`layout.rs`), classic/card stages (`classic.rs`, `card.rs`), icons, lyrics, countdown and queue |
+| `crates/glint/src/ui/dock/` | Bottom player bar (`mod.rs`), seek scrubbers (`seek.rs`) and mobile mini-player/tab bar (`mobile.rs`) |
 | `crates/glint/src/ui/details/` | Details modal, metadata sections and artist social link matching |
-| `crates/glint/src/ui/menu/` | Context menus, popovers, stage look panel and confirmation dialogs |
+| `crates/glint/src/ui/menu/` | Context menus, popovers (`popovers/`), stage look panel and confirmation dialogs |
 | `crates/glint/src/ui/settings/` | Settings tabs: account, look, playback, lyrics, shortcuts, desktop, EQ, storage, updates, about |
 | `crates/glint/src/ui/kit/` | Shared widgets, typography helpers, buttons, covers, track rows and marquee |
-| `crates/glint/src/ui/dock.rs`, `shell.rs` | Left navigation rail, bottom player bar and window chrome |
+| `crates/glint/src/ui/design.rs`, `shell/` | Design system layout tokens, responsive breakpoints, left navigation rail, titlebar (`chrome.rs`) and status island (`island.rs`) |
 | `crates/glint/src/i18n.rs`, `theme.rs`, `keys.rs` | Russian/English strings, colour/typography tokens and keyboard shortcuts |
 | `crates/glint/src/fixtures.rs`, `scenes.rs` | Fictional catalog and named states for headless scene snapshots |
 | `crates/ym-api/` | UI-free async client for Yandex Music, LRCLIB, lrc.red and FkCensorData |
-| `crates/ym-audio/` | Audio engine: gapless decoding, 10-band equaliser, FFT analyser and disk cache |
+| `crates/ym-audio/` | Audio engine (`engine/mod.rs`): gapless decoding, 10-band equaliser, FFT analyser and disk cache |
 | `crates/glint-update/` | GitHub release checker, SHA-256 verification and platform installer |
+
+## File naming and module structure
+
+- Use `lowercase_snake_case.rs` for every Rust source file and directory.
+- Use `folder/mod.rs` for directory modules across all crates. Do not mix `foo.rs` + `foo/` styles.
+- Name files after what they own. Avoid cryptic two-letter abbreviations (`design.rs`, not `ds.rs`) and prefixed sibling files (`ui/np/icons.rs`, not `ui/np_icons.rs`).
+- Put OS-specific code under `platform/` rather than `desktop/` so mobile and desktop integrations share one home.
+- Split a module into a subfolder before a single file grows past roughly 600-800 lines or starts holding unrelated responsibilities.
+- Bound every UI cache and clear it in `State::reset_session()` so switching accounts or long sessions cannot leak memory.
 
 ## Code conventions
 
 - Format with `cargo fmt --all`. Line width is 180 (`rustfmt.toml`) so UI builder chains stay compact.
 - Follow the workspace lints configured in root `Cargo.toml`: no `.unwrap()` in production code, no wildcard imports, no `dbg!`, and a `// SAFETY:` comment above every `unsafe` block.
 - Put every user-facing string in `crates/glint/src/i18n.rs` in both English and Russian. Missing translations fail to compile.
-- Reuse colours, typography and spacing from `theme.rs` and `ui/kit/` instead of hardcoding new values.
+- Reuse colours, typography and spacing from `theme.rs`, `ui/design.rs` and `ui/kit/` instead of hardcoding new values.
 - Keep comments focused on why the code works a certain way, not what each line does.
-- Keep files focused; split modules into a folder before a single file grows hard to navigate.
 - Follow the plain-language writing rules in [AGENTS.md](AGENTS.md) for UI strings, docs and release notes.
 
 ## Checks before a pull request
@@ -104,6 +114,7 @@ When you change anything on screen, inspect the relevant scene snapshots and att
 This repository has no automated test suite on purpose (see [AGENTS.md](AGENTS.md)); do not add tests or test steps. Before opening a pull request, run:
 
 ```bash
+cargo fmt --all -- --check
 cargo clippy --release --workspace --all-targets -- -D warnings
 cargo clippy --release -p glint --no-default-features -- -D warnings
 cargo build --release

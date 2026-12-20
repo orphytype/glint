@@ -4,7 +4,7 @@
 
 # Glint
 
-An unofficial Yandex Music desktop client for Windows, macOS and Linux, written in Rust.
+An unofficial Yandex Music client for Windows, macOS, Linux and Android, written in Rust.
 
 <img src="assets/home.jpg" width="860" alt="The home screen">
 
@@ -15,13 +15,14 @@ An unofficial Yandex Music desktop client for Windows, macOS and Linux, written 
 - Plays tracks, albums, playlists, charts and My Wave stations with mood and seed tuning.
 - Displays line-synced and word-synced lyrics from Yandex Music, LRCLIB and optional lrc.red.
 - Downloads tracks for offline playback with embedded ID3 or FLAC metadata and cover art.
-- Includes a 10-band equaliser, dark and light themes, custom player backdrops and rebindable shortcuts.
-- Integrates with system media controls (Windows SMTC, Linux MPRIS, macOS Now Playing and media keys), the system tray and optional FckCensor clean-track replacement.
+- Includes a 10-band equaliser, dark and light themes, custom player backdrops, responsive phone/tablet layouts and rebindable desktop shortcuts.
+- Integrates with system media controls (Windows SMTC, Linux MPRIS, macOS Now Playing, Android media session), the system share sheet, the desktop tray and optional FckCensor clean-track replacement.
 
 ## Download
 
 Get a build from the [releases page](https://github.com/orphytype/glint/releases).
 
+- Android 8.0 and newer (ARM64): `.apk`.
 - Windows 10 and 11: `setup.exe` (per-user install, no admin rights) or portable `.zip`.
 - macOS 11 and newer: `.dmg`. The app is not signed, so right-click it on first launch and choose Open.
 - Linux x86_64 and ARM64: AppImage, `.deb`, `.rpm` or `.tar.gz`. Requires a Vulkan driver and glibc 2.31 or newer.
@@ -34,7 +35,7 @@ Glint never asks for your Yandex password. It authenticates with an OAuth token 
 2. Copy the URL you land on, or just the `access_token` value.
 3. Paste it into Glint and click "Sign in".
 
-On Windows, the token is encrypted with DPAPI in your user data folder. On macOS and Linux, it is written to an owner-only file (`0600`).
+On Windows, the token is encrypted with DPAPI in your user data folder. On macOS, Linux and Android, it is written to a private app-only file (`0600`).
 
 ## Build from source
 
@@ -55,7 +56,7 @@ cd glint
 cargo build --release --no-default-features
 ```
 
-The binary lands at `target/release/glint` (`target\release\glint.exe` on Windows). If you want to work on the code, read [CONTRIBUTING.md](CONTRIBUTING.md).
+The binary lands at `target/release/glint` (`target\release\glint.exe` on Windows). For Android builds, repository layout and file naming rules, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
