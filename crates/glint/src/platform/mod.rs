@@ -377,6 +377,8 @@ pub struct Desktop {
     session: Option<Session>,
     #[cfg(not(target_os = "android"))]
     discord: Option<discord::DiscordRpc>,
+    #[cfg(not(target_os = "android"))]
+    discord_dirty: bool,
     sent: Sent,
 }
 
@@ -390,6 +392,8 @@ impl Desktop {
             session: Session::start(on_command.clone()),
             #[cfg(not(target_os = "android"))]
             discord: None,
+            #[cfg(not(target_os = "android"))]
+            discord_dirty: false,
             on_command,
             tray: None,
             sent: Sent::new(lang),
@@ -403,8 +407,14 @@ impl Desktop {
     pub fn set_discord_rpc(&mut self, on: bool) {
         #[cfg(not(target_os = "android"))]
         match (on, self.discord.is_some()) {
-            (true, false) => self.discord = Some(discord::DiscordRpc::start()),
-            (false, true) => self.discord = None,
+            (true, false) => {
+                self.discord = Some(discord::DiscordRpc::start());
+                self.discord_dirty = true;
+            }
+            (false, true) => {
+                self.discord = None;
+                self.discord_dirty = false;
+            }
             _ => {}
         }
         #[cfg(target_os = "android")]
@@ -462,7 +472,11 @@ impl Desktop {
     /// track, whose cover the media card is still missing.
     pub fn sync(&mut self, now: &Playback<'_>, lang: Lang, at: Instant) -> bool {
         let plan = plan(&self.sent, now, lang, at);
-        if plan == Plan::default() {
+        #[cfg(not(target_os = "android"))]
+        let flush_discord = self.discord_dirty;
+        #[cfg(target_os = "android")]
+        let flush_discord = false;
+        if plan == Plan::default() && !flush_discord {
             return false;
         }
         #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android"))]
@@ -485,8 +499,9 @@ impl Desktop {
         }
         #[cfg(not(target_os = "android"))]
         if let Some(rpc) = &mut self.discord
-            && (plan.meta || plan.status || plan.timeline)
+            && (plan.meta || plan.status || plan.timeline || self.discord_dirty)
         {
+            self.discord_dirty = false;
             let presence = now.track.map(|t| discord::Presence::from_track(t, now.playing && !now.loading, now.pos_ms, now.dur_ms));
             rpc.update(presence);
         }

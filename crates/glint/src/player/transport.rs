@@ -58,7 +58,7 @@ impl State {
         self.play_all(tracks, true);
         let msg = match self.lang {
             crate::i18n::Lang::Ru => "Нет интернета — включены скачанные треки в случайном порядке",
-            crate::i18n::Lang::En => "No internet — playing downloaded tracks on shuffle",
+            crate::i18n::Lang::En => "No internet: playing downloaded tracks on shuffle",
         };
         self.toast(msg);
         true
