@@ -2,7 +2,7 @@
 //! set of tokens; `light()` says which is showing, and every colour below follows it. Colours
 //! are authored as sRGB and converted once to RUNE's linear `Color`.
 //!
-//! Type: two bundled families, the same on every machine. Commissioner, a calm grotesque, sets
+//! Type: bundled families, the same on every machine. Onest, a clean grotesque, sets
 //! the whole interface, titles included. Cormorant, a high-contrast display serif at weight 500,
 //! is kept for two things: the lyrics, and the names of the waves (My Wave on Home, the moods).
 //! Its letters are small for their size, so its sizes run about a quarter above the sans.
@@ -267,10 +267,6 @@ pub const BODY_M: TextStyle = TextStyle::new(14.0, 500.0).family(SANS).lh(20.0);
 pub const SMALL: TextStyle = TextStyle::new(12.5, 400.0).family(SANS).lh(17.0);
 /// A card's name under its cover, and the artists under that: a size down from the list, and
 /// lighter, so a row of covers reads as pictures first.
-#[allow(dead_code)]
-pub const CARD_NAME: TextStyle = TextStyle::new(13.5, 450.0).family(SANS).lh(18.0);
-#[allow(dead_code)]
-pub const CARD_BY: TextStyle = TextStyle::new(12.0, 400.0).family(SANS).lh(16.0);
 /// The line under a title, and longer reading (an artist's story).
 pub const LEAD: TextStyle = TextStyle::new(15.5, 400.0).family(SANS).lh(24.0);
 /// Section labels and tags: small, medium, in sentence case.
@@ -289,7 +285,7 @@ pub const LYRIC_XS: TextStyle = display(35.0, 40.0);
 /// A line in the details card's lyrics.
 pub const LYRIC_CARD: TextStyle = display(26.0, 32.0);
 /// `style` (one of the lyric styles above, sized for Cormorant) in the face picked for the lyrics
-/// (`LyricLook::font`): 0 Commissioner, 1 Mustica Pro (default), 2 Cormorant. The sans faces have
+/// (`LyricLook::font`): 0 Commissioner, 1 Onest (default), 2 Cormorant. The sans faces have
 /// bigger letters for their size, so they are set smaller to stand as tall, and upright.
 pub fn lyric_face(style: TextStyle, font: u8) -> TextStyle {
     let mut t = style;
@@ -325,18 +321,18 @@ pub const ASIDE: TextStyle = TextStyle::new(21.0, SERIF_W).family(DISPLAY).lh(26
 pub const SOFT: rune::SpringPair = rune_motion::tokens::pair::REFLOW;
 
 /// The cover flying between the bar/Home and the open player: matched to `Pop::glide` open/close.
-pub const FLIGHT: rune::Spring = rune::Spring::new(0.36, 0.0);
-pub const FLIGHT_CLOSE: rune::Spring = rune::Spring::new(0.28, 0.0);
+pub const FLIGHT: rune::Spring = rune::Spring::new(0.38, 0.0);
+pub const FLIGHT_CLOSE: rune::Spring = rune::Spring::new(0.30, 0.0);
 
 /// The player's column sliding aside when the lyrics or the queue open, and back.
-pub const SLIDE: rune::Spring = rune::Spring::new(0.26, 0.0);
+pub const SLIDE: rune::Spring = rune::Spring::new(0.30, 0.0);
 
 /// How a page (and each block of it) comes in: crisp settle without bounce, fast exit.
-pub const PAGE_IN: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.10, 0.0));
+pub const PAGE_IN: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.12, 0.0));
 /// The playing track changing: the new cover and lines fade in quickly while the old ones fade
 /// out a little slower, so the swap never dips to an empty frame.
-pub const SWAP: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.18, 0.0), rune::Spring::new(0.26, 0.0));
+pub const SWAP: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.20, 0.0), rune::Spring::new(0.28, 0.0));
 /// A playing track's title and artists changing: the old line clears out of the way fast, so the
 /// two never read on top of each other, and the new one settles in.
-pub const ROLL: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.08, 0.0));
-pub const RISE: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.18, 0.0), rune::Spring::new(0.10, 0.0));
+pub const ROLL: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.10, 0.0));
+pub const RISE: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.12, 0.0));
