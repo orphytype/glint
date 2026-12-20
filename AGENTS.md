@@ -7,8 +7,9 @@ This repository has no tests, on purpose. Do not write any.
 - No `#[test]` functions, no `#[cfg(test)]` modules or helpers, no `tests/` or `benches/`
   directories, no `[dev-dependencies]` added for testing, no test steps in CI.
 - Do not run `cargo test`; there is nothing to run.
-- Check a change by reading the code it touches, `cargo build --release`, and
-  `cargo clippy --release --workspace --all-targets -- -D warnings` with no warnings. For anything
+- Check a change by reading the code it touches, `cargo fmt --all --check`,
+  `cargo build --release`, and `cargo clippy --release --workspace --all-targets -- -D warnings`
+  with no warnings. For anything
   on screen, look at it: run the app, or render a scene (`glint --scene <name> --frames 40 --snap out.png`).
 
 ## Architecture and file naming
@@ -57,6 +58,12 @@ Write the way one person explains something to another, in plain words.
 
 Keep history readable and reviewable. Never dump an entire release into one commit like `glint 0.14.0`.
 
+- Before committing or pushing, always format and verify locally:
+  1. `cargo fmt --all`
+  2. `cargo fmt --all --check`
+  3. `cargo build --release`
+  4. `cargo clippy --release --workspace --all-targets -- -D warnings`
+  Never push unformatted code or leave formatting, build, or clippy checks for CI to catch.
 - Split work into focused commits by topic or subsystem. Each commit should do one coherent thing
   (for example: dependency update, Android packaging, audio/playback fix, UI layout change,
   release notes).
