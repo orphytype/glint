@@ -2,7 +2,7 @@
 
 use rune::{Align, Cursor, El, Icon, Tx, col, el, row};
 
-use super::{app_mark, danger_btn, figure, found_mark, group, item, item_responsive, toggle};
+use super::{app_mark, danger_btn, figure, found_mark, group, item, item_below, item_responsive, toggle};
 use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::theme::{self as th, veil};
@@ -323,7 +323,7 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             })
         });
         let log_actions = row().w_full().gap(8.0).items_center().flex_wrap().child(view_btn).children(copy_btn).children(export_btn).children(open_btn).children(clear_btn);
-        diag_rows.push(item_responsive(S::DiagLogFiles.get(lang), Some(&sz_txt), log_actions));
+        diag_rows.push(item_below(S::DiagLogFiles.get(lang), Some(&sz_txt), log_actions));
         if s.log_viewer_open {
             let preview_text = if s.log_preview.is_empty() { S::LogsEmpty.get(lang).to_owned() } else { s.log_preview.clone() };
             let refresh_btn = kit::btn_small("logs-refresh", S::RefreshLogs.get(lang), None).on_press(|s: &mut State| s.refresh_log_preview());
