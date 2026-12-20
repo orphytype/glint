@@ -291,7 +291,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if logged_in && blizzard {
         app = app.child(kit::snow_overlay(s, 0.0, 1.0));
     }
-    let app = app.child(island(s, w, h));
+    let mut app = app.child(island(s, w, h));
+    if s.settings.show_fps {
+        app = app.child(fps_hud(s, w, mobile));
+    }
     // The launch screen covers everything while the app starts under it.
     match super::splash::view(s) {
         Some(launch) => app.child(launch),
@@ -330,4 +333,32 @@ pub(in crate::ui) fn chip_surface(_s: &State, radius: f32, alpha: f32) -> El {
         .border(1.0, th::chip_border(a))
         .transition(Transition::none())
         .motion(rune::Spring::NONE)
+}
+
+fn fps_hud(s: &State, w: f32, mobile: bool) -> El {
+    let text = if s.fps_avg > 0.5 { format!("{} FPS · 1% {}", s.fps_avg.round() as u32, s.fps_low1.round() as u32) } else { "— FPS".to_owned() };
+    let light = s.is_light();
+    let bg = if light { th::rgba(0xffffff, 0.72) } else { th::rgba(0x0b0b0e, 0.58) };
+    let border = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.10) };
+    let fg = if light { th::rgba(0x18181b, 0.78) } else { th::rgba(0xf4f4f5, 0.78) };
+    let st = rune::TextStyle::new(if mobile { 10.0 } else { 10.5 }, 540.0).family(th::SANS).tracking(0.2).lh(13.0).features("'tnum' 1");
+    let pill = rune::row()
+        .key("fps-hud")
+        .h(if mobile { 18.0 } else { 21.0 })
+        .px(if mobile { 7.0 } else { 8.0 })
+        .radius(10.5)
+        .center()
+        .fill(bg)
+        .border(1.0, border)
+        .transition(Transition::none())
+        .motion(rune::Spring::NONE)
+        .child(kit::label(text, st, fg));
+    if mobile {
+        let x = ((w - 108.0) * 0.5).max(8.0).round();
+        pill.absolute(x, kit::safe_top() + 2.0)
+    } else if cfg!(target_os = "macos") {
+        pill.pin(None, Some(8.0), Some(14.0), None)
+    } else {
+        pill.pin(None, Some(8.0), Some(152.0), None)
+    }
 }

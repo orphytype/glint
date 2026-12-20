@@ -453,6 +453,33 @@ impl State {
         let _ = tx.open_path(&path);
     }
 
+    pub fn refresh_log_preview(&mut self) {
+        self.log_preview = crate::diag_log::read_tail(120);
+    }
+
+    pub fn export_logs(&self, tx: &mut Tx) {
+        let bundle = crate::diag_log::read_full_export();
+        if bundle.is_empty() {
+            return;
+        }
+        #[cfg(target_os = "android")]
+        {
+            tx.copy(bundle);
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let opts = rune::FileDialogOptions { title: S::ExportLogs.get(self.lang).into(), file_name: Some("glint-logs.txt".into()), ..Default::default() };
+            tx.save_file(opts, move |s: &mut State, res, _| {
+                if let Ok(Some(path)) = res
+                    && std::fs::write(&path, bundle.as_bytes()).is_ok()
+                {
+                    let msg = s.tr(S::LogsExported);
+                    s.toast(msg);
+                }
+            });
+        }
+    }
+
     /// Samples current memory and GPU/art counters into the local diagnostic log.
     pub fn log_mem(&self, reason: &str) {
         crate::diag_log::log_memory(reason, self.art.stats(), crate::fx::gpu_stats());
@@ -822,6 +849,33 @@ impl State {
         // of skipping past the start of an opening animation.
         let anim_dt = if raw_dt > 0.1 { 1.0 / 60.0 } else { raw_dt.min(0.05) };
         let mut changed = false;
+        if (self.settings.show_fps || crate::diag_log::is_enabled()) && raw_dt > 0.0005 && raw_dt < 0.25 {
+            if self.fps_samples.len() >= 240 {
+                self.fps_samples.pop_front();
+            }
+            self.fps_samples.push_back(raw_dt);
+            if self.now - self.fps_ui_at >= 0.25 && !self.fps_samples.is_empty() {
+                self.fps_ui_at = self.now;
+                let n = self.fps_samples.len();
+                let sum: f32 = self.fps_samples.iter().copied().sum();
+                let avg = if sum > 0.0 { n as f32 / sum } else { 0.0 };
+                let mut sorted: Vec<f32> = self.fps_samples.iter().copied().collect();
+                sorted.sort_by(|a, b| b.total_cmp(a));
+                let low_n = (n / 100).max(1);
+                let low_sum: f32 = sorted[..low_n].iter().copied().sum();
+                let low1 = if low_sum > 0.0 { low_n as f32 / low_sum } else { 0.0 };
+                let prev_disp = (self.fps_avg.round() as u32, self.fps_low1.round() as u32);
+                self.fps_avg = avg;
+                self.fps_low1 = low1;
+                if self.settings.show_fps && prev_disp != (avg.round() as u32, low1.round() as u32) {
+                    changed = true;
+                }
+            }
+            if crate::diag_log::is_enabled() && self.now - self.fps_log_at >= 30.0 && self.fps_samples.len() >= 10 {
+                self.fps_log_at = self.now;
+                crate::diag_log::event("perf", &format!("fps={:.1} low1={:.1} samples={}", self.fps_avg, self.fps_low1, self.fps_samples.len()));
+            }
+        }
         if self.vol_close_at.is_some_and(|at| self.now >= at) {
             self.vol_close_at = None;
             if !self.vol_button_hover && !self.vol_card_hover && !self.vol_bridge_hover {

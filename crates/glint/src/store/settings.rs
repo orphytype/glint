@@ -225,6 +225,8 @@ pub struct Settings {
     pub auto_update: bool,
     /// Write anonymized local diagnostic logs (capped at 1 MiB) and a hardware summary.
     pub logging: bool,
+    /// Show an unobtrusive FPS and 1% low frame-rate overlay for performance testing.
+    pub show_fps: bool,
     /// The close button hides the window and leaves the music playing (needs the tray icon).
     pub close_to_tray: bool,
     /// Glint starts when the user signs in to the computer (`autostart.rs`).
@@ -315,6 +317,7 @@ impl Default for Settings {
             show_tray: true,
             auto_update: true,
             logging: true,
+            show_fps: false,
             close_to_tray: false,
             autostart: false,
             autostart_hidden: true,

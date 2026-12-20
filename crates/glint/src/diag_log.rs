@@ -122,6 +122,37 @@ pub fn total_bytes() -> u64 {
     [LOG_FILE, PREV_FILE, SYS_FILE].iter().filter_map(|name| fs::metadata(dir.join(name)).ok().map(|m| m.len())).sum()
 }
 
+/// Returns the last `max_lines` lines from the active diagnostic log for in-app viewing.
+pub fn read_tail(max_lines: usize) -> String {
+    let Some(dir) = LOG_DIR.get() else { return String::new() };
+    let Ok(raw) = fs::read_to_string(dir.join(LOG_FILE)) else {
+        return fs::read_to_string(dir.join(SYS_FILE)).unwrap_or_default();
+    };
+    let lines: Vec<&str> = raw.lines().collect();
+    let start = lines.len().saturating_sub(max_lines);
+    lines[start..].join("\n")
+}
+
+/// Combines `system.txt`, `glint.prev.log`, and `glint.log` into one exportable text bundle.
+pub fn read_full_export() -> String {
+    let Some(dir) = LOG_DIR.get() else { return String::new() };
+    let mut out = String::new();
+    for (title, name) in [("system.txt", SYS_FILE), ("glint.prev.log", PREV_FILE), ("glint.log", LOG_FILE)] {
+        if let Ok(content) = fs::read_to_string(dir.join(name))
+            && !content.trim().is_empty()
+        {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            out.push_str("===== ");
+            out.push_str(title);
+            out.push_str(" =====\n");
+            out.push_str(content.trim_end());
+        }
+    }
+    out
+}
+
 fn stamp() -> String {
     let up = START.get_or_init(Instant::now).elapsed().as_secs_f64();
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());

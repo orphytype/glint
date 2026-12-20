@@ -335,6 +335,13 @@ pub struct State {
     pub mini_win: Option<rune::WindowHandle>,
     pub mini_open: bool,
     pub mini_sync_key: u64,
+    pub fps_samples: std::collections::VecDeque<f32>,
+    pub fps_avg: f32,
+    pub fps_low1: f32,
+    pub fps_ui_at: f64,
+    pub fps_log_at: f64,
+    pub log_viewer_open: bool,
+    pub log_preview: String,
 }
 
 impl State {
@@ -631,6 +638,13 @@ impl State {
             mini_win: None,
             mini_open: false,
             mini_sync_key: 0,
+            fps_samples: std::collections::VecDeque::with_capacity(240),
+            fps_avg: 0.0,
+            fps_low1: 0.0,
+            fps_ui_at: -10.0,
+            fps_log_at: -100.0,
+            log_viewer_open: false,
+            log_preview: String::new(),
             settings,
             store,
         }

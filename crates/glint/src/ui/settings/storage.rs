@@ -269,6 +269,15 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 .child(row().gap(8.0).items_center().child(label("Glint".to_owned(), crate::ui::design::row_title(), th::text())).child(version))
                 .child(label(S::AboutText.get(lang).to_owned(), crate::ui::design::row_sub(), th::text2()).truncate()),
         );
+    let fps_toggle = toggle(k, s.settings.show_fps, S::ShowFps.get(lang), |s| {
+        s.settings.show_fps = !s.settings.show_fps;
+        if s.settings.show_fps {
+            s.fps_samples.clear();
+            s.fps_avg = 0.0;
+            s.fps_low1 = 0.0;
+        }
+        s.mark_settings_dirty();
+    });
     let log_toggle = toggle(k, s.settings.logging, S::DiagLogs.get(lang), |s| {
         s.settings.logging = !s.settings.logging;
         crate::diag_log::set_enabled(s.settings.logging);
@@ -278,23 +287,70 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         s.mark_settings_dirty();
     });
     let log_bytes = crate::diag_log::total_bytes();
-    let mut diag_rows = vec![item(S::DiagLogs.get(lang), None, log_toggle)];
+    let mut diag_rows = vec![item(S::ShowFps.get(lang), None, fps_toggle), item(S::DiagLogs.get(lang), None, log_toggle)];
     if s.settings.logging || log_bytes > 0 {
         let sz_txt = size(log_bytes, lang);
-        let open_btn = kit::btn_small("logs-open", S::OpenLogs.get(lang), Some(&icons::FOLDER)).on_press(|s: &mut State, tx: &mut Tx| s.open_logs_folder(tx));
+        let view_lbl = if s.log_viewer_open { S::HideLogs.get(lang) } else { S::ViewLogs.get(lang) };
+        let view_btn = kit::btn_small("logs-view", view_lbl, Some(&icons::EYE)).on_press(|s: &mut State| {
+            s.log_viewer_open = !s.log_viewer_open;
+            if s.log_viewer_open {
+                s.refresh_log_preview();
+            }
+        });
+        let copy_btn = (log_bytes > 0).then(|| {
+            kit::btn_small("logs-copy", S::CopyLogs.get(lang), Some(&icons::COPY)).on_press(|s: &mut State, tx: &mut Tx| {
+                let text = crate::diag_log::read_full_export();
+                if !text.is_empty() {
+                    tx.copy(text);
+                    let msg = s.tr(S::LogsCopied);
+                    s.toast(msg);
+                }
+            })
+        });
+        let export_btn = (log_bytes > 0 && !cfg!(target_os = "android")).then(|| {
+            kit::btn_small("logs-export", S::ExportLogs.get(lang), Some(&icons::DOWNLOAD)).on_press(|s: &mut State, tx: &mut Tx| {
+                s.export_logs(tx);
+            })
+        });
+        let open_btn = (!cfg!(target_os = "android"))
+            .then(|| kit::btn_small("logs-open", S::OpenLogs.get(lang), Some(&icons::FOLDER)).on_press(|s: &mut State, tx: &mut Tx| s.open_logs_folder(tx)));
         let clear_btn = (log_bytes > 0).then(|| {
             kit::btn_small("logs-clear", S::ClearShort.get(lang), Some(&icons::TRASH)).on_press(|s: &mut State| {
                 crate::diag_log::clear();
+                s.log_preview.clear();
                 let text = s.tr(S::LogsCleared);
                 s.toast(text);
             })
         });
-        if kit::is_mobile() {
-            let log_actions = row().w_full().gap(8.0).items_center().child(open_btn).children(clear_btn);
-            diag_rows.push(item_responsive(S::DiagLogFiles.get(lang), Some(&sz_txt), log_actions));
-        } else {
-            let log_actions = row().gap(8.0).items_center().child(figure(sz_txt)).child(open_btn).children(clear_btn);
-            diag_rows.push(item(S::DiagLogFiles.get(lang), None, log_actions));
+        let log_actions = row().w_full().gap(8.0).items_center().flex_wrap().child(view_btn).children(copy_btn).children(export_btn).children(open_btn).children(clear_btn);
+        diag_rows.push(item_responsive(S::DiagLogFiles.get(lang), Some(&sz_txt), log_actions));
+        if s.log_viewer_open {
+            let preview_text = if s.log_preview.is_empty() { S::LogsEmpty.get(lang).to_owned() } else { s.log_preview.clone() };
+            let refresh_btn = kit::btn_small("logs-refresh", S::RefreshLogs.get(lang), None).on_press(|s: &mut State| s.refresh_log_preview());
+            let viewer = col()
+                .key("logs-viewer")
+                .w_full()
+                .px(crate::ui::design::row_pad_x())
+                .pb(12.0)
+                .gap(8.0)
+                .child(
+                    col()
+                        .key("logs-viewer-scroll")
+                        .w_full()
+                        .max_h(220.0)
+                        .padding(10.0)
+                        .radius(10.0)
+                        .fill(veil(0.05))
+                        .border(1.0, veil(0.07))
+                        .scroll(rune::ScrollSpec { stick_bottom: true })
+                        .child(
+                            label(preview_text, rune::TextStyle::new(11.0, 450.0).family(th::SANS).tracking(0.2).lh(15.0).features("'tnum' 1"), th::text2())
+                                .wrap()
+                                .align(Align::Start),
+                        ),
+                )
+                .child(row().w_full().justify_end().child(refresh_btn));
+            diag_rows.push(viewer);
         }
     }
     let diagnostics = group("set-diag", Some(S::Diagnostics.get(lang)), diag_rows, None);
