@@ -208,6 +208,7 @@ pub fn clear_cache() {
 
 /// Pre-rendered CPU fallback for the soft ragged layered fluid morph behind Stage Home when GPU
 /// shaders are off. Compact (220x220 = ~193 KB) and cached.
+#[expect(dead_code, reason = "kept for reference")]
 fn cpu_wave_aura_pixels(seed: f32, form: u8, hue: f32, sat_scale: f32, hovered: bool) -> Pixels {
     let light = th::light();
     let hue_q = (hue.rem_euclid(360.0) * 2.0).round() as u32;
@@ -408,6 +409,7 @@ fn cpu_shape_pixels(family: Family, form: u8, seed: f32, hue: f32, look: Look, s
     pixels
 }
 
+#[expect(dead_code, reason = "used by CPU shape helpers")]
 fn fill_hue(fill: Fill) -> f32 {
     match fill {
         Fill::Hue(h) | Fill::Cover(h) | Fill::CoverNow(h) => h,
@@ -489,13 +491,7 @@ pub fn wave_aura(key: impl Into<String>, seed: f32, fill: Fill, sat_scale: f32, 
     if radius > 0.0 {
         base = base.radius(radius);
     }
-    if !fx::wave_ready() {
-        let px = cpu_wave_aura_pixels(seed, wave.form.min(7), fill_hue(fill), sat_scale, look.hovered);
-        if radius > 0.0 {
-            base = base.clip_rounded(radius);
-        }
-        return base.pixels_fit(&px, rune::SurfaceFit::Fill);
-    }
+    let _ = sat_scale;
     let code = f32::from(wave.form.min(7)) + 8.0 * f32::from(wave.print.min(7));
     shape_slot(base, [Family::Liquid as u32 as f32 + (code + 0.5) / 64.0, seed, fill.data(), look.flags()])
 }
@@ -505,10 +501,5 @@ pub fn wave_aura(key: impl Into<String>, seed: f32, fill: Fill, sat_scale: f32, 
 pub fn shape(key: impl Into<String>, family: Family, seed: f32, fill: Fill, look: Look, w: f32, h: f32) -> El {
     let key: String = key.into();
     let base = el().key(key).w(w).h(h).transition(Transition::none());
-    if !fx::mood_ready() {
-        let side = w.min(h);
-        let px = cpu_shape_pixels(family, 0, seed, fill_hue(fill), look, side);
-        return base.pixels_fit(&px, rune::SurfaceFit::Fill);
-    }
     shape_slot(base, [family as u32 as f32, seed, fill.data(), look.flags()])
 }

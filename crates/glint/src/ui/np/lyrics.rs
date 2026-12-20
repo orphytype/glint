@@ -212,6 +212,7 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     // Apply opacity on leaf text elements (never on the `col()` container) so RUNE paints every
     // lyric line directly in the main pass instead of allocating an offscreen `Rgba16Float` layer
     // per line.
+    let quote_line = main.trim().to_owned();
     let mut text = label(main, ctx.style, th::veil(1.0)).key(format!("ly-{i}")).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE);
     if timed && active && !ctx.reduce {
         text = text.spans(sung_spans(&line.words, ctx.pos_ms));
@@ -233,6 +234,21 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
         block = block.cursor(Cursor::Pointer).on_press(move |s: &mut State| {
             s.lyrics.user_scroll_at = None;
             s.seek_ms(u64::from(ms));
+        });
+    }
+    if !quote_line.is_empty() {
+        block = block.on_secondary_press(move |s: &mut State, _press, tx: &mut Tx| {
+            let formatted = if let Some(t) = s.current() {
+                let artist = t.artists_line();
+                let title = t.full_title();
+                if s.lang == Lang::Ru { format!("«{quote_line}» — {artist}, {title}") } else { format!("\"{quote_line}\" — {artist}, {title}") }
+            } else {
+                quote_line.clone()
+            };
+            tx.copy(formatted);
+            crate::haptic::light();
+            let msg = s.tr(S::LyricCopied);
+            s.toast(msg);
         });
     }
     block
@@ -290,13 +306,17 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
         Load::Ready(l) if !l.has_words() => notice(p, x, w, h, Ill::Mic, S::NoLyrics.get(lang)),
         Load::Ready(l) => {
             let active = if l.synced { s.lyrics.active } else { None };
-            let (vp_top, vp_h) = if kit::is_mobile() {
+            let mobile = kit::is_mobile();
+            let (clip_top, clip_h, vp_top, vp_h) = if mobile {
+                const MOBILE_REST: f32 = 0.35;
                 let top = kit::safe_top() + 58.0;
                 let bot = kit::MOBILE_BAR_H + kit::safe_bottom() + 20.0;
-                (top, (h - top - bot).max(160.0))
+                let vis_h = (h - top - bot).max(160.0);
+                let vh = vis_h * (2.0 * (1.0 - MOBILE_REST));
+                (top, vis_h, vis_h * MOBILE_REST - vh * 0.5, vh)
             } else {
                 let vh = h * (2.0 * (1.0 - REST));
-                (h * REST - vh * 0.5, vh)
+                (0.0, h, h * REST - vh * 0.5, vh)
             };
             let pos = s.lyric_ms();
             let look = s.settings.lyric_look;
@@ -362,7 +382,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
             }
             let pos_bucket = pos / 55;
             let hover = s.lyrics.hover;
-            let user_scrolling = s.lyrics.user_scroll_at.is_some_and(|at| s.now - at < 4.0);
+            let user_scrolling = s.lyrics.user_scroll_at.is_some_and(|at| s.now - at < 5.0);
             let ctx = LineCtx {
                 style,
                 aside_style,
@@ -423,9 +443,9 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 };
                 lines = lines.child(row_c.child(c).mt(12.0));
             }
-            col()
+            let mut scroller = col()
                 .key("np-lyrics")
-                .absolute(x, vp_top)
+                .absolute(if mobile { 0.0 } else { x }, vp_top)
                 .w(w)
                 .h(vp_h)
                 .motion(rune::Spring::NONE)
@@ -434,14 +454,37 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                     if e.dy.abs() > 0.01 {
                         s.lyrics.user_scroll_at = Some(s.now);
                         s.scroll_lyrics = false;
-                        tx.wake_after(std::time::Duration::from_secs_f64(4.05));
+                        tx.wake_after(std::time::Duration::from_secs_f64(5.05));
                     }
-                    // Let RUNE's scroll container process the wheel delta normally.
                     false
                 })
+                .on_scroll_offset_state(|s: &mut State, pos: rune::ScrollPos, tx: &mut Tx| {
+                    if matches!(pos.source, rune::ScrollSource::Direct | rune::ScrollSource::Momentum | rune::ScrollSource::EdgeReturn) {
+                        let already = s.lyrics.user_scroll_at.is_some();
+                        s.lyrics.user_scroll_at = Some(s.now);
+                        s.scroll_lyrics = false;
+                        tx.wake_after(std::time::Duration::from_secs_f64(5.05));
+                        if already {
+                            tx.live_only();
+                        }
+                    } else {
+                        tx.live_only();
+                    }
+                })
                 .scroll(ScrollSpec { stick_bottom: false })
-                .scroll_edge_fade(56.0)
-                .child(lines)
+                .child(lines);
+            if mobile {
+                el().key("np-lyrics-clip")
+                    .absolute(x, clip_top)
+                    .w(w)
+                    .h(clip_h)
+                    .clip_fade(0.0, 56.0, 0.0, 56.0)
+                    .motion(rune::Spring::NONE)
+                    .child(scroller)
+            } else {
+                scroller = scroller.scroll_edge_fade(56.0);
+                scroller
+            }
         }
     }
 }

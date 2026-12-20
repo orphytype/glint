@@ -67,7 +67,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let seed = s.home_seed;
     let mut rng = Rng::new(seed);
     let page_w = cw.max(320.0);
-    let stage_h = h.max(420.0);
+    let stage_h = h.max(420.0).round();
 
     let wave_on = dock::wave_playing(s);
     let cur = s.current();
@@ -287,8 +287,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             let cov = el()
                 .key("hm-cover")
                 .role("button")
-                .label(S::NowPlaying.get(lang))
-                .help(S::NowPlaying.get(lang))
+                .label(S::ExpandPlayer.get(lang))
+                .help(S::ExpandPlayer.get(lang))
                 .w(cover_side)
                 .h(cover_side)
                 .radius(cover_r)
@@ -494,13 +494,13 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             .items_center()
             .justify_center()
             .child(vol_btn)
-            .child(dislike_b)
+            .child(like_b)
             .child(divider())
             .child(prev_btn)
             .child(play_pill.mx(play_mx))
             .child(next_btn)
             .child(divider())
-            .child(like_b)
+            .child(dislike_b)
             .child(more_b);
         if stay < 0.999 {
             transport_row = transport_row.opacity(stay);
@@ -520,7 +520,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             .child(transport_row)
             .child(seek_hit);
 
-        stage_content = stage_content.child(cover.mt(cover_mt)).child(meta_block.mt(title_mt)).child(deck.mt(bar_mt));
+        let cover_place = el().key("hm-cover-place").w(cover_side).h(cover_side).mt(cover_mt).transition(Transition::none()).instant_changes().child(cover);
+        stage_content = stage_content.child(cover_place).child(meta_block.mt(title_mt)).child(deck.mt(bar_mt));
     } else {
         let orb_outer = even(104.0 * u, 84.0, 112.0);
         let orb_inner = even(76.0 * u, 62.0, 82.0);
@@ -573,7 +574,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             );
     }
 
-    let stage = el().key("hm-stage").w(stage_w).h(stage_h).transition(Transition::none()).child(stage_content);
+    let stage = el().key("hm-stage").w(stage_w).h(stage_h).transition(Transition::none()).instant_changes().child(stage_content);
 
     // ---- right infinitely-looping Yandex Music wave wheel --------------------------------------
     let ic_box = even(72.0 * arc_u, 48.0, 78.0);
@@ -774,15 +775,15 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         arc = arc.child(fallback_item);
     }
 
-    let foreground = row().key("hm-band").absolute(content_x, 0.0).w(content_w).h(stage_h).items_center().transition(Transition::none()).child(stage).child(arc);
+    let foreground = row().key("hm-band").absolute(content_x, 0.0).w(content_w).h(stage_h).items_center().transition(Transition::none()).instant_changes().child(stage).child(arc);
 
     let mini_color = if s.mini_open { s.pal().accent } else { th::text().alpha(0.82) };
     let mini_icon = icon(&ni::MINI, 17.0).color(mini_color.alpha(mini_color.a * stay));
     let mini_corner = row()
         .key("hm-mini")
         .role("button")
-        .label(S::MiniPlayer.get(lang))
-        .help(S::MiniPlayer.get(lang))
+        .label(if s.mini_open { S::CloseMiniPlayer.get(lang) } else { S::OpenMiniPlayer.get(lang) })
+        .help(if s.mini_open { S::CloseMiniPlayer.get(lang) } else { S::OpenMiniPlayer.get(lang) })
         .checked(s.mini_open)
         .pin(None, None, Some(20.0), Some(20.0))
         .w(38.0)

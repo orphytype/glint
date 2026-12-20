@@ -5,7 +5,8 @@ use rune::{Align, Cursor, El, TextStyle, Transition, col, el, icon, row};
 
 use super::icons as np_icons;
 use super::layout::{
-    CARD_LOWER, CARD_LOWER_TIGHT, CARD_PAD, CARD_R, PILL_BTN, PILL_GLYPH, PLAY_BTN, PLAY_GLYPH, SIDE_BTN, SIDE_GLYPH, SKIP_BTN, SKIP_GLYPH, StageCtx, bar_accent, panel_toggle,
+    CARD_LOWER, CARD_LOWER_TIGHT, CARD_PAD, CARD_R, PILL_BTN, PILL_GLYPH, PLAY_BTN, PLAY_GLYPH, SIDE_BTN, SIDE_GLYPH, SKIP_BTN, SKIP_GLYPH, StageCtx, bar_accent, ease_out,
+    panel_toggle,
 };
 use crate::app::{NpTab, Page, State};
 use crate::i18n::S;
@@ -16,7 +17,8 @@ use crate::ui::icons as ui_icons;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, label};
 
 pub(super) fn card_stage(ctx: StageCtx<'_>) -> El {
-    let StageCtx { s, t, full_title, lang, light, tab, mobile, tight_h, tight_w, x, side, cover_h, top, seed, c_body, front, settled, slide, repeat_icon, vol_icon, .. } = ctx;
+    let StageCtx { s, t, full_title, lang, light, tab, mobile, tight_h, tight_w, x, side, cover_h, top, seed, come, c_body, front, settled, slide, repeat_icon, vol_icon, .. } =
+        ctx;
     // ---- Floating liquid-glass Card layout (optional) --------------------------------------
     let inner_close = x < 72.0 || tight_h;
     let card_pad = if tight_w { 16.0 } else { CARD_PAD };
@@ -197,8 +199,9 @@ pub(super) fn card_stage(ctx: StageCtx<'_>) -> El {
     let top_r = (24.0 + (CARD_R - 24.0) * c_body).round();
     let cover_corners = [top_r, top_r, bot_r, bot_r];
     let feather = (cover_h * 0.40 * c_body).round();
-    let cov_scale = s.cover_scale.t.clamp(0.86, 1.04);
-    let cover_slot = if front {
+    let open_scale = if mobile && !settled && come < 0.999 { 0.92 + 0.08 * ease_out(come) } else { 1.0 };
+    let cov_scale = s.cover_scale.t.clamp(0.86, 1.04) * open_scale;
+    let cover_slot = if front || mobile {
         let mut cov = kit::playing_cover_lg(s, t, side, cover_h, cover_corners, "np-cover-mark", settled, false).key("np-cover");
         if let Some(tpl) = t.cover_template().map(str::to_owned) {
             let title = full_title;
@@ -213,7 +216,7 @@ pub(super) fn card_stage(ctx: StageCtx<'_>) -> El {
         if (cov_scale - 1.0).abs() > 0.001 {
             cov = cov.scale(cov_scale);
         }
-        cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT)
+        if mobile { cov } else { cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT) }
     } else {
         el().key("np-cover-gap").w(side).h(cover_h)
     };
@@ -252,8 +255,8 @@ pub(super) fn card_stage(ctx: StageCtx<'_>) -> El {
         let mut btn = row()
             .key("np-close-card")
             .role("button")
-            .label(S::TrayHide.get(lang))
-            .help(S::TrayHide.get(lang))
+            .label(S::CollapsePlayer.get(lang))
+            .help(S::CollapsePlayer.get(lang))
             .absolute(14.0, badge_y)
             .w(28.0)
             .h(28.0)

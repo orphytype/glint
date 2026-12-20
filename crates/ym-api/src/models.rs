@@ -168,6 +168,13 @@ pub struct TrackParameters {
     pub hue: Option<f32>,
 }
 
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct R128 {
+    pub i: f32,
+    pub tp: f32,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Track {
@@ -188,6 +195,7 @@ pub struct Track {
     pub lyrics_info: Option<LyricsInfo>,
     pub content_warning: Option<String>,
     pub track_parameters: Option<TrackParameters>,
+    pub r128: Option<R128>,
 }
 
 /// A track id without its :album suffix. The plain id and the track:album form name the same track.
@@ -247,6 +255,21 @@ impl Track {
 
     pub fn has_synced_lyrics(&self) -> bool {
         self.lyrics_info.as_ref().is_some_and(|l| l.has_available_sync_lyrics)
+    }
+
+    /// Linear replay gain factor derived from EBU R128 loudness metadata (target -14 LUFS, -1 dBFS true-peak ceiling).
+    pub fn r128_gain_linear(&self) -> f32 {
+        let Some(r) = self.r128 else {
+            return 1.0;
+        };
+        if !r.i.is_finite() || r.i > 0.0 || r.i < -60.0 {
+            return 1.0;
+        }
+        let mut gain_db = -14.0 - r.i;
+        if r.tp.is_finite() && r.tp > -60.0 && r.tp < 12.0 {
+            gain_db = gain_db.min(-1.0 - r.tp);
+        }
+        10f32.powf(gain_db / 20.0).clamp(0.25, 2.0)
     }
 
     /// Whether other is the same track as this one. Ids compare without the :album suffix,

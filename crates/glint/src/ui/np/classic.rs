@@ -4,7 +4,9 @@ use crate::fx::Glass;
 use rune::{Align, Cursor, Drag, El, Phase, TextStyle, Transition, Tx, col, el, icon, row};
 
 use super::icons as np_icons;
-use super::layout::{CLASSIC_CONTROLS_MAX, MOBILE_UTIL_H, MOBILE_WAVE_BOTTOM_GAP, MOBILE_WAVE_GAP, MOBILE_WAVE_H, StageCtx, bar_accent, classic_has_wave, panel_toggle};
+use super::layout::{
+    CLASSIC_CONTROLS_MAX, MOBILE_UTIL_H, MOBILE_WAVE_BOTTOM_GAP, MOBILE_WAVE_GAP, MOBILE_WAVE_H, StageCtx, bar_accent, classic_has_wave, ease_out, panel_toggle, smooth,
+};
 use crate::app::{NpTab, State, Station, WaveChoice};
 use crate::i18n::S;
 use crate::store::Repeat;
@@ -14,13 +16,16 @@ use crate::ui::icons as ui_icons;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, label};
 
 pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
-    let StageCtx { s, t, full_title, lang, light, tab, mobile, tight_h, h, x, side, cover_h, safe_t, safe_b, seed, c_body, front, settled, slide, repeat_icon, vol_icon, .. } = ctx;
+    let StageCtx {
+        s, t, full_title, lang, light, tab, mobile, tight_h, h, x, side, cover_h, safe_t, safe_b, seed, come, c_body, front, settled, slide, repeat_icon, vol_icon, ..
+    } = ctx;
     // ---- Classic open-player layout (default) ----------------------------------------------
     let ctl = side.clamp(240.0, CLASSIC_CONTROLS_MAX).min(side);
     let cover_r = if mobile { crate::ui::design::cover_r_hero() } else { (cover_h * 0.095).clamp(18.0, 28.0).round() };
-    let cov_scale = s.cover_scale.t.clamp(0.86, 1.04);
+    let open_scale = if mobile && !settled && come < 0.999 { 0.90 + 0.10 * ease_out(come) } else { 1.0 };
+    let cov_scale = s.cover_scale.t.clamp(0.86, 1.04) * open_scale;
     let cov_swipe_x = if mobile { s.np_swipe.t } else { 0.0 };
-    let cover_slot = if front {
+    let cover_slot = if front || mobile {
         let mut cov = kit::playing_cover_lg(s, t, cover_h, cover_h, [cover_r; 4], "np-cover-mark", settled, true).key("np-cover");
         if mobile {
             cov = cov.shadow(0.0, 22.0, th::rgba(0x000000, if light { 0.18 } else { 0.44 } * c_body));
@@ -37,7 +42,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
         if cov_swipe_x.abs() > 0.25 {
             cov = cov.offset(cov_swipe_x, 0.0);
         }
-        cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT)
+        if mobile { cov } else { cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT) }
     } else {
         el().key("np-cover-gap").w(cover_h).h(cover_h)
     };
@@ -232,7 +237,10 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
         let waves = kit::wave_card_alpha(s, "np-wave", S::WaveByTrack.get(lang), &full_title, Station::Track(t.id.clone()), Some(ctl), Some(choices), c_body);
         controls = controls.child(waves.mt(12.0));
     }
-    if c_body < 0.999 {
+    if mobile && !settled && come < 0.999 {
+        let m_vis = smooth((come - 0.05) / 0.55);
+        controls = controls.offset(0.0, (1.0 - ease_out(come)) * 16.0).opacity(m_vis);
+    } else if c_body < 0.999 {
         controls = controls.offset(0.0, (1.0 - c_body) * if front { 20.0 } else { 14.0 }).scale(0.98 + 0.02 * c_body).opacity(c_body);
     }
     if mobile {
@@ -252,30 +260,28 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
                 .transition(Transition::none())
                 .child(icon(ic, ic_sz).color(th::text().alpha(0.86 * c_body)))
         };
-        let mut close_btn = top_icon_btn("np-mobile-close", S::TrayHide.get(lang), &ui_icons::CHEVRON_DOWN, 20.0);
+        let mut close_btn = top_icon_btn("np-mobile-close", S::CollapsePlayer.get(lang), &ui_icons::CHEVRON_DOWN, 20.0);
         if front {
             close_btn = close_btn.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(18.0).on_press(|s: &mut State| s.set_np(false));
         }
         let center_source = if let Some(from) = &s.playing_from {
-            let kind_txt = from.kind.get(lang).to_uppercase();
-            let name_txt = from.line_for_track(lang, Some(t));
+            let kind_lbl = from.kind.get(lang);
             let kind_style = TextStyle::new(9.5, 620.0).family(th::SANS).tracking(0.65).lh(12.0);
             let name_style = TextStyle::new(13.0, 620.0).family(th::SANS).tracking(-0.1).lh(16.0);
-            let mut src_el = col()
-                .key("np-source")
-                .max_w((ctl - 92.0).max(110.0))
-                .px(8.0)
-                .py(2.0)
-                .radius(10.0)
-                .items_center()
-                .gap(1.0)
-                .transition(Transition::none())
-                .child(label(kind_txt, kind_style, th::text2().alpha(0.68 * c_body)).truncate().min_w(0.0))
-                .child(label(name_txt.clone(), name_style, th::text().alpha(0.92 * c_body)).truncate().min_w(0.0));
+            let mut src_el = col().key("np-source").max_w((ctl - 92.0).max(110.0)).px(8.0).py(2.0).radius(10.0).items_center().gap(1.0).transition(Transition::none());
+            let acc_label = if let Some(title_txt) = from.title_only(lang, Some(t)) {
+                src_el = src_el
+                    .child(label(kind_lbl.to_uppercase(), kind_style, th::text2().alpha(0.68 * c_body)).truncate().min_w(0.0))
+                    .child(label(title_txt.clone(), name_style, th::text().alpha(0.92 * c_body)).truncate().min_w(0.0));
+                title_txt
+            } else {
+                src_el = src_el.child(label(kind_lbl.to_owned(), name_style, th::text().alpha(0.92 * c_body)).truncate().min_w(0.0));
+                kind_lbl.to_owned()
+            };
             if let Some(target) = from.page.clone()
                 && front
             {
-                src_el = src_el.role("link").label(name_txt).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(10.0).on_press(move |s: &mut State| {
+                src_el = src_el.role("link").label(acc_label).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(10.0).on_press(move |s: &mut State| {
                     s.set_np(false);
                     s.go(target.clone());
                 });

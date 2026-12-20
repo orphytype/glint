@@ -67,7 +67,7 @@ pub fn start() {
     // Handle `--stage-warm` / `RUNE_STAGE_WARM=1 --version`, Windows PCA cleanup, leaving the
     // install directory so updates can rename it cleanly, readiness handshake, and launch-page
     // prefetching.
-    let store = if headless { Store::none() } else { Store::open() };
+    let mut store = if headless { Store::none() } else { Store::open() };
     if !headless {
         rune::handoff::Handoff::new().stage_warm_banner(VERSION_BANNER).cache_dir_opt(store.cache_root()).init();
     }
@@ -89,6 +89,9 @@ pub fn start() {
         platform::set_window_icon();
     }
     let settings = store.load();
+    if !headless {
+        store.apply_cache_override(settings.custom_cache_dir.as_deref());
+    }
     rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
     rune::prewarm_gpu();
     if !headless {
@@ -172,8 +175,6 @@ pub fn start() {
     let app = app
         .srgb_blend(true)
         .wheel_line(app::WHEEL_STEP)
-        // A hidden window holds no GPU memory: the tray and the mini player don't pay for it.
-        .release_gpu_when_closed()
         .on_close(|s: &mut State, tx: &mut Tx| {
             if let Some(win) = &s.mini_win
                 && let Some(p) = win.placement()
@@ -188,10 +189,8 @@ pub fn start() {
             if let Some(app) = &s.app {
                 s.remax = platform::place::hold(app);
             }
-            fx::release_gpu();
-            ui::splash::arm_reopen(s);
-            s.trim_hidden_memory();
-            // With the mini player open the app goes on in it.
+            // With the mini player open (or opening on close), keep the main window's GPU
+            // surface and cover caches warm so returning from the mini player is instantaneous.
             if s.mini_open {
                 return;
             }
@@ -199,6 +198,8 @@ pub fn start() {
                 tx.quit();
             } else if s.settings.mini_on_close && !s.mini_open {
                 s.set_mini_player(true);
+            } else {
+                s.trim_hidden_memory();
             }
         })
         .on_quit(|s: &mut State, _tx: &mut Tx| {
@@ -295,15 +296,12 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     {
         use std::sync::atomic::{AtomicBool, Ordering};
         static WAS_SHOWN: AtomicBool = AtomicBool::new(true);
-        if WAS_SHOWN.swap(shown, Ordering::Relaxed) && !shown {
-            fx::release_gpu();
-            ui::splash::arm_reopen(s);
+        if WAS_SHOWN.swap(shown, Ordering::Relaxed) && !shown && !s.mini_open {
             s.trim_hidden_memory();
         }
     }
-    if !shown {
-        fx::release_gpu();
-    } else if s.remax
+    if shown
+        && s.remax
         && !s.headless
         && let Some(maximized) = platform::place::maximized()
     {
@@ -485,12 +483,12 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     }
     if showing && let Some(at) = s.lyrics.user_scroll_at {
         let elapsed = s.now - at;
-        if elapsed >= 4.0 {
+        if elapsed >= 5.0 {
             s.lyrics.user_scroll_at = None;
             s.scroll_lyrics = true;
             changed = true;
         } else {
-            tx.wake_after(Duration::from_secs_f64((4.0 - elapsed).max(0.05)));
+            tx.wake_after(Duration::from_secs_f64((5.0 - elapsed).max(0.05)));
         }
     }
     if showing && s.scroll_lyrics && s.lyrics.user_scroll_at.is_none() {

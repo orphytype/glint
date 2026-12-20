@@ -17,6 +17,7 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("login", login),
     ("login-ru", login_ru),
     ("launch", launch),
+    ("launch-holiday", launch_holiday),
     ("home", home),
     ("explore", explore),
     ("home-ru", home_ru),
@@ -100,6 +101,14 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("artist-all", artist_all),
     ("downloads", downloads),
     ("downloads-queue", downloads_queue),
+    ("home-winter-toast", home_winter_toast),
+    ("mobile-toast", mobile_toast),
+    ("new-year", new_year_scene),
+    ("new-year-still", new_year_still_scene),
+    ("np-swipe-mobile", np_swipe_mobile),
+    ("np-single-mobile", np_single_mobile),
+    #[cfg(feature = "dev-tools")]
+    ("settings-dev", settings_dev),
 ];
 
 /// A signed-in session on the fixtures, with everything the pages show already loaded.
@@ -178,6 +187,14 @@ fn login_ru(s: &mut State) {
 /// The launch screen over Home (`--at` picks the moment: the move ends at about 0.55 s).
 fn launch(s: &mut State) {
     home(s);
+    s.launch = Some(Default::default());
+}
+
+fn launch_holiday(s: &mut State) {
+    home_ru(s);
+    s.settings.winter_fx = true;
+    s.page = Page::Explore;
+    s.home = Load::Loading;
     s.launch = Some(Default::default());
 }
 
@@ -598,8 +615,8 @@ fn update_popover(s: &mut State) {
     home_ru(s);
     s.update_method = glint_update::Method::WindowsInstaller;
     s.update = crate::update::Ui::Ready(glint_update::ReleaseInfo {
-        version: "0.15.0".into(),
-        page_url: "https://github.com/orphytype/glint/releases/tag/v0.15.0".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        page_url: format!("https://github.com/orphytype/glint/releases/tag/v{}", env!("CARGO_PKG_VERSION")),
         notes: "Audio quality gets a pill in the mini player and a picker for batch downloads.\n• The quality menu shows each tier with its bitrate.\n• Covers load at the size each view needs, with the large Now Playing cover showing the cached one first.".into(),
     });
     s.open_popover(crate::app::Popover::Update { anchor: "update-pill".into() });
@@ -752,8 +769,8 @@ fn settings_update(s: &mut State) {
     settings(s);
     s.update_method = glint_update::Method::WindowsInstaller;
     s.update = crate::update::Ui::Ready(glint_update::ReleaseInfo {
-        version: "0.15.0".into(),
-        page_url: "https://github.com/orphytype/glint/releases/tag/v0.15.0".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        page_url: format!("https://github.com/orphytype/glint/releases/tag/v{}", env!("CARGO_PKG_VERSION")),
         notes: "Audio quality gets a pill in the mini player and a picker for batch downloads.\n• The quality menu shows each tier with its bitrate.".into(),
     });
 }
@@ -823,4 +840,53 @@ fn downloads_queue(s: &mut State) {
     }
     s.download_activity = Some(crate::app::DownloadActivity { total: 24, done: 20, active: 3, failed: 1, changed_at: s.now });
     s.library.dl_manager_tab = crate::app::DownloadManagerTab::Queue;
+}
+
+fn home_winter_toast(s: &mut State) {
+    home_ru(s);
+    s.settings.winter_fx = true;
+    if let Some(track) = s.current().cloned() {
+        let msg = s.tr(S::Disliked);
+        s.toast_with_action(msg, crate::app::ToastKind::Dislike, crate::app::ToastAction::UndoDislike(Box::new(track)));
+        s.island_pop = crate::app::Pop { t: 1.0, v: 0.0 };
+    }
+}
+
+fn mobile_toast(s: &mut State) {
+    home_winter_toast(s);
+}
+
+fn new_year_scene(s: &mut State) {
+    home_ru(s);
+    s.settings.winter_fx = true;
+    s.open_new_year_greeting(Some(2027));
+    s.new_year_born = 0.0;
+    s.new_year_pop = crate::app::Pop { t: 1.0, v: 0.0 };
+}
+
+fn new_year_still_scene(s: &mut State) {
+    new_year_scene(s);
+    s.new_year_born = -3.0;
+}
+
+#[cfg(feature = "dev-tools")]
+fn settings_dev(s: &mut State) {
+    settings_ru(s);
+    s.settings_tab = crate::ui::settings::SetTab::Dev;
+}
+
+fn np_single_mobile(s: &mut State) {
+    home_ru(s);
+    s.page = Page::Library;
+    s.playing_from =
+        Some(crate::app::PlayingFrom { wave: false, kind: S::Single, name: crate::app::FromName::Text("Сервитор".into()), page: Some(Page::Album("al-1".into())) });
+    s.np_open = true;
+    s.np = crate::app::Pop { t: 1.0, v: 0.0 };
+}
+
+fn np_swipe_mobile(s: &mut State) {
+    np_single_mobile(s);
+    s.np_open = false;
+    s.np_dragging = true;
+    s.np = crate::app::Pop { t: 0.78, v: 0.0 };
 }

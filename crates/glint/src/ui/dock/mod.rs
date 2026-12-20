@@ -318,8 +318,8 @@ pub(super) fn profile(s: &State) -> El {
     row()
         .key("profile")
         .role("button")
-        .label(S::Profile.get(s.lang))
-        .help(S::Profile.get(s.lang))
+        .label(S::ProfileMenu.get(s.lang))
+        .help(S::ProfileMenu.get(s.lang))
         .w(sz)
         .h(sz)
         .radius(r)
@@ -408,7 +408,7 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
 /// (`clip_rounded(22.0)` clips both ends into the corner arcs) paired with an unclipped hit area
 /// and floating droplet timestamp tooltip.
 pub fn bar_span(w: f32) -> (f32, f32) {
-    let max: f32 = (kit::PAGE_MAX - 2.0 * kit::PAGE_PAD + 2.0 * BAR_GAP + 32.0).min(1020.0);
+    let max: f32 = kit::PAGE_MAX - 2.0 * kit::PAGE_PAD + 2.0 * BAR_GAP;
     if w - 2.0 * BAR_GAP <= max {
         return (BAR_GAP, w - 2.0 * BAR_GAP);
     }
@@ -546,7 +546,8 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
     let now = row()
         .key("bar-now")
         .role("button")
-        .label(S::NowPlaying.get(lang))
+        .label(S::ExpandPlayer.get(lang))
+        .help(S::ExpandPlayer.get(lang))
         .w(side_w)
         .h(BAR_COVER)
         .gap(10.0)

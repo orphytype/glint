@@ -87,7 +87,9 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
 
     let mut root = el().key("np").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
     if mobile && !settled && come < 0.999 {
-        root = root.offset(0.0, ((1.0 - come) * h).round());
+        let sheet_r = (28.0 * (1.0 - come)).round();
+        let corners = [sheet_r, sheet_r, 0.0, 0.0];
+        root = root.offset(0.0, ((1.0 - come) * h).round()).corners(corners).continuous_corners().clip_corners(corners).shadow(0.0, -10.0, th::rgba(0x000000, 0.42 * come));
     }
     let stage_shader = fx::ready() && (s.settings.stage.effects > 0 || s.settings.backdrop.on);
     if stage_shader {
@@ -161,6 +163,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         safe_t,
         safe_b,
         seed,
+        come,
         c_body,
         front,
         settled,
@@ -197,7 +200,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                         let h_drag = (h * 0.72).max(340.0);
                         s.np_dragging = false;
                         s.np.v = (-vy / h_drag).clamp(-6.0, 6.0);
-                        if !d.cancelled() && (s.np.t < 0.78 || vy > 320.0) {
+                        if !d.cancelled() && (s.np.t < 0.82 || vy > 260.0) {
                             s.set_np(false);
                         } else {
                             s.set_np(true);
@@ -395,7 +398,11 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .child(back_btn)
                 .child(seg_pill)
                 .child(el().w(36.0).h(36.0));
-            root = root.child(panel_hdr).child(dock::mobile_bar_in_np(s, w, safe_b + 12.0));
+            root = root.child(panel_hdr);
+            if fx::glass_enabled() {
+                root = root.child(kit::snapshot().key("np-mobile-bar-snap"));
+            }
+            root = root.child(dock::mobile_bar_in_np(s, w, safe_b + 12.0));
         }
     }
     root

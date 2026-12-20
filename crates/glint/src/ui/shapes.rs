@@ -149,6 +149,8 @@ pub fn settings_icon(tab: crate::ui::settings::SetTab, active: bool) -> El {
         SetTab::Keys => &icons::SET_KEYS,
         SetTab::Storage => &icons::SET_STORAGE,
         SetTab::About => &icons::SET_ABOUT,
+        #[cfg(feature = "dev-tools")]
+        SetTab::Dev => &icons::SPARKLE,
     };
     let ink = if active { th::text() } else { th::text2() };
     rune::icon(ic, 17.0).color(ink)

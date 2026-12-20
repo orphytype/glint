@@ -243,7 +243,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
                             let h_drag = (s.win_size.get()[1] * 0.72).max(340.0);
                             s.np_dragging = false;
                             s.np.v = (-vy / h_drag).clamp(-6.0, 6.0);
-                            if !d.cancelled() && (s.np.t > 0.20 || vy < -320.0) {
+                            if !d.cancelled() && (s.np.t > 0.16 || vy < -260.0) {
                                 s.set_np(true);
                             } else {
                                 s.set_np(false);
@@ -290,7 +290,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
         }
 
         let bar_r = ds::dock_r();
-        let bg_a = if in_np_tab { if light { 0.90 } else { 0.86 } } else { 0.24 };
+        let bg_a = if in_np_tab { if light { 0.34 } else { 0.32 } } else { 0.24 };
         let bar_bg = if light { th::rgba(0xf7f7fa, bg_a * card_vis) } else { th::rgba(0x111217, bg_a * card_vis) };
         let bar_tint = blobs::cover_tint(s.palette.wave, light, (if light { 0.07 } else { 0.16 }) * card_vis);
         let bar_rim = th::sheet_border(card_vis);
@@ -321,9 +321,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
             .border(1.0, bar_rim)
             .shadow(6.0, 24.0, th::rgba(0x000000, if light { 0.12 } else { 0.44 } * card_vis))
             .transition(Transition::none());
-        if !in_np_tab {
-            card_el = card_el.child(kit::glass_alpha(Glass::Dock, bar_r, card_vis));
-        }
+        card_el = card_el.child(kit::glass_alpha(Glass::Dock, bar_r, card_vis));
         card_el.child(inner)
     };
 

@@ -8,7 +8,7 @@
 
 use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Keybind, Mods, Shortcut, Tx};
 
-use crate::app::{Page, State};
+use crate::app::{NpTab, Page, State};
 use crate::i18n::S;
 use crate::store::Settings;
 
@@ -22,16 +22,25 @@ pub enum Act {
     VolumeUp,
     VolumeDown,
     Like,
+    Dislike,
+    Shuffle,
+    Repeat,
     Mute,
     NowPlaying,
+    Lyrics,
+    Queue,
+    MiniPlayer,
+    GoAlbum,
+    GoHome,
     Search,
+    Settings,
     PageBack,
     PageForward,
 }
 
 impl Act {
     /// In the order Settings lists them.
-    pub const ALL: [Act; 13] = [
+    pub const ALL: [Act; 22] = [
         Act::PlayPause,
         Act::SeekBack,
         Act::SeekForward,
@@ -40,9 +49,18 @@ impl Act {
         Act::VolumeUp,
         Act::VolumeDown,
         Act::Like,
+        Act::Dislike,
+        Act::Shuffle,
+        Act::Repeat,
         Act::Mute,
         Act::NowPlaying,
+        Act::Lyrics,
+        Act::Queue,
+        Act::MiniPlayer,
+        Act::GoAlbum,
+        Act::GoHome,
         Act::Search,
+        Act::Settings,
         Act::PageBack,
         Act::PageForward,
     ];
@@ -58,9 +76,18 @@ impl Act {
             Act::VolumeUp => "volume-up",
             Act::VolumeDown => "volume-down",
             Act::Like => "like",
+            Act::Dislike => "dislike",
+            Act::Shuffle => "shuffle",
+            Act::Repeat => "repeat",
             Act::Mute => "mute",
             Act::NowPlaying => "now-playing",
+            Act::Lyrics => "lyrics",
+            Act::Queue => "queue",
+            Act::MiniPlayer => "mini-player",
+            Act::GoAlbum => "go-album",
+            Act::GoHome => "go-home",
             Act::Search => "search",
+            Act::Settings => "settings",
             Act::PageBack => "page-back",
             Act::PageForward => "page-forward",
         }
@@ -80,9 +107,18 @@ impl Act {
             Act::VolumeUp => S::ScVolumeUp,
             Act::VolumeDown => S::ScVolumeDown,
             Act::Like => S::ScLike,
+            Act::Dislike => S::ScDislike,
+            Act::Shuffle => S::ScShuffle,
+            Act::Repeat => S::ScRepeat,
             Act::Mute => S::ScMute,
             Act::NowPlaying => S::ScNowPlaying,
+            Act::Lyrics => S::ScLyrics,
+            Act::Queue => S::ScQueue,
+            Act::MiniPlayer => S::ScMiniPlayer,
+            Act::GoAlbum => S::ScGoAlbum,
+            Act::GoHome => S::ScGoHome,
             Act::Search => S::ScSearch,
+            Act::Settings => S::ScSettings,
             Act::PageBack => S::ScPageBack,
             Act::PageForward => S::ScPageForward,
         }
@@ -100,9 +136,18 @@ impl Act {
             Act::VolumeUp => "up",
             Act::VolumeDown => "down",
             Act::Like => "l",
+            Act::Dislike => "d",
+            Act::Shuffle => "s",
+            Act::Repeat => "r",
             Act::Mute => "m",
             Act::NowPlaying => "f",
+            Act::Lyrics => "t",
+            Act::Queue => "q",
+            Act::MiniPlayer => "mod+m",
+            Act::GoAlbum => "a",
+            Act::GoHome => "h",
             Act::Search => "mod+k, mod+f, mod+l",
+            Act::Settings => "mod+comma",
             Act::PageBack => "alt+left",
             Act::PageForward => "alt+right",
         }
@@ -205,11 +250,22 @@ impl State {
                 self.go(Page::Search);
                 self.focus_search = true;
             }
+            Act::GoHome => self.go(Page::Home),
+            Act::Settings => {
+                if self.settings_open {
+                    self.close_settings();
+                } else {
+                    self.open_settings();
+                }
+            }
+            Act::MiniPlayer => self.toggle_mini_player(),
             Act::PageBack => self.back(),
             Act::PageForward => self.go_forward(),
             Act::VolumeUp => self.set_volume((self.player.volume + 0.05).clamp(0.0, 1.0)),
             Act::VolumeDown => self.set_volume((self.player.volume - 0.05).clamp(0.0, 1.0)),
             Act::Mute => self.toggle_mute(),
+            Act::Shuffle => self.toggle_shuffle(),
+            Act::Repeat => self.cycle_repeat(),
             _ if !has_track => return false,
             Act::PlayPause => self.toggle_pause(),
             Act::Next => self.next(),
@@ -220,6 +276,31 @@ impl State {
                 self.seek_ms((self.player.pos_ms as i64 + delta).clamp(0, end.max(0)) as u64);
             }
             Act::NowPlaying => self.set_np(!self.np_open),
+            Act::Lyrics => {
+                if !self.np_open {
+                    self.set_np(true);
+                    self.set_np_tab(NpTab::Lyrics);
+                } else if self.np_panel() == NpTab::Lyrics {
+                    self.set_np_tab(NpTab::Closed);
+                } else {
+                    self.set_np_tab(NpTab::Lyrics);
+                }
+            }
+            Act::Queue => {
+                if !self.np_open {
+                    self.set_np(true);
+                    self.set_np_tab(NpTab::Queue);
+                } else if self.np_panel() == NpTab::Queue {
+                    self.set_np_tab(NpTab::Closed);
+                } else {
+                    self.set_np_tab(NpTab::Queue);
+                }
+            }
+            Act::GoAlbum => {
+                if let Some(album_id) = self.current().and_then(|t| t.albums.first()).map(|a| a.id.clone()) {
+                    self.go(Page::Album(album_id));
+                }
+            }
             Act::Like => {
                 if let Some(track) = self.current().cloned() {
                     let liking = !self.is_liked(&track.id);
@@ -229,6 +310,11 @@ impl State {
                         self.burst_track = track.id;
                         self.burst_on = true;
                     }
+                }
+            }
+            Act::Dislike => {
+                if let Some(track) = self.current().cloned() {
+                    self.toggle_dislike(&track);
                 }
             }
         }

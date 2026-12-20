@@ -11,11 +11,9 @@ use rune::Pixels;
 use crate::palette::Palette;
 
 /// Small cover size for track lists, queues, mini avatars, mini-player bar, and pinned shortcuts.
-pub const COVER_SM: u32 = 100;
-/// Card cover size for grids, shelves, page headers, Stage Home, palettes, and desktop media cards.
+pub const COVER_SM: u32 = 200;
 pub const COVER_CARD: u32 = 200;
-/// Large cover size loaded only inside open Now Playing for the active track's hero cover.
-pub const COVER_LG: u32 = 400;
+pub const COVER_LG: u32 = 600;
 /// Full cover size loaded on demand inside the artwork lightbox.
 pub const COVER_FULL: u32 = 1000;
 /// Default cover size shared by desktop media cards, downloads, and palettes.
@@ -531,7 +529,7 @@ impl ArtCache {
             return;
         };
         let side = decode_px_for_key(key);
-        let want_meta = (150..=COVER_CARD).contains(&side);
+        let want_meta = (150..=COVER_LG).contains(&side);
         let palette = want_meta.then(|| Palette::from_rgba(image.width, image.height, &image.rgba));
         let thumb = want_meta.then(|| Thumb::from_rgba(image.width, image.height, &image.rgba).map(Arc::new)).flatten();
         let thumb_bytes = thumb.as_ref().map_or(0, |t| t.bytes());

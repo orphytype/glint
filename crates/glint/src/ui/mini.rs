@@ -240,10 +240,8 @@ impl State {
                 && app.is_visible()
             {
                 self.remax = crate::platform::place::hold(&app);
-                crate::ui::splash::arm_reopen(self);
                 app.hide();
             }
-            self.trim_hidden_memory();
         } else {
             if let Some(win) = self.mini_win.clone() {
                 if let Some(p) = win.placement() {

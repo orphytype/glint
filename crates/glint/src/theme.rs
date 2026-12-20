@@ -321,8 +321,8 @@ pub const ASIDE: TextStyle = TextStyle::new(21.0, SERIF_W).family(DISPLAY).lh(26
 pub const SOFT: rune::SpringPair = rune_motion::tokens::pair::REFLOW;
 
 /// The cover flying between the bar/Home and the open player: matched to `Pop::glide` open/close.
-pub const FLIGHT: rune::Spring = rune::Spring::new(0.38, 0.0);
-pub const FLIGHT_CLOSE: rune::Spring = rune::Spring::new(0.30, 0.0);
+pub const FLIGHT: rune::Spring = rune::Spring::new(0.32, 0.0);
+pub const FLIGHT_CLOSE: rune::Spring = rune::Spring::new(0.28, 0.0);
 
 /// The player's column sliding aside when the lyrics or the queue open, and back.
 pub const SLIDE: rune::Spring = rune::Spring::new(0.30, 0.0);

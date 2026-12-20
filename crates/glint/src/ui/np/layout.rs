@@ -28,6 +28,7 @@ pub(super) struct StageCtx<'a> {
     pub(super) safe_t: f32,
     pub(super) safe_b: f32,
     pub(super) seed: f32,
+    pub(super) come: f32,
     pub(super) c_body: f32,
     pub(super) front: bool,
     pub(super) settled: bool,

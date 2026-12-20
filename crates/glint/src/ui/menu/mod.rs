@@ -387,6 +387,7 @@ pub fn popover(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         Popover::Pinned { item, .. } => (popovers::pinned_entries(s, item), 210.0, 320.0, None),
         Popover::Liked { .. } => (popovers::liked_entries(s), 224.0, 340.0, None),
         Popover::EqPreset { .. } => (popovers::eq_entries(s), 176.0, 300.0, None),
+        Popover::OutputDevice { .. } => (popovers::output_device_entries(s), 260.0, 320.0, None),
         Popover::TrackSort { .. } => (popovers::track_sort_entries(s), 184.0, 310.0, None),
         Popover::LibSort { .. } => (popovers::lib_sort_entries(s), 184.0, 310.0, None),
         Popover::DiscSort { .. } => (popovers::disc_sort_entries(s), 184.0, 310.0, None),
@@ -532,12 +533,11 @@ pub fn profile(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let list = vec![
         Entry::Head(head),
         Entry::Divider,
-        Entry::Row(entry("menu-account", &icons::USER, S::Account.get(lang), s.settings_open && s.settings_tab == super::settings::SetTab::General).on_press(|s: &mut State| {
-            s.settings_tab = super::settings::SetTab::General;
+        Entry::Row(entry("menu-settings", &icons::NAV_SETTINGS, S::Settings.get(lang), s.settings_open).on_press(|s: &mut State| {
             s.open_settings();
         })),
         Entry::Divider,
-        Entry::Row(entry("menu-out", &icons::SIGN_OUT, S::SignOut.get(lang), false).on_press(|s: &mut State| s.sign_out())),
+        Entry::Row(entry("menu-out", &icons::SIGN_OUT, S::SignOutAccount.get(lang), false).on_press(|s: &mut State| s.sign_out())),
     ];
     let card_w = kit::finish_menu_measure().clamp(210.0, 320.0).min((w - 2.0 * EDGE).max(210.0));
     let card_h = height(&list);

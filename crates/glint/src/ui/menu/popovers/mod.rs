@@ -3,7 +3,7 @@
 mod playback;
 mod sort;
 
-pub(super) use playback::{UPDATE_W, eq_entries, quality_entries, sleep_timer_entries, update_entries, wave_entries};
+pub(super) use playback::{UPDATE_W, eq_entries, output_device_entries, quality_entries, sleep_timer_entries, update_entries, wave_entries};
 pub(super) use sort::{disc_sort_entries, lib_sort_entries, track_sort_entries};
 
 use rune::{Cursor, el, icon, row};
