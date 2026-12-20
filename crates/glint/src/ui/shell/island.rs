@@ -1,162 +1,335 @@
-//! Floating status island pill (downloads, offline, buffering, and toast messages).
+use rune::{Color, Cursor, Drag, El, Phase, TextStyle, Transition, Tx, col, el, icon, row};
 
-use rune::{Cursor, El, TextStyle, Transition, el, icon, row};
-
-use crate::app::{LibTab, Page, State};
-use crate::i18n::S;
+use crate::app::{DownloadActivity, State, Toast, ToastKind};
+use crate::fx::{self, Glass};
+use crate::i18n::Lang;
 use crate::theme as th;
 use crate::ui::icons;
-use crate::ui::kit::{self, GlowPress as _, TITLE_H, label};
+use crate::ui::kit::{self, BAR_GAP, BAR_H, GlowPress as _, Hover as _, label};
 
-struct IslandSay {
-    glyph: El,
-    tint: rune::Color,
-    text: String,
-    toast: Option<u64>,
-    is_download: bool,
+enum Content {
+    Toast(Box<Toast>),
+    Downloads(DownloadActivity),
 }
 
-fn island_say(s: &State) -> Option<IslandSay> {
-    let ok = th::rgb(0x3dd27f);
-    let bad = th::rgb(0xff6b5e);
-    let neutral = th::rgba(0xffffff, 0.14);
-    if let Some(t) = s.toasts.last() {
-        let (glyph, tint) = if t.error { (icon(&icons::ALERT, 13.5).color(bad), bad.alpha(0.18)) } else { (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18)) };
-        return Some(IslandSay { glyph, tint, text: t.text.clone(), toast: Some(t.id), is_download: false });
+fn active_download(s: &State) -> Option<DownloadActivity> {
+    s.download_activity.filter(|a| a.active > 0 || s.now - a.changed_at <= 3.8)
+}
+
+fn active_mobile_content(s: &State) -> Option<Content> {
+    if let Some(t) = s.toasts.iter().rev().find(|t| !t.closing) {
+        return Some(Content::Toast(Box::new(t.clone())));
     }
-    if !(s.page == Page::Downloads && !s.np_open)
-        && let Some(activity) = s.download_activity
-        && (activity.active > 0 || s.now - activity.changed_at <= 3.8)
-    {
-        let lang = s.lang;
-        return Some(if activity.active > 0 {
-            IslandSay {
-                glyph: kit::spin(icon(&icons::SPINNER, 13.5).color(th::rgb(0xffffff))),
-                tint: neutral,
-                text: format!("{}: {}", S::DownloadInProgress.get(lang), activity.active),
-                toast: None,
-                is_download: true,
-            }
-        } else if activity.failed > 0 {
-            IslandSay {
-                glyph: icon(&icons::ALERT, 13.5).color(bad),
-                tint: bad.alpha(0.18),
-                text: format!("{}: {}", S::DownloadFailed.get(lang), activity.failed),
-                toast: None,
-                is_download: true,
-            }
-        } else {
-            IslandSay {
-                glyph: icon(&icons::DOWNLOAD, 13.5).color(ok),
-                tint: ok.alpha(0.18),
-                text: format!("{}: {}", S::DownloadDone.get(lang), activity.done),
-                toast: None,
-                is_download: true,
-            }
-        });
+    if let Some(a) = active_download(s) {
+        return Some(Content::Downloads(a));
     }
-    // Keep the last toast visible while the Dynamic Island smoothly morphs back into the droplet.
     if s.island_pop.t > 0.002
-        && let Some((text, is_err)) = &s.island_last
+        && let Some(last) = &s.island_last
     {
-        let (glyph, tint) = if *is_err { (icon(&icons::ALERT, 13.5).color(bad), bad.alpha(0.18)) } else { (icon(&icons::CHECK, 13.5).color(ok), ok.alpha(0.18)) };
-        return Some(IslandSay { glyph, tint, text: text.clone(), toast: None, is_download: false });
+        return Some(Content::Toast(Box::new(last.clone())));
     }
     None
 }
 
-/// Apple Dynamic Island-style top notification: morphs fluidly with spring physics from a tiny
-/// pure-black droplet at the camera cutout into a compact, unobtrusive black capsule.
-pub(super) fn island(s: &State, w: f32) -> El {
-    let p = s.island_pop.t;
-    let Some(say) = island_say(s) else { return el().key("island-none") };
-    if p <= 0.002 {
-        return el().key("island-none");
+fn kind_glyph(kind: ToastKind) -> (&'static rune::Icon, Color) {
+    match kind {
+        ToastKind::Error => (&icons::ALERT, th::rgb(0xff6b72)),
+        ToastKind::Dislike => (&icons::DISLIKE, th::rgb(0xff9f5a)),
+        ToastKind::Success => (&icons::CHECK, th::rgb(0x4be38a)),
+        ToastKind::Info => (&icons::INFO, th::rgba(0xffffff, 0.86)),
     }
-    let mobile = kit::is_mobile();
-    let morph = p.clamp(0.0, 1.06);
-    let fade = (p * 5.0).clamp(0.0, 1.0);
-    let content_a = ((p - 0.32) / 0.46).clamp(0.0, 1.0);
-    let content_scale = 0.90 + 0.10 * content_a;
+}
 
-    let style = if mobile { TextStyle::new(13.0, 580.0).family(th::SANS).lh(17.0) } else { th::BODY_M };
-    let badge_sz = if mobile { 22.0 } else { 20.0 };
-    let pad_l = if mobile { 9.0 } else { 10.0 };
-    let pad_r = 14.0;
-    let gap = 8.0;
-    let max_pill_w = if mobile { (w - 64.0).clamp(180.0, 312.0) } else { (w * 0.48).clamp(200.0, 420.0) };
-    let max_text_w = (max_pill_w - pad_l - badge_sz - gap - pad_r).max(100.0);
-    let raw_tw = rune::text::measure(&say.text, &[], style, None).0.ceil();
-    let wraps = mobile && raw_tw > max_text_w;
-    let target_w = if wraps { max_pill_w } else { (pad_l + badge_sz + gap + raw_tw + pad_r).clamp(if mobile { 146.0 } else { 138.0 }, max_pill_w) };
-    let target_h = if wraps {
-        46.0
-    } else if mobile {
-        38.0
+fn downloads_copy(a: DownloadActivity, lang: Lang) -> (String, Color, Option<f32>) {
+    let total = a.total.max(1);
+    let done = (a.done + a.failed).min(total);
+    let frac = (done as f32 / total as f32).clamp(0.0, 1.0);
+    if a.active > 0 {
+        let text = match lang {
+            Lang::Ru => format!("Загрузка {done}/{total}"),
+            Lang::En => format!("Downloading {done}/{total}"),
+        };
+        (text, th::rgb(0x64b5ff), Some(frac))
+    } else if a.failed > 0 && a.done == 0 {
+        let text = match lang {
+            Lang::Ru => format!("Ошибка загрузки ({})", a.failed),
+            Lang::En => format!("Download failed ({})", a.failed),
+        };
+        (text, th::rgb(0xff6b72), None)
     } else {
-        34.0
-    };
+        let text = match lang {
+            Lang::Ru => format!("Скачано: {}", a.done),
+            Lang::En => format!("Downloaded {}", a.done),
+        };
+        (text, th::rgb(0x4be38a), None)
+    }
+}
 
-    // Droplet origin right at the top camera cutout / center notch.
-    let drop_w = if mobile { 30.0 } else { 28.0 };
-    let drop_h = if mobile { 20.0 } else { 18.0 };
-    let cur_w = (drop_w + (target_w - drop_w) * morph).clamp(drop_w, w - 16.0).round();
-    let cur_h = (drop_h + (target_h - drop_h) * morph).clamp(drop_h, 54.0).round();
-    let cur_r = (cur_h * 0.5).min(20.0);
+fn shake_offset(s: &State, shake_at: f64) -> f32 {
+    if s.settings.reduce_motion || s.headless || shake_at < 0.0 {
+        return 0.0;
+    }
+    let dt = (s.now - shake_at) as f32;
+    if !(0.0..0.50).contains(&dt) {
+        return 0.0;
+    }
+    (dt * 38.0).sin() * (-dt * 7.2).exp() * 7.5
+}
 
-    let top_y = if mobile {
-        let y_start = (kit::safe_top() * 0.25).clamp(4.0, 10.0);
-        let top_search_active = mobile && s.page == Page::Library && s.library.tab == LibTab::Tracks && s.library.search_open;
-        let y_end = if top_search_active { (kit::safe_top() + kit::MOBILE_TOP_H + 8.0).round() } else { (kit::safe_top() + (kit::MOBILE_TOP_H - cur_h) * 0.5).round() };
-        (y_start + (y_end - y_start) * p.clamp(0.0, 1.04)).round()
+pub(super) fn island(s: &State, win_w: f32, win_h: f32) -> El {
+    if kit::is_mobile() {
+        let Some(content) = active_mobile_content(s) else {
+            return el().key("notif-host").absolute(0.0, 0.0).size(0.0, 0.0);
+        };
+        let p = s.island_pop.t;
+        let alpha = p.clamp(0.0, 1.0);
+        if alpha <= 0.002 {
+            return el().key("notif-host").absolute(0.0, 0.0).size(0.0, 0.0);
+        }
+        mobile_island(s, win_w, p, alpha, content)
     } else {
-        let y_start = (kit::safe_top() + 4.0).round();
-        let y_end = (kit::safe_top() + (TITLE_H - cur_h) * 0.5).round();
-        (y_start + (y_end - y_start) * p.clamp(0.0, 1.04)).round()
-    };
+        desktop_toasts(s, win_w, win_h)
+    }
+}
 
-    let badge = el().w(badge_sz).h(badge_sz).radius(badge_sz * 0.5).fill(say.tint).center().child(say.glyph);
+fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) -> El {
+    let lang = s.lang;
+    let top_y = kit::safe_top().max(10.0) + 6.0;
+    let drag_y = s.toast_drag_y.t;
+    let drag_fade = (1.0 - (-drag_y / 46.0).clamp(0.0, 1.0)).clamp(0.15, 1.0);
+    let final_alpha = (alpha * drag_fade).clamp(0.0, 1.0);
+    let enter_y = -28.0 * (1.0 - p);
+    let scale = (0.76 + 0.24 * p).clamp(0.72, 1.05);
+    let max_w = (win_w - 24.0).clamp(200.0, 368.0);
+    let r = 21.0;
 
-    let text_el =
-        if wraps { label(say.text, style, th::rgb(0xf5f5f7)).wrap().max_lines(2).w(max_text_w) } else { label(say.text, style, th::rgb(0xf5f5f7)).truncate().max_w(max_text_w) };
-
-    let inner = row()
-        .key("island-content")
-        .w(target_w)
-        .h(cur_h)
-        .pl(pad_l)
-        .pr(pad_r)
-        .gap(gap)
-        .items_center()
-        .justify_center()
-        .scale(content_scale)
-        .opacity(content_a)
-        .transition(Transition::none())
-        .child(badge)
-        .child(text_el);
-
-    let mut pill = el()
-        .key("island-pill")
-        .role("status")
-        .w(cur_w)
-        .h(cur_h)
-        .radius(cur_r)
-        .clip_rounded(cur_r)
-        .fill(th::rgba(0x000000, 0.96 * fade))
-        .border(1.0, th::rgba(0xffffff, 0.13 * fade))
-        .shadow(0.0, 14.0, th::rgba(0x000000, 0.65 * fade))
-        .no_window_drag()
-        .transition(Transition::none())
-        .child(row().absolute(0.0, 0.0).w(cur_w).h(cur_h).center().child(inner));
-
-    if let Some(id) = say.toast {
-        pill = pill.cursor(Cursor::Pointer).glow_press(cur_r).on_press(move |s: &mut State| s.toasts.retain(|t| t.id != id));
-    } else if say.is_download {
-        pill = pill.cursor(Cursor::Pointer).glow_press(cur_r).on_press(|s: &mut State| {
-            s.set_np(false);
-            s.open_downloads_manager();
-        });
+    let mut shake_x = 0.0f32;
+    let morph_spring = rune::Spring::new(0.30, 0.14);
+    let mut inner = row().key("notif-m-row").items_center().gap(8.0).px(14.0).py(10.0).max_w(max_w).animated_changes().motion(morph_spring);
+    match content {
+        Content::Toast(t) => {
+            shake_x = shake_offset(s, t.shake_at);
+            let (glyph, tint) = kind_glyph(t.kind);
+            let txt_col = if t.error { th::rgb(0xffb4b8) } else { th::rgba(0xffffff, 0.96) };
+            inner = inner.child(icon(glyph, 14.0).color(tint)).child(
+                label(t.text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(17.0), txt_col).wrap().max_lines(4).min_w(0.0).max_w(if t.action.is_some() {
+                    max_w - 134.0
+                } else {
+                    max_w - 52.0
+                }),
+            );
+            if let Some(act) = t.action {
+                let lbl = act.label().get(lang);
+                let btn = row()
+                    .key("notif-m-act")
+                    .role("button")
+                    .label(lbl)
+                    .h(26.0)
+                    .px(11.0)
+                    .radius(13.0)
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .fill(th::rgba(0xffffff, 0.16))
+                    .hov(th::rgba(0xffffff, 0.24))
+                    .glow_press(13.0)
+                    .on_press(|s: &mut State| s.run_toast_action())
+                    .child(label(lbl, TextStyle::new(12.0, 600.0).family(th::SANS).lh(14.0), th::rgb(0xffffff)));
+                inner = inner.child(btn);
+            }
+        }
+        Content::Downloads(a) => {
+            let (text, tint, frac) = downloads_copy(a, lang);
+            let badge = if let Some(f) = frac {
+                kit::progress_ring("notif-m-ring", 16.0, f, true)
+            } else {
+                icon(if a.failed > 0 && a.done == 0 { &icons::ALERT } else { &icons::CHECK }, 14.0).color(tint)
+            };
+            inner = inner.child(badge).child(label(text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(16.0), th::rgba(0xffffff, 0.96)).truncate().min_w(0.0));
+        }
     }
 
-    row().key("island").absolute(0.0, top_y).w_full().h(cur_h).justify_center().transition(Transition::none()).child(pill)
+    let pill = el()
+        .key("notif-m-pill")
+        .min_h(40.0)
+        .radius(r)
+        .continuous_corners()
+        .fill(th::rgba(0x0b0b0e, 0.94))
+        .border(1.0, th::rgba(0xffffff, 0.12))
+        .shadow(10.0, 26.0, th::rgba(0x000000, 0.44 * final_alpha))
+        .offset(shake_x, enter_y + drag_y)
+        .scale(scale)
+        .opacity(final_alpha)
+        .animated_changes()
+        .motion(morph_spring)
+        .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                s.toast_dragging = true;
+                d.data = s.toast_drag_y.t;
+                s.toast_drag_y.v = 0.0;
+            }
+            Phase::Move => {
+                let raw = d.data + d.dy;
+                s.toast_drag_y.t = if raw > 0.0 { raw * 0.22 } else { raw.clamp(-72.0, 0.0) };
+            }
+            Phase::Up => {
+                s.toast_dragging = false;
+                if s.toast_drag_y.t < -18.0 {
+                    s.dismiss_toast();
+                }
+            }
+        })
+        .child(inner);
+
+    row().key("notif-host").pin(Some(0.0), Some(top_y), Some(0.0), None).justify_center().child(pill)
+}
+
+fn glass_capsule_bg(key: String, r: f32, alpha: f32, light: bool) -> El {
+    if fx::glass_enabled() {
+        kit::glass_alpha(Glass::Menu, r, alpha)
+    } else {
+        el().key(key)
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .radius(r)
+            .continuous_corners()
+            .fill(if light { th::rgba(0xffffff, 0.94) } else { th::rgba(0x16161b, 0.94) })
+            .border(1.0, if light { th::rgba(0x000000, 0.10) } else { th::rgba(0xffffff, 0.12) })
+            .transition(Transition::none())
+            .motion(rune::Spring::NONE)
+    }
+}
+
+fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
+    let dl = active_download(s);
+    if s.toasts.is_empty() && dl.is_none() {
+        return el().key("notif-host").absolute(0.0, 0.0).size(0.0, 0.0);
+    }
+
+    let lang = s.lang;
+    let light = th::light();
+    let bar_on = kit::bar_on();
+    let (bar_left, bar_w) = crate::ui::dock::bar_span(win_w);
+    let bottom = if bar_on { BAR_H + BAR_GAP + 12.0 } else { 20.0 };
+    let right = (win_w - bar_left - bar_w).max(BAR_GAP);
+    let max_w = (bar_w - 24.0).clamp(240.0, 420.0);
+    let r = 18.0;
+    let morph_spring = rune::Spring::new(0.28, 0.14);
+
+    let mut stack = col().key("notif-d-stack").gap(8.0).items_end().animated_changes().motion(morph_spring);
+
+    if let Some(a) = dl {
+        let p = s.island_pop.t;
+        let alpha = p.clamp(0.0, 1.0);
+        if alpha > 0.002 {
+            let (text, tint, frac) = downloads_copy(a, lang);
+            let badge = if let Some(f) = frac {
+                kit::progress_ring("notif-d-ring", 20.0, f, true)
+            } else {
+                row()
+                    .w(26.0)
+                    .h(26.0)
+                    .radius(13.0)
+                    .center()
+                    .fill(th::fade(tint, 0.16))
+                    .child(icon(if a.failed > 0 && a.done == 0 { &icons::ALERT } else { &icons::CHECK }, 13.5).color(tint))
+            };
+            let body = row()
+                .items_center()
+                .gap(10.0)
+                .px(13.0)
+                .py(10.0)
+                .max_w(max_w)
+                .child(badge)
+                .child(label(text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(17.0), th::text()).truncate().min_w(0.0));
+            let slide_y = (1.0 - p) * 14.0;
+            let scale = (0.86 + 0.14 * p).clamp(0.82, 1.04);
+            let card = el()
+                .key("notif-d-dl")
+                .min_h(44.0)
+                .radius(r)
+                .continuous_corners()
+                .clip_rounded(r)
+                .shadow(10.0, 28.0, th::rgba(0x000000, if light { 0.16 * alpha } else { 0.42 * alpha }))
+                .offset(0.0, slide_y)
+                .scale(scale)
+                .opacity(alpha)
+                .animated_changes()
+                .motion(morph_spring)
+                .child(glass_capsule_bg("notif-d-dl-bg".into(), r, alpha, light))
+                .child(body);
+            stack = stack.child(card);
+        }
+    }
+
+    for t in &s.toasts {
+        let p = t.pop_t;
+        let alpha = p.clamp(0.0, 1.0);
+        if alpha <= 0.002 {
+            continue;
+        }
+        let id = t.id;
+        let shake_x = shake_offset(s, t.shake_at);
+        let slide_y = (1.0 - p) * 16.0;
+        let scale = (0.84 + 0.16 * p).clamp(0.80, 1.045);
+
+        let (glyph, raw_tint) = kind_glyph(t.kind);
+        let tint = if t.kind == ToastKind::Info { if light { th::text2() } else { th::rgba(0xffffff, 0.84) } } else { raw_tint };
+        let txt_col = if t.error { if light { th::rgb(0xc62828) } else { th::rgb(0xffb4b8) } } else { th::text() };
+        let icon_bg = if t.kind == ToastKind::Info { if light { th::rgba(0x000000, 0.06) } else { th::rgba(0xffffff, 0.08) } } else { th::fade(tint, 0.16) };
+        let badge = row().w(26.0).h(26.0).radius(13.0).center().fill(icon_bg).child(icon(glyph, 13.5).color(tint));
+        let mut r_row = row().items_center().gap(10.0).px(13.0).py(10.0).max_w(max_w).child(badge).child(
+            label(t.text.clone(), TextStyle::new(13.0, 500.0).family(th::SANS).lh(17.5), txt_col).wrap().max_lines(4).min_w(0.0).max_w(if t.action.is_some() {
+                max_w - 156.0
+            } else {
+                max_w - 64.0
+            }),
+        );
+        if let Some(act) = &t.action {
+            let lbl = act.label().get(lang);
+            let pill_fill = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.14) };
+            let pill_hov = if light { th::rgba(0x000000, 0.14) } else { th::rgba(0xffffff, 0.22) };
+            let btn = row()
+                .key(format!("notif-d-act-{id}"))
+                .role("button")
+                .label(lbl)
+                .h(28.0)
+                .px(12.0)
+                .radius(14.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .fill(pill_fill)
+                .hov(pill_hov)
+                .glow_press(14.0)
+                .on_press(move |s: &mut State| s.run_toast_action_by_id(id))
+                .child(label(lbl, TextStyle::new(12.0, 600.0).family(th::SANS).lh(14.0), th::text()));
+            r_row = r_row.child(btn);
+        }
+
+        let card = el()
+            .key(format!("notif-d-{id}"))
+            .min_h(44.0)
+            .radius(r)
+            .continuous_corners()
+            .clip_rounded(r)
+            .shadow(10.0, 28.0, th::rgba(0x000000, if light { 0.16 * alpha } else { 0.42 * alpha }))
+            .offset(shake_x, slide_y)
+            .scale(scale)
+            .opacity(alpha)
+            .cursor(Cursor::Pointer)
+            .animated_changes()
+            .motion(morph_spring)
+            .on_hover_change(|s: &mut State, on: bool, _tx: &mut Tx| {
+                s.toast_hover = on;
+            })
+            .on_press(move |s: &mut State| {
+                s.dismiss_toast_by_id(id);
+            })
+            .child(glass_capsule_bg(format!("notif-d-bg-{id}"), r, alpha, light))
+            .child(r_row);
+
+        stack = stack.child(card);
+    }
+
+    row().key("notif-host").pin(None, None, Some(right), Some(bottom)).child(stack)
 }

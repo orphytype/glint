@@ -5,7 +5,7 @@ use std::future::Future;
 use rune::Tx;
 use ym_api::Track;
 
-use super::{APP_URL, DownloadState, Load, Page, PinnedItem, Session, Source, State, Toast};
+use super::{APP_URL, DownloadState, Load, Page, PinnedItem, Session, Source, State, Toast, ToastAction, ToastKind};
 use crate::i18n::{Lang, S};
 use crate::net::{self, Backend};
 use crate::store::ThemeMode;
@@ -182,14 +182,264 @@ impl State {
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
-        self.toast_seq += 1;
+        self.push_toast(text, ToastKind::Info, None, 2.7);
+    }
+
+    #[cfg(feature = "dev-tools")]
+    pub fn toast_error(&mut self, text: impl Into<String>) {
+        self.push_toast(text, ToastKind::Error, None, 3.8);
+    }
+
+    pub fn toast_with_action(&mut self, text: impl Into<String>, kind: ToastKind, action: ToastAction) {
+        self.push_toast(text, kind, Some(action), 4.8);
+    }
+
+    fn push_toast(&mut self, text: impl Into<String>, kind: ToastKind, action: Option<ToastAction>, duration: f64) {
         let text = text.into();
-        self.island_last = Some((text.clone(), false));
-        let t = Toast { id: self.toast_seq, text, born: self.now, error: false };
-        self.toasts.push(t);
-        if self.toasts.len() > 3 {
-            self.toasts.remove(0);
+        if let Some(existing) = self.toasts.iter_mut().rev().find(|t| !t.closing && t.kind == kind && t.text == text) {
+            existing.born = self.now;
+            existing.duration = existing.duration.max(duration);
+            existing.shake_at = self.now;
+            if action.is_some() {
+                existing.action = action;
+            }
+            self.island_last = Some(existing.clone());
+            self.toast_drag_y = super::Pop::default();
+            self.toast_dragging = false;
+            return;
         }
+        self.toast_seq += 1;
+        let error = kind == ToastKind::Error;
+        let instant = self.settings.reduce_motion || self.headless;
+        let t =
+            Toast { id: self.toast_seq, text, kind, action, born: self.now, duration, error, shake_at: -10.0, closing: false, pop_t: if instant { 1.0 } else { 0.0 }, pop_v: 0.0 };
+        self.island_last = Some(t.clone());
+        self.toast_drag_y = super::Pop::default();
+        self.toast_dragging = false;
+        self.toasts.push(t);
+        let mut active = self.toasts.iter().filter(|x| !x.closing).count();
+        for x in &mut self.toasts {
+            if active <= 4 {
+                break;
+            }
+            if !x.closing {
+                x.closing = true;
+                active -= 1;
+            }
+        }
+    }
+
+    pub fn dismiss_toast(&mut self) {
+        if self.settings.reduce_motion || self.headless {
+            self.toasts.clear();
+        } else {
+            for t in &mut self.toasts {
+                t.closing = true;
+            }
+        }
+        self.toast_hover = false;
+        self.toast_dragging = false;
+    }
+
+    pub fn dismiss_toast_by_id(&mut self, id: u64) {
+        if self.settings.reduce_motion || self.headless {
+            self.toasts.retain(|t| t.id != id);
+        } else if let Some(t) = self.toasts.iter_mut().find(|t| t.id == id) {
+            t.closing = true;
+        }
+        if !self.toasts.iter().any(|t| !t.closing) {
+            self.toast_hover = false;
+        }
+    }
+
+    pub fn run_toast_action(&mut self) {
+        let id = self.toasts.iter().rev().find(|t| !t.closing).map(|t| t.id);
+        if let Some(id) = id {
+            self.run_toast_action_by_id(id);
+            return;
+        }
+        let action = self.island_last.as_ref().and_then(|t| t.action.clone());
+        self.dismiss_toast();
+        self.apply_toast_action(action);
+    }
+
+    pub fn run_toast_action_by_id(&mut self, id: u64) {
+        let action = self.toasts.iter().find(|t| t.id == id).and_then(|t| t.action.clone());
+        self.dismiss_toast_by_id(id);
+        self.apply_toast_action(action);
+    }
+
+    fn apply_toast_action(&mut self, action: Option<ToastAction>) {
+        if let Some(act) = action {
+            match act {
+                ToastAction::UndoDislike(track) => {
+                    self.undislike_track(&track);
+                    let msg = self.tr(S::RemovedFromDislikes);
+                    self.push_toast(msg, ToastKind::Success, None, 2.4);
+                }
+            }
+        }
+    }
+
+    pub fn blizzard_active(&self) -> bool {
+        !self.settings.reduce_motion && !self.headless && self.blizzard_at >= 0.0 && (self.now - self.blizzard_at) < 2.45
+    }
+
+    pub fn check_new_year_greeting(&mut self) {
+        if self.headless || self.new_year_open {
+            return;
+        }
+        let Some((year, month, day, _hour)) = local_calendar_date() else { return };
+        if month == 12 && day >= 15 {
+            let target_year = year.saturating_add(1);
+            if self.settings.new_year_upcoming_greeted < target_year && self.settings.new_year_greeted < target_year {
+                self.open_new_year_greeting_phase(Some(target_year), Some(false));
+            }
+        } else if month == 1 && day <= 10 {
+            let target_year = year;
+            if self.settings.new_year_greeted < target_year {
+                self.open_new_year_greeting_phase(Some(target_year), Some(true));
+            }
+        }
+    }
+
+    pub fn open_new_year_greeting(&mut self, year: Option<u16>) {
+        self.open_new_year_greeting_phase(year, None);
+    }
+
+    pub fn open_new_year_greeting_phase(&mut self, year: Option<u16>, arrived: Option<bool>) {
+        let cal = local_calendar_date();
+        let target = year.unwrap_or_else(|| cal.map_or(2027, |(y, m, _, _)| if m == 12 { y.saturating_add(1) } else { y }));
+        let is_arrived = arrived.unwrap_or_else(|| cal.is_some_and(|(_, m, d, _)| m == 1 && d <= 10));
+        self.new_year_year = target;
+        self.new_year_arrived = is_arrived;
+        self.new_year_born = self.now;
+        self.new_year_open = true;
+        if self.settings.reduce_motion {
+            self.new_year_pop = super::Pop { t: 1.0, v: 0.0 };
+        }
+    }
+
+    fn record_new_year_seen(&mut self) {
+        let mut dirty = false;
+        if self.new_year_arrived {
+            if self.new_year_year > self.settings.new_year_greeted {
+                self.settings.new_year_greeted = self.new_year_year;
+                dirty = true;
+            }
+            if self.new_year_year > self.settings.new_year_upcoming_greeted {
+                self.settings.new_year_upcoming_greeted = self.new_year_year;
+                dirty = true;
+            }
+        } else if self.new_year_year > self.settings.new_year_upcoming_greeted {
+            self.settings.new_year_upcoming_greeted = self.new_year_year;
+            dirty = true;
+        }
+        if dirty {
+            self.mark_settings_dirty();
+        }
+    }
+
+    pub fn dismiss_new_year_greeting(&mut self) {
+        self.new_year_open = false;
+        self.santa_edit.focused = false;
+        self.record_new_year_seen();
+        if self.settings.reduce_motion {
+            self.new_year_pop = super::Pop::default();
+        }
+    }
+
+    pub fn enter_new_year(&mut self) {
+        self.new_year_open = false;
+        self.santa_edit.focused = false;
+        self.record_new_year_seen();
+        if !self.settings.winter_fx {
+            self.settings.winter_fx = true;
+            self.mark_settings_dirty();
+        }
+        if !self.settings.reduce_motion && !self.headless {
+            self.blizzard_at = self.now;
+        } else {
+            self.new_year_pop = super::Pop::default();
+        }
+    }
+
+    /// Sends the optional New Year "Letter to Santa" wish via zero-infrastructure HTTP POST
+    /// (Google Forms, Web3Forms, or Formspree/webhook configured via build-time env vars).
+    #[allow(dead_code)]
+    pub fn send_santa_letter(&mut self) {
+        let message = self.santa_edit.text.trim().to_owned();
+        if message.is_empty() || self.santa_state == super::SantaState::Sending {
+            return;
+        }
+        self.santa_state = super::SantaState::Sending;
+        self.santa_edit.focused = false;
+
+        let version = env!("CARGO_PKG_VERSION").to_owned();
+        let platform = std::env::consts::OS.to_owned();
+        let lang = match self.lang {
+            Lang::Ru => "ru",
+            Lang::En => "en",
+        }
+        .to_owned();
+        let endpoint = option_env!("GLINT_SANTA_ENDPOINT").unwrap_or("").trim().to_owned();
+        let api_key = option_env!("GLINT_SANTA_KEY").unwrap_or("").trim().to_owned();
+        let form_field = option_env!("GLINT_SANTA_FIELD").unwrap_or("").trim().to_owned();
+        let local_log = self.store.logs_dir().map(|d| d.join("santa-letters.txt"));
+
+        self.job(
+            async move {
+                let formatted = format!("[Glint v{version} | {platform} | {lang}] {message}");
+                if endpoint.is_empty() && api_key.is_empty() {
+                    if let Some(path) = local_log {
+                        let _ = tokio::task::spawn_blocking(move || {
+                            if let Some(parent) = path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            use std::io::Write as _;
+                            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                                let _ = writeln!(f, "{formatted}");
+                            }
+                        })
+                        .await;
+                    }
+                    return Ok(());
+                }
+
+                let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(12)).build().map_err(|_| ())?;
+                let resp = if endpoint.contains("docs.google.com/forms") && !form_field.is_empty() {
+                    client.post(&endpoint).form(&[(form_field.as_str(), formatted.as_str())]).send().await.map_err(|_| ())?
+                } else if !api_key.is_empty() {
+                    let target = if endpoint.is_empty() { "https://api.web3forms.com/submit" } else { endpoint.as_str() };
+                    let payload = serde_json::json!({
+                        "access_key": api_key,
+                        "subject": format!("Glint v{version} — Letter to Santa"),
+                        "from_name": format!("Glint {version} ({platform})"),
+                        "message": formatted,
+                    });
+                    client.post(target).json(&payload).send().await.map_err(|_| ())?
+                } else {
+                    let payload = serde_json::json!({
+                        "subject": format!("Glint v{version} — Letter to Santa"),
+                        "version": version,
+                        "platform": platform,
+                        "lang": lang,
+                        "message": message,
+                    });
+                    client.post(&endpoint).json(&payload).send().await.map_err(|_| ())?
+                };
+                if resp.status().is_success() || resp.status().is_redirection() { Ok(()) } else { Err(()) }
+            },
+            |s, _tx, res| match res {
+                Ok(()) => {
+                    s.santa_state = super::SantaState::Sent;
+                    s.santa_edit.clear();
+                }
+                Err(()) => {
+                    s.santa_state = super::SantaState::Failed;
+                }
+            },
+        );
     }
 
     pub fn open_download_folder(&self, tx: &mut Tx) {
@@ -277,11 +527,7 @@ impl State {
             return;
         }
         let text = net::describe(e, self.lang);
-        self.toast(text);
-        if let Some(t) = self.toasts.last_mut() {
-            t.error = true;
-            self.island_last = Some((t.text.clone(), true));
-        }
+        self.push_toast(text, ToastKind::Error, None, 3.8);
     }
 
     pub fn mark_settings_dirty(&mut self) {
@@ -335,6 +581,118 @@ impl State {
         self.settings.quality = quality;
         self.mark_settings_dirty();
         self.reload_current();
+    }
+
+    pub fn set_normalize_volume(&mut self, on: bool) {
+        if self.settings.normalize_volume == on {
+            return;
+        }
+        self.settings.normalize_volume = on;
+        self.mark_settings_dirty();
+        let cur_gain = self.current().map_or(1.0, |t| self.track_norm_gain(t));
+        let next_gain = self.player.next.and_then(|(_, i)| self.player.queue.get(i)).map_or(1.0, |t| self.track_norm_gain(t));
+        if let Some(e) = &self.player.engine {
+            e.set_track_gain(cur_gain);
+            e.set_next_track_gain(next_gain);
+        }
+    }
+
+    pub fn set_crossfade_secs(&mut self, secs: u8) {
+        let secs = secs.min(12);
+        if self.settings.crossfade_secs == secs {
+            return;
+        }
+        self.settings.crossfade_secs = secs;
+        self.mark_settings_dirty();
+        if let Some(e) = &self.player.engine {
+            e.set_crossfade(secs);
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn set_output_device(&mut self, name: Option<String>) {
+        let name = name.filter(|n| !n.trim().is_empty());
+        if self.settings.output_device == name {
+            return;
+        }
+        self.settings.output_device = name.clone();
+        self.mark_settings_dirty();
+        if let Some(e) = &self.player.engine {
+            e.set_output_device(name);
+        }
+    }
+
+    pub fn set_offline_mode(&mut self, on: bool) {
+        if self.settings.offline_mode == on {
+            return;
+        }
+        self.settings.offline_mode = on;
+        self.mark_settings_dirty();
+    }
+
+    pub fn set_custom_cache_dir(&mut self, dir: Option<String>) {
+        let dir = dir.map(|d| d.trim().to_owned()).filter(|d| !d.is_empty());
+        if self.settings.custom_cache_dir == dir {
+            return;
+        }
+        self.settings.custom_cache_dir = dir.clone();
+        self.store.apply_cache_override(dir.as_deref());
+        if let Some(root) = self.store.cache_root() {
+            ym_audio::set_stream_dir(root.join("stream"));
+        }
+        self.cache = self.store.cache_dir().and_then(|d| ym_audio::DiskCache::open(d, 256 * 1024 * 1024).ok()).map(std::sync::Arc::new);
+        self.download_store = self.store.downloads_dir().and_then(|d| crate::store::DownloadStore::open(d).ok()).map(std::sync::Arc::new);
+        self.downloads.clear();
+        if let Some(ds) = &self.download_store {
+            for t in ds.tracks() {
+                self.downloads.insert(t.track.id, DownloadState::Done);
+            }
+        }
+        self.disk_usage.set((0, 0, 0, f64::NEG_INFINITY));
+        self.disk_usage_busy.set(false);
+        self.mark_settings_dirty();
+        let text = self.tr(S::CacheFolderUpdated);
+        self.toast(text);
+    }
+
+    /// Parses and navigates to a `music.yandex.ru` / `music.yandex.com` URL (album, artist,
+    /// playlist, or track). Returns `true` if the URL was recognized.
+    pub fn open_yandex_url(&mut self, url: &str) -> bool {
+        let stripped = url.trim().strip_prefix("https://").or_else(|| url.trim().strip_prefix("http://")).unwrap_or(url.trim());
+        let path = stripped.strip_prefix("music.yandex.ru").or_else(|| stripped.strip_prefix("music.yandex.com")).unwrap_or("");
+        let clean = path.split(['?', '#']).next().unwrap_or("");
+        let segs: Vec<&str> = clean.split('/').filter(|s| !s.is_empty()).collect();
+        match segs.as_slice() {
+            ["album", album_id, ..] if !album_id.is_empty() => {
+                self.open_album(album_id);
+                true
+            }
+            ["artist", artist_id, ..] if !artist_id.is_empty() => {
+                self.open_artist(artist_id);
+                true
+            }
+            ["users", uid_str, "playlists", kind_str, ..] => {
+                if let (Ok(uid), Ok(kind)) = (uid_str.parse::<i64>(), kind_str.parse::<i64>()) {
+                    self.open_playlist(uid, kind);
+                    true
+                } else {
+                    false
+                }
+            }
+            ["track", track_id, ..] if !track_id.is_empty() => {
+                let b = self.backend.clone();
+                let tid = (*track_id).to_owned();
+                self.job(async move { b.tracks(&[tid]).await }, |s, _, res| {
+                    if let Ok(tracks) = res
+                        && !tracks.is_empty()
+                    {
+                        s.play_queue(tracks, 0, Source::Manual);
+                    }
+                });
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn set_word_lyrics(&mut self, on: bool) {
@@ -541,9 +899,43 @@ impl State {
         if self.page == Page::Search {
             self.drive_search();
         }
+        if self.toast_hover || self.toast_dragging {
+            for x in &mut self.toasts {
+                if !x.closing {
+                    x.born += f64::from(dt);
+                }
+            }
+        }
+        let instant = self.settings.reduce_motion || self.headless;
+        for x in &mut self.toasts {
+            if !x.closing && self.now - x.born >= x.duration {
+                x.closing = true;
+                changed = true;
+            }
+            let target = if x.closing { 0.0 } else { 1.0 };
+            if instant {
+                if (x.pop_t - target).abs() > 0.0005 || x.pop_v != 0.0 {
+                    x.pop_t = target;
+                    x.pop_v = 0.0;
+                    changed = true;
+                }
+            } else {
+                let mut pop = super::Pop { t: x.pop_t, v: x.pop_v };
+                let moved = if x.closing { pop.settle(0.0, 0.20, 0.90, dt) } else { pop.settle(1.0, 0.30, 0.70, dt) };
+                x.pop_t = pop.t;
+                x.pop_v = pop.v;
+                changed |= moved;
+            }
+            if !instant && self.now - x.shake_at < 0.52 {
+                changed = true;
+            }
+        }
         let before = self.toasts.len();
-        self.toasts.retain(|x| self.now - x.born < 3.4);
+        self.toasts.retain(|x| !x.closing || x.pop_t > 0.004 || x.pop_v.abs() > 0.005);
         changed |= before != self.toasts.len();
+        if !self.toasts.iter().any(|x| !x.closing) {
+            self.toast_hover = false;
+        }
         if self.download_activity.is_some_and(|a| a.active == 0 && self.now - a.changed_at >= 3.8) {
             self.download_activity = None;
             changed = true;
@@ -587,4 +979,56 @@ impl State {
         }
         changed
     }
+}
+
+/// Reads the user's local `(year, month 1..=12, day 1..=31, hour 0..=23)` from the OS clock.
+// The Windows clock can't fail; on Unix it can, and platforms without a clock return None.
+#[cfg_attr(windows, allow(clippy::unnecessary_wraps))]
+pub fn local_calendar_date() -> Option<(u16, u8, u8, u8)> {
+    #[cfg(unix)]
+    {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as libc::time_t;
+        // SAFETY: `libc::tm` is a plain C struct where an all-zero bit pattern is valid.
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        // SAFETY: `secs` and `tm` are valid aligned pointers for the duration of the call.
+        let res = unsafe { libc::localtime_r(&secs, &mut tm) };
+        if res.is_null() {
+            return None;
+        }
+        Some(((tm.tm_year + 1900).max(0) as u16, (tm.tm_mon + 1).clamp(1, 12) as u8, tm.tm_mday.clamp(1, 31) as u8, tm.tm_hour.clamp(0, 23) as u8))
+    }
+    #[cfg(windows)]
+    {
+        // SAFETY: `SYSTEMTIME` is a plain C struct where an all-zero bit pattern is valid.
+        let mut st: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { std::mem::zeroed() };
+        // SAFETY: `st` is a valid writable pointer to `SYSTEMTIME`.
+        unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut st) };
+        Some((st.wYear, st.wMonth.clamp(1, 12) as u8, st.wDay.clamp(1, 31) as u8, st.wHour.clamp(0, 23) as u8))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
+/// Whether the local calendar date is inside the New Year holiday window (Dec 15 – Jan 10).
+#[cfg(feature = "dev-tools")]
+static DEV_FORCE_HOLIDAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "dev-tools")]
+pub fn dev_force_holiday() -> bool {
+    DEV_FORCE_HOLIDAY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(feature = "dev-tools")]
+pub fn set_dev_force_holiday(on: bool) {
+    DEV_FORCE_HOLIDAY.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_holiday_season() -> bool {
+    #[cfg(feature = "dev-tools")]
+    if dev_force_holiday() {
+        return true;
+    }
+    local_calendar_date().is_some_and(|(_, month, day, _)| (month == 12 && day >= 15) || (month == 1 && day <= 10))
 }

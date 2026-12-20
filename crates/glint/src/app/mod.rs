@@ -8,6 +8,9 @@ mod motion;
 mod nav;
 mod overlay;
 mod runtime;
+pub use runtime::is_holiday_season;
+#[cfg(feature = "dev-tools")]
+pub use runtime::{dev_force_holiday, set_dev_force_holiday};
 mod search;
 mod session;
 mod types;
@@ -29,7 +32,8 @@ use crate::store::{DownloadStore, QualityPref, Settings, Store};
 
 pub use content::playlist_owner_display;
 pub use model::{
-    CardMenu, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, TrackMenu, WaveChoice,
+    CardMenu, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, ToastAction, ToastKind,
+    TrackMenu, WaveChoice,
 };
 pub use motion::{LYRIC_LEAD_MS, Pop, WHEEL_STEP, clear_page_key, clear_scroll, page_key, page_scroll, report_scroll, scroll_thumb, set_page_key};
 pub use types::{
@@ -48,6 +52,17 @@ pub fn is_headless() -> bool {
     *HEADLESS.get_or_init(|| {
         std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--scene" | "--tree" | "--script" | "--frames" | "--video" | "--trace" | "--strip" | "--list-scenes"))
     })
+}
+
+/// Delivery state of the optional New Year "Letter to Santa" feature wish form.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SantaState {
+    #[default]
+    Idle,
+    Sending,
+    Sent,
+    Failed,
 }
 
 pub struct State {
@@ -185,7 +200,19 @@ pub struct State {
     pub np_swiping: bool,
     pub cover_scale: Pop,
     pub island_pop: Pop,
-    pub island_last: Option<(String, bool)>,
+    pub island_last: Option<Toast>,
+    pub toast_hover: bool,
+    pub toast_drag_y: Pop,
+    pub toast_dragging: bool,
+    pub new_year_open: bool,
+    pub new_year_year: u16,
+    pub new_year_arrived: bool,
+    pub new_year_born: f64,
+    pub new_year_pop: Pop,
+    pub blizzard_at: f64,
+    pub santa_edit: TextEdit,
+    #[allow(dead_code)]
+    pub santa_state: SantaState,
     pub sleep_until: Option<f64>,
     pub sleep_end_of_track: bool,
     /// Selected index (continuous during drag/wheel) on the iOS-style sleep timer drum picker.
@@ -202,6 +229,7 @@ pub struct State {
     pub settings_tab: crate::ui::settings::SetTab,
     /// The search at the top of the Settings sidebar.
     pub settings_find: TextEdit,
+    pub row_swipe: Option<(String, f32)>,
     /// The row a search result opened (its key), lit until the time given.
     pub settings_found: Option<(String, f64)>,
     pub rebind: Option<crate::keys::Act>,
@@ -477,6 +505,17 @@ impl State {
             cover_scale: Pop { t: 1.0, v: 0.0 },
             island_pop: Pop::default(),
             island_last: None,
+            toast_hover: false,
+            toast_drag_y: Pop::default(),
+            toast_dragging: false,
+            new_year_open: false,
+            new_year_year: 0,
+            new_year_arrived: false,
+            new_year_born: 0.0,
+            new_year_pop: Pop::default(),
+            blizzard_at: -10.0,
+            santa_edit: TextEdit::default(),
+            santa_state: SantaState::Idle,
             sleep_until: None,
             sleep_end_of_track: false,
             // sleep timer starts inactive
@@ -490,6 +529,7 @@ impl State {
             page_dir: 0.0,
             settings_tab: crate::ui::settings::SetTab::default(),
             settings_find: TextEdit::default(),
+            row_swipe: None,
             settings_found: None,
             rebind: None,
             title_hover: None,
@@ -604,6 +644,7 @@ impl State {
         self.settings_find.focused = false;
         self.name_edit.focused = false;
         self.login.token.focused = false;
+        self.santa_edit.focused = false;
     }
 
     /// Looks up an additional Home wheel wave by its station/seed key.

@@ -74,7 +74,8 @@ impl State {
         } else {
             self.cover_scale.settle(cover_target, 0.34, 0.82, dt)
         };
-        let island_active = !self.toasts.is_empty() || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8);
+        let mobile = crate::ui::kit::is_mobile();
+        let island_active = self.toasts.iter().any(|t| !t.closing) || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8);
         let island_target = if island_active { 1.0 } else { 0.0 };
         let island_moved = if instant {
             let diff = (self.island_pop.t - island_target).abs() > 0.0005 || self.island_pop.v != 0.0;
@@ -83,9 +84,24 @@ impl State {
             }
             diff
         } else if island_active {
-            self.island_pop.settle(1.0, 0.44, 0.72, dt)
+            if mobile { self.island_pop.settle(1.0, 0.34, 0.74, dt) } else { self.island_pop.settle(1.0, 0.26, 0.88, dt) }
+        } else if mobile {
+            self.island_pop.settle(0.0, 0.22, 0.92, dt)
         } else {
-            self.island_pop.settle(0.0, 0.28, 0.90, dt)
+            self.island_pop.settle(0.0, 0.18, 0.96, dt)
+        };
+        let toast_drag_moved = settle_zero(&mut self.toast_drag_y, self.toast_dragging, 0.28, 0.84);
+        let ny_target = if self.new_year_open { 1.0 } else { 0.0 };
+        let ny_moved = if instant {
+            let diff = (self.new_year_pop.t - ny_target).abs() > 0.0005 || self.new_year_pop.v != 0.0;
+            if diff {
+                self.new_year_pop = Pop { t: ny_target, v: 0.0 };
+            }
+            diff
+        } else if self.new_year_open {
+            self.new_year_pop.settle(1.0, 0.38, 0.82, dt)
+        } else {
+            self.new_year_pop.settle(0.0, 0.24, 0.92, dt)
         };
         if !island_active && self.island_pop.t <= 0.002 && self.island_pop.v.abs() <= 0.002 && self.island_last.is_some() {
             self.island_last = None;
@@ -107,7 +123,9 @@ impl State {
             | mbar_swipe_moved
             | np_swipe_moved
             | cover_scale_moved
-            | island_moved;
+            | island_moved
+            | toast_drag_moved
+            | ny_moved;
         if !self.sheet_open && self.sheet_pop.t == 0.0 && self.sheet_pop.v == 0.0 && self.sheet.is_some() {
             self.sheet = None;
             self.sheet_drag = Pop::default();
@@ -174,6 +192,15 @@ impl State {
             || (self.island_pop.t - if !self.toasts.is_empty() || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8) { 1.0 } else { 0.0 }).abs()
                 > 0.0005
             || self.island_pop.v.abs() > 0.001
+            || (!self.toast_dragging && (self.toast_drag_y.t != 0.0 || self.toast_drag_y.v != 0.0))
+            || (self.new_year_pop.t - if self.new_year_open { 1.0 } else { 0.0 }).abs() > 0.0005
+            || self.new_year_pop.v.abs() > 0.001
+            || (self.new_year_open && !self.settings.reduce_motion)
+            || self.blizzard_active()
+            || self.toasts.iter().any(|t| {
+                let tgt = if t.closing { 0.0 } else { 1.0 };
+                (t.pop_t - tgt).abs() > 0.001 || t.pop_v.abs() > 0.002 || (self.now - t.shake_at < 0.52 && !self.settings.reduce_motion)
+            })
             || (self.wave_arc - self.wave_arc_to).abs() > 0.0005
             || self.wave_arc_vel.abs() > 0.002
     }

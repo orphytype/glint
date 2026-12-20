@@ -223,9 +223,9 @@ impl State {
             }
         });
         let text = self.tr(S::Disliked);
-        self.toast(text);
+        self.toast_with_action(text, super::ToastKind::Dislike, super::ToastAction::UndoDislike(Box::new(track.clone())));
         if self.current().is_some_and(|c| c.same_track(track)) {
-            self.skip_current();
+            self.next();
         } else {
             self.invalidate_next();
         }

@@ -1,6 +1,6 @@
 //! Desktop titlebar, mobile top bar, header context, and Now Playing close button.
 
-use rune::{Cursor, El, Shape, TextStyle, Transition, canvas, col, el, icon, row};
+use rune::{Cursor, El, Shape, TextStyle, Transition, canvas, el, icon, row};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 use std::f32::consts::FRAC_PI_2;
 
@@ -209,37 +209,8 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
         }
         r = r.child(ear_wrap);
     }
-    if logged_in && (!s.network.online || dock::update_pill(s).is_some()) {
-        r = r.child(el().grow(1.0));
-        if !s.network.online {
-            let mut pill = row()
-                .key("offline-pill")
-                .role("button")
-                .label(S::OfflineShort.get(s.lang))
-                .h(28.0)
-                .px(10.0)
-                .mr(8.0)
-                .gap(6.0)
-                .radius(14.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .no_window_drag()
-                .hov(th::chip_hover())
-                .glow_press(14.0)
-                .on_press(|s: &mut State| {
-                    s.go(Page::Library);
-                    s.load_library_tab(LibTab::Downloads);
-                });
-            if fx::glass_enabled() {
-                pill = pill.child(kit::glass(fx::Glass::Chip, 14.0));
-            } else {
-                pill = pill.fill(th::chip_fill(1.0)).border(1.0, th::chip_border(1.0));
-            }
-            r = r.child(pill.child(crate::ui::shapes::ill_unplugged_inline(15.0, th::rgb(0xff6b5e))).child(label(S::OfflineShort.get(s.lang).to_owned(), th::SMALL, th::text())));
-        }
-        if let Some(pill) = dock::update_pill(s) {
-            r = r.child(pill.mr(10.0));
-        }
+    if logged_in && let Some(pill) = dock::update_pill(s) {
+        r = r.child(el().grow(1.0)).child(pill.mr(10.0));
     }
     r
 }
@@ -277,7 +248,6 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
             },
             _ => None,
         };
-        let light = th::light();
         let top_btn_fill = th::chip_fill(1.0);
         let top_btn_hov = th::chip_hover();
         let top_btn = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon| {
@@ -342,59 +312,10 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
             r = r.child(label(title.to_owned(), title_style, th::text()).truncate().min_w(0.0));
         }
 
-        if !s.network.online && !is_home {
-            r = r.child(
-                row()
-                    .key("offline-pill")
-                    .role("button")
-                    .label(S::OfflineShort.get(lang))
-                    .h(32.0)
-                    .px(12.0)
-                    .gap(6.0)
-                    .radius(16.0)
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .fill(top_btn_fill)
-                    .hov(top_btn_hov)
-                    .border(1.0, th::rgba(0xff6b5e, if light { 0.45 } else { 0.42 }))
-                    .glow_press(16.0)
-                    .on_press(|s: &mut State| {
-                        s.go(Page::Library);
-                        s.load_library_tab(LibTab::Downloads);
-                    })
-                    .child(crate::ui::shapes::ill_unplugged_inline(15.0, th::rgb(0xff6b5e)))
-                    .child(label(S::OfflineShort.get(lang).to_owned(), th::SMALL, th::text())),
-            );
-        }
         if is_home {
             let avail = (s.win_w.get() - pad_l - pad_r - 38.0 - 38.0 - 20.0).max(96.0);
-            let center = row().key("mtop-home-center").clip_rounded(0.0).center().children(pages::mobile_source_pill(s, avail));
-            let mut stack = col().grow(1.0).min_w(0.0).h_full().items_center().justify_start().pt(9.0).gap(1.0).child(center);
-            if !s.network.online {
-                stack = stack.child(
-                    row()
-                        .key("offline-pill")
-                        .role("button")
-                        .label(S::OfflineShort.get(lang))
-                        .h(20.0)
-                        .px(8.0)
-                        .gap(4.0)
-                        .radius(10.0)
-                        .center()
-                        .cursor(Cursor::Pointer)
-                        .fill(top_btn_fill)
-                        .hov(top_btn_hov)
-                        .border(1.0, th::rgba(0xff6b5e, if light { 0.45 } else { 0.42 }))
-                        .glow_press(10.0)
-                        .on_press(|s: &mut State| {
-                            s.go(Page::Library);
-                            s.load_library_tab(LibTab::Downloads);
-                        })
-                        .child(crate::ui::shapes::ill_unplugged_inline(12.0, th::rgb(0xff6b5e)))
-                        .child(label(S::OfflineShort.get(lang).to_owned(), th::SMALL, th::text())),
-                );
-            }
-            r = r.child(stack);
+            let center = row().key("mtop-home-center").grow(1.0).min_w(0.0).h_full().center().clip_rounded(0.0).children(pages::mobile_source_pill(s, avail));
+            r = r.child(center);
         } else if is_liked && s.library.search_open {
             let p = s.pal();
             let input = rune::text_input(&s.library.filter, th::BODY)
@@ -457,8 +378,8 @@ pub(super) fn np_close(s: &State, lead: f32, t: f32, interactive: bool) -> El {
     let mut btn = row()
         .key("np-close")
         .role("button")
-        .label(S::TrayHide.get(s.lang))
-        .help(S::TrayHide.get(s.lang))
+        .label(S::CollapsePlayer.get(s.lang))
+        .help(S::CollapsePlayer.get(s.lang))
         .absolute(16.0 + lead, y)
         .w(NP_CLOSE_S)
         .h(NP_CLOSE_S)

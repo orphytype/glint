@@ -73,7 +73,7 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.38, 0.98) } else { (0.30, 1.0) };
+        let (response, zeta) = if open { (0.30, 0.90) } else { (0.26, 0.96) };
         self.spring(target, response, zeta, dt)
     }
 

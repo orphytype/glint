@@ -59,7 +59,7 @@ impl PlayingFrom {
             return S::HistoryShort.get(lang).to_owned();
         }
         if self.kind == S::Single {
-            return if name.is_empty() { S::Single.get(lang).to_owned() } else { format!("{} · {name}", S::Single.get(lang)) };
+            return if name.is_empty() { S::Single.get(lang).to_owned() } else { name.to_owned() };
         }
         if !name.is_empty() {
             return name.to_owned();
@@ -67,8 +67,6 @@ impl PlayingFrom {
         self.kind.get(lang).to_owned()
     }
 
-    /// Context-aware variant for pills near the playing track: when playing a single whose name
-    /// matches the track title, shows just "Single" instead of repeating the track title twice.
     pub fn line_for_track(&self, lang: Lang, track: Option<&Track>) -> String {
         if !self.wave && self.kind == S::Single {
             let name = match &self.name {
@@ -82,6 +80,53 @@ impl PlayingFrom {
             }
         }
         self.line(lang)
+    }
+
+    pub fn title_only(&self, lang: Lang, track: Option<&Track>) -> Option<String> {
+        let kind_lbl = self.kind.get(lang).trim();
+        let name = match &self.name {
+            FromName::Text(t) => t.trim(),
+            FromName::Word(w) => w.get(lang).trim(),
+        };
+        if self.wave {
+            if self.kind == S::WaveTitle {
+                let title = S::WaveTitle.get(lang);
+                if name.is_empty() || name.eq_ignore_ascii_case(title) || name == S::WaveOnYour.get(lang) {
+                    return None;
+                }
+                return Some(name.to_owned());
+            }
+            if self.kind == S::WaveByCollection {
+                let col = S::Collection.get(lang);
+                return (!col.eq_ignore_ascii_case(kind_lbl)).then(|| col.to_owned());
+            }
+            if !name.is_empty() && !name.eq_ignore_ascii_case(kind_lbl) {
+                return Some(name.to_owned());
+            }
+            return None;
+        }
+        if self.kind == S::Liked {
+            return None;
+        }
+        if matches!(self.name, FromName::Word(S::ListeningHistory)) {
+            let hist = S::HistoryShort.get(lang);
+            return (!hist.eq_ignore_ascii_case(kind_lbl)).then(|| hist.to_owned());
+        }
+        if self.kind == S::Single {
+            if name.is_empty() || name.eq_ignore_ascii_case(kind_lbl) {
+                return None;
+            }
+            if let Some(t) = track
+                && (name.eq_ignore_ascii_case(t.title.trim()) || name.eq_ignore_ascii_case(t.full_title().trim()))
+            {
+                return None;
+            }
+            return Some(name.to_owned());
+        }
+        if !name.is_empty() && !name.eq_ignore_ascii_case(kind_lbl) {
+            return Some(name.to_owned());
+        }
+        None
     }
 }
 
@@ -208,13 +253,41 @@ pub struct LyricsUi {
     pub user_scroll_at: Option<f64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ToastKind {
+    #[default]
+    Info,
+    Success,
+    Error,
+    Dislike,
+}
+
+#[derive(Clone, Debug)]
+pub enum ToastAction {
+    UndoDislike(Box<Track>),
+}
+
+impl ToastAction {
+    pub fn label(&self) -> S {
+        match self {
+            ToastAction::UndoDislike(_) => S::Undo,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Toast {
     pub id: u64,
     pub text: String,
+    pub kind: ToastKind,
+    pub action: Option<ToastAction>,
     pub born: f64,
-    /// Something went wrong (the island shows it in red).
+    pub duration: f64,
     pub error: bool,
+    pub shake_at: f64,
+    pub closing: bool,
+    pub pop_t: f32,
+    pub pop_v: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -275,6 +348,8 @@ pub enum Popover {
     Liked { anchor: String },
     /// Equalizer presets, from Settings.
     EqPreset { anchor: String },
+    /// Desktop audio output device picker, from Settings.
+    OutputDevice { anchor: String },
     /// Track sort order for the open page.
     TrackSort { anchor: String },
     /// Track sort order for Liked tracks in Library.
@@ -306,6 +381,7 @@ impl Popover {
             | Popover::Pinned { anchor, .. }
             | Popover::Liked { anchor }
             | Popover::EqPreset { anchor }
+            | Popover::OutputDevice { anchor }
             | Popover::TrackSort { anchor }
             | Popover::LibSort { anchor }
             | Popover::DiscSort { anchor }
