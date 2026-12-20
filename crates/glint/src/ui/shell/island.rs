@@ -140,7 +140,7 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
         Content::Downloads(a) => {
             let (text, tint, frac) = downloads_copy(a, lang);
             let badge = if let Some(f) = frac {
-                kit::progress_ring("notif-m-ring", 16.0, f, true)
+                el().w(16.0).h(16.0).child(kit::progress_ring("notif-m-ring", 16.0, f, true))
             } else {
                 icon(if a.failed > 0 && a.done == 0 { &icons::ALERT } else { &icons::CHECK }, 14.0).color(tint)
             };
@@ -224,7 +224,7 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
         if alpha > 0.002 {
             let (text, tint, frac) = downloads_copy(a, lang);
             let badge = if let Some(f) = frac {
-                kit::progress_ring("notif-d-ring", 20.0, f, true)
+                row().w(26.0).h(26.0).center().child(el().w(20.0).h(20.0).child(kit::progress_ring("notif-d-ring", 20.0, f, true)))
             } else {
                 row()
                     .w(26.0)
