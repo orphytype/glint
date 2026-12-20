@@ -175,6 +175,7 @@ strings! {
     Lyrics => "Lyrics", "Текст";
     Back => "Back", "Назад";
     Close => "Close", "Закрыть";
+    Share => "Share", "Поделиться";
     Cancel => "Cancel", "Отмена";
     Save => "Save", "Сохранить";
     Create => "Create", "Создать";
@@ -243,9 +244,9 @@ strings! {
     DownloadQuality => "Download quality", "Качество скачивания";
     DeleteDownload => "Delete download", "Удалить скачанное";
     DeleteDownloadConfirm => "Delete downloaded track?", "Удалить скачанный трек?";
-    DeleteDownloadNote => "The downloaded file will be removed from this computer.", "Скачанный файл удалится с этого компьютера.";
+    DeleteDownloadNote => "The downloaded file will be removed from this device.", "Скачанный файл удалится с этого устройства.";
     DeleteDownloadsConfirm => "Delete downloaded tracks?", "Удалить скачанные треки?";
-    DeleteDownloadsNote => "The downloaded files will be removed from this computer.", "Скачанные файлы удалятся с этого компьютера.";
+    DeleteDownloadsNote => "The downloaded files will be removed from this device.", "Скачанные файлы удалятся с этого устройства.";
     DownloadDeleted => "Download removed", "Скачанное удалено";
     DownloadDeleteFailed => "Couldn't delete the file. Try again.", "Не удалось удалить файл. Попробуйте ещё раз.";
     DownloadInProgress => "Downloading", "Скачивается";

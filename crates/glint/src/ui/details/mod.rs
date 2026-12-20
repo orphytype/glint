@@ -158,7 +158,6 @@ fn head_of(s: &State, what: &Sheet) -> Head {
 
 /// Compact header strip shared by desktop and mobile details sheets: cover, title (+ explicit
 /// badge), artists, and quick actions.
-#[allow(clippy::too_many_arguments)]
 fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> El {
     let lang = s.lang;
     let cover_side = if mobile { 54.0 } else { 60.0 };
@@ -208,7 +207,7 @@ fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> 
     };
     let pic = pull_handle(pic, ch, Some(tap));
 
-    let btn_count = usize::from(head.link.is_some()) + usize::from(!mobile);
+    let btn_count = usize::from(head.link.is_some()) * 2 + usize::from(!mobile);
     let btns_w = if btn_count > 0 { btn_count as f32 * ROUND + (btn_count.saturating_sub(1) as f32) * 8.0 + 10.0 } else { 0.0 };
     let text_w = (inner_w - cover_side - 14.0 - btns_w).max(120.0);
 
@@ -231,9 +230,15 @@ fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> 
 
     let mut actions = row().gap(8.0).items_center();
     if let Some(link) = head.link.clone() {
-        actions = actions.child(round_btn("sheet-link", &icons::EXTERNAL, S::OpenInYandexMusic.get(lang)).on_press(move |_s: &mut State, tx: &mut Tx| {
-            let _ = tx.open_url(&link);
-        }));
+        let share_url = link.clone();
+        let share_title = head.title.clone();
+        actions = actions
+            .child(round_btn("sheet-share", &icons::SHARE, S::Share.get(lang)).on_press(move |_s: &mut State, tx: &mut Tx| {
+                State::share_link(tx, share_title.clone(), share_url.clone(), "sheet-share");
+            }))
+            .child(round_btn("sheet-link", &icons::EXTERNAL, S::OpenInYandexMusic.get(lang)).on_press(move |_s: &mut State, tx: &mut Tx| {
+                let _ = tx.open_url(&link);
+            }));
     }
     if !mobile {
         actions = actions.child(round_btn("sheet-close", &icons::CLOSE, S::Close.get(lang)).on_press(|s: &mut State| s.sheet_open = false));
@@ -298,13 +303,13 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let scroll_h = (ch - handle_h).max(140.0);
     let scroll = col().key(scroll_key).w_full().h(scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().w_full().px(pad_x).child(stack));
 
-    let sheet_r = if mobile { crate::ui::ds::sheet_r() } else { RADIUS };
+    let sheet_r = if mobile { crate::ui::design::sheet_r() } else { RADIUS };
     let base = if mobile {
         el().key("sheet-panel").role("dialog").label(head.kind.get(lang)).pin(Some(0.0), None, Some(0.0), Some(0.0)).h(ch)
     } else {
         el().key("sheet-panel").role("dialog").label(head.kind.get(lang)).absolute(((w - cw) * 0.5).round(), (h - ch).max(kit::TITLE_H).round()).w(cw).h(ch)
     };
-    let mut card = crate::ui::ds::sheet_surface_corners(base, [sheet_r, sheet_r, 0.0, 0.0], 1.0)
+    let mut card = crate::ui::design::sheet_surface_corners(base, [sheet_r, sheet_r, 0.0, 0.0], 1.0)
         .shadow(0.0, 30.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * ease))
         .offset(0.0, (1.0 - ease) * (ch + 32.0) + drag)
         .transition(Transition::none())

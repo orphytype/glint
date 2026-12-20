@@ -6,6 +6,25 @@ use ym_api::Track;
 use super::{Lightbox, LightboxItem, Load, NpTab, Pop, Popover, Sheet, State, TrackMenu};
 
 impl State {
+    /// Opens the system share sheet for `url` anchored at `anchor`, falling back to clipboard copy
+    /// + toast on platforms without a native share manager (e.g. Windows/Linux).
+    pub fn share_link(tx: &mut rune::Tx, title: impl Into<String>, url: impl Into<String>, anchor: impl Into<PopupAnchor>) {
+        let title = title.into();
+        let url = url.into();
+        let fallback = url.clone();
+        let mut payload = rune::Share::new().url(url);
+        if !title.is_empty() {
+            payload = payload.title(title);
+        }
+        tx.share(payload, anchor, move |s: &mut State, res, tx: &mut rune::Tx| {
+            if matches!(res, Err(rune::ShareError::Unsupported(_) | rune::ShareError::Failed(_))) {
+                tx.copy(fallback);
+                let text = s.tr(crate::i18n::S::LinkCopied);
+                s.toast(text);
+            }
+        });
+    }
+
     /// Closes the dock volume popover and resets its hover grace state.
     pub fn close_volume(&mut self) {
         self.vol_open = false;
@@ -39,9 +58,9 @@ impl State {
                 pop.settle(0.0, response, zeta, dt)
             }
         };
-        let sheet_drag_moved = settle_zero(&mut self.sheet_drag, self.sheet_dragging, 0.42, 0.86);
-        let lightbox_dy_moved = settle_zero(&mut self.lightbox_drag_y, self.lightbox_dragging, 0.34, 0.84);
-        let lightbox_dx_moved = settle_zero(&mut self.lightbox_drag_x, self.lightbox_dragging, 0.30, 0.86);
+        let sheet_drag_moved = if self.sheet_open { settle_zero(&mut self.sheet_drag, self.sheet_dragging, 0.42, 0.88) } else { false };
+        let lightbox_dy_moved = if self.lightbox_open { settle_zero(&mut self.lightbox_drag_y, self.lightbox_dragging, 0.34, 0.88) } else { false };
+        let lightbox_dx_moved = if self.lightbox_open { settle_zero(&mut self.lightbox_drag_x, self.lightbox_dragging, 0.30, 0.88) } else { false };
         let home_swipe_moved = settle_zero(&mut self.home_swipe, self.home_swiping, 0.34, 0.74);
         let mbar_swipe_moved = settle_zero(&mut self.mbar_swipe, self.mbar_swiping, 0.34, 0.74);
         let np_swipe_moved = settle_zero(&mut self.np_swipe, self.np_swiping, 0.34, 0.74);
@@ -91,6 +110,7 @@ impl State {
             | island_moved;
         if !self.sheet_open && self.sheet_pop.t == 0.0 && self.sheet_pop.v == 0.0 && self.sheet.is_some() {
             self.sheet = None;
+            self.sheet_drag = Pop::default();
             changed = true;
         }
         if !self.lightbox_open && self.lightbox_pop.t == 0.0 && self.lightbox_pop.v == 0.0 && self.lightbox.is_some() {
@@ -139,11 +159,13 @@ impl State {
             || self.pop.moving(self.popover_open)
             || self.sheet_pop.moving(self.sheet_open)
             || self.lightbox_pop.moving(self.lightbox_open)
-            || (!self.lightbox_dragging && (self.lightbox_drag_y.t != 0.0 || self.lightbox_drag_y.v != 0.0 || self.lightbox_drag_x.t != 0.0 || self.lightbox_drag_x.v != 0.0))
+            || (self.lightbox_open
+                && !self.lightbox_dragging
+                && (self.lightbox_drag_y.t != 0.0 || self.lightbox_drag_y.v != 0.0 || self.lightbox_drag_x.t != 0.0 || self.lightbox_drag_x.v != 0.0))
             || self.settings_pop.moving(self.settings_open)
             || self.bar_pop.moving(bar_target)
             || self.page_pop.moving(true)
-            || (!self.sheet_dragging && (self.sheet_drag.t != 0.0 || self.sheet_drag.v != 0.0))
+            || (self.sheet_open && !self.sheet_dragging && (self.sheet_drag.t != 0.0 || self.sheet_drag.v != 0.0))
             || (!self.home_swiping && (self.home_swipe.t != 0.0 || self.home_swipe.v != 0.0))
             || (!self.mbar_swiping && (self.mbar_swipe.t != 0.0 || self.mbar_swipe.v != 0.0))
             || (!self.np_swiping && (self.np_swipe.t != 0.0 || self.np_swipe.v != 0.0))
@@ -152,7 +174,6 @@ impl State {
             || (self.island_pop.t - if !self.toasts.is_empty() || self.download_activity.is_some_and(|a| a.active > 0 || self.now - a.changed_at <= 3.8) { 1.0 } else { 0.0 }).abs()
                 > 0.0005
             || self.island_pop.v.abs() > 0.001
-            || !self.ripples.is_empty()
             || (self.wave_arc - self.wave_arc_to).abs() > 0.0005
             || self.wave_arc_vel.abs() > 0.002
     }
@@ -273,7 +294,7 @@ impl State {
             self.popover_open = false;
             return;
         }
-        if !self.popover_open {
+        if self.popover.is_none() {
             self.pop = Pop::default();
         }
         self.popover = Some(p);

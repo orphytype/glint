@@ -6,10 +6,10 @@ use super::{EDGE, Entry, PAD, RADIUS, bottom_sheet, divider, flow_menu, height, 
 use crate::app::{DownloadState, Page, Popover, Sheet, State, Station, TrackMenu};
 use crate::i18n::S;
 use crate::theme as th;
+use crate::ui::np::icons as np_icons;
 use crate::ui::{
     icons,
     kit::{self, GlowPress as _, Hover as _, MENU_ROW, frost, label, menu_row},
-    np_icons,
 };
 
 /// Yandex Music URL for a track.
@@ -194,11 +194,11 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
         }
     }
     let link = track_link(t);
-    out.push(Entry::Row(row_of("tm-share", &icons::COPY, S::CopyLink.get(lang)).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+    let share_title = format!("{} — {}", t.artists_line(), t.full_title());
+    let share_anchor = m.anchor.clone();
+    out.push(Entry::Row(row_of("tm-share", &icons::SHARE, S::Share.get(lang)).on_press(move |s: &mut State, tx: &mut rune::Tx| {
         s.close_track_menu();
-        tx.copy(link.clone());
-        let text = s.tr(S::LinkCopied);
-        s.toast(text);
+        State::share_link(tx, share_title.clone(), link.clone(), share_anchor.clone());
     })));
     let tr = t.clone();
     out.push(Entry::Row(row_of("tm-details", &icons::INFO, S::AboutTrack.get(lang)).on_press(move |s: &mut State| s.open_sheet(Sheet::Track(Box::new(tr.clone()))))));
