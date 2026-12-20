@@ -487,8 +487,9 @@ pub(super) fn overview(s: &State, w: f32) -> El {
                     .w(ar_card)
                     .gap(8.0)
                     .items_center()
-                    .child(el().w(ar_card).h(ar_card).radius(ar_card * 0.5).fill(kit::bone_fill()))
-                    .child(el().w(ar_card * 0.55).h(10.0).radius(5.0).fill(kit::bone_fill())),
+                    .transition(kit::skeleton_transition())
+                    .child(kit::bone_box(ar_card, ar_card, ar_card * 0.5))
+                    .child(kit::bone_box(ar_card * 0.55, 10.0, 5.0)),
             );
         }
         body =
@@ -571,14 +572,17 @@ pub(super) fn overview(s: &State, w: f32) -> El {
             .collect();
         compact_track_grid(s, &dl_preview, ListSrc::Downloads, "ov-dl", cw)
     } else {
-        let empty_title = if dl_active > 0 {
-            if lang == Lang::Ru { format!("Скачивается: {dl_active}") } else { format!("Downloading: {dl_active}") }
+        let (empty_title, empty_sub) = if dl_active > 0 {
+            if lang == Lang::Ru {
+                (format!("Скачивается: {dl_active}"), "Нажмите, чтобы посмотреть прогресс")
+            } else {
+                (format!("Downloading: {dl_active}"), "Tap to view progress")
+            }
         } else if lang == Lang::Ru {
-            "Нет скачанных треков".to_owned()
+            ("Нет скачанных треков".to_owned(), "Скачивайте треки и альбомы, чтобы слушать без интернета")
         } else {
-            "No downloaded tracks".to_owned()
+            ("No downloaded tracks".to_owned(), "Download tracks and albums to listen offline")
         };
-        let empty_sub = if lang == Lang::Ru { "Откройте загрузки, чтобы слушать офлайн" } else { "Open downloads for offline listening" };
         let card_r = ds::row_r();
         ds::block_surface(
             row()
@@ -607,7 +611,7 @@ pub(super) fn overview(s: &State, w: f32) -> El {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(label(empty_title, ds::row_title(), th::text()).truncate())
-                .child(label(empty_sub.to_owned(), ds::row_sub(), th::text2()).truncate()),
+                .child(label(empty_sub.to_owned(), ds::row_sub(), th::text2()).wrap().align(Align::Start)),
         )
         .child(icon(&icons::CHEVRON_RIGHT, 17.0).color(th::text3()))
     };

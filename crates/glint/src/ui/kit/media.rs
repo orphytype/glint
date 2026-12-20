@@ -33,9 +33,34 @@ fn cover_px(s: &State, template: Option<&str>, px: u32, pt: f32, radius: f32) ->
     }
 }
 
-/// Cover art loaded at 200x200 for cards, grids, and detail page headers.
+fn wants_lg_cover(pt: f32) -> bool {
+    pt > if super::is_mobile() { 72.0 } else { 100.0 }
+}
+
 pub fn cover(s: &State, template: Option<&str>, pt: f32, radius: f32) -> El {
-    cover_px(s, template, crate::art::COVER_CARD, pt, radius)
+    if !wants_lg_cover(pt) {
+        return cover_px(s, template, crate::art::COVER_CARD, pt, radius);
+    }
+    let base = el().w(pt).h(pt).radius(radius).continuous_corners().transition(Transition::none());
+    let edge = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, cover_border());
+    let Some(key_lg) = State::cover_key_px(template, crate::art::COVER_LG) else {
+        return base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge);
+    };
+    let lg_ready = s.art.ready(&key_lg);
+    if !lg_ready {
+        let _ = s.art.pixels(&key_lg);
+        s.art.watch(&key_lg);
+    }
+    let pic = if lg_ready {
+        picture(s, &key_lg, "img-lg", [radius; 4])
+    } else if let Some(card) = State::cover_key(template)
+        && s.art.ready(&card)
+    {
+        picture(s, &card, "img", [radius; 4])
+    } else {
+        picture(s, &key_lg, "img-lg", [radius; 4])
+    };
+    cover_base(base, cfg!(target_os = "android") && lg_ready).child(pic).child(edge)
 }
 
 /// Rectangular 600x600 hero cover cropped cleanly with `SurfaceFit::Fill` (for mobile artist headers).
@@ -105,7 +130,7 @@ pub fn picture_url(s: &State, url: &str, radius: f32) -> El {
 pub fn playing_cover(s: &State, t: &Track, pt: f32, radius: f32, track_key: &str) -> El {
     let base = el().w(pt).h(pt).radius(radius).continuous_corners().transition(Transition::none());
     let edge = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, cover_border());
-    let px = if pt <= 64.0 { crate::art::COVER_SM } else { crate::art::COVER_CARD };
+    let px = if wants_lg_cover(pt) { crate::art::COVER_LG } else { crate::art::COVER_SM };
     let Some(key) = State::cover_key_px(t.cover_template(), px) else {
         return base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge);
     };
@@ -115,9 +140,19 @@ pub fn playing_cover(s: &State, t: &Track, pt: f32, radius: f32, track_key: &str
         picture(s, &key, "play", [radius; 4])
     } else {
         let _ = s.art.pixels(&key);
-        match s.palette_key.as_deref().filter(|h| s.art.ready(h)) {
-            Some(hold) => picture(s, hold, "play-hold", [radius; 4]),
-            None => picture(s, &key, "play", [radius; 4]),
+        if px == crate::art::COVER_LG {
+            s.art.watch(&key);
+        }
+        if px == crate::art::COVER_LG
+            && let Some(card) = State::cover_key(t.cover_template())
+            && s.art.ready(&card)
+        {
+            picture(s, &card, "play-card", [radius; 4])
+        } else {
+            match s.palette_key.as_deref().filter(|h| s.art.ready(h)) {
+                Some(hold) => picture(s, hold, "play-hold", [radius; 4]),
+                None => picture(s, &key, "play", [radius; 4]),
+            }
         }
     };
     base.child(pic).child(edge).child(el().key(track_key.to_owned()).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::COVER_MARK))
@@ -137,8 +172,7 @@ pub fn playing_cover_lg(s: &State, t: &Track, w: f32, h: f32, corners: [f32; 4],
         return base.child(under).center().child(icon(&icons::NOTE, w.min(h) * 0.42).color(th::text3())).children(edge);
     };
     let lg_ready = s.art.ready(&key_lg);
-    if !lg_ready && s.np_open && settled {
-        // Schedule the 600px decode only after Now Playing settles so opening never hitches.
+    if !lg_ready && (s.np_open || s.np_dragging || settled) {
         let _ = s.art.pixels(&key_lg);
         s.art.watch(&key_lg);
     }

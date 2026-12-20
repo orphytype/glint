@@ -9,7 +9,7 @@ use super::under;
 use crate::app::State;
 
 const MARQUEE_GAP: f32 = 48.0;
-const MARQUEE_SPEED: f32 = 58.0;
+const MARQUEE_SPEED: f32 = 44.0;
 
 static ROOM: LazyLock<Mutex<HashMap<String, f32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -39,8 +39,8 @@ pub fn marquee(key: impl Into<String>, width: f32, line_w: f32, moving: bool, re
     const LEAD: f32 = 14.0;
     let travel = line_w + MARQUEE_GAP;
     let strip_w = LEAD + 2.0 * line_w + MARQUEE_GAP;
-    let period = f64::from(travel / MARQUEE_SPEED * 1.25 + 1.1);
-    let spec = rune::LoopSpec::slide(period, [0.0, 0.0], [-travel / strip_w, 0.0]).easing(rune::Easing::cubic(0.36, 0.0, 0.2, 1.0));
+    let period = f64::from(travel / MARQUEE_SPEED);
+    let spec = rune::LoopSpec::slide(period, [0.0, 0.0], [-travel / strip_w, 0.0]).easing(rune::Easing::LINEAR);
     let copy = |i: u8| row().key(format!("{key}-c{i}")).w(line_w).min_w(line_w).items_center().transition(Transition::none()).instant_changes().child(build());
     let strip = row()
         .key(format!("{key}-strip"))

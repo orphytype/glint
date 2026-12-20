@@ -27,7 +27,7 @@ pub(super) fn head_picture(s: &State, side: f32) -> El {
     let d = &s.detail;
     let radius = if d.is_artist { side * 0.5 } else { HEAD_COVER_R };
     if d.page.is_none() || (d.state.is_loading() && d.cover.is_none()) {
-        return el().key("detail-cover-bone").w(side).h(side).radius(radius).fill(kit::bone_fill());
+        return kit::bone_box(side, side, radius).key("detail-cover-bone").transition(kit::skeleton_transition());
     }
     if d.cover.is_none() {
         return kit::cover(s, None, side, radius);
@@ -104,8 +104,9 @@ fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
     // `head_picture` loads `COVER_CARD` (200px) for 140-160 pt headers; read that key first so
     // the backdrop reliably appears on every album, playlist, and artist page without waiting on
     // an unrequested `COVER_MD` copy.
-    let card_pic = State::cover_key_px(Some(tpl), crate::art::COVER_CARD)?;
-    let px = s.art.soft(&card_pic)?;
+    let px = State::cover_key_px(Some(tpl), crate::art::COVER_LG)
+        .and_then(|k| s.art.soft(&k))
+        .or_else(|| State::cover_key_px(Some(tpl), crate::art::COVER_CARD).and_then(|k| s.art.soft(&k)))?;
     let page_w = (w - kit::rail_w()).max(0.0);
     let left = ((page_w - page_w.min(PAGE_MAX)) * 0.5).max(0.0);
     let h = kit::top_room() + 28.0 + side + 180.0;

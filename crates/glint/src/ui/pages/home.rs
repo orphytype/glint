@@ -17,11 +17,11 @@ pub(super) fn home(s: &State, w: f32, h: f32) -> El {
     crate::app::clear_page_key();
     let rail = kit::rail_w();
     let page_w = (w - rail).max(280.0);
-    let mut top = el().key("home-top").w(page_w).h(h).transition(Transition::none()).child(garden(s, page_w, h));
+    let mut top = el().key("home-top").w(page_w).h(h).transition(Transition::none()).instant_changes().child(garden(s, page_w, h));
     if s.bugs_alive() && s.swarm.seed == s.home_seed && !s.np_open {
         top = top.child(bug_layer(s));
     }
-    row().key("home").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).child(top)
+    row().key("home").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).instant_changes().child(top)
 }
 
 /// Dedicated Explore page: New Releases -> Chart -> Personal -> My Waves -> Editorial picks.

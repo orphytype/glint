@@ -372,7 +372,11 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
             format!("{}: {}", S::DownloadInProgress.get(lang), active_ids.len())
         }
     } else if total_done == 0 {
-        S::Nothing.get(lang).to_owned()
+        if lang == Lang::Ru {
+            "Треки, сохранённые для прослушивания офлайн".to_owned()
+        } else {
+            "Tracks saved for offline listening".to_owned()
+        }
     } else if total_secs >= 60 {
         format!("{} · {}", lang.tracks(total_done), format_listen_hours(total_secs, lang))
     } else {

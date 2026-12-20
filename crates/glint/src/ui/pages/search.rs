@@ -300,7 +300,7 @@ fn search_skeleton(_w: f32) -> El {
     let mobile = kit::is_mobile();
     let tracks = kit::bleed(kit::track_bones("sr-bone-tracks", if mobile { 6 } else { 4 }, true));
     if mobile {
-        let top = row().key("sr-bone-card").w_full().py(6.0).gap(14.0).items_center().child(el().w(68.0).h(68.0).radius(14.0).fill(kit::bone_fill())).child(
+        let top = row().key("sr-bone-card").w_full().py(6.0).gap(14.0).items_center().child(kit::bone_box(68.0, 68.0, 14.0)).child(
             col().grow(1.0).gap(7.0).child(kit::text_bone("sr-bone-s", 12.0, 9.0, 74.0)).child(kit::text_bone("sr-bone-h", 20.0, 15.0, 180.0)).child(kit::text_bone(
                 "sr-bone-a",
                 14.0,
@@ -310,21 +310,15 @@ fn search_skeleton(_w: f32) -> El {
         );
         return el().key("sr-loading").w_full().child(col().w_full().gap(18.0).child(top).child(tracks));
     }
-    let card = row()
-        .key("sr-bone-card")
-        .w_full()
-        .padding(BEST_PAD)
-        .gap(20.0)
-        .items_center()
-        .radius(BEST_R)
-        .fill(th::veil(0.04))
-        .child(el().w(BEST_COVER).h(BEST_COVER).radius(14.0).fill(kit::bone_fill()))
-        .child(col().gap(10.0).child(kit::text_bone("sr-bone-s", 14.0, 10.0, 80.0)).child(kit::text_bone("sr-bone-h", 24.0, 18.0, 240.0)).child(kit::text_bone(
-            "sr-bone-a",
-            14.0,
-            10.0,
-            140.0,
-        )));
+    let card =
+        row().key("sr-bone-card").w_full().padding(BEST_PAD).gap(20.0).items_center().radius(BEST_R).fill(th::veil(0.04)).child(kit::bone_box(BEST_COVER, BEST_COVER, 14.0)).child(
+            col().gap(10.0).child(kit::text_bone("sr-bone-s", 14.0, 10.0, 80.0)).child(kit::text_bone("sr-bone-h", 24.0, 18.0, 240.0)).child(kit::text_bone(
+                "sr-bone-a",
+                14.0,
+                10.0,
+                140.0,
+            )),
+        );
     el().key("sr-loading").w_full().child(col().w_full().gap(28.0).child(card).child(tracks))
 }
 

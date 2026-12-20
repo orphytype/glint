@@ -239,17 +239,33 @@ pub fn button_width(name: &str, glyph: bool) -> f32 {
 }
 
 pub fn bone_fill() -> Color {
-    veil(0.05)
+    veil(0.055)
+}
+
+pub fn skeleton_transition() -> Transition {
+    Transition::opacity().springs(rune::SpringPair::new(rune::Spring::new(0.18, 0.0), rune::Spring::new(0.22, 0.0)))
+}
+
+pub fn bone_surface(e: El) -> El {
+    e.continuous_corners().linear_gradient(2.25, [(0.0, veil(0.042)), (0.5, veil(0.072)), (1.0, veil(0.036))])
+}
+
+pub fn bone_box(w: f32, h: f32, r: f32) -> El {
+    bone_surface(el().w(w).h(h).radius(r))
+}
+
+pub fn bone_hero_fade(w: f32, h: f32) -> El {
+    el().absolute(0.0, 0.0).w(w).h(h).linear_gradient(std::f32::consts::PI, [(0.0, veil(0.060)), (0.36, veil(0.044)), (0.68, veil(0.018)), (0.88, veil(0.004)), (1.0, veil(0.0))])
 }
 
 pub fn text_bone(key: impl Into<String>, line: f32, ink: f32, w: f32) -> El {
     let key: String = key.into();
-    row().key(key).w_full().max_w(w).h(line).items_center().child(el().grow(1.0).h(ink).radius(ink * 0.5).fill(bone_fill()))
+    row().key(key).w_full().max_w(w).h(line).items_center().transition(skeleton_transition()).child(bone_surface(el().grow(1.0).h(ink).radius(ink * 0.5)))
 }
 
 pub fn button_bone(key: impl Into<String>, w: f32) -> El {
     let key: String = key.into();
-    el().key(key).w(w).h(BTN_H).radius(ctl_radius(BTN_H)).fill(bone_fill())
+    bone_box(w, BTN_H, ctl_radius(BTN_H)).key(key).transition(skeleton_transition())
 }
 
 fn modal_pill(key: impl Into<String>, name: &str, bg: Color, hov: Color, press: Color, ink: Color, ic: Option<&'static Icon>) -> El {

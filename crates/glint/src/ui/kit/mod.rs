@@ -19,9 +19,10 @@ use crate::i18n::S;
 use crate::theme::{self as th, Pal};
 
 pub use controls::{
-    BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_fill, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small, btn_small_disabled, button_bone,
-    button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn, np_play_btn_quiet, quiet_btn, quiet_off,
-    quiet_toggle, search_clear, search_field, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
+    BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_box, bone_fill, bone_hero_fade, bone_surface, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small,
+    btn_small_disabled, button_bone, button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn,
+    np_play_btn_quiet, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body,
+    tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
 };
 pub use marquee::{clear_cache as clear_marquee_cache, marquee, marquee_hover, marquee_on};
 pub use media::{
@@ -149,6 +150,10 @@ pub fn page_pad() -> f32 {
 
 pub fn top_room() -> f32 {
     if is_mobile() { safe_top() + MOBILE_TOP_H + 2.0 } else { TITLE_H + 16.0 }
+}
+
+pub fn bar_on() -> bool {
+    BAR_ON.load(Ordering::Relaxed)
 }
 
 pub fn set_bar_on(on: bool) {
@@ -340,6 +345,17 @@ pub fn frost(radius: f32, skin: f32) -> [El; 2] {
     };
     let rim_layer = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, th::menu_border(skin)).transition(Transition::none());
     [blur_layer, rim_layer]
+}
+
+pub fn snow_overlay(s: &State, festive: f32, strength: f32) -> El {
+    el().key("winter-snow")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .effect(fx::SNOW)
+        .fx_data([festive, strength, s.settings.snow_style.shader_value(), s.settings.snow_density.shader_value()])
+        .transition(Transition::none())
+        .motion(rune::Spring::NONE)
 }
 
 pub fn veil_bottom(h: f32) -> El {

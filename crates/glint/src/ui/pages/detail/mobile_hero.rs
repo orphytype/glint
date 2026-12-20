@@ -16,15 +16,8 @@ use crate::ui::pages::shared::{column, facts_line};
 fn mobile_hero_circle_bones(count: usize) -> El {
     let mut actions = row().w_full().justify_center().gap(14.0).items_start();
     for i in 0..count {
-        actions = actions.child(
-            col()
-                .key(format!("d-m-act-bone-{i}"))
-                .w(74.0)
-                .gap(7.0)
-                .items_center()
-                .child(el().w(52.0).h(52.0).radius(26.0).fill(kit::bone_fill()))
-                .child(el().w(54.0).h(10.0).radius(5.0).fill(kit::bone_fill())),
-        );
+        actions =
+            actions.child(col().key(format!("d-m-act-bone-{i}")).w(74.0).gap(7.0).items_center().child(kit::bone_box(52.0, 52.0, 26.0)).child(kit::bone_box(54.0, 10.0, 5.0)));
     }
     actions
 }
@@ -32,40 +25,27 @@ fn mobile_hero_circle_bones(count: usize) -> El {
 pub(super) fn mobile_artist_hero_bone(w: f32) -> El {
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
-    let hero_h = (432.0 + kit::safe_top()).round();
-    el().key("detail-head-bone")
-        .w(page_w)
-        .h(hero_h)
-        .ml(-side_bleed)
-        .clip_rounded(0.0)
-        .transition(Transition::none())
-        .child(el().absolute(0.0, 0.0).w(page_w).h((hero_h - 42.0).max(320.0)).clip_fade(0.0, 0.0, 0.0, 220.0).fill(kit::bone_fill()))
-        .child(
-            col()
-                .absolute(0.0, 0.0)
-                .w(page_w)
-                .h(hero_h)
-                .justify_end()
-                .pb(4.0)
-                .gap(16.0)
-                .items_center()
-                .child(
-                    col()
-                        .w_full()
-                        .items_center()
-                        .gap(8.0)
-                        .child(el().w(200.0).h(28.0).radius(10.0).fill(kit::bone_fill()))
-                        .child(el().w(148.0).h(13.0).radius(6.5).fill(kit::bone_fill())),
-                )
-                .child(mobile_hero_circle_bones(3)),
-        )
+    let hero_h = ((page_w * 0.86).clamp(296.0, 368.0) + kit::safe_top()).round();
+    el().key("detail-head-bone").w(page_w).h(hero_h).ml(-side_bleed).transition(kit::skeleton_transition()).child(kit::bone_hero_fade(page_w, hero_h)).child(
+        col()
+            .absolute(0.0, 0.0)
+            .w(page_w)
+            .h(hero_h)
+            .justify_end()
+            .pb(4.0)
+            .gap(16.0)
+            .items_center()
+            .child(col().w_full().items_center().gap(8.0).child(kit::bone_box(200.0, 28.0, 10.0)).child(kit::bone_box(148.0, 13.0, 6.5)))
+            .child(mobile_hero_circle_bones(3)),
+    )
 }
 
 pub(super) fn mobile_collection_hero_bone(w: f32) -> El {
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
     let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 8.0;
-    el().key("detail-head-bone").w(page_w).ml(-side_bleed).child(
+    let fade_h = top_pad + 340.0;
+    el().key("detail-head-bone").w(page_w).ml(-side_bleed).transition(kit::skeleton_transition()).child(kit::bone_hero_fade(page_w, fade_h)).child(
         col()
             .w_full()
             .pt(top_pad)
@@ -73,15 +53,8 @@ pub(super) fn mobile_collection_hero_bone(w: f32) -> El {
             .px(16.0)
             .items_center()
             .gap(14.0)
-            .child(el().w(196.0).h(196.0).radius(16.0).fill(kit::bone_fill()))
-            .child(
-                col()
-                    .w_full()
-                    .items_center()
-                    .gap(8.0)
-                    .child(el().w(210.0).h(24.0).radius(9.0).fill(kit::bone_fill()))
-                    .child(el().w(140.0).h(13.0).radius(6.5).fill(kit::bone_fill())),
-            )
+            .child(kit::bone_box(196.0, 196.0, 16.0))
+            .child(col().w_full().items_center().gap(8.0).child(kit::bone_box(210.0, 24.0, 9.0)).child(kit::bone_box(140.0, 13.0, 6.5)))
             .child(mobile_hero_circle_bones(4)),
     )
 }
@@ -224,8 +197,9 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
 
 fn detail_wave_hsl(s: &State) -> [f32; 3] {
     if let Some(tpl) = s.detail.cover.as_deref()
-        && let Some(k) = State::cover_key_px(Some(tpl), crate::art::COVER_CARD)
-        && let Some(pal) = s.art.palette(&k)
+        && let Some(pal) = State::cover_key_px(Some(tpl), crate::art::COVER_LG)
+            .and_then(|k| s.art.palette(&k))
+            .or_else(|| State::cover_key_px(Some(tpl), crate::art::COVER_CARD).and_then(|k| s.art.palette(&k)))
         && pal.wave[1] > 0.10
     {
         return [pal.wave[0], pal.wave[1].clamp(0.45, 0.88), pal.wave[2].clamp(0.44, 0.62)];
@@ -252,8 +226,11 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
     let tint_rgb = d
         .cover
         .as_deref()
-        .and_then(|tpl| State::cover_key_px(Some(tpl), crate::art::COVER_CARD))
-        .and_then(|k| s.art.palette(&k))
+        .and_then(|tpl| {
+            State::cover_key_px(Some(tpl), crate::art::COVER_LG)
+                .and_then(|k| s.art.palette(&k))
+                .or_else(|| State::cover_key_px(Some(tpl), crate::art::COVER_CARD).and_then(|k| s.art.palette(&k)))
+        })
         .map(|pal| {
             let c = pal.colors[2];
             if light {
@@ -270,16 +247,36 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
     let title_style = TextStyle::new(24.0, 800.0).family(th::SANS).tracking(-0.5).lh(28.0);
     let sub_style = TextStyle::new(13.5, 520.0).family(th::SANS).lh(18.0);
 
-    let mut sub_parts: Vec<String> = Vec::new();
-    if !d.artists.is_empty() {
-        sub_parts.push(d.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "));
-    } else if !d.subtitle.is_empty() {
-        sub_parts.push(d.subtitle.clone());
-    }
-    if let Some(y) = d.year {
-        sub_parts.push(y.to_string());
-    }
-    let sub_line = facts_line(sub_parts);
+    let sub_max_w = (page_w - 48.0).max(120.0);
+    let sub_el = if !d.artists.is_empty() {
+        let year_str = d.year.map(|y| y.to_string());
+        let year_extra = year_str.as_ref().map_or(0.0, |ys| kit::measure_w(ys, sub_style).ceil() + 20.0);
+        let art_max_w = (sub_max_w - year_extra).max(80.0);
+        let mut by_row = row().key("d-m-by").max_w(sub_max_w).justify_center().items_center().gap(6.0).child(kit::artists_row_in_width(
+            s,
+            &d.artists,
+            sub_style,
+            false,
+            "d-m-art",
+            th::text().alpha(0.84),
+            art_max_w,
+            true,
+        ));
+        if let Some(ys) = year_str {
+            by_row = by_row.child(label("·", sub_style, th::text3())).child(label(ys, sub_style, th::text3()));
+        }
+        Some(by_row)
+    } else {
+        let mut sub_parts: Vec<String> = Vec::new();
+        if !d.subtitle.is_empty() {
+            sub_parts.push(d.subtitle.clone());
+        }
+        if let Some(y) = d.year {
+            sub_parts.push(y.to_string());
+        }
+        let sub_line = facts_line(sub_parts);
+        (!sub_line.is_empty()).then(|| label(sub_line, sub_style, th::text2()).align(Align::Center).truncate().max_w(sub_max_w))
+    };
 
     let circle_bg = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.14) };
     let cap_style = TextStyle::new(11.5, 520.0).family(th::SANS).lh(14.5);
@@ -329,20 +326,20 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 .key("d-dl")
                 .role("button")
                 .label(cap)
-                .w(76.0)
-                .gap(7.0)
+                .w(72.0)
+                .gap(6.0)
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(58.0)
-                        .h(58.0)
-                        .radius(29.0)
+                    el().w(50.0)
+                        .h(50.0)
+                        .radius(25.0)
                         .fill(circle_bg)
-                        .glow_press(29.0)
-                        .child(kit::progress_ring("d-dl-ring", 58.0, frac, true).absolute(0.0, 0.0))
-                        .child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::CLOSE, 21.0).color(th::text()))),
+                        .glow_press(25.0)
+                        .child(kit::progress_ring("d-dl-ring", 50.0, frac, true).absolute(0.0, 0.0))
+                        .child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::CLOSE, 20.0).color(th::text()))),
                 )
-                .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(76.0))
+                .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(72.0))
                 .on_press(|s: &mut State| s.cancel_active_downloads())
         } else if all_done {
             let cap = match lang {
@@ -353,19 +350,19 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 .key("d-dl")
                 .role("button")
                 .label(cap)
-                .w(76.0)
-                .gap(7.0)
+                .w(72.0)
+                .gap(6.0)
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(58.0)
-                        .h(58.0)
-                        .radius(29.0)
+                    el().w(50.0)
+                        .h(50.0)
+                        .radius(25.0)
                         .fill(circle_bg)
-                        .glow_press(29.0)
-                        .child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::CHECK, 23.0).color(th::rgb(0x3dd27f)))),
+                        .glow_press(25.0)
+                        .child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::CHECK, 21.0).color(th::rgb(0x3dd27f)))),
                 )
-                .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(76.0))
+                .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(72.0))
                 .on_press(|s: &mut State| s.delete_detail_downloads())
         } else if dl_done > 0 {
             let pct = (frac * 100.0).floor().clamp(1.0, 99.0) as u32;
@@ -374,20 +371,20 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 .key("d-dl")
                 .role("button")
                 .label(cap.as_str())
-                .w(76.0)
-                .gap(7.0)
+                .w(72.0)
+                .gap(6.0)
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(58.0)
-                        .h(58.0)
-                        .radius(29.0)
+                    el().w(50.0)
+                        .h(50.0)
+                        .radius(25.0)
                         .fill(circle_bg)
-                        .glow_press(29.0)
-                        .child(kit::progress_ring("d-dl-ring", 58.0, frac, false).absolute(0.0, 0.0))
-                        .child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::DOWNLOAD, 22.0).color(th::text()))),
+                        .glow_press(25.0)
+                        .child(kit::progress_ring("d-dl-ring", 50.0, frac, false).absolute(0.0, 0.0))
+                        .child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::DOWNLOAD, 21.0).color(th::text()))),
                 )
-                .child(label(cap, cap_style, th::text2()).align(Align::Center).truncate().max_w(76.0))
+                .child(label(cap, cap_style, th::text2()).align(Align::Center).truncate().max_w(72.0))
                 .on_press(|s: &mut State| s.download_detail())
         } else {
             let cap = match lang {
@@ -440,14 +437,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         .items_center()
         .gap(14.0)
         .child(cover_el)
-        .child(
-            col()
-                .w_full()
-                .items_center()
-                .gap(4.0)
-                .child(label(d.title.clone(), title_style, th::text()).align(Align::Center).max_lines(2))
-                .children((!sub_line.is_empty()).then(|| label(sub_line, sub_style, th::text2()).align(Align::Center).truncate().max_w(page_w - 48.0))),
-        )
+        .child(col().w_full().items_center().gap(4.0).child(label(d.title.clone(), title_style, th::text()).align(Align::Center).max_lines(2)).children(sub_el))
         .child(actions);
 
     el().key("detail-head")
