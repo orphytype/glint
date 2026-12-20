@@ -85,8 +85,9 @@ impl Client {
 
     /// Tells the Wave what you did, which is how it learns your taste. Best-effort.
     pub async fn wave_feedback(&self, station: &str, event: WaveEvent, track_id: Option<&str>, batch_id: Option<&str>, played_secs: Option<f64>) -> Result<()> {
-        let mut body = json!({ "type": event.as_str(), "timestamp": iso8601(unix_millis()) });
-        let map = body.as_object_mut().expect("json! object");
+        let mut map = serde_json::Map::new();
+        map.insert("type".into(), json!(event.as_str()));
+        map.insert("timestamp".into(), json!(iso8601(unix_millis())));
         if let Some(t) = track_id {
             map.insert("trackId".into(), json!(t));
         }
@@ -96,7 +97,7 @@ impl Client {
         if let Some(s) = played_secs {
             map.insert("totalPlayedSeconds".into(), json!(s));
         }
-        self.call(self.api(Method::POST, &format!("/rotor/station/{}/feedback", seg(station)?)).json(&body)).await.map(drop)
+        self.call(self.api(Method::POST, &format!("/rotor/station/{}/feedback", seg(station)?)).json(&Value::Object(map))).await.map(drop)
     }
 }
 

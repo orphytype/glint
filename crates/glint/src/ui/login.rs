@@ -5,12 +5,12 @@ use std::sync::OnceLock;
 
 use rune::{Align, Cursor, El, Shape, TextStyle, Transition, Tx, canvas, col, el, icon, row, text_input};
 
-use super::ds;
+use super::design as ds;
 use super::icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
 use crate::app::State;
+use crate::brand_mark as mark;
 use crate::i18n::{Lang, S};
-use crate::mark;
 use crate::theme as th;
 
 fn brand_mark(side: f32) -> El {

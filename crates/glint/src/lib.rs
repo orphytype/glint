@@ -5,21 +5,21 @@ mod art;
 mod audio_tags;
 mod autostart;
 mod backdrop;
-mod bugs;
-mod desktop;
+mod brand_mark;
+mod butterflies;
 mod diag_log;
-mod find;
 #[cfg(feature = "tooling")]
 mod fixtures;
 mod fkcensor;
+mod fuzzy_match;
 mod fx;
 mod genre;
 mod haptic;
 mod i18n;
 mod keys;
-mod mark;
 mod net;
 mod palette;
+mod platform;
 mod player;
 mod playlists;
 #[cfg(feature = "tooling")]
@@ -59,7 +59,7 @@ pub(crate) static APP_FONTS: &[&[u8]] = &[
 pub fn start() {
     rune::marks::mark("glint.main");
     #[cfg(windows)]
-    desktop::attach_parent_console();
+    platform::attach_parent_console();
     // Intercept `--apply-update` (and Linux install/uninstall helpers) before single-instance
     // locking or GUI initialization.
     glint_update::handle_apply_cli(|| Store::open().updates_dir());
@@ -85,8 +85,8 @@ pub fn start() {
     #[cfg(not(target_os = "android"))]
     if !headless {
         #[cfg(windows)]
-        desktop::set_app_id();
-        desktop::set_window_icon();
+        platform::set_app_id();
+        platform::set_window_icon();
     }
     let settings = store.load();
     rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
@@ -105,7 +105,7 @@ pub fn start() {
         #[cfg(feature = "tooling")]
         scenes: scenes::SCENES,
         fonts: APP_FONTS,
-        families: ("Mustica Pro", "IBM Plex Mono"),
+        families: ("Onest", "IBM Plex Mono"),
         poll: Some(poll),
         on_key: Some(on_key),
         ..rune::AppSpec::new("Glint", initial_size, || State::new(None, Store::none(), store::Settings::default(), true), ui::view)
@@ -124,7 +124,7 @@ pub fn start() {
     let mini_spec = rune::AppSpec {
         min_size: Some((0.0, 0.0)),
         fonts: APP_FONTS,
-        families: ("Mustica Pro", "IBM Plex Mono"),
+        families: ("Onest", "IBM Plex Mono"),
         on_key: Some(ui::mini::on_key),
         ..rune::AppSpec::new("Glint Mini", mini_size, ui::mini::MiniState::default, ui::mini::view)
     };
@@ -143,7 +143,7 @@ pub fn start() {
     #[cfg(not(target_os = "android"))]
     let app = app.titlebar(rune::Titlebar::new(ui::kit::CAPTION_H));
     let app = app
-        .on_window(desktop::place::keep_window)
+        .on_window(platform::place::keep_window)
         .on_focus(on_focus)
         .on_visibility(on_visibility)
         .on_power(on_power)
@@ -184,9 +184,9 @@ pub fn start() {
             if s.ynison_dirty || s.player.playing {
                 s.publish_ynison_async();
             }
-            desktop::place::save(&s.store);
+            platform::place::save(&s.store);
             if let Some(app) = &s.app {
-                s.remax = desktop::place::hold(app);
+                s.remax = platform::place::hold(app);
             }
             fx::release_gpu();
             ui::splash::arm_reopen(s);
@@ -210,7 +210,7 @@ pub fn start() {
             }
             s.save_settings_now();
             s.publish_ynison_blocking();
-            desktop::place::save(&s.store);
+            platform::place::save(&s.store);
             s.quitting_updater();
             s.shutdown_desktop();
             rune::release_instance();
@@ -305,7 +305,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         fx::release_gpu();
     } else if s.remax
         && !s.headless
-        && let Some(maximized) = desktop::place::maximized()
+        && let Some(maximized) = platform::place::maximized()
     {
         s.remax = false;
         if !maximized {
@@ -328,7 +328,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     }
 
     if s.desktop_pending() {
-        tx.wake_after(Duration::from_secs_f64((desktop::glue::DESKTOP_AFTER_S - s.now).max(0.0) + 0.02));
+        tx.wake_after(Duration::from_secs_f64((platform::bridge::DESKTOP_AFTER_S - s.now).max(0.0) + 0.02));
     }
     // Schedule the next playback wake only as often as something actually needs it:
     // - visible & focused: 250 ms for crisp seek bar / clock updates
@@ -407,7 +407,7 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     let wiping_now = visible && s.np_open && s.np_panel() == NpTab::Lyrics && (ui::np::wiping(s) || ui::np::counting(s));
     let want_bugs = usize::from(s.settings.butterfly_count.clamp(1, 10));
     if bugs_on && (s.swarm.seed != s.home_seed || s.swarm.bugs.len() != want_bugs) {
-        s.swarm = bugs::Swarm::new(s.home_seed, want_bugs);
+        s.swarm = butterflies::Swarm::new(s.home_seed, want_bugs);
         s.bugs_at = s.now;
         changed = true;
     }

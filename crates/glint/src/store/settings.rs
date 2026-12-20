@@ -145,7 +145,7 @@ pub struct LyricLook {
     /// Where the lines stand: on the left, in the middle, on the right.
     #[serde(default)]
     pub align: u8,
-    /// The face the words are set in (`theme::lyric_face`): Commissioner, Mustica Pro (the
+    /// The face the words are set in (`theme::lyric_face`): Commissioner, Onest (the
     /// default), Cormorant.
     #[serde(rename = "face")]
     pub font: u8,

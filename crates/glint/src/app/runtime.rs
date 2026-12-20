@@ -192,21 +192,6 @@ impl State {
         }
     }
 
-    /// Click-glow ripples are disabled across desktop and mobile.
-    #[allow(dead_code)]
-    pub fn trigger_ripple(&mut self, _key: &str, _btn: rune::PointerButton, _p: rune::PointerEvent, _solid: bool) {}
-
-    /// Consumes a press on a floating surface (dock, title bar, volume card) so buttons hidden
-    /// behind it do not emit a ripple when empty chrome space is clicked.
-    pub fn absorb_ripple(&mut self, btn: rune::PointerButton, p: rune::PointerEvent) {
-        if btn != rune::PointerButton::Primary {
-            return;
-        }
-        if p.x >= 0.0 && p.y >= 0.0 && p.x <= p.w && p.y <= p.h {
-            self.last_ripple_press = Some((self.now, [p.window_x, p.window_y]));
-        }
-    }
-
     pub fn open_download_folder(&self, tx: &mut Tx) {
         let Some(path) = self.store.downloads_dir() else { return };
         let _ = tx.open_path(&path);
@@ -504,15 +489,9 @@ impl State {
                 self.wave_arc = self.wave_arc_to;
                 self.wave_arc_vel = 0.0;
             } else {
-                let omega = std::f32::consts::TAU / 0.24;
-                let zeta = 0.96;
-                let steps = (anim_dt * 240.0).ceil().clamp(1.0, 24.0);
-                let h = anim_dt / steps;
-                for _ in 0..steps as u32 {
-                    let accel = omega * omega * (self.wave_arc_to - self.wave_arc) - 2.0 * zeta * omega * self.wave_arc_vel;
-                    self.wave_arc_vel += accel * h;
-                    self.wave_arc += self.wave_arc_vel * h;
-                }
+                let (next_arc, next_vel) = rune_motion::Spring::from_response(0.28, 0.96).sample(self.wave_arc, self.wave_arc_vel, self.wave_arc_to, anim_dt);
+                self.wave_arc = next_arc;
+                self.wave_arc_vel = next_vel;
                 if (self.wave_arc_to - self.wave_arc).abs() <= 0.0005 && self.wave_arc_vel.abs() <= 0.005 {
                     self.wave_arc = self.wave_arc_to;
                     self.wave_arc_vel = 0.0;
@@ -565,10 +544,6 @@ impl State {
         let before = self.toasts.len();
         self.toasts.retain(|x| self.now - x.born < 3.4);
         changed |= before != self.toasts.len();
-        if !self.ripples.is_empty() {
-            self.ripples.retain(|r| self.now - r.born < 0.58);
-            changed = true;
-        }
         if self.download_activity.is_some_and(|a| a.active == 0 && self.now - a.changed_at >= 3.8) {
             self.download_activity = None;
             changed = true;

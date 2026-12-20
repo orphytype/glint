@@ -91,7 +91,7 @@ impl State {
                         engine.load(p.token, p.data, p.hint, s.player.playing, p.start);
                     }
                     #[cfg(target_os = "android")]
-                    let engine = crate::desktop::android::register_engine(engine);
+                    let engine = crate::platform::android::register_engine(engine);
                     s.player.engine = Some(engine);
                     if s.player.sim_started {
                         s.prefetch_next();

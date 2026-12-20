@@ -12,26 +12,27 @@ use crate::app::{DownloadState, FromName, Page, PlayingFrom, Source, State, Trac
 use crate::fx;
 use crate::i18n::S;
 use crate::theme::{self as th, veil};
-use crate::ui::{icons, np_icons};
+use crate::ui::icons;
+use crate::ui::np::icons as np_icons;
 
 pub const ROW_H: f32 = 54.0;
 pub const ROW_COVER: f32 = 40.0;
 pub const ROW_COVER_R: f32 = 8.0;
 
 pub fn row_h() -> f32 {
-    if super::is_mobile() { 68.0 } else { ROW_H }
+    if super::is_mobile() { 58.0 } else { ROW_H }
 }
 
 fn row_cover_sz() -> f32 {
-    if super::is_mobile() { 52.0 } else { ROW_COVER }
+    if super::is_mobile() { 44.0 } else { ROW_COVER }
 }
 
 fn row_title_style() -> TextStyle {
-    if super::is_mobile() { TextStyle::new(16.5, 540.0).family(th::SANS).lh(22.0) } else { ROW_TITLE }
+    if super::is_mobile() { TextStyle::new(15.0, 540.0).family(th::SANS).lh(20.0) } else { ROW_TITLE }
 }
 
 fn row_artist_style() -> TextStyle {
-    if super::is_mobile() { TextStyle::new(14.5, 430.0).family(th::SANS).lh(19.0) } else { ROW_ARTIST }
+    if super::is_mobile() { TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.5) } else { ROW_ARTIST }
 }
 /// Horizontal padding inside desktop track rows.
 pub const ROW_PAD: f32 = 10.0;
@@ -114,10 +115,10 @@ impl State {
         let v = &self.detail.tracks;
         let key = (q.to_owned(), self.detail.sort, v.as_ptr() as usize, v.len());
         if *self.detail.shown_key.borrow() != key {
-            let query = crate::find::Query::new(q);
+            let query = crate::fuzzy_match::Query::new(q);
             *self.detail.shown.borrow_mut() = match query {
                 None => (0..v.len()).collect(),
-                Some(qr) => crate::find::best(v.iter().map(|t| {
+                Some(qr) => crate::fuzzy_match::best(v.iter().map(|t| {
                     let f = track_fields(t);
                     qr.tier(&f.iter().map(String::as_str).collect::<Vec<_>>())
                 })),
@@ -610,7 +611,7 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         .pr(row_pr)
         .gap(row_gap)
         .items_center()
-        .radius(crate::ui::ds::row_r())
+        .radius(crate::ui::design::row_r())
         .continuous_corners()
         .cursor(Cursor::Pointer)
         .fill(if is_dragging {

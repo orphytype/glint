@@ -129,7 +129,7 @@ fn render_flat_entries(entries: Vec<Entry>) -> Vec<El> {
 
 /// Frosted dark-glass mobile Bottom Sheet with continuous squircle corners, top drag handle,
 /// and swipe-down dismissal.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "context menu positioning and sizing parameters")]
 pub(super) fn bottom_sheet(
     name: &'static str,
     t: f32,
@@ -208,7 +208,7 @@ pub(super) fn bottom_sheet(
 
     let drag_y = if open { drag_y.max(0.0) } else { 0.0 };
     let tablet = cfg!(any(target_os = "android", target_os = "ios")) && kit::is_tablet();
-    let sheet_r = crate::ui::ds::sheet_r();
+    let sheet_r = crate::ui::design::sheet_r();
     let base_sheet = col()
         .key(format!("{name}-bs-card"))
         .shadow(0.0, 30.0, th::rgba(0x000000, if light { 0.16 } else { 0.54 } * ease))
@@ -216,9 +216,9 @@ pub(super) fn bottom_sheet(
         .transition(Transition::none())
         .child(handle);
     let mut sheet = if tablet {
-        crate::ui::ds::sheet_surface(base_sheet.w_full().max_w(520.0), crate::ui::ds::modal_r(), 1.0)
+        crate::ui::design::sheet_surface(base_sheet.w_full().max_w(520.0), crate::ui::design::modal_r(), 1.0)
     } else {
-        crate::ui::ds::sheet_surface_corners(base_sheet.pin(Some(0.0), None, Some(0.0), Some(kb)), [sheet_r, sheet_r, 0.0, 0.0], 1.0)
+        crate::ui::design::sheet_surface_corners(base_sheet.pin(Some(0.0), None, Some(0.0), Some(kb)), [sheet_r, sheet_r, 0.0, 0.0], 1.0)
     };
     if let Some(hd) = header {
         sheet = sheet
@@ -251,7 +251,7 @@ pub(super) fn bottom_sheet(
 }
 
 /// Centered opaque matte continuous squircle modal for action menus & quick pickers on mobile/tablet.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "context menu positioning and sizing parameters")]
 pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: bool, win_h: f32, header: Option<El>, entries: Vec<Entry>, close: fn(&mut State)) -> El {
     let light = th::light();
     let e = t.clamp(0.0, 1.0);
@@ -270,9 +270,9 @@ pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: b
         items
     };
 
-    let mut card = crate::ui::ds::sheet_surface(
+    let mut card = crate::ui::design::sheet_surface(
         col().key(format!("{name}-cm-card")).w_full().max_w(364.0).pt(if header.is_some() { 14.0 } else { 2.0 }).pb(2.0).offset(0.0, (1.0 - ease) * 14.0),
-        crate::ui::ds::modal_r(),
+        crate::ui::design::modal_r(),
         1.0,
     )
     .shadow(0.0, 28.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * ease))
@@ -303,7 +303,7 @@ pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: b
     layer
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "context menu positioning and sizing parameters")]
 pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool, win_h: f32, _drag_y: f32, flow: &Flow, entries: Vec<Entry>, close: fn(&mut State)) -> El {
     if is_touch_surface() {
         return center_modal(name, t, open, modal_card, win_h, None, entries, close);
@@ -476,7 +476,6 @@ pub fn volume(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         .continuous_corners()
         .children(kit::frost(radius, skin))
         .transition(Transition::none())
-        .on_any_press(|s: &mut State, btn, p, _| s.absorb_ripple(btn, p))
         .on_press(|_s: &mut State| {})
         .on_wheel(super::dock::volume_wheel)
         .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {

@@ -19,7 +19,7 @@ use crate::i18n::{Lang, S};
 /// Diagnostics for the desktop shell on stderr, only when `GLINT_DEBUG` is set.
 macro_rules! dlog {
     ($($t:tt)*) => {
-        if $crate::desktop::debug_on() {
+        if $crate::platform::debug_on() {
             eprintln!("[desktop] {}", format_args!($($t)*));
         }
     };
@@ -27,7 +27,7 @@ macro_rules! dlog {
 
 #[cfg(target_os = "android")]
 pub(crate) mod android;
-pub mod glue;
+pub mod bridge;
 mod icon;
 #[cfg(target_os = "macos")]
 mod macos;

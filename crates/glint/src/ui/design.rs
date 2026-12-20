@@ -123,13 +123,7 @@ pub fn is_touch() -> bool {
 /// Primary control & search input height shared by search bars, sort buttons, and primary buttons.
 #[inline]
 pub fn input_h() -> f32 {
-    if super::kit::is_mobile() {
-        44.0
-    } else if super::kit::is_tablet() {
-        40.0
-    } else {
-        38.0
-    }
+    if super::kit::is_mobile() { 40.0 } else { 38.0 }
 }
 
 /// Standard primary button height (matches `input_h` so inline controls always align).
@@ -142,9 +136,9 @@ pub fn btn_h() -> f32 {
 #[inline]
 pub fn btn_sm_h() -> f32 {
     if super::kit::is_mobile() {
-        36.0
-    } else if super::kit::is_tablet() {
         34.0
+    } else if super::kit::is_tablet() {
+        33.0
     } else {
         32.0
     }
@@ -160,9 +154,9 @@ pub fn row_pad_x() -> f32 {
 #[inline]
 pub fn row_min_h() -> f32 {
     if super::kit::is_mobile() {
-        56.0
-    } else if super::kit::is_tablet() {
         50.0
+    } else if super::kit::is_tablet() {
+        48.0
     } else {
         46.0
     }

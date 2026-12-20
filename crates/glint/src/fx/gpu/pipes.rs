@@ -264,7 +264,7 @@ impl Gpu {
     }
 
     pub fn ensure_glass(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
-        self.ensure_pipes(device, format, &[Pipe::Glass, Pipe::Veil, Pipe::Ripple]);
+        self.ensure_pipes(device, format, &[Pipe::Glass, Pipe::Veil]);
     }
 
     /// Whether every pipeline asked for so far is built.

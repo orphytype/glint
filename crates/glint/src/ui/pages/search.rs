@@ -332,7 +332,7 @@ fn search_skeleton(_w: f32) -> El {
 /// left, what it is and its name beside it, and for a track a play button on the right.
 fn top_card(s: &State, r: &SearchResult) -> Option<El> {
     let lang = s.lang;
-    let q = crate::find::Query::new(s.search.relaid.as_deref().unwrap_or(&s.search.query));
+    let q = crate::fuzzy_match::Query::new(s.search.relaid.as_deref().unwrap_or(&s.search.query));
     let artist = r.artists.results.first().filter(|a| q.as_ref().is_some_and(|q| q.matches(&[&a.name])));
     let base = |key: String, name: &str| {
         row()

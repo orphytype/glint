@@ -23,13 +23,13 @@ fn account_card(s: &State) -> El {
         None => (String::new(), None),
     };
     let first = name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-    let title = row().gap(8.0).items_center().child(label(name, super::ds::row_title(), th::text()).truncate().min_w(0.0));
+    let title = row().gap(8.0).items_center().child(label(name, crate::ui::design::row_title(), th::text()).truncate().min_w(0.0));
     let mut info = col().grow(1.0).min_w(0.0).gap(2.5).child(title);
     if let Some(login) = login {
         let peek = s.id_peek;
         let shown = if peek { login } else { "•".repeat(login.chars().count().clamp(6, 10)) };
         info = info.child(
-            label(shown, super::ds::row_sub(), if peek { th::text2() } else { th::text3() })
+            label(shown, crate::ui::design::row_sub(), if peek { th::text2() } else { th::text3() })
                 .key("set-login")
                 .truncate()
                 .min_w(0.0)
@@ -40,7 +40,7 @@ fn account_card(s: &State) -> El {
     }
     let mobile = kit::is_mobile();
     let sign_out = if mobile {
-        let sh = super::ds::btn_sm_h();
+        let sh = crate::ui::design::btn_sm_h();
         let sr = sh * 0.5;
         row()
             .key("set-signout")
@@ -61,11 +61,14 @@ fn account_card(s: &State) -> El {
     } else {
         kit::btn_small("set-signout", S::SignOut.get(lang), Some(&icons::SIGN_OUT)).on_press(|s: &mut State| s.sign_out())
     };
-    super::ds::block_surface(row().key("set-account").w_full().px(super::ds::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(14.0).items_center(), super::ds::card_r())
-        .children(found_mark("set-account"))
-        .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
-        .child(info)
-        .child(sign_out)
+    crate::ui::design::block_surface(
+        row().key("set-account").w_full().px(crate::ui::design::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(14.0).items_center(),
+        crate::ui::design::card_r(),
+    )
+    .children(found_mark("set-account"))
+    .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
+    .child(info)
+    .child(sign_out)
 }
 
 pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {

@@ -6,10 +6,10 @@ use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::store::QualityPref;
 use crate::theme as th;
+use crate::ui::np::icons as np_icons;
 use crate::ui::{
     icons,
     kit::{self, GlowPress as _, Hover as _, label},
-    np_icons,
 };
 
 fn modal_desc(text: impl Into<String>) -> El {

@@ -69,6 +69,7 @@ fn with_app_jni(f: impl FnOnce(*mut jni_sys::JNIEnv, jni_sys::jobject, jni_sys::
     if vm.is_null() || app.is_null() {
         return;
     }
+    // SAFETY: `vm` and `app` were verified non-null from `ndk_context::android_context()`; JNI env is detached if attached here.
     unsafe {
         let Some(get_env) = (**vm).GetEnv else { return };
         let mut env_ptr: *mut c_void = std::ptr::null_mut();
@@ -112,6 +113,7 @@ unsafe fn to_jstring(env: *mut jni_sys::JNIEnv, s: &str) -> jni_sys::jstring {
     let Ok(cstr) = CString::new(clean) else {
         return std::ptr::null_mut();
     };
+    // SAFETY: `env` is a valid attached `JNIEnv` passed by `with_app_jni`, and `cstr` is NUL-terminated UTF-8.
     unsafe {
         let Some(new_utf) = (**env).NewStringUTF else {
             return std::ptr::null_mut();
@@ -141,12 +143,15 @@ impl AndroidSession {
         let playing: jni_sys::jint = i32::from(self.playing);
         let pos: jni_sys::jlong = self.pos_ms as jni_sys::jlong;
         let can_next: jni_sys::jint = i32::from(self.can_next);
-        with_app_jni(|env, app, cls| unsafe {
-            let Some(get_mid) = (**env).GetMethodID else { return };
-            let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(env, cls, b"mediaUpdateState\0".as_ptr().cast::<c_char>(), b"(ZJZ)V\0".as_ptr().cast::<c_char>());
-            if !mid.is_null() {
-                call_void(env, app, mid, playing, pos, can_next);
+        with_app_jni(|env, app, cls| {
+            // SAFETY: `env`, `app`, and `cls` are valid JNI handles; method signature `(ZJZ)V` matches the arguments passed.
+            unsafe {
+                let Some(get_mid) = (**env).GetMethodID else { return };
+                let Some(call_void) = (**env).CallVoidMethod else { return };
+                let mid = get_mid(env, cls, b"mediaUpdateState\0".as_ptr().cast::<c_char>(), b"(ZJZ)V\0".as_ptr().cast::<c_char>());
+                if !mid.is_null() {
+                    call_void(env, app, mid, playing, pos, can_next);
+                }
             }
         });
     }
@@ -157,28 +162,32 @@ impl AndroidSession {
         let artist = t.artists_line();
         let album = t.albums.first().map(|a| a.title.as_str()).unwrap_or("");
         let dur_ms = t.duration_ms.unwrap_or(0) as jni_sys::jlong;
-        with_app_jni(|env, app, cls| unsafe {
-            let Some(get_mid) = (**env).GetMethodID else { return };
-            let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(env, cls, b"mediaUpdateTrack\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V\0".as_ptr().cast::<c_char>());
-            if mid.is_null() {
-                return;
-            }
-            let j_title = to_jstring(env, &title);
-            let j_artist = to_jstring(env, &artist);
-            let j_album = to_jstring(env, album);
-            if !j_title.is_null() && !j_artist.is_null() && !j_album.is_null() {
-                call_void(env, app, mid, j_title, j_artist, j_album, dur_ms);
-            }
-            if let Some(del_local) = (**env).DeleteLocalRef {
-                if !j_title.is_null() {
-                    del_local(env, j_title as jni_sys::jobject);
+        with_app_jni(|env, app, cls| {
+            // SAFETY: `env`, `app`, and `cls` are valid JNI handles; local jstring refs are deleted before returning.
+            unsafe {
+                let Some(get_mid) = (**env).GetMethodID else { return };
+                let Some(call_void) = (**env).CallVoidMethod else { return };
+                let mid =
+                    get_mid(env, cls, b"mediaUpdateTrack\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V\0".as_ptr().cast::<c_char>());
+                if mid.is_null() {
+                    return;
                 }
-                if !j_artist.is_null() {
-                    del_local(env, j_artist as jni_sys::jobject);
+                let j_title = to_jstring(env, &title);
+                let j_artist = to_jstring(env, &artist);
+                let j_album = to_jstring(env, album);
+                if !j_title.is_null() && !j_artist.is_null() && !j_album.is_null() {
+                    call_void(env, app, mid, j_title, j_artist, j_album, dur_ms);
                 }
-                if !j_album.is_null() {
-                    del_local(env, j_album as jni_sys::jobject);
+                if let Some(del_local) = (**env).DeleteLocalRef {
+                    if !j_title.is_null() {
+                        del_local(env, j_title as jni_sys::jobject);
+                    }
+                    if !j_artist.is_null() {
+                        del_local(env, j_artist as jni_sys::jobject);
+                    }
+                    if !j_album.is_null() {
+                        del_local(env, j_album as jni_sys::jobject);
+                    }
                 }
             }
         });
@@ -188,12 +197,15 @@ impl AndroidSession {
         self.current_id = None;
         self.playing = false;
         self.pos_ms = 0;
-        with_app_jni(|env, app, cls| unsafe {
-            let Some(get_mid) = (**env).GetMethodID else { return };
-            let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(env, cls, b"mediaClear\0".as_ptr().cast::<c_char>(), b"()V\0".as_ptr().cast::<c_char>());
-            if !mid.is_null() {
-                call_void(env, app, mid);
+        with_app_jni(|env, app, cls| {
+            // SAFETY: `env`, `app`, and `cls` are valid JNI handles; `mediaClear()V` takes no arguments.
+            unsafe {
+                let Some(get_mid) = (**env).GetMethodID else { return };
+                let Some(call_void) = (**env).CallVoidMethod else { return };
+                let mid = get_mid(env, cls, b"mediaClear\0".as_ptr().cast::<c_char>(), b"()V\0".as_ptr().cast::<c_char>());
+                if !mid.is_null() {
+                    call_void(env, app, mid);
+                }
             }
         });
     }
@@ -222,22 +234,25 @@ impl AndroidSession {
         if self.current_id.as_deref() != Some(track_id) || png.is_empty() {
             return;
         }
-        with_app_jni(|env, app, cls| unsafe {
-            let Some(get_mid) = (**env).GetMethodID else { return };
-            let Some(call_void) = (**env).CallVoidMethod else { return };
-            let Some(new_arr) = (**env).NewByteArray else { return };
-            let Some(set_region) = (**env).SetByteArrayRegion else { return };
-            let mid = get_mid(env, cls, b"mediaUpdateCover\0".as_ptr().cast::<c_char>(), b"([B)V\0".as_ptr().cast::<c_char>());
-            if mid.is_null() {
-                return;
-            }
-            let len = png.len() as jni_sys::jsize;
-            let arr = new_arr(env, len);
-            if !arr.is_null() {
-                set_region(env, arr, 0, len, png.as_ptr().cast::<jni_sys::jbyte>());
-                call_void(env, app, mid, arr);
-                if let Some(del_local) = (**env).DeleteLocalRef {
-                    del_local(env, arr as jni_sys::jobject);
+        with_app_jni(|env, app, cls| {
+            // SAFETY: `env`, `app`, and `cls` are valid JNI handles; `png` slice length matches `len` and local byte array ref is deleted.
+            unsafe {
+                let Some(get_mid) = (**env).GetMethodID else { return };
+                let Some(call_void) = (**env).CallVoidMethod else { return };
+                let Some(new_arr) = (**env).NewByteArray else { return };
+                let Some(set_region) = (**env).SetByteArrayRegion else { return };
+                let mid = get_mid(env, cls, b"mediaUpdateCover\0".as_ptr().cast::<c_char>(), b"([B)V\0".as_ptr().cast::<c_char>());
+                if mid.is_null() {
+                    return;
+                }
+                let len = png.len() as jni_sys::jsize;
+                let arr = new_arr(env, len);
+                if !arr.is_null() {
+                    set_region(env, arr, 0, len, png.as_ptr().cast::<jni_sys::jbyte>());
+                    call_void(env, app, mid, arr);
+                    if let Some(del_local) = (**env).DeleteLocalRef {
+                        del_local(env, arr as jni_sys::jobject);
+                    }
                 }
             }
         });

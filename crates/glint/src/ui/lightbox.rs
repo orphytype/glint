@@ -147,11 +147,12 @@ pub fn view(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         }
     };
 
-    let drag_scale = 1.0 - 0.14 * pull;
+    let drag_k = if s.lightbox_open { 1.0 } else { smooth(a) };
+    let drag_scale = 1.0 - 0.14 * pull * drag_k;
     let draw_w = (base_w * drag_scale).max(1.0);
     let draw_h = (base_h * drag_scale).max(1.0);
-    let draw_x = base_x + (base_w - draw_w) * 0.5 + dx;
-    let draw_y = base_y + (base_h - draw_h) * 0.5 + dy;
+    let draw_x = base_x + (base_w - draw_w) * 0.5 + dx * drag_k;
+    let draw_y = base_y + (base_h - draw_h) * 0.5 + dy * drag_k;
     let draw_r = (base_r * drag_scale).clamp(0.0, draw_w.min(draw_h) * 0.5);
 
     let shadow_a = if light { 0.34 } else { 0.62 } * scrim_a;

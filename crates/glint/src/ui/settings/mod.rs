@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use rune::{Align, Color, Cursor, El, Transition, Tx, col, el, row, text_input};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, SegmentedControl, Switch};
 
-use super::ds;
+use super::design as ds;
 use super::icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
 use super::menu;
@@ -128,7 +128,13 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     let active_pill_bg = if light { th::rgb(0xffffff) } else { th::block_raised() };
     let mut nav = col()
         .key("set-nav")
-        .w(if narrow { 60.0 } else { 222.0 })
+        .w(if narrow {
+            60.0
+        } else if tablet {
+            188.0
+        } else {
+            222.0
+        })
         .h_full()
         .corners([MODAL_R, 0.0, 0.0, MODAL_R])
         .continuous_corners()
@@ -224,9 +230,21 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         .on_press(|s: &mut State| s.close_settings())
         .build(&k)
         .key("set-close");
-    let pane_px = if mobile { 16.0 } else { PANE_PAD };
-    let head_pl = if mobile { 16.0 + kit::chrome_leading() } else { PANE_PAD };
-    let head_pr = if mobile { 16.0 + kit::chrome_trailing() } else { 16.0 };
+    let pane_px = if mobile {
+        14.0
+    } else if tablet {
+        20.0
+    } else {
+        PANE_PAD
+    };
+    let head_pl = if mobile {
+        14.0 + kit::chrome_leading()
+    } else if tablet {
+        20.0
+    } else {
+        PANE_PAD
+    };
+    let head_pr = if mobile { 14.0 + kit::chrome_trailing() } else { 16.0 };
     let head = row()
         .key("set-head")
         .w_full()
@@ -259,12 +277,12 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         let m_head = row()
             .key("set-head")
             .w_full()
-            .h(62.0)
+            .h(52.0)
             .pl(head_pl)
             .pr(head_pr)
-            .gap(12.0)
+            .gap(10.0)
             .items_center()
-            .child(label(S::Settings.get(lang).to_owned(), rune::TextStyle::new(28.0, 780.0).family(th::SANS).tracking(-0.6).lh(32.0), th::text()).grow(1.0).min_w(0.0).truncate())
+            .child(label(S::Settings.get(lang).to_owned(), rune::TextStyle::new(24.0, 780.0).family(th::SANS).tracking(-0.5).lh(28.0), th::text()).grow(1.0).min_w(0.0).truncate())
             .child(
                 row()
                     .key("set-close")
@@ -461,11 +479,11 @@ fn entries(s: &State) -> Vec<Entry> {
 }
 
 fn found(s: &State) -> Vec<Entry> {
-    let Some(q) = crate::find::Query::new(&s.settings_find.text) else { return Vec::new() };
+    let Some(q) = crate::fuzzy_match::Query::new(&s.settings_find.text) else { return Vec::new() };
     let lang = s.lang;
     let mut all: Vec<Option<Entry>> = entries(s).into_iter().map(Some).collect();
     let tiers = all.iter().flatten().map(|e| q.tier(&[e.name.get(lang)]).or_else(|| e.also.filter(|a| q.exact(&[a.get(lang)])).map(|_| 0)));
-    crate::find::best(tiers.collect::<Vec<_>>()).into_iter().filter_map(|i| all[i].take()).collect()
+    crate::fuzzy_match::best(tiers.collect::<Vec<_>>()).into_iter().filter_map(|i| all[i].take()).collect()
 }
 
 fn open_found(s: &mut State, tab: SetTab, key: Option<String>, tx: &mut Tx) {
@@ -661,9 +679,9 @@ pub(super) fn figure(text: String) -> El {
 pub(crate) fn app_mark(size: f32) -> El {
     type MarkOutline = (Vec<[f32; 2]>, Vec<[f32; 2]>);
     static MARK: OnceLock<MarkOutline> = OnceLock::new();
-    let (pebble, glint) = MARK.get_or_init(|| (crate::mark::pebble(160), crate::mark::glint(160)));
+    let (pebble, glint) = MARK.get_or_init(|| (crate::brand_mark::pebble(160), crate::brand_mark::glint(160)));
     let (tile, paper) = (th::rgb(TILE), th::rgb(PAPER));
-    let k = size * 0.78 / crate::mark::GRID;
+    let k = size * 0.78 / crate::brand_mark::GRID;
     let at = size * 0.11;
     let place = |pts: &[[f32; 2]]| pts.iter().map(|&[x, y]| [at + x * k, at + y * k]).collect::<Vec<_>>();
     let shape = rune::Shape::new().fill(place(pebble), paper).fill(place(glint), tile);

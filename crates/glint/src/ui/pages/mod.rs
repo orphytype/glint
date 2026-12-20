@@ -5,7 +5,7 @@ mod downloads;
 mod garden;
 pub(crate) use garden::mobile_source_pill;
 pub(crate) use library::track_matches_filter;
-pub use shared::take_hscroll_dirty;
+pub use shared::{clear_scroll_caches, take_hscroll_dirty};
 mod home;
 mod library;
 mod search;

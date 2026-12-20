@@ -34,7 +34,7 @@ impl State {
             }
             if retry
                 && res.as_ref().is_ok_and(SearchResult::is_empty)
-                && let Some(other) = crate::find::other_layout(&asked)
+                && let Some(other) = crate::fuzzy_match::other_layout(&asked)
             {
                 s.fetch_search_all(other, generation, false);
                 return;

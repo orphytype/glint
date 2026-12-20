@@ -29,11 +29,11 @@ pub(super) fn explore(s: &State, w: f32) -> El {
     let cw = column(w);
     let mobile = kit::is_mobile();
     let gap = if mobile {
-        20.0
+        16.0
     } else if cw < 840.0 {
-        24.0
+        20.0
     } else {
-        28.0
+        26.0
     };
     let mut body = col().gap(gap).mt(if mobile { 4.0 } else { 0.0 });
     match &s.home {
@@ -91,8 +91,20 @@ fn explore_waves_shelf(s: &State, w: f32, mobile: bool) -> Option<El> {
         return None;
     }
     let light = th::light();
-    let card_w = if mobile { 138.0 } else { 156.0 };
-    let card_h = if mobile { 112.0 } else { 122.0 };
+    let card_w = if mobile {
+        126.0
+    } else if kit::is_tablet() {
+        144.0
+    } else {
+        156.0
+    };
+    let card_h = if mobile {
+        98.0
+    } else if kit::is_tablet() {
+        110.0
+    } else {
+        122.0
+    };
     let row_key = "ex-waves-row".to_owned();
     let cards: Vec<El> = items
         .iter()
@@ -155,7 +167,7 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
     let rank_label = label(format!("{rank:02}"), TextStyle::new(12.5, 700.0).family(th::SANS).lh(16.0), rank_col).w(22.0).align(Align::Center);
 
     let play_ic = if playing && s.player.playing { &icons::PAUSE } else { &icons::PLAY };
-    let cov_r = crate::ui::ds::cover_r_sm();
+    let cov_r = crate::ui::design::cover_r_sm();
     let cover = el().w(40.0).h(40.0).radius(cov_r).continuous_corners().child(kit::cover_sm(s, t.cover_template(), 40.0, cov_r)).child(
         row()
             .absolute(0.0, 0.0)
@@ -185,7 +197,7 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
         .h(52.0)
         .px(6.0)
         .gap(9.0)
-        .radius(crate::ui::ds::row_r())
+        .radius(crate::ui::design::row_r())
         .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
@@ -255,7 +267,7 @@ fn ranked_chart(s: &State, prefix: &str, shelf_idx: usize, sh: &Shelf, cw: f32, 
         return shelf(s, prefix, shelf_idx, sh, cw + kit::rail_w() + 2.0 * kit::page_pad());
     }
     let head = kit::heading(format!("{prefix}shelf-head-{shelf_idx}"), S::ShelfChart.get(s.lang), None);
-    let two_col = !mobile && cw >= 680.0 && tracks.len() > 4;
+    let two_col = !mobile && cw >= 600.0 && tracks.len() > 4;
     let body = if two_col {
         let mut left = col().grow(1.0).min_w(0.0).gap(2.0);
         let mut right = col().grow(1.0).min_w(0.0).gap(2.0);

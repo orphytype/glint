@@ -32,7 +32,7 @@ pub fn cover_png(width: u32, height: u32, rgba: Vec<u8>, max: u32) -> Option<Vec
 /// The app's icon file: the light pebble with its glint on a dark tile, at every size Windows asks
 /// for. `build.rs` embeds it in the exe, which is where Explorer, the Start menu, pins, Task
 /// Manager and the tray's "other icons" list read the icon and the name from. `scripts/icons.py`
-/// writes it, with the macOS and Linux icons, from the outlines in `crate::mark`.
+/// writes it, with the macOS and Linux icons, from the outlines in `crate::brand_mark`.
 const ICO: &[u8] = include_bytes!("../../assets/glint.ico");
 
 /// The icon's 256 px picture as a PNG, for the window's title bar, its taskbar button and Alt+Tab.

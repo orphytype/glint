@@ -8,7 +8,7 @@ use rune::{El, Shape, Transition, el};
 
 use crate::app::{Load, Page, Session, State};
 use crate::theme as th;
-use crate::{fx, mark, wordmark};
+use crate::{brand_mark as mark, fx, wordmark};
 
 /// The ink and the paper of `brand/brand.json`.
 const INK: u32 = 0x121212;

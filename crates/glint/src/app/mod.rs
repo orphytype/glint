@@ -21,16 +21,15 @@ use ym_api::{Account, Shelf, Track};
 use ym_audio::{DiskCache, EqSettings};
 
 use crate::art::ArtCache;
-use crate::desktop::Desktop;
 use crate::i18n::Lang;
 use crate::net::Backend;
 use crate::palette::Palette;
+use crate::platform::Desktop;
 use crate::store::{DownloadStore, QualityPref, Settings, Store};
 
 pub use content::playlist_owner_display;
 pub use model::{
-    CardMenu, ClickRipple, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, TrackMenu,
-    WaveChoice,
+    CardMenu, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, TrackMenu, WaveChoice,
 };
 pub use motion::{LYRIC_LEAD_MS, Pop, WHEEL_STEP, clear_page_key, clear_scroll, page_key, page_scroll, report_scroll, scroll_thumb, set_page_key};
 pub use types::{
@@ -140,8 +139,8 @@ pub struct State {
     pub disliked: HashSet<String>,
     pub liked_items: HashSet<String>,
     pub likes_loaded: bool,
-    pub swarm: crate::bugs::Swarm,
-    pub bug_geom: RefCell<crate::bugs::Geom>,
+    pub swarm: crate::butterflies::Swarm,
+    pub bug_geom: RefCell<crate::butterflies::Geom>,
     pub library: Library,
     pub search: SearchUi,
     pub detail: Detail,
@@ -259,11 +258,6 @@ pub struct State {
     pub fkcensor_checked: f64,
     pub toasts: Vec<Toast>,
     pub toast_seq: u64,
-    pub ripples: Vec<ClickRipple>,
-    #[allow(dead_code)]
-    pub ripple_seq: u64,
-    #[allow(dead_code)]
-    pub last_ripple_press: Option<(f64, [f32; 2])>,
     pub settings_dirty_at: Option<f64>,
     pub playback_dirty: bool,
     pub playback_saved_at: f64,
@@ -517,8 +511,8 @@ impl State {
             wave_arc_to: 0.0,
             wave_arc_vel: 0.0,
             wave_arc_last_slot: 0,
-            swarm: crate::bugs::Swarm::new(0, 3),
-            bug_geom: RefCell::new(crate::bugs::Geom::default()),
+            swarm: crate::butterflies::Swarm::new(0, 3),
+            bug_geom: RefCell::new(crate::butterflies::Geom::default()),
             scroll_memory: HashMap::new(),
             scroll_restore: None,
             lib_head_hover: None,
@@ -548,9 +542,6 @@ impl State {
             fkcensor_checked: -600.0,
             toasts: Vec::new(),
             toast_seq: 0,
-            ripples: Vec::new(),
-            ripple_seq: 0,
-            last_ripple_press: None,
             settings_dirty_at: None,
             playback_dirty: false,
             playback_saved_at: 0.0,

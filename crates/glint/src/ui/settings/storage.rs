@@ -103,21 +103,25 @@ pub(super) fn storage(s: &State) -> Vec<El> {
     } else {
         figure(S::HistoryEmpty.get(lang).to_owned())
     };
-    let used = crate::ui::ds::block_surface(col().key("store-used").w_full().padding(crate::ui::ds::row_pad_x()).gap(14.0), crate::ui::ds::card_r())
+    let used = crate::ui::design::block_surface(col().key("store-used").w_full().padding(crate::ui::design::row_pad_x()).gap(14.0), crate::ui::design::card_r())
         .children(found_mark("store-used"))
         .child(
             row()
                 .w_full()
                 .items_center()
                 .justify_between()
-                .child(col().gap(2.0).child(label(S::StorageUsed.get(lang).to_owned(), crate::ui::ds::row_sub(), th::text3())).child(label(size(total, lang), TOTAL, th::text())))
+                .child(col().gap(2.0).child(label(S::StorageUsed.get(lang).to_owned(), crate::ui::design::row_sub(), th::text3())).child(label(
+                    size(total, lang),
+                    TOTAL,
+                    th::text(),
+                )))
                 .child(delete),
         )
         .child(bar)
         .child(legend);
 
     let used_block = if kit::is_mobile() {
-        col().key("store-used-wrap").w_full().child(label(S::Storage.get(lang).to_owned(), crate::ui::ds::section_cap(), th::text3()).pl(12.0).pb(8.0)).child(used)
+        col().key("store-used-wrap").w_full().child(label(S::Storage.get(lang).to_owned(), crate::ui::design::section_cap(), th::text3()).pl(12.0).pb(8.0)).child(used)
     } else {
         used
     };
@@ -173,19 +177,19 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
         }
         Ui::Installing => (S::UpdateInstalling.get(lang).to_owned(), None, el()),
     };
-    let mut says = col().min_w(0.0).gap(2.5).child(label(status, crate::ui::ds::row_title(), th::text()).wrap().align(Align::Start));
+    let mut says = col().min_w(0.0).gap(2.5).child(label(status, crate::ui::design::row_title(), th::text()).wrap().align(Align::Start));
     if !mobile {
         says = says.grow(1.0);
     }
     if let Some(n) = note {
-        says = says.child(label(n.to_owned(), crate::ui::ds::row_sub(), th::text2()).wrap().align(Align::Start));
+        says = says.child(label(n.to_owned(), crate::ui::design::row_sub(), th::text2()).wrap().align(Align::Start));
     }
-    let pad_y = if crate::ui::ds::is_touch() { 13.0 } else { 10.0 };
+    let pad_y = if crate::ui::design::is_touch() { 13.0 } else { 10.0 };
     let now = if mobile {
         col()
             .key("set-version")
             .w_full()
-            .px(crate::ui::ds::row_pad_x())
+            .px(crate::ui::design::row_pad_x())
             .py(pad_y)
             .gap(10.0)
             .children(found_mark("set-version"))
@@ -195,8 +199,8 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
         row()
             .key("set-version")
             .w_full()
-            .min_h(crate::ui::ds::row_min_h())
-            .px(crate::ui::ds::row_pad_x())
+            .min_h(crate::ui::design::row_min_h())
+            .px(crate::ui::design::row_pad_x())
             .py(pad_y)
             .gap(14.0)
             .items_center()
@@ -216,8 +220,8 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
         .role("link")
         .label(name)
         .w_full()
-        .min_h(crate::ui::ds::row_min_h())
-        .px(crate::ui::ds::row_pad_x())
+        .min_h(crate::ui::design::row_min_h())
+        .px(crate::ui::design::row_pad_x())
         .gap(12.0)
         .items_center()
         .cursor(Cursor::Pointer)
@@ -228,23 +232,23 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
             let _ = tx.open_url(url);
         })
         .children(found_mark(key))
-        .child(rune::icon(ic, if crate::ui::ds::is_touch() { 17.0 } else { 15.0 }).color(th::text2()))
-        .child(label(name.to_owned(), crate::ui::ds::row_title(), th::text()).grow(1.0).min_w(0.0))
+        .child(rune::icon(ic, if crate::ui::design::is_touch() { 17.0 } else { 15.0 }).color(th::text2()))
+        .child(label(name.to_owned(), crate::ui::design::row_title(), th::text()).grow(1.0).min_w(0.0))
         .child(rune::icon(&icons::EXTERNAL, 14.0).color(th::text3()).gcol(th::text2()))
 }
 
 pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let version = row().h(20.0).px(8.0).radius(10.0).center().fill(veil(0.07)).child(label(format!("v{}", env!("CARGO_PKG_VERSION")), th::MONO, th::text2()));
-    let hero = crate::ui::ds::block_surface(row().key("set-about").w_full().px(crate::ui::ds::row_pad_x()).py(16.0).gap(14.0).items_center(), crate::ui::ds::card_r())
+    let hero = crate::ui::design::block_surface(row().key("set-about").w_full().px(crate::ui::design::row_pad_x()).py(16.0).gap(14.0).items_center(), crate::ui::design::card_r())
         .child(app_mark(48.0))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(3.0)
-                .child(row().gap(8.0).items_center().child(label("Glint".to_owned(), crate::ui::ds::row_title(), th::text())).child(version))
-                .child(label(S::AboutText.get(lang).to_owned(), crate::ui::ds::row_sub(), th::text2()).truncate()),
+                .child(row().gap(8.0).items_center().child(label("Glint".to_owned(), crate::ui::design::row_title(), th::text())).child(version))
+                .child(label(S::AboutText.get(lang).to_owned(), crate::ui::design::row_sub(), th::text2()).truncate()),
         );
     let log_toggle = toggle(k, s.settings.logging, S::DiagLogs.get(lang), |s| {
         s.settings.logging = !s.settings.logging;

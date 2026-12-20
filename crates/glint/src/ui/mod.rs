@@ -1,9 +1,9 @@
 //! The view: the shell (title bar, dock, toasts), the pages and the widgets they share.
 
 pub mod blobs;
+pub mod design;
 mod details;
 mod dock;
-mod ds;
 mod icons;
 pub mod kit;
 mod lightbox;
@@ -11,7 +11,7 @@ mod login;
 mod menu;
 pub mod mini;
 pub mod np;
-mod np_icons;
+
 mod outline;
 pub(crate) mod pages;
 

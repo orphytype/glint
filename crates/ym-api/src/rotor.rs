@@ -223,7 +223,7 @@ pub(crate) fn parse_session(mut v: Value, known_id: Option<&str>) -> RotorSessio
 
 fn parse_hex_color(v: Option<&Value>) -> Option<[u8; 3]> {
     let hex = v?.as_str()?.trim().trim_start_matches('#');
-    if hex.len() != 6 {
+    if hex.len() != 6 || !hex.is_ascii() {
         return None;
     }
     let r = u8::from_str_radix(&hex[0..2], 16).ok()?;

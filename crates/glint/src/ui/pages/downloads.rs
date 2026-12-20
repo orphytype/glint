@@ -212,7 +212,7 @@ fn group_row(s: &State, key: String, title: String, subtitle: String, cover: Opt
     let lang = s.lang;
     let mobile = kit::is_mobile();
     let cov = if mobile { 52.0 } else { 46.0 };
-    let cov_r = if round { cov * 0.5 } else { crate::ui::ds::cover_r_sm() };
+    let cov_r = if round { cov * 0.5 } else { crate::ui::design::cover_r_sm() };
     let h = if mobile { 68.0 } else { 60.0 };
     let btn_sz = if mobile { 36.0 } else { 34.0 };
     let play_tracks = Arc::clone(&tracks);
@@ -264,7 +264,7 @@ fn group_row(s: &State, key: String, title: String, subtitle: String, cover: Opt
         .h(h)
         .px(if mobile { 0.0 } else { kit::ROW_PAD })
         .gap(if mobile { 12.0 } else { 14.0 })
-        .radius(crate::ui::ds::row_r())
+        .radius(crate::ui::design::row_r())
         .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
@@ -306,7 +306,7 @@ fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
     let sub = if artist.is_empty() { status } else { format!("{artist} · {status}") };
     let h = if mobile { 62.0 } else { 54.0 };
     let cov = if mobile { 46.0 } else { 40.0 };
-    let cov_r = crate::ui::ds::cover_r_sm();
+    let cov_r = crate::ui::design::cover_r_sm();
 
     let status_el = if active {
         row().w(34.0).h(34.0).center().child(kit::spin(icon(&icons::SPINNER, 16.0).color(th::rgb(0x3dd27f))))
@@ -338,7 +338,7 @@ fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
         .h(h)
         .px(if mobile { 0.0 } else { kit::ROW_PAD })
         .gap(12.0)
-        .radius(crate::ui::ds::row_r())
+        .radius(crate::ui::design::row_r())
         .continuous_corners()
         .items_center()
         .child(art)
@@ -632,7 +632,7 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
                     .caret(s.caret_color(s.library.filter.focused, p.accent), p.accent.alpha(0.30))
                     .on_edit(|s: &mut State| &mut s.library.filter);
                 let clear = (!q.is_empty()).then(|| kit::search_clear("dlm-search-clear", lang).on_press(|s: &mut State| s.library.filter.clear()));
-                let field = kit::search_field("dlm-search-field", crate::ui::ds::input_h(), input, clear);
+                let field = kit::search_field("dlm-search-field", crate::ui::design::input_h(), input, clear);
                 let sort_open = s.popover_open && matches!(s.popover, Some(Popover::LibSort { .. }));
                 let sort_now = (s.library.dl_sort != TrackSort::Original).then(|| s.library.dl_sort.name().get(lang));
                 let sort_btn = kit::sort_button("dlm-sort", s, sort_now, sort_open).on_press(|s: &mut State| {
