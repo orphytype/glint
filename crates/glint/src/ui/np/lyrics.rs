@@ -474,13 +474,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(lines);
             if mobile {
-                el().key("np-lyrics-clip")
-                    .absolute(x, clip_top)
-                    .w(w)
-                    .h(clip_h)
-                    .clip_fade(0.0, 56.0, 0.0, 56.0)
-                    .motion(rune::Spring::NONE)
-                    .child(scroller)
+                el().key("np-lyrics-clip").absolute(x, clip_top).w(w).h(clip_h).clip_fade(0.0, 56.0, 0.0, 56.0).motion(rune::Spring::NONE).child(scroller)
             } else {
                 scroller = scroller.scroll_edge_fade(56.0);
                 scroller

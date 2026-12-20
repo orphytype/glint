@@ -631,11 +631,7 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         .on_secondary_press(move |s: &mut State, press, _tx: &mut Tx| open_track_menu(s, &t2, qi, press))
         .hov_group()
         .on_hover_change(marquee_hover(hot.clone()));
-    let swipe_dx = if mobile && !reorderable {
-        s.row_swipe.as_ref().filter(|(k, _)| k == &hot).map_or(0.0, |(_, x)| *x)
-    } else {
-        0.0
-    };
+    let swipe_dx = if mobile && !reorderable { s.row_swipe.as_ref().filter(|(k, _)| k == &hot).map_or(0.0, |(_, x)| *x) } else { 0.0 };
     if reorderable {
         r = r.on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| s.drag_row(queue, row_idx, d, tx));
     } else if mobile {
@@ -716,14 +712,7 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     r = r.child(lead).child(mid).child(actions);
     if mobile && !reorderable {
         let row_r = crate::ui::design::row_r();
-        let mut wrap = el()
-            .key(format!("{hot}-sw"))
-            .w(mobile_row_w)
-            .max_w(mobile_row_w)
-            .h(rh)
-            .radius(row_r)
-            .continuous_corners()
-            .clip_rounded(row_r);
+        let mut wrap = el().key(format!("{hot}-sw")).w(mobile_row_w).max_w(mobile_row_w).h(rh).radius(row_r).continuous_corners().clip_rounded(row_r);
         if swipe_dx.abs() > 2.0 {
             let is_right = swipe_dx > 0.0;
             let progress = (swipe_dx.abs() / 56.0).clamp(0.0, 1.0);
