@@ -6,7 +6,7 @@
 //! that rolls them, draws another.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
 use rune::{El, Pixels, Transition, el};
 
@@ -185,14 +185,15 @@ struct CpuShapeKey {
 
 type CpuAuraKey = (u32, u8, u32, u8, bool, bool);
 
+static CPU_SHAPE_CACHE: LazyLock<Mutex<HashMap<CpuShapeKey, Pixels>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static CPU_AURA_CACHE: LazyLock<Mutex<HashMap<CpuAuraKey, Pixels>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn cpu_shape_cache() -> &'static Mutex<HashMap<CpuShapeKey, Pixels>> {
-    static CACHE: OnceLock<Mutex<HashMap<CpuShapeKey, Pixels>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    &CPU_SHAPE_CACHE
 }
 
 fn cpu_aura_cache() -> &'static Mutex<HashMap<CpuAuraKey, Pixels>> {
-    static CACHE: OnceLock<Mutex<HashMap<CpuAuraKey, Pixels>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    &CPU_AURA_CACHE
 }
 
 /// Drops cached CPU-rendered Home shapes and wave textures when the main window hides.
@@ -432,12 +433,8 @@ pub fn cover_tint([hue, sat, _]: [f32; 3], is_light: bool, alpha: f32) -> Option
 /// while its wave plays (`on`).
 /// `sat` and `light` (0..1 each) travel in the hue's slot: `hue + 360 * (s + 16 * l)`, each in
 /// sixteen steps.
-pub fn ribbon(key: impl Into<String>, seed: f32, hsl: [f32; 3], hovered: bool, on: bool, radius: f32) -> El {
-    ribbon_alpha(key, seed, hsl, hovered, on, radius, 1.0)
-}
-
-/// Same as [`ribbon`], multiplied by `alpha` (`0..1`) directly in the shader / fallback fills so
-/// fading a wave card never allocates an isolated offscreen compositing layer.
+/// Multiplied by `alpha` (`0..1`) directly in the shader / fallback fills so fading a wave card
+/// never allocates an isolated offscreen compositing layer.
 pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 3], hovered: bool, on: bool, radius: f32, alpha: f32) -> El {
     let key: String = key.into();
     let a = alpha.clamp(0.0, 1.0);

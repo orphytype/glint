@@ -341,10 +341,8 @@ fn sample_process_memory() -> String {
     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-    let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe {
-        // SAFETY: `PROCESS_MEMORY_COUNTERS_EX` is a plain C POD struct of integer fields.
-        std::mem::zeroed()
-    };
+    // SAFETY: `PROCESS_MEMORY_COUNTERS_EX` is a plain C POD struct of integer fields.
+    let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
     counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
     // SAFETY: `GetCurrentProcess()` returns the pseudo-handle for this process; `counters` has `cb` set.
     let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast(), counters.cb) };
@@ -353,10 +351,8 @@ fn sample_process_memory() -> String {
     // Walk virtual address regions to sum committed private `PAGE_WRITECOMBINE` pages (D3D12 upload/UMA heaps).
     let mut addr: usize = 0;
     let mut wc_bytes: u64 = 0;
-    let mut mbi: MEMORY_BASIC_INFORMATION = unsafe {
-        // SAFETY: `MEMORY_BASIC_INFORMATION` is a plain C POD struct.
-        std::mem::zeroed()
-    };
+    // SAFETY: `MEMORY_BASIC_INFORMATION` is a plain C POD struct.
+    let mut mbi: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
     let mbi_size = size_of::<MEMORY_BASIC_INFORMATION>();
     for _ in 0..65_536 {
         // SAFETY: `VirtualQuery` reads VM metadata for `addr` into our valid `mbi` buffer.

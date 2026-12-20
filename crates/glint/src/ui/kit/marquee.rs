@@ -1,7 +1,7 @@
 //! Overflowing line marquee scrolling and row-width measurement cache.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
 use rune::{El, Transition, Tx, el, row};
 
@@ -11,9 +11,16 @@ use crate::app::State;
 const MARQUEE_GAP: f32 = 48.0;
 const MARQUEE_SPEED: f32 = 58.0;
 
+static ROOM: LazyLock<Mutex<HashMap<String, f32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn room_map() -> &'static Mutex<HashMap<String, f32>> {
-    static ROOM: OnceLock<Mutex<HashMap<String, f32>>> = OnceLock::new();
-    ROOM.get_or_init(|| Mutex::new(HashMap::new()))
+    &ROOM
+}
+
+pub fn clear_cache() {
+    if let Ok(mut m) = room_map().lock() {
+        m.clear();
+    }
 }
 
 /// Renders a single-line widget inside `width`, looping smoothly when `line_w > width` and `moving`.
@@ -74,6 +81,9 @@ pub fn measure_room(e: El, key: String) -> El {
                 *old = r[2];
                 diff
             } else {
+                if m.len() >= 256 {
+                    m.clear();
+                }
                 m.insert(key.clone(), r[2]);
                 true
             }

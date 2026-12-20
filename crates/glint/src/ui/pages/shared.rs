@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
 use rune::{Align, Cursor, El, GrowthSpec, TextStyle, Tx, col, el, icon, row};
 use ym_api::{Album, Artist, Playlist, ShelfItem, Track};
@@ -25,19 +25,20 @@ pub fn take_hscroll_dirty() -> bool {
     HSCROLL_DIRTY.swap(false, Ordering::Relaxed)
 }
 
+static ROWS_MAP: LazyLock<Mutex<HashMap<String, [f32; 3]>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static GOING_MAP: LazyLock<Mutex<HashMap<String, f32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static VROWS_MAP: LazyLock<Mutex<HashMap<String, std::ops::Range<usize>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn rows_map() -> &'static Mutex<HashMap<String, [f32; 3]>> {
-    static MAP: OnceLock<Mutex<HashMap<String, [f32; 3]>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+    &ROWS_MAP
 }
 
 fn going_map() -> &'static Mutex<HashMap<String, f32>> {
-    static MAP: OnceLock<Mutex<HashMap<String, f32>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+    &GOING_MAP
 }
 
 fn vrows_map() -> &'static Mutex<HashMap<String, std::ops::Range<usize>>> {
-    static MAP: OnceLock<Mutex<HashMap<String, std::ops::Range<usize>>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+    &VROWS_MAP
 }
 
 pub(super) fn visible_row_window(key: &str, pad: usize, fallback_end: usize) -> std::ops::Range<usize> {
@@ -47,8 +48,23 @@ pub(super) fn visible_row_window(key: &str, pad: usize, fallback_end: usize) -> 
     }
 }
 
+pub fn clear_scroll_caches() {
+    if let Ok(mut m) = rows_map().lock() {
+        m.clear();
+    }
+    if let Ok(mut m) = going_map().lock() {
+        m.clear();
+    }
+    if let Ok(mut m) = vrows_map().lock() {
+        m.clear();
+    }
+}
+
 pub(super) fn record_visible_rows(key: &str, range: std::ops::Range<usize>) -> bool {
     if let Ok(mut m) = vrows_map().lock() {
+        if m.len() >= 128 && !m.contains_key(key) {
+            m.clear();
+        }
         m.insert(key.to_owned(), range);
     }
     false
@@ -98,6 +114,9 @@ pub(super) fn hscroll(s: &State, key: String, card: f32, cards: Vec<El>) -> El {
                 let prev_bucket = m.get(&watch).map_or(0, |old| (old[0] / pitch).floor() as i32);
                 let next_bucket = (p.offset[0] / pitch).floor() as i32;
                 bucket_changed = prev_bucket != next_bucket;
+                if m.len() >= 128 && !m.contains_key(&watch) {
+                    m.clear();
+                }
                 m.insert(watch.clone(), [p.offset[0], p.max[0], p.viewport[0]]);
             }
             if let Ok(mut m) = going_map().lock()
@@ -125,7 +144,7 @@ pub(super) fn row_arrows(s: &State, key: &str, n: usize, card: f32, w: f32) -> O
     if n == 0 || content <= avail + 1.0 {
         return None;
     }
-    let k = crate::ui::ds::kit(s);
+    let k = crate::ui::design::kit(s);
     let [off, max, _] = row_at(key).unwrap_or([0.0, content - avail, avail]);
     let pitch = card + CARD_GAP;
     let arrow = |dir: f32| {
@@ -209,7 +228,13 @@ where
 }
 
 pub(super) fn fit(w: f32, min: f32, gap: f32, max_cols: usize) -> (usize, f32) {
-    let min = if kit::is_mobile() { min.min(136.0) } else { min };
+    let min = if kit::is_mobile() {
+        min.min(130.0)
+    } else if kit::is_tablet() {
+        min.min(144.0)
+    } else {
+        min
+    };
     let avail = ((w - kit::rail_w()).min(PAGE_MAX) - 2.0 * kit::page_pad()).max(min);
     let cols = (((avail + gap) / (min + gap)).floor() as usize).clamp(1, max_cols);
     (cols, (avail - gap * (cols as f32 - 1.0)) / cols as f32)
@@ -283,7 +308,7 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
     }
 
     let art_side = size.max(80.0);
-    let art_r = crate::ui::ds::cover_r_card();
+    let art_r = crate::ui::design::cover_r_card();
     let cover_el = if load_art { kit::cover(s, tpl, art_side, art_r) } else { kit::cover_placeholder(art_side, art_r) };
     let light = th::light();
 

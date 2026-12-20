@@ -231,7 +231,35 @@ impl State {
     /// Clears all live session data, stops playback, and removes saved token and snapshots.
     fn reset_session(&mut self) {
         self.menu_open = false;
+        self.settings_open = false;
         self.close_volume();
+        self.close_track_menu();
+        self.track_menu = None;
+        self.close_popover();
+        self.popover = None;
+        self.sheet_open = false;
+        self.sheet = None;
+        self.sheet_drag = super::Pop::default();
+        self.sheet_dragging = false;
+        self.sheet_credits = (None, Load::Idle);
+        self.lightbox_open = false;
+        self.lightbox = None;
+        self.lightbox_drag_x = super::Pop::default();
+        self.lightbox_drag_y = super::Pop::default();
+        self.lightbox_dragging = false;
+        self.lightbox_origin.set(None);
+        self.sleep_until = None;
+        self.sleep_end_of_track = false;
+        self.wave_label = None;
+        self.np_tab = super::NpTab::Closed;
+        self.np_tab_prev = super::NpTab::Closed;
+        self.lyrics = Default::default();
+        super::motion::clear_all_scrolls();
+        crate::ui::kit::clear_marquee_cache();
+        crate::ui::kit::clear_measure_cache();
+        crate::ui::kit::clear_ring_cache();
+        crate::ui::pages::clear_scroll_caches();
+        crate::ui::blobs::clear_cache();
         self.stop_all();
         self.store.save_token(None);
         self.store.clear_snapshots();

@@ -6,14 +6,15 @@ use super::{GlowPress as _, Hover as _, label};
 use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::theme::{self as th, veil};
-use crate::ui::{icons, np_icons};
+use crate::ui::icons;
+use crate::ui::np::icons as np_icons;
 
 pub const BTN_H: f32 = 38.0;
 pub const FIELD_R: f32 = 19.0;
 pub const MENU_ROW: f32 = 36.0;
 
 pub fn btn_h() -> f32 {
-    crate::ui::ds::btn_h()
+    crate::ui::design::btn_h()
 }
 
 pub fn menu_row_h() -> f32 {
@@ -28,7 +29,7 @@ const TAB_SPRING: rune::Spring = rune::Spring::new(0.26, 0.08);
 const TAB_PILL_H: f32 = 30.0;
 
 pub fn ctl_radius(h: f32) -> f32 {
-    crate::ui::ds::pill_r(h)
+    crate::ui::design::pill_r(h)
 }
 
 pub fn ibtn(key: impl Into<String>, ic: &'static Icon, glyph: f32, size: f32, color: Color, name: &str) -> El {
@@ -303,9 +304,9 @@ pub fn btn_modal_danger(key: impl Into<String>, name: &str, ic: Option<&'static 
 
 pub fn btn_small(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
     let key: String = key.into();
-    let h = crate::ui::ds::btn_sm_h();
-    let st = crate::ui::ds::btn_sm_text();
-    let pad = if crate::ui::ds::is_touch() { 14.0 } else { 12.0 };
+    let h = crate::ui::design::btn_sm_h();
+    let st = crate::ui::design::btn_sm_text();
+    let pad = if crate::ui::design::is_touch() { 14.0 } else { 12.0 };
     let tw = super::measure_w(name, st).ceil();
     let w = if ic.is_some() { (pad - 2.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
     let mut r = surface_pill(row().key(key).role("button").label(name).gap(7.0).center(), w + 2.0, h);
@@ -319,9 +320,9 @@ pub fn btn_small(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) 
 /// Disabled companion to `btn_small` styled with muted colors instead of group opacity.
 pub fn btn_small_disabled(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
     let key: String = key.into();
-    let h = crate::ui::ds::btn_sm_h();
-    let st = crate::ui::ds::btn_sm_text();
-    let pad = if crate::ui::ds::is_touch() { 14.0 } else { 12.0 };
+    let h = crate::ui::design::btn_sm_h();
+    let st = crate::ui::design::btn_sm_text();
+    let pad = if crate::ui::design::is_touch() { 14.0 } else { 12.0 };
     let tw = super::measure_w(name, st).ceil();
     let w = if ic.is_some() { (pad - 2.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
     let radius = ctl_radius(h);
@@ -336,8 +337,8 @@ pub fn btn_small_disabled(key: impl Into<String>, name: &str, ic: Option<&'stati
 
 pub fn btn_select(key: impl Into<String>, current: &str, w: f32, open: bool) -> El {
     let key: String = key.into();
-    let h = crate::ui::ds::btn_sm_h();
-    let st = crate::ui::ds::btn_sm_text();
+    let h = crate::ui::design::btn_sm_h();
+    let st = crate::ui::design::btn_sm_text();
     surface_pill(row().key(key).role("button").label(current).pl(12.0).pr(9.0).gap(8.0).items_center(), w, h)
         .child(text(current.to_owned()).font(st).color(th::text()).truncate().grow(1.0).min_w(0.0))
         .child(super::chevron(15.0, open, th::text3()).gcol(th::text2()).motion(th::FLIGHT))
@@ -381,14 +382,14 @@ pub fn sort_button_sm(key: &str, s: &State, now: Option<&str>, open: bool) -> El
 pub fn sort_button(key: &str, s: &State, now: Option<&str>, open: bool) -> El {
     let name = S::SortBy.get(s.lang);
     let h = btn_h();
-    let glyph = if crate::ui::ds::is_touch() { 18.0 } else { SORT_GLYPH };
+    let glyph = if crate::ui::design::is_touch() { 18.0 } else { SORT_GLYPH };
     let mut b = surface_pill(row().key(key.to_owned()).role("button").label(name).help(name).checked(open).gap(SORT_GAP).center(), sort_button_w(now), h)
         .child(icon(&icons::SORT, glyph).color(if now.is_some() || open { th::text() } else { th::text2() }).gcol(th::text()));
     if open {
         b = b.fill(veil(0.11));
     }
     if let Some(n) = now {
-        b = b.child(label(n.to_owned(), crate::ui::ds::btn_sm_text(), th::text2()).gcol(th::text()));
+        b = b.child(label(n.to_owned(), crate::ui::design::btn_sm_text(), th::text2()).gcol(th::text()));
     }
     b
 }
@@ -402,7 +403,7 @@ pub fn sort_button_w(now: Option<&str>) -> f32 {
     let h = btn_h();
     match now {
         None => h,
-        Some(n) => SORT_PAD * 2.0 + SORT_GLYPH + SORT_GAP + text::measure(n, &[], crate::ui::ds::btn_sm_text(), None).0.ceil(),
+        Some(n) => SORT_PAD * 2.0 + SORT_GLYPH + SORT_GAP + text::measure(n, &[], crate::ui::design::btn_sm_text(), None).0.ceil(),
     }
 }
 
@@ -508,7 +509,7 @@ pub fn menu_row_trailing(key: impl Into<String>, ic: &'static Icon, text: &str, 
     let key: String = key.into();
     let mobile = super::is_mobile();
     let h = menu_row_h();
-    let r = crate::ui::ds::row_r();
+    let r = crate::ui::design::row_r();
     let glyph = if mobile { 20.0 } else { MENU_GLYPH };
     let style = if mobile { TextStyle::new(15.5, 480.0).family(th::SANS).lh(21.0) } else { th::BODY };
     if !mobile {

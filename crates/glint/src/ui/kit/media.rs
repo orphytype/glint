@@ -1,6 +1,7 @@
 //! Covers, rolling titles, My Wave cards/buttons/glyph, and artist link lines.
 
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, OnceLock};
 
 use crate::fx::Slot as _;
 use rune::{Color, Cursor, El, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, row};
@@ -267,50 +268,6 @@ pub fn wave_glyph(side: f32, color: Color) -> El {
         .transition(Transition::none())
 }
 
-/// Standalone squircle wave button matching `btn_soft_icon` height and corner radius.
-#[allow(dead_code)]
-pub fn seg_wave(s: &State, key: &str, caption: &str, name: &str, station: Station) -> El {
-    let h = super::btn_h();
-    let r = super::ctl_radius(h);
-    let playing = matches!(&s.player.source, Source::Wave { preset, .. } if station.is(preset)) && s.current().is_some();
-    let on = playing && s.player.playing;
-    let seed = (key.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(u32::from(b))) % 997) as f32 + 0.37;
-    let hovered = !under() && s.wave_hover.as_deref() == Some(key);
-    let owner = key.to_owned();
-    let wave_name = name.to_owned();
-    let tip = if on { format!("{caption} · {}", S::Pause.get(s.lang)) } else { format!("{caption}: {name}") };
-    row()
-        .key(key.to_owned())
-        .role("button")
-        .label(caption)
-        .help(tip)
-        .checked(playing)
-        .w(h)
-        .h(h)
-        .radius(r)
-        .center()
-        .cursor(Cursor::Pointer)
-        .glow_press(r)
-        .transition(Transition::none())
-        .on_hover_change(move |s: &mut State, over: bool, _tx: &mut Tx| {
-            if over {
-                s.wave_hover = Some(owner.clone());
-            } else if s.wave_hover.as_deref() == Some(owner.as_str()) {
-                s.wave_hover = None;
-            }
-        })
-        .on_press(move |s: &mut State| {
-            if playing {
-                s.toggle_pause();
-            } else {
-                s.start_station(&station, &wave_name);
-            }
-        })
-        .child(blobs::ribbon(format!("{key}-ribbon"), seed, s.palette.wave, hovered, playing, r))
-        .child(if on { icon(&icons::PAUSE, 14.0).color(th::rgba(0xffffff, 0.96)) } else { wave_glyph(17.5, th::rgba(0xffffff, 0.96)) })
-        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, if playing { th::rgba(0xffffff, 0.56) } else { th::rgba(0xffffff, 0.18) }))
-}
-
 #[expect(clippy::too_many_arguments, reason = "explicit wave card configuration and transition alpha")]
 pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station: Station, w: Option<f32>, more: Option<Vec<WaveChoice>>, alpha: f32) -> El {
     let a = alpha.clamp(0.0, 1.0);
@@ -542,12 +499,17 @@ pub fn artists_row_in_width(s: &State, artists: &[Artist], style: TextStyle, pic
 }
 
 /// Anti-aliased SDF circular progress ring (sweeps clockwise from 12 o'clock with rounded caps).
+type RingCache = Mutex<HashMap<(u16, bool, bool), rune::Pixels>>;
+static RING_CACHE: LazyLock<RingCache> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn clear_ring_cache() {
+    if let Ok(mut c) = RING_CACHE.lock() {
+        c.clear();
+    }
+}
+
 pub fn progress_ring(key: impl Into<String>, size: f32, frac: f32, active: bool) -> El {
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-    type RingCache = Mutex<HashMap<(u16, bool, bool), rune::Pixels>>;
-    static RING_CACHE: OnceLock<RingCache> = OnceLock::new();
-    let cache = RING_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let cache = &*RING_CACHE;
     let light = th::light();
     let clamped = frac.clamp(0.0, 1.0);
     let bucket = (clamped * 100.0).round() as u16;

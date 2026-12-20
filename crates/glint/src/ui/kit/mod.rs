@@ -7,7 +7,7 @@ mod media;
 mod rows;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
 use crate::fx::Slot as _;
 use rune::{Align, Color, El, ScrollSpec, TextStyle, Transition, Tx, col, el, icon, row, text};
@@ -20,13 +20,13 @@ use crate::theme::{self as th, Pal};
 
 pub use controls::{
     BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_fill, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small, btn_small_disabled, button_bone,
-    button_width, ctl_radius, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn, np_play_btn_quiet, quiet_btn,
-    quiet_off, quiet_toggle, search_clear, search_field, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
+    button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn, np_play_btn_quiet, quiet_btn, quiet_off,
+    quiet_toggle, search_clear, search_field, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
 };
-pub use marquee::{marquee, marquee_hover, marquee_on};
+pub use marquee::{clear_cache as clear_marquee_cache, marquee, marquee_hover, marquee_on};
 pub use media::{
-    artist_line_width, artists_row_in_width, cover, cover_border, cover_placeholder, cover_rect_lg, cover_sm, cover_tile, picture_url, playing_cover, playing_cover_lg,
-    plus_avatar_ring, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_card_alpha, wave_glyph, wheel_art,
+    artist_line_width, artists_row_in_width, clear_ring_cache, cover, cover_border, cover_placeholder, cover_rect_lg, cover_sm, cover_tile, picture_url, playing_cover,
+    playing_cover_lg, plus_avatar_ring, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_card_alpha, wave_glyph, wheel_art,
 };
 pub use rows::{
     ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, row_h, track_bones, track_fields,
@@ -50,11 +50,11 @@ pub const PAGE_MAX: f32 = 1180.0;
 pub const MOBILE_BREAKPOINT: f32 = 720.0;
 /// Width below which tablets and compact windows tighten paddings and card columns.
 pub const TABLET_BREAKPOINT: f32 = 1040.0;
-pub const MOBILE_TOP_H: f32 = 56.0;
-pub const MOBILE_NAV_H: f32 = 60.0;
-pub const MOBILE_BAR_H: f32 = 66.0;
-pub const MOBILE_PAD: f32 = 16.0;
-pub const TABLET_PAD: f32 = 24.0;
+pub const MOBILE_TOP_H: f32 = 50.0;
+pub const MOBILE_NAV_H: f32 = 54.0;
+pub const MOBILE_BAR_H: f32 = 60.0;
+pub const MOBILE_PAD: f32 = 14.0;
+pub const TABLET_PAD: f32 = 20.0;
 
 static BAR_ON: AtomicBool = AtomicBool::new(false);
 static UNDER: AtomicBool = AtomicBool::new(false);
@@ -150,8 +150,6 @@ pub fn page_pad() -> f32 {
 pub fn top_room() -> f32 {
     if is_mobile() { safe_top() + MOBILE_TOP_H + 2.0 } else { TITLE_H + 16.0 }
 }
-
-pub fn set_ripples(_now: f64, _ripples: &[crate::app::ClickRipple]) {}
 
 pub fn set_bar_on(on: bool) {
     BAR_ON.store(on, Ordering::Relaxed);
@@ -250,12 +248,22 @@ pub fn label(s: impl Into<String>, style: TextStyle, color: Color) -> El {
 }
 
 /// Cached single-line text width measurement to avoid repeated shaping during commits.
+static MEASURE_CACHE: LazyLock<Mutex<std::collections::HashMap<u64, f32>>> = LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+fn measure_cache() -> &'static Mutex<std::collections::HashMap<u64, f32>> {
+    &MEASURE_CACHE
+}
+
+pub fn clear_measure_cache() {
+    if let Ok(mut c) = measure_cache().lock() {
+        c.clear();
+    }
+}
+
 pub fn measure_w(s: &str, style: TextStyle) -> f32 {
-    use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
 
-    static CACHE: OnceLock<Mutex<HashMap<u64, f32>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let cache = measure_cache();
     let mut h = std::collections::hash_map::DefaultHasher::new();
     s.hash(&mut h);
     style.family.hash(&mut h);
@@ -389,7 +397,7 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
     )
     .springs(th::RISE);
     let kb = if mobile { keyboard_inset() } else { 0.0 };
-    let card = crate::ui::ds::sheet_surface(
+    let card = crate::ui::design::sheet_surface(
         col().key(format!("{key}-card")).role("dialog").label(title.to_owned()).w(width).px(18.0).pt(24.0).pb(18.0).gap(16.0).offset(0.0, -(kb * 0.45)),
         card_r,
         1.0,
@@ -440,11 +448,6 @@ pub fn scroll_page_live(key: impl Into<String>, body: El) -> El {
     page_shell(key, body.transition(Transition::none()), top_room(), false)
 }
 
-#[allow(dead_code)]
-pub fn scroll_page_clamped(key: impl Into<String>, body: El) -> El {
-    page_shell(key, body.transition(Transition::none()), top_room(), true)
-}
-
 pub fn scroll_page_bleed_top(key: impl Into<String>, body: El) -> El {
     page_shell(key, body.transition(Transition::none()), 0.0, true)
 }
@@ -466,6 +469,8 @@ fn page_shell(key: impl Into<String>, body: El, top_pad: f32, clamp_overscroll: 
     .on_scroll_offset(move |p: rune::ScrollPos| crate::app::report_scroll(&watch_key, p))
     .transition(Transition::none())
     .child(row().w_full().justify_center().transition(Transition::none()).child(body.w_full().max_w(PAGE_MAX).px(page_pad()).pt(top_pad).pb(foot_room()).gap(if mobile {
+        18.0
+    } else if is_tablet() {
         24.0
     } else {
         32.0
@@ -566,7 +571,7 @@ pub fn list_state<T>(l: &Load<T>, s: &State) -> Option<El> {
             let offline = !s.network.online;
             let dl_count = s.downloaded_tracks.len();
             let show_dl = dl_count > 0 && !(s.page == crate::app::Page::Library && s.library.tab == crate::app::LibTab::Downloads);
-            let k = crate::ui::ds::kit(s);
+            let k = crate::ui::design::kit(s);
 
             let status_txt = if offline {
                 match lang {

@@ -1,7 +1,7 @@
 //! UI spring animations (`Pop`) and scroll-thumb tracking.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
 /// A pop-up that opens and closes on a spring: `t` is openness (0 shut, 1 open), `v` is velocity.
 ///
@@ -24,11 +24,11 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (omega, zeta) = if open { (std::f32::consts::TAU / 0.24, 0.90) } else { (std::f32::consts::TAU / 0.18, 1.0) };
-        self.spring(target, omega, zeta, dt)
+        let (response, zeta) = if open { (0.26, 0.92) } else { (0.20, 1.0) };
+        self.spring(target, response, zeta, dt)
     }
 
-    /// Spring for the details card: slight overshoot on open, critically damped close.
+    /// Spring for the details card: gentle settle on open, critically damped close.
     pub fn morph(&mut self, open: bool, dt: f32, reduce_motion: bool) -> bool {
         let target = if open { 1.0 } else { 0.0 };
         if self.t == target && self.v == 0.0 {
@@ -38,8 +38,8 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.34, 0.86) } else { (0.24, 1.0) };
-        self.spring(target, std::f32::consts::TAU / response, zeta, dt)
+        let (response, zeta) = if open { (0.38, 0.90) } else { (0.28, 1.0) };
+        self.spring(target, response, zeta, dt)
     }
 
     pub fn lightbox(&mut self, open: bool, dt: f32, reduce_motion: bool) -> bool {
@@ -51,8 +51,8 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.36, 0.90) } else { (0.26, 0.96) };
-        self.spring(target, std::f32::consts::TAU / response, zeta, dt)
+        let (response, zeta) = if open { (0.38, 0.92) } else { (0.28, 0.98) };
+        self.spring(target, response, zeta, dt)
     }
 
     /// Springs to any `target` value with `response` seconds and damping ratio `zeta`.
@@ -60,7 +60,7 @@ impl Pop {
         if self.t == target && self.v == 0.0 {
             return false;
         }
-        self.spring(target, std::f32::consts::TAU / response, zeta, dt)
+        self.spring(target, response, zeta, dt)
     }
 
     /// Critically damped, interruptible spring used for the Now Playing overlay.
@@ -73,8 +73,8 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.36, 0.98) } else { (0.28, 1.0) };
-        self.spring(target, std::f32::consts::TAU / response, zeta, dt)
+        let (response, zeta) = if open { (0.38, 0.98) } else { (0.30, 1.0) };
+        self.spring(target, response, zeta, dt)
     }
 
     /// Critically damped navigation spring (`dampingRatio = 1.0`) for page transitions:
@@ -87,18 +87,15 @@ impl Pop {
             (self.t, self.v) = (1.0, 0.0);
             return true;
         }
-        self.spring(1.0, std::f32::consts::TAU / 0.135, 1.0, dt)
+        self.spring(1.0, 0.20, 1.0, dt)
     }
 
-    fn spring(&mut self, target: f32, omega: f32, zeta: f32, dt: f32) -> bool {
-        let steps = (dt * 240.0).ceil().clamp(1.0, 30.0);
-        let h = dt / steps;
-        for _ in 0..steps as u32 {
-            let accel = omega * omega * (target - self.t) - 2.0 * zeta * omega * self.v;
-            self.v += accel * h;
-            self.t += self.v * h;
-        }
-        if (self.t - target).abs() < 0.002 && self.v.abs() < 0.02 {
+    fn spring(&mut self, target: f32, response: f32, zeta: f32, dt: f32) -> bool {
+        let s = rune_motion::Spring::from_response(response.max(0.01), zeta.max(0.05));
+        let (t, v) = s.sample(self.t, self.v, target, dt.max(0.0));
+        self.t = t;
+        self.v = v;
+        if (self.t - target).abs() < 0.0008 && self.v.abs() < 0.008 {
             (self.t, self.v) = (target, 0.0);
         }
         true
@@ -138,14 +135,15 @@ impl ScrollThumb {
     }
 }
 
+static PAGE_SCROLL_MAP: LazyLock<Mutex<HashMap<String, [f32; 2]>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static SCROLL_THUMBS_MAP: LazyLock<Mutex<HashMap<String, ScrollThumb>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn page_scroll_map() -> &'static Mutex<HashMap<String, [f32; 2]>> {
-    static MAP: OnceLock<Mutex<HashMap<String, [f32; 2]>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+    &PAGE_SCROLL_MAP
 }
 
 fn scroll_thumbs_map() -> &'static Mutex<HashMap<String, ScrollThumb>> {
-    static MAP: OnceLock<Mutex<HashMap<String, ScrollThumb>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+    &SCROLL_THUMBS_MAP
 }
 
 static PAGE_KEY: Mutex<String> = Mutex::new(String::new());
@@ -218,5 +216,16 @@ pub fn clear_scroll(key: &str) {
         && let Some(t) = m.get(key)
     {
         t.sync(0.0, 0.0);
+    }
+}
+
+/// Drops all cached page scroll offsets and thumb handles (called on session reset / sign-out).
+pub fn clear_all_scrolls() {
+    clear_page_key();
+    if let Ok(mut m) = page_scroll_map().lock() {
+        m.clear();
+    }
+    if let Ok(mut m) = scroll_thumbs_map().lock() {
+        m.clear();
     }
 }
