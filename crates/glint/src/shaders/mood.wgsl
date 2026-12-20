@@ -1,24 +1,43 @@
 // ---- mood: mood pebbles (20) and pictures (9..15) on Home -------------------------------------
 
-fn sh_poly7(p: vec2<f32>, v: array<vec2<f32>, 7>) -> f32 {
-    var vv = v;
-    var d = dot(p - vv[0], p - vv[0]);
-    var s = 1.0;
-    var j = 6;
-    for (var i = 0; i < 7; i = i + 1) {
-        let e = vv[j] - vv[i];
-        let w = p - vv[i];
-        let b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
-        d = min(d, dot(b, b));
-        let c1 = p.y >= vv[i].y;
-        let c2 = p.y < vv[j].y;
-        let c3 = e.x * w.y > e.y * w.x;
-        if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) {
-            s = -s;
-        }
-        j = i;
+fn sh_poly_step(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, ds: vec2<f32>) -> vec2<f32> {
+    let e = a - b;
+    let w = p - b;
+    let proj = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+    let d = min(ds.x, dot(proj, proj));
+    let c1 = p.y >= b.y;
+    let c2 = p.y < a.y;
+    let c3 = e.x * w.y > e.y * w.x;
+    var s = ds.y;
+    if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) {
+        s = -s;
     }
-    return s * sqrt(d);
+    return vec2<f32>(d, s);
+}
+
+fn sh_jit(pt: vec2<f32>, seed: f32, fi: f32) -> vec2<f32> {
+    return pt + (vec2<f32>(sh_h(seed, 90.0 + fi), sh_h(seed, 100.0 + fi)) - 0.5) * 0.14;
+}
+
+fn sh_poly7(
+    p: vec2<f32>,
+    v0: vec2<f32>,
+    v1: vec2<f32>,
+    v2: vec2<f32>,
+    v3: vec2<f32>,
+    v4: vec2<f32>,
+    v5: vec2<f32>,
+    v6: vec2<f32>,
+) -> f32 {
+    var ds = vec2<f32>(dot(p - v0, p - v0), 1.0);
+    ds = sh_poly_step(p, v6, v0, ds);
+    ds = sh_poly_step(p, v0, v1, ds);
+    ds = sh_poly_step(p, v1, v2, ds);
+    ds = sh_poly_step(p, v2, v3, ds);
+    ds = sh_poly_step(p, v3, v4, ds);
+    ds = sh_poly_step(p, v4, v5, ds);
+    ds = sh_poly_step(p, v5, v6, ds);
+    return ds.y * sqrt(ds.x);
 }
 
 fn sh_heart(q0: vec2<f32>, seed: f32, T: f32) -> f32 {
@@ -117,35 +136,46 @@ fn mood_f(fam: i32, q: vec2<f32>, seed: f32, T: f32, amp: f32) -> f32 {
         return length(q) - lq_edge(atan2(q.y, q.x), seed, T, amp);
     }
     if (fam == 10 || fam == 14) {
-        // Share a single sh_poly7 call site across bolt and crown so FXC only unrolls it once.
-        var v: array<vec2<f32>, 7>;
+        // Share a single sh_poly7 call site across bolt and crown without local arrays (DX12 FXC safe).
+        var v0 = vec2<f32>(0.0, 0.0);
+        var v1 = vec2<f32>(0.0, 0.0);
+        var v2 = vec2<f32>(0.0, 0.0);
+        var v3 = vec2<f32>(0.0, 0.0);
+        var v4 = vec2<f32>(0.0, 0.0);
+        var v5 = vec2<f32>(0.0, 0.0);
+        var v6 = vec2<f32>(0.0, 0.0);
         var qp = q;
         var pad = 0.06;
         if (fam == 10) {
-            v = array<vec2<f32>, 7>(
-                vec2<f32>(0.08, -1.00), vec2<f32>(0.66, -1.00), vec2<f32>(0.24, -0.16), vec2<f32>(0.70, -0.16),
-                vec2<f32>(-0.32, 1.02), vec2<f32>(-0.02, 0.14), vec2<f32>(-0.56, 0.14));
-            for (var i = 0; i < 7; i = i + 1) {
-                let fi = f32(i);
-                v[i] = v[i] + (vec2<f32>(sh_h(seed, 90.0 + fi), sh_h(seed, 100.0 + fi)) - 0.5) * 0.14;
-            }
+            v0 = sh_jit(vec2<f32>(0.08, -1.00), seed, 0.0);
+            v1 = sh_jit(vec2<f32>(0.66, -1.00), seed, 1.0);
+            v2 = sh_jit(vec2<f32>(0.24, -0.16), seed, 2.0);
+            v3 = sh_jit(vec2<f32>(0.70, -0.16), seed, 3.0);
+            v4 = sh_jit(vec2<f32>(-0.32, 1.02), seed, 4.0);
+            v5 = sh_jit(vec2<f32>(-0.02, 0.14), seed, 5.0);
+            v6 = sh_jit(vec2<f32>(-0.56, 0.14), seed, 6.0);
             let zap = smoothstep(0.92, 1.0, sin(T * 0.7 + seed * 2.0));
             let wob = 0.02 * zap * sin(q.y * 23.0 + T * 30.0);
             qp = q + vec2<f32>(wob, 0.0);
             pad = 0.07;
         } else {
             let lift = (sh_h(seed, 140.0) - 0.5) * 0.12;
-            v = array<vec2<f32>, 7>(
-                vec2<f32>(-0.86, 0.62), vec2<f32>(0.86, 0.62), vec2<f32>(0.98, -0.56 + lift), vec2<f32>(0.46, -0.06),
-                vec2<f32>(0.0, -0.82 - lift * 0.5), vec2<f32>(-0.46, -0.06), vec2<f32>(-0.98, -0.56 + lift));
+            v0 = vec2<f32>(-0.86, 0.62);
+            v1 = vec2<f32>(0.86, 0.62);
+            v2 = vec2<f32>(0.98, -0.56 + lift);
+            v3 = vec2<f32>(0.46, -0.06);
+            v4 = vec2<f32>(0.0, -0.82 - lift * 0.5);
+            v5 = vec2<f32>(-0.46, -0.06);
+            v6 = vec2<f32>(-0.98, -0.56 + lift);
         }
-        var d = sh_poly7(qp, v) - pad;
+        var d = sh_poly7(qp, v0, v1, v2, v3, v4, v5, v6) - pad;
         if (fam == 14) {
-            for (var i = 0; i < 3; i = i + 1) {
-                let tip = v[2 + 2 * i];
-                let r = 0.13 + 0.02 * smoothstep(0.6, 1.0, sin(T * 1.4 - f32(i) * 1.1 + seed));
-                d = sh_smin(d, length(q - tip) - r, 0.06);
-            }
+            let r0 = 0.13 + 0.02 * smoothstep(0.6, 1.0, sin(T * 1.4 + seed));
+            let r1 = 0.13 + 0.02 * smoothstep(0.6, 1.0, sin(T * 1.4 - 1.1 + seed));
+            let r2 = 0.13 + 0.02 * smoothstep(0.6, 1.0, sin(T * 1.4 - 2.2 + seed));
+            d = sh_smin(d, length(q - v2) - r0, 0.06);
+            d = sh_smin(d, length(q - v4) - r1, 0.06);
+            d = sh_smin(d, length(q - v6) - r2, 0.06);
         }
         return d;
     }
