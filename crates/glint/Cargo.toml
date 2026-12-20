@@ -1,6 +1,6 @@
 [package]
 name = "glint"
-description = "Unofficial Yandex Music client for Windows, macOS and Linux, written in Rust."
+description = "Unofficial Yandex Music client for Windows, macOS, Linux and Android, written in Rust."
 repository.workspace = true
 version.workspace = true
 edition.workspace = true
@@ -99,7 +99,7 @@ maintainer = "Glint contributors"
 copyright = "Glint contributors"
 section = "sound"
 priority = "optional"
-extended-description = "Unofficial Yandex Music client for Windows, macOS and Linux, written in Rust."
+extended-description = "Unofficial Yandex Music client for Windows, macOS, Linux and Android, written in Rust."
 # `$auto` finds the libraries the binary links (ALSA, fontconfig, Wayland, glibc); the rest are
 # opened at run time: the Vulkan loader for drawing, xkbcommon for the keyboard, X11 under X.
 depends = "$auto, libvulkan1, libxkbcommon0"
