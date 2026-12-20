@@ -151,42 +151,65 @@ fn build_activity(p: &Presence) -> Value {
 fn worker(rx: mpsc::Receiver<Msg>) {
     let app_id = client_id();
     let mut conn: Option<IpcConn> = None;
+    let mut pending: Option<(Presence, Instant)> = None;
     let mut last_attempt: Option<Instant> = None;
     let mut nonce: u64 = 1;
 
-    while let Ok(mut msg) = rx.recv() {
-        while let Ok(newer) = rx.try_recv() {
-            msg = newer;
-            if matches!(msg, Msg::Shutdown) {
-                break;
+    loop {
+        let incoming = if conn.is_none() && pending.as_ref().is_some_and(|(p, _)| p.playing) {
+            let wait = last_attempt.map_or(Duration::ZERO, |t| RECONNECT_BACKOFF.saturating_sub(t.elapsed()));
+            match rx.recv_timeout(wait) {
+                Ok(m) => Some(m),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        } else {
+            match rx.recv() {
+                Ok(m) => Some(m),
+                Err(_) => break,
+            }
+        };
+
+        if let Some(mut msg) = incoming {
+            while let Ok(newer) = rx.try_recv() {
+                msg = newer;
+                if matches!(msg, Msg::Shutdown) {
+                    break;
+                }
+            }
+            match msg {
+                Msg::Shutdown => {
+                    if let Some(c) = &mut conn {
+                        let _ = send_activity(c, None, &mut nonce, false);
+                    }
+                    break;
+                }
+                Msg::Update(presence) => {
+                    pending = presence.map(|p| (p, Instant::now()));
+                }
             }
         }
-        match msg {
-            Msg::Shutdown => {
-                if let Some(c) = &mut conn {
-                    let _ = send_activity(c, None, &mut nonce, false);
-                }
-                break;
+
+        let active = pending.as_ref().filter(|(p, _)| p.playing).map(|(p, at)| {
+            let mut cur = p.clone();
+            cur.pos_ms = cur.pos_ms.saturating_add(at.elapsed().as_millis() as u64).min(cur.dur_ms.max(cur.pos_ms));
+            cur
+        });
+        if conn.is_none() {
+            if active.is_none() {
+                continue;
             }
-            Msg::Update(presence) => {
-                let active = presence.as_ref().filter(|p| p.playing);
-                if conn.is_none() {
-                    if active.is_none() {
-                        continue;
-                    }
-                    if last_attempt.is_some_and(|t| t.elapsed() < RECONNECT_BACKOFF) {
-                        continue;
-                    }
-                    last_attempt = Some(Instant::now());
-                    conn = IpcConn::connect(&app_id);
-                }
-                if let Some(c) = &mut conn
-                    && send_activity(c, active, &mut nonce, true).is_err()
-                {
-                    conn = None;
-                    last_attempt = Some(Instant::now());
-                }
+            if last_attempt.is_some_and(|t| t.elapsed() < RECONNECT_BACKOFF) {
+                continue;
             }
+            last_attempt = Some(Instant::now());
+            conn = IpcConn::connect(&app_id);
+        }
+        if let Some(c) = &mut conn
+            && send_activity(c, active.as_ref(), &mut nonce, true).is_err()
+        {
+            conn = None;
+            last_attempt = Some(Instant::now());
         }
     }
 }
@@ -235,7 +258,7 @@ impl IpcConn {
     fn open_raw() -> Option<Self> {
         use std::fs::OpenOptions;
         for i in 0..10 {
-            let path = format!(r"\.\pipe\discord-ipc-{i}");
+            let path = format!(r"\\.\pipe\discord-ipc-{i}");
             if let Ok(stream) = OpenOptions::new().read(true).write(true).open(&path) {
                 return Some(Self { stream });
             }
