@@ -250,6 +250,13 @@ impl State {
         self.lightbox_origin.set(None);
         self.sleep_until = None;
         self.sleep_end_of_track = false;
+        self.row_swipe = None;
+        self.toasts.clear();
+        self.island_last = None;
+        self.toast_hover = false;
+        self.toast_dragging = false;
+        self.toast_drag_y = super::Pop::default();
+        self.blizzard_at = -10.0;
         self.wave_label = None;
         self.np_tab = super::NpTab::Closed;
         self.np_tab_prev = super::NpTab::Closed;

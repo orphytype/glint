@@ -18,7 +18,7 @@ use crate::i18n::S;
 use crate::theme as th;
 
 pub use dialogs::{delete_download_confirm, delete_playlist_confirm, download_confirm, name_dialog};
-pub use panels::{look_changed, lyric_rows, reset_look, set_stage_value, stage_value};
+pub use panels::{lyric_rows, reset_look, set_stage_value, stage_value};
 pub use track::{overlay, track_link};
 
 const RADIUS: f32 = 19.0;

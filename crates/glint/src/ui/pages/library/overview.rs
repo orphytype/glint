@@ -271,7 +271,7 @@ fn bento_nav_pill(key: &'static str, title: &str, count: Option<usize>, target: 
         .on_press(move |s: &mut State| s.load_library_tab(target))
         .child(label(title.to_owned(), TextStyle::new(13.0, 560.0).family(th::SANS).lh(16.0), th::text()));
     if let Some(n) = count.filter(|&n| n > 0) {
-        inner = inner.child(label(n.to_string(), TextStyle::new(11.5, 520.0).family(th::SANS).lh(14.0), th::text3()));
+        inner = inner.child(label(n.to_string(), TextStyle::new(11.5, 520.0).family(th::SANS).lh(16.0).features("'tnum' 1"), th::text3()).mt(1.0));
     }
     inner
 }
@@ -376,27 +376,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
     let ar_count = s.library.artists.get().map(Vec::len);
     let quick_nav = if mobile {
         let pad = kit::page_pad();
-        let mut dl_mgr_pill = row()
-            .key("lib-pill-dl-mgr")
-            .role("button")
-            .label(S::DownloadManager.get(lang))
-            .h(36.0)
-            .px(14.0)
-            .gap(6.0)
-            .radius(18.0)
-            .items_center()
-            .fill(if dl_active > 0 { th::rgb(0x3dd27f).alpha(0.16) } else { th::glass_fill() })
-            .hov(th::glass_hover())
-            .cursor(Cursor::Pointer)
-            .glow_press(18.0)
-            .on_press(|s: &mut State| s.open_downloads_manager())
-            .child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 13.5).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 14.0).color(th::rgb(0x3dd27f)) })
-            .child(label(S::DownloadManager.get(lang).to_owned(), TextStyle::new(13.0, 560.0).family(th::SANS).lh(16.0), th::text()));
-        if dl_active > 0 {
-            dl_mgr_pill = dl_mgr_pill.child(label(dl_active.to_string(), TextStyle::new(11.5, 600.0).family(th::SANS).lh(14.0), th::rgb(0x3dd27f)));
-        } else if dl_total > 0 {
-            dl_mgr_pill = dl_mgr_pill.child(label(dl_total.to_string(), TextStyle::new(11.5, 520.0).family(th::SANS).lh(14.0), th::text3()));
-        }
         let quick_row = row()
             .key("lib-bento-pills")
             .gap(8.0)
@@ -405,7 +384,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
             .w(s.win_w.get().max(320.0))
             .ml(-pad)
             .px(pad)
-            .child(dl_mgr_pill)
             .child(bento_nav_pill("lib-pill-pl", S::Playlists.get(lang), pl_count, LibTab::Playlists))
             .child(bento_nav_pill("lib-pill-al", S::Albums.get(lang), al_count, LibTab::Albums))
             .child(bento_nav_pill("lib-pill-ar", S::Artists.get(lang), ar_count, LibTab::Artists))

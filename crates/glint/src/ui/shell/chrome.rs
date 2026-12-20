@@ -361,7 +361,26 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
                 top_btn("d-more", S::More.get(lang), &icons::MORE).checked(on).on_press(|s: &mut State| s.open_popover(crate::app::Popover::Actions { anchor: "d-more".into() })),
             );
         } else if is_collection {
-            r = r.child(top_btn("mtop-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
+            let dl_active = s.download_activity.map_or(0, |a| a.active);
+            let mut dl_btn = row()
+                .key("mtop-downloads")
+                .role("button")
+                .label(S::DownloadManager.get(lang))
+                .w(38.0)
+                .h(38.0)
+                .radius(19.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .hov(top_btn_hov)
+                .glow_press(19.0)
+                .on_press(|s: &mut State| s.open_downloads_manager());
+            if fx::glass_enabled() {
+                dl_btn = dl_btn.child(kit::glass(fx::Glass::Chip, 19.0));
+            } else {
+                dl_btn = dl_btn.fill(top_btn_fill).border(1.0, th::chip_border(1.0));
+            }
+            dl_btn = dl_btn.child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 18.0).color(th::text()) });
+            r = r.child(dl_btn).child(top_btn("mtop-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
         } else if is_home {
             r = r.child(top_btn("mtop-home-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
         }

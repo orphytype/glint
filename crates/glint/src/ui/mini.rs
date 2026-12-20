@@ -433,7 +433,7 @@ fn mini_wheel(m: &mut MiniState, e: WheelEvent, _tx: &mut Tx) -> bool {
     if e.dy == 0.0 {
         return false;
     }
-    let step = if e.precise { -e.dy * 0.004 } else { -e.dy.signum() * 0.05 };
+    let step = if e.precise { e.dy * 0.004 } else { e.dy.signum() * 0.05 };
     m.nudge_volume(step);
     true
 }

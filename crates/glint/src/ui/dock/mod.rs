@@ -129,13 +129,7 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
         .child(if dl_active {
             kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f)))
         } else {
-            icon(&icons::DOWNLOAD, 18.0).color(if dl_on {
-                th::text()
-            } else if s.downloads.is_empty() {
-                th::text3()
-            } else {
-                th::text2()
-            })
+            icon(&icons::DOWNLOAD, 18.0).color(if dl_on { th::text() } else { th::text3() })
         });
     let settings_on = s.settings_open;
     let settings = row()
@@ -409,12 +403,11 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
 /// and floating droplet timestamp tooltip.
 pub fn bar_span(w: f32) -> (f32, f32) {
     let max: f32 = kit::PAGE_MAX - 2.0 * kit::PAGE_PAD + 2.0 * BAR_GAP;
-    if w - 2.0 * BAR_GAP <= max {
-        return (BAR_GAP, w - 2.0 * BAR_GAP);
-    }
-    // Centred on the page's column (right of the rail) and clamped smoothly within window margins.
     let centre = RAIL_W + (w - RAIL_W) * 0.5;
-    let left = (centre - max * 0.5).clamp(BAR_GAP, (w - BAR_GAP - max).max(BAR_GAP));
+    let left = centre - max * 0.5;
+    if left < RAIL_W + BAR_GAP {
+        return (BAR_GAP, (w - 2.0 * BAR_GAP).max(0.0));
+    }
     (left, max)
 }
 
@@ -675,7 +668,7 @@ pub(super) fn volume_wheel(s: &mut State, e: rune::WheelEvent, _tx: &mut Tx) -> 
     if e.dy == 0.0 {
         return false;
     }
-    let step = if e.precise { -e.dy * 0.004 } else { -e.dy.signum() * 0.05 };
+    let step = if e.precise { e.dy * 0.004 } else { e.dy.signum() * 0.05 };
     s.set_volume((s.player.volume + step).clamp(0.0, 1.0));
     true
 }

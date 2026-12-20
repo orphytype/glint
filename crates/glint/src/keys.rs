@@ -186,11 +186,6 @@ pub fn keycaps(settings: &Settings, act: Act) -> Vec<Vec<String>> {
     act.bind(settings).chords().iter().map(|c| c.keycaps_on(KeyPlatform::current())).collect()
 }
 
-/// Whether anything is bound other than by default.
-pub fn changed(settings: &Settings) -> bool {
-    !settings.keys.is_empty()
-}
-
 impl State {
     /// A key press while Settings waits for the new key of `act`. Everything is taken here, so
     /// nothing else answers to the key meant for the choice.

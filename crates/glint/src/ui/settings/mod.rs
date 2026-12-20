@@ -169,9 +169,14 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     };
 
     let reset_action = match tab {
-        SetTab::Player if menu::look_changed(s) => Some(ghost_action("set-look-reset", S::StageReset.get(lang), menu::reset_look)),
-        SetTab::Keys if keys::changed(&s.settings) => Some(ghost_action("keys-reset", S::StageReset.get(lang), State::reset_keys)),
-        _ => None,
+        SetTab::General => Some(ghost_action("set-general-reset", S::StageReset.get(lang), reset_general)),
+        SetTab::Sound => Some(ghost_action("set-sound-reset", S::StageReset.get(lang), reset_sound)),
+        SetTab::Player => Some(ghost_action("set-player-reset", S::StageReset.get(lang), reset_player)),
+        SetTab::Keys => Some(ghost_action("keys-reset", S::StageReset.get(lang), State::reset_keys)),
+        SetTab::Storage => Some(ghost_action("set-storage-reset", S::StageReset.get(lang), reset_storage)),
+        SetTab::About => Some(ghost_action("set-about-reset", S::StageReset.get(lang), reset_about)),
+        #[cfg(feature = "dev-tools")]
+        SetTab::Dev => None,
     };
 
     let t = if s.headless && s.settings_open && s.settings_pop.t == 0.0 { 1.0 } else { s.settings_pop.t.clamp(0.0, 1.0) };
@@ -551,6 +556,7 @@ fn entries(s: &State) -> Vec<Entry> {
         page(SetTab::About),
         at(SetTab::About, S::Updates, "set-version"),
         set(SetTab::About, S::AutoUpdate, Some(S::Updates)),
+        set(SetTab::About, S::ShowFps, Some(S::Diagnostics)),
         set(SetTab::About, S::DiagLogs, Some(S::Diagnostics)),
         at(SetTab::About, S::SourceCode, "set-source"),
         at(SetTab::About, S::ReportIssue, "set-issues"),
@@ -767,4 +773,65 @@ pub(crate) fn app_mark(size: f32) -> El {
     let place = |pts: &[[f32; 2]]| pts.iter().map(|&[x, y]| [at + x * k, at + y * k]).collect::<Vec<_>>();
     let shape = rune::Shape::new().fill(place(pebble), paper).fill(place(glint), tile);
     el().w(size).h(size).radius(size * 0.27).fill(tile).border(1.0, Color::WHITE.alpha(0.08)).child(rune::canvas(shape).absolute(0.0, 0.0).w(size).h(size))
+}
+
+fn reset_general(s: &mut State) {
+    let d = crate::store::Settings::default();
+    s.settings.theme = d.theme;
+    s.settings.accent = d.accent;
+    s.settings.butterflies = d.butterflies;
+    s.settings.butterfly_count = d.butterfly_count;
+    s.settings.reduce_motion = d.reduce_motion;
+    s.settings.winter_fx = d.winter_fx;
+    s.settings.snow_style = d.snow_style;
+    s.settings.snow_density = d.snow_density;
+    s.set_offline_mode(d.offline_mode);
+    s.set_discord_rpc(d.discord_rpc);
+    s.set_autostart(d.autostart);
+    s.settings.autostart_hidden = d.autostart_hidden;
+    s.set_show_tray(d.show_tray);
+    s.set_close_to_tray(d.close_to_tray);
+    s.mark_settings_dirty();
+}
+
+fn reset_sound(s: &mut State) {
+    let d = crate::store::Settings::default();
+    s.set_quality(d.quality);
+    s.set_output_device(None);
+    s.set_normalize_volume(d.normalize_volume);
+    s.set_crossfade_secs(d.crossfade_secs);
+    s.set_fkcensor(d.fkcensor);
+    s.settings.play_on_launch = d.play_on_launch;
+    s.player.eq.enabled = d.eq_enabled;
+    s.player.eq.preamp_db = d.eq_preamp;
+    s.player.eq.gains_db = d.eq_gains;
+    s.apply_eq();
+    s.mark_settings_dirty();
+}
+
+fn reset_player(s: &mut State) {
+    let d = crate::store::Settings::default();
+    menu::reset_look(s);
+    s.settings.home_look = d.home_look;
+    s.settings.wave_look = d.wave_look;
+    s.settings.player_layout = d.player_layout;
+    s.settings.word_lyrics = d.word_lyrics;
+    s.settings.mini_style = d.mini_style;
+    s.settings.mini_always_on_top = d.mini_always_on_top;
+    s.settings.mini_opacity = d.mini_opacity;
+    s.settings.mini_on_close = d.mini_on_close;
+    s.settings.mini_pos = d.mini_pos;
+    s.mark_settings_dirty();
+}
+
+fn reset_storage(s: &mut State) {
+    s.set_custom_cache_dir(None);
+}
+
+fn reset_about(s: &mut State) {
+    let d = crate::store::Settings::default();
+    s.set_auto_update(d.auto_update);
+    s.settings.logging = d.logging;
+    s.settings.show_fps = d.show_fps;
+    s.mark_settings_dirty();
 }

@@ -314,6 +314,9 @@ fn eq_band(s: &State, i: usize, mobile: bool) -> El {
         .h(eq_h)
         .cursor(Cursor::Pointer)
         .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+            if d.cancelled() {
+                return;
+            }
             let f = ((d.y - EQ_PAD) / usable).clamp(0.0, 1.0);
             let mut gain = ((0.5 - f) * 2.0 * MAX_GAIN_DB * 2.0).round() / 2.0;
             if gain.abs() <= 0.5 {
@@ -324,6 +327,7 @@ fn eq_band(s: &State, i: usize, mobile: bool) -> El {
                 s.apply_eq();
             }
         })
+        .touch_drags_at_once()
         .child(el().absolute(mx - 1.0, EQ_PAD).w(2.0).h(usable).radius(1.0).fill(rail))
         .child(el().absolute(mx - 5.0, mid_y - 0.5).w(10.0).h(1.0).fill(tick))
         .child(el().absolute(mx - 1.5, top).w(3.0).h(height.max(0.5)).radius(1.5).fill(color))

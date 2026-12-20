@@ -387,6 +387,32 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .border(1.0, th::veil(if light { 0.08 } else { 0.12 }))
                 .child(q_seg)
                 .child(l_seg);
+            let share_slot = if let Some(track) = s.current() {
+                let track_link = match track.albums.first() {
+                    Some(a) => format!("https://music.yandex.ru/album/{}/track/{}", a.id, track.id),
+                    None => format!("https://music.yandex.ru/track/{}", track.id),
+                };
+                let share_title = format!("{} — {}", track.artists_line(), track.full_title());
+                row()
+                    .key("np-panel-share")
+                    .role("button")
+                    .label(S::Share.get(lang))
+                    .help(S::Share.get(lang))
+                    .w(36.0)
+                    .h(36.0)
+                    .radius(18.0)
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .fill(th::veil(if light { 0.08 } else { 0.12 }))
+                    .hov(th::glass_hover())
+                    .glow_press(18.0)
+                    .on_press(move |_s: &mut State, tx: &mut Tx| {
+                        State::share_link(tx, share_title.clone(), track_link.clone(), "np-panel-share");
+                    })
+                    .child(icon(&ui_icons::SHARE, 18.5).color(th::text().alpha(0.92)))
+            } else {
+                el().w(36.0).h(36.0)
+            };
             let panel_hdr = row()
                 .key("np-mobile-panel-hdr")
                 .absolute(hdr_x, hdr_y)
@@ -397,7 +423,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .transition(Transition::none())
                 .child(back_btn)
                 .child(seg_pill)
-                .child(el().w(36.0).h(36.0));
+                .child(share_slot);
             root = root.child(panel_hdr);
             if fx::glass_enabled() {
                 root = root.child(kit::snapshot().key("np-mobile-bar-snap"));

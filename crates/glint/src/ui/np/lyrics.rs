@@ -308,7 +308,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
             let active = if l.synced { s.lyrics.active } else { None };
             let mobile = kit::is_mobile();
             let (clip_top, clip_h, vp_top, vp_h) = if mobile {
-                const MOBILE_REST: f32 = 0.35;
+                const MOBILE_REST: f32 = 0.42;
                 let top = kit::safe_top() + 58.0;
                 let bot = kit::MOBILE_BAR_H + kit::safe_bottom() + 20.0;
                 let vis_h = (h - top - bot).max(160.0);
