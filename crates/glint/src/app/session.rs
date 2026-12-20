@@ -251,6 +251,8 @@ impl State {
         self.sleep_until = None;
         self.sleep_end_of_track = false;
         self.row_swipe = None;
+        self.log_viewer_open = false;
+        self.log_preview.clear();
         self.toasts.clear();
         self.island_last = None;
         self.toast_hover = false;

@@ -125,9 +125,10 @@ pub fn total_bytes() -> u64 {
 /// Returns the last `max_lines` lines from the active diagnostic log for in-app viewing.
 pub fn read_tail(max_lines: usize) -> String {
     let Some(dir) = LOG_DIR.get() else { return String::new() };
-    let Ok(raw) = fs::read_to_string(dir.join(LOG_FILE)) else {
+    let raw = fs::read_to_string(dir.join(LOG_FILE)).unwrap_or_default();
+    if raw.trim().is_empty() {
         return fs::read_to_string(dir.join(SYS_FILE)).unwrap_or_default();
-    };
+    }
     let lines: Vec<&str> = raw.lines().collect();
     let start = lines.len().saturating_sub(max_lines);
     lines[start..].join("\n")
