@@ -4,6 +4,8 @@ Changed:
 
 - The winter frost on modals, dialogs and Settings now reaches about half as far in from the edge, so it covers less of the content.
 - The Reset button in the Settings header is now a plain icon without an outline or background. It shows up only when something on the current tab differs from its default.
+- Snow style now defaults to "Mixed" for new installs and after a reset.
+- Snow intensity is lighter: "Normal" now falls like the old "Light", "Heavy" like the old "Normal", and "Light" is sparser than before.
 - Updated the line icons to Kubai 0.30.0.
 - On desktop, toasts sit in the corner when the playback bar is hidden.
 
