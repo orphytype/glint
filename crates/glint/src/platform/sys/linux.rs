@@ -8,7 +8,7 @@ use rune_dbus::{
 };
 use ym_api::Track;
 
-use super::{Command, Status};
+use crate::platform::{Command, Status};
 
 const BUS_NAME: &str = "org.mpris.MediaPlayer2.glint";
 const PATH: &str = "/org/mpris/MediaPlayer2";

@@ -15,7 +15,7 @@ use objc2_media_player::{
 };
 use ym_api::Track;
 
-use super::{Command, Status};
+use crate::platform::{Command, Status};
 
 struct Meta {
     id: String,
