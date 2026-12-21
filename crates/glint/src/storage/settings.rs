@@ -285,7 +285,7 @@ impl Default for Settings {
             discord_rpc: true,
             winter_fx: true,
             winter_fx_season: 0,
-            snow_style: SnowStyle::Flakes,
+            snow_style: SnowStyle::Mixed,
             snow_density: SnowDensity::Normal,
             new_year_greeted: 0,
             new_year_upcoming_greeted: 0,
@@ -417,8 +417,8 @@ impl HomePlayerLook {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SnowStyle {
-    #[default]
     Flakes,
+    #[default]
     #[serde(alias = "Morph")]
     Mixed,
     Snow,
@@ -445,9 +445,9 @@ pub enum SnowDensity {
 impl SnowDensity {
     pub fn shader_value(self) -> f32 {
         match self {
-            SnowDensity::Light => 0.42,
-            SnowDensity::Normal => 1.0,
-            SnowDensity::Heavy => 1.75,
+            SnowDensity::Light => 0.22,
+            SnowDensity::Normal => 0.42,
+            SnowDensity::Heavy => 1.0,
         }
     }
 }

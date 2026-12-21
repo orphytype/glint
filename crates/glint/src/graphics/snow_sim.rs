@@ -145,7 +145,7 @@ impl SnowSim {
         self.frame = self.frame.wrapping_add(1);
         let win_w = win_size[0].max(1.0);
         let win_h = win_size[1].max(1.0);
-        let dens = density.clamp(0.25, 2.5);
+        let dens = density.clamp(0.15, 2.5);
 
         if !active {
             self.prev_ptr = ptr_pt;
@@ -442,7 +442,7 @@ impl SnowSim {
 
         let mut brushed = 0.0f32;
         if !reduced {
-            entry.depth = (entry.depth + ACCUM_PT_PER_SEC * density.clamp(0.25, 2.5) * dt).min(max_depth);
+            entry.depth = (entry.depth + ACCUM_PT_PER_SEC * density.clamp(0.15, 2.5) * dt).min(max_depth);
             if pressed && entry.depth > 0.22 {
                 brushed = (entry.depth * 0.65).min(3.5);
             } else if let Some(p) = ptr_pt {

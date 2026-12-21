@@ -381,7 +381,7 @@ impl Gfx {
                         continue;
                     }
                     let mode = d[2].clamp(0.0, 2.0);
-                    let density = if d[3] > 0.05 { d[3].clamp(0.25, 2.5) } else { 1.0 };
+                    let density = if d[3] > 0.05 { d[3].clamp(0.15, 2.5) } else { 1.0 };
                     let sf = self.snow_fade.clamp(0.0, 1.0);
                     let snow_alpha = sf * sf * (3.0 - 2.0 * sf);
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.snow_t, 0.0, true);
