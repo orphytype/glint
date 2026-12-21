@@ -208,11 +208,18 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
 
     let lang = s.lang;
     let light = th::light();
-    let bar_on = kit::bar_on();
-    let (bar_left, bar_w) = crate::ui::dock::bar_span(win_w);
-    let bottom = if bar_on { BAR_H + BAR_GAP + 12.0 } else { 20.0 };
-    let right = (win_w - bar_left - bar_w).max(BAR_GAP);
-    let max_w = (bar_w - 24.0).clamp(240.0, 420.0);
+    let np_open = s.np_open && s.current().is_some();
+    let stage_home = s.page == crate::app::Page::Home && !np_open && !s.settings_open && s.session != crate::app::Session::LoggedOut;
+    let bar_shown = kit::bar_on() && !np_open && !stage_home;
+    let (right, bottom, max_w) = if bar_shown {
+        let (bar_left, bar_w) = crate::ui::dock::bar_span(win_w);
+        ((win_w - bar_left - bar_w).max(BAR_GAP), BAR_H + BAR_GAP + 12.0, (bar_w - 24.0).clamp(240.0, 420.0))
+    } else {
+        // When the bottom bar is hidden (Home, fullscreen Now Playing, or idle), anchor to the
+        // bottom-right corner clear of Home's corner mini-player button.
+        let bot = if stage_home { 66.0 } else { 20.0 };
+        (20.0, bot, (win_w - 40.0).clamp(240.0, 420.0))
+    };
     let r = 18.0;
     let morph_spring = rune::Spring::new(0.28, 0.14);
 
