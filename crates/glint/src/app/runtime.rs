@@ -277,8 +277,21 @@ impl State {
 
     pub fn run_toast_action_by_id(&mut self, id: u64) {
         let action = self.toasts.iter_mut().find(|t| t.id == id && !t.closing).and_then(|t| t.action.take());
-        self.dismiss_toast_by_id(id);
-        self.apply_toast_action(action);
+        if action.is_some() {
+            // Drop the acted toast immediately so it never flashes or collides with the replacement toast.
+            self.toasts.retain(|t| t.id != id);
+            if let Some(last) = &mut self.island_last
+                && last.id == id
+            {
+                last.action = None;
+            }
+            if !self.toasts.iter().any(|t| !t.closing) {
+                self.toast_hover = false;
+            }
+            self.apply_toast_action(action);
+        } else {
+            self.dismiss_toast_by_id(id);
+        }
     }
 
     fn apply_toast_action(&mut self, action: Option<ToastAction>) {
