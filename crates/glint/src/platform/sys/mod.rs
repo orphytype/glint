@@ -25,11 +25,13 @@ pub mod windows;
 pub use windows::{attach_parent_console, monitor_work_area, protect, sample_process_memory, system_info, trim_working_set, trim_working_set_if_above, unprotect};
 
 #[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
 pub fn protect(plain: &[u8]) -> Option<Vec<u8>> {
     Some(plain.to_vec())
 }
 
 #[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
 pub fn unprotect(sealed: &[u8]) -> Option<Vec<u8>> {
     Some(sealed.to_vec())
 }
