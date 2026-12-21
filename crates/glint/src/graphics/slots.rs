@@ -292,7 +292,8 @@ impl Gfx {
                     );
                     u.p4 = [frost, if ctx.reduced { 0.0 } else { ctx.snow_t }, ice_surface, freeze_flash];
                     u.tint = rgb4(glass_tint, tint.clamp(0.0, 0.95));
-                    u.ink = [cap_pt * k, elem_seed, brush_flash, 0.0];
+                    let is_sheet = if variant == Glass::Sheet as u32 { 1.0 } else { 0.0 };
+                    u.ink = [cap_pt * k, elem_seed, brush_flash, is_sheet];
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Glass, u, region, tag, shared: true, sigma: sigma.max(0.0), bounds: want }));
                 }

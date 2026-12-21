@@ -205,7 +205,12 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         col = mix(col, glacier_hi, clamp(bevel_ice * 0.42, 0.0, 0.32));
     } else if (u.p4.x > 0.001) {
         let frost_amt = u.p4.x;
-        let frost_w = clamp(min(u.rect.z, u.rect.w) * 0.28, 12.0 * k, 36.0 * k);
+        let is_sheet = u.ink.w > 0.5;
+        let frost_w = select(
+            clamp(min(u.rect.z, u.rect.w) * 0.28, 12.0 * k, 36.0 * k),
+            clamp(min(u.rect.z, u.rect.w) * 0.14, 10.0 * k, 18.0 * k),
+            is_sheet,
+        );
         if (dist < frost_w) {
             let edge_t = 1.0 - clamp(dist / frost_w, 0.0, 1.0);
             let gp = q / k + vec2<f32>(elem_seed * 73.1, elem_seed * 41.7);
@@ -215,10 +220,11 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             let edge_noise = ice_fbm2_grad(gp * 0.068 + vec2<f32>(11.3, 5.7)).x;
             let corner_bias = 0.52 + 0.72 * corner;
             let top_bias = clamp(0.68 - 0.34 * ny, 0.30, 1.0);
-            let creep = smoothstep(0.24, 0.92, edge_t * 1.18 + (edge_noise - 0.45) * 0.72) * corner_bias * top_bias;
+            let edge_gain = select(1.18, 1.02, is_sheet);
+            let creep = smoothstep(0.24, 0.92, edge_t * edge_gain + (edge_noise - 0.45) * 0.72) * corner_bias * top_bias;
             let crack = smoothstep(0.11, 0.0, v1.y) * 0.78 + smoothstep(0.085, 0.0, v2.y) * 0.44;
             let facet = 0.48 + 0.52 * v1.z;
-            let rime = clamp(creep * (0.45 + 0.55 * facet) * frost_amt, 0.0, 1.0);
+            let rime = clamp(creep * (0.45 + 0.55 * facet) * frost_amt * select(1.0, 0.80, is_sheet), 0.0, 1.0);
             let ice_col = select(work(vec3<f32>(0.78, 0.92, 1.0)), work(vec3<f32>(0.64, 0.84, 0.98)), is_light);
             let ice_hi = work(vec3<f32>(0.93, 0.98, 1.0));
             let sparkle = pow(max(v2.z, 0.0), 16.0) * creep * (0.55 + 0.45 * sin(u.p4.y * 2.2 + v1.z * 21.0)) * frost_amt;
