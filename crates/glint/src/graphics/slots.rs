@@ -173,6 +173,7 @@ impl Gfx {
 
         let mut summary = SlotSummary { moving: false, ribbon_moving: false, morph_moving: false, flows: false, audio_reactive: false, shapes_present: false, bars_n: 0 };
         let mut morph_stepped = false;
+        let mut glass_ord = [0u64; 5];
 
         for (n, i) in instances.iter().enumerate() {
             if i.params[1] != KIND_EFFECT {
@@ -272,12 +273,11 @@ impl Gfx {
                     let h_pt = i.rect[3] / k.max(0.5);
                     let rect_pt = [i.rect[0] / k.max(0.5), i.rect[1] / k.max(0.5), w_pt, h_pt];
                     let cap_eligible = winter_on && variant != Glass::Sheet as u32 && ice_surface <= 0.1 && w_pt >= 28.0 && (22.0..=180.0).contains(&h_pt);
-                    let cap_id = {
-                        let qx = (rect_pt[0] / 8.0).round() as i32;
-                        let qy = (rect_pt[1] / 8.0).round() as i32;
-                        let qw = (rect_pt[2] / 8.0).round() as i32;
-                        (u64::from(variant) << 48) ^ ((qx as u32 as u64) << 32) ^ ((qy as u32 as u64) << 16) ^ (qw as u32 as u64)
-                    };
+                    let ord_idx = (variant as usize).min(glass_ord.len() - 1);
+                    let ord = glass_ord[ord_idx];
+                    glass_ord[ord_idx] += 1;
+                    // Key caps and frost seeds by variant and draw ordinal so moving or resizing glass never re-randomizes its ice.
+                    let cap_id = (u64::from(variant) << 32) | ord;
                     let (cap_pt, elem_seed, brush_flash) = self.snow_sim.control_cap(
                         cap_id,
                         rect_pt,
