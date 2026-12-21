@@ -84,7 +84,7 @@ impl Gfx {
         let k = f.rt.instances.first().map_or(1.0, |i| i.params[3]).max(0.5);
         let win_size_pt = if st.win_size.get()[0] > 1.0 && st.win_size.get()[1] > 1.0 { st.win_size.get() } else { [pass_size[0] as f32 / k, pass_size[1] as f32 / k] };
         let snow_on = st.winter_active() || st.blizzard_active() || st.new_year_open || st.new_year_pop.t > 0.002;
-        self.snow_sim.step(anim_dt, self.snow_t, win_size_pt, st.settings.snow_density.shader_value(), snow_on, reduced, st.headless, ptr_pt);
+        self.snow_sim.step(anim_dt, self.snow_t, win_size_pt, st.settings.snow_density.shader_value(), snow_on, reduced, ptr_pt);
         let srgb = f.srgb_blend();
         let (canvas, ink) = (theme::canvas(), theme::ink());
         let playing_level = self.smooth.level > 0.002;

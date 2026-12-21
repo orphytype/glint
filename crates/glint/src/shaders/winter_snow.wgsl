@@ -225,7 +225,6 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let bp = u.p1.x;
     let blizz_on = u.p1.y;
     let active_puffs = i32(round(u.p2.w));
-    let show_drift = u.p3.y > 0.5;
 
     let s1 = snow_layer(snow_uv, 13.5, 0.42, 0.24, 0.058 * r_mul, t, 1.0, mode, clamp(0.62 * density, 0.16, 1.0), 0.72) * 0.36;
     let s2 = snow_layer(snow_uv, 9.4, 0.62, 0.34, 0.072 * r_mul, t, 2.7, mode, clamp(0.56 * density, 0.14, 1.0), 0.28) * 0.56;
@@ -239,50 +238,12 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     var alpha = snow * select(0.72, 0.44, is_light);
     var col = snow_rgb * alpha;
 
-    if (show_drift) {
-        let y_from_bottom = res.y - (frag.xy.y - u.rect.y);
-        if (y_from_bottom < 42.0 * k) {
-            let dt_s = textureSampleLevel(pyr, smp, vec2<f32>(clamp(local.x, 0.0, 1.0), 0.25), 0.0);
-            let h_base = dt_s.x;
-            let disturb = clamp(dt_s.y, 0.0, 1.0);
-            if (h_base > 0.12 * k) {
-                let lx = (frag.xy.x - u.rect.x) / k;
-                let ripple = sin(lx * 0.055 + 0.8) * 0.85 + cos(lx * 0.14 - 1.3) * 0.48 + sin(lx * 0.29 + 2.1) * 0.22;
-                let h_px = max(0.0, h_base + ripple * k * clamp(h_base / (6.0 * k), 0.0, 1.0));
-                let sd = y_from_bottom - h_px;
-                let drift_cov = smoothstep(1.35 * k, -0.85 * k, sd);
-                if (drift_cov > 0.002) {
-                    let depth_f = clamp(-sd / max(h_px, 2.0 * k), 0.0, 1.0);
-                    let crest_band = exp(-depth_f * depth_f * 9.0);
-                    let grain = blizz_noise(vec2<f32>(lx * 0.42, y_from_bottom / k * 0.52));
-                    let glint_cell = hash21(floor(vec2<f32>(lx * 0.26, y_from_bottom / k * 0.26)));
-                    let sparkle = pow(max(glint_cell, 0.0), 18.0) * (0.35 + 0.65 * sin(t * 3.8 + glint_cell * 24.0)) * (0.45 + 1.15 * disturb);
-                    let crest_col = work(vec3<f32>(0.98, 0.99, 1.0));
-                    let body_col = select(work(vec3<f32>(0.76, 0.86, 0.96)), work(vec3<f32>(0.72, 0.84, 0.95)), is_light);
-                    let belly_col = select(work(vec3<f32>(0.54, 0.69, 0.86)), work(vec3<f32>(0.58, 0.74, 0.90)), is_light);
-                    var d_rgb = mix(body_col, belly_col, smoothstep(0.32, 1.0, depth_f));
-                    d_rgb = mix(d_rgb, crest_col, clamp(crest_band * 0.88 + grain * 0.14 + disturb * 0.25, 0.0, 1.0));
-                    d_rgb = d_rgb + crest_col * sparkle * 0.55;
-                    let d_a = drift_cov * select(0.95, 0.88, is_light);
-                    col = d_rgb * d_a + col * (1.0 - d_a);
-                    alpha = d_a + alpha * (1.0 - d_a);
-                }
-                let ao = smoothstep(5.5 * k, 0.0, sd) * step(0.0, sd) * select(0.22, 0.10, is_light);
-                if (ao > 0.002) {
-                    let ao_col = select(work(vec3<f32>(0.02, 0.06, 0.14)), work(vec3<f32>(0.24, 0.38, 0.56)), is_light);
-                    col = col * (1.0 - ao) + ao_col * ao;
-                    alpha = alpha + ao * (1.0 - alpha);
-                }
-            }
-        }
-    }
-
     if (active_puffs > 0) {
         let cap_n = min(active_puffs, 48);
         var puff_a = 0.0;
         let puff_col = select(work(vec3<f32>(0.96, 0.99, 1.0)), work(vec3<f32>(0.50, 0.66, 0.86)), is_light);
         for (var idx = 0; idx < cap_n; idx = idx + 1) {
-            let pt = textureLoad(pyr, vec2<i32>(idx, 1), 0);
+            let pt = textureLoad(pyr, vec2<i32>(idx, 0), 0);
             if (pt.w > 0.004 && pt.z > 0.15) {
                 let d_vec = frag.xy - (u.rect.xy + pt.xy * res);
                 let rr2 = dot(d_vec, d_vec);

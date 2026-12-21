@@ -387,14 +387,12 @@ impl Gfx {
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.snow_t, 0.0, true);
                     let blizzard = ctx.st.blizzard_active();
                     let bp = if blizzard { ((ctx.st.now - ctx.st.blizzard_at) as f32 / 2.70).clamp(0.0, 1.0) } else { 0.0 };
-                    let show_drift = if festive <= 0.01 && !blizzard { 1.0 } else { 0.0 };
                     let texels = self.snow_sim.pack_texture(k);
                     gpu.set_snow_sim(ctx.device, ctx.queue, &texels);
                     let active_puffs = self.snow_sim.active_puffs() as f32;
                     u.p0 = [festive * snow_alpha, strength * snow_alpha, mode, density];
                     u.p1 = [bp, if blizzard { 1.0 } else { 0.0 }, 0.0, 0.0];
                     u.p2 = [0.0, 0.0, 0.0, active_puffs];
-                    u.p3 = [0.0, show_drift, 0.0, 0.0];
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Snow, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
                     summary.moving |= !ctx.reduced;

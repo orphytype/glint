@@ -202,12 +202,12 @@ impl Gpu {
         );
     }
 
-    pub fn set_snow_sim(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, texels: &[[f32; 4]; crate::fx::snow_sim::DRIFT_N * 2]) {
-        let w = crate::fx::snow_sim::DRIFT_N as u32;
+    pub fn set_snow_sim(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, texels: &[[f32; 4]; crate::fx::snow_sim::PUFF_MAX]) {
+        let w = crate::fx::snow_sim::PUFF_MAX as u32;
         let (tex, _) = self.snow_tex.get_or_insert_with(|| {
             let tex = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("snow sim"),
-                size: wgpu::Extent3d { width: w, height: 2, depth_or_array_layers: 1 },
+                label: Some("snow puffs"),
+                size: wgpu::Extent3d { width: w, height: 1, depth_or_array_layers: 1 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
@@ -218,7 +218,7 @@ impl Gpu {
             let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
             (tex, view)
         });
-        let mut data = [0u16; crate::fx::snow_sim::DRIFT_N * 2 * 4];
+        let mut data = [0u16; crate::fx::snow_sim::PUFF_MAX * 4];
         for (i, t) in texels.iter().enumerate() {
             for c in 0..4 {
                 data[i * 4 + c] = half(t[c]);
@@ -227,8 +227,8 @@ impl Gpu {
         queue.write_texture(
             wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             bytemuck::cast_slice(&data),
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(8 * w), rows_per_image: Some(2) },
-            wgpu::Extent3d { width: w, height: 2, depth_or_array_layers: 1 },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(8 * w), rows_per_image: Some(1) },
+            wgpu::Extent3d { width: w, height: 1, depth_or_array_layers: 1 },
         );
     }
 
