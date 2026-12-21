@@ -15,6 +15,7 @@ Fixed:
 - The ice pattern on buttons and menus no longer changes while they move or animate.
 - The detail sheet can no longer be pulled above its place at the bottom of the screen.
 - A toast you act on is removed at once, so it no longer overlaps the next one.
+- On Android, the in-app update keeps the downloaded APK after you press Install update. If you cancel the system installer, pressing Install update again runs the installer without downloading the APK a second time.
 
 Which file to download:
 
