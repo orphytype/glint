@@ -22,10 +22,6 @@ const ROUND: f32 = 34.0;
 
 type Tap = Rc<dyn Fn(&mut State, &mut Tx)>;
 
-fn rubber(x: f32, d: f32) -> f32 {
-    (1.0 - 1.0 / (0.55 * x / d + 1.0)) * d
-}
-
 fn project(v: f32) -> f32 {
     v / 1000.0 * 0.998 / (1.0 - 0.998)
 }
@@ -47,7 +43,7 @@ fn pull_handle(e: El, ch: f32, tap: Option<Tap>) -> El {
         }
         Phase::Move => {
             let raw = d.data + d.dy;
-            let y = if raw >= 0.0 { raw } else { -rubber(-raw, ch) };
+            let y = raw.max(0.0);
             let now = Instant::now();
             if let Some((t0, y0)) = s.sheet_drag_mark {
                 let dt = now.duration_since(t0).as_secs_f32();
@@ -250,7 +246,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let p = s.sheet_pop.t;
     let a = p.clamp(0.0, 1.0);
     let ease = smooth(a);
-    let drag = s.sheet_drag.t;
+    let drag = s.sheet_drag.t.max(0.0);
 
     let head = head_of(s, what);
     let pad_x = if mobile { 18.0 } else { PAD };
