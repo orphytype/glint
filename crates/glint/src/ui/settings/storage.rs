@@ -176,12 +176,14 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
             (format!("{} {}", S::UpdateAvailable.get(lang), r.version), note, buttons)
         }
         Ui::Ready(r) => {
-            let buttons = row()
-                .gap(8.0)
-                .items_center()
-                .child(page(r.page_url.clone()))
-                .child(kit::btn_small("update-install", S::UpdateRestart.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()));
-            (format!("{} {}", S::UpdateReady.get(lang), r.version), Some(S::UpdateReadySub.get(lang)), buttons)
+            let mut buttons = row().gap(8.0).items_center().child(page(r.page_url.clone()));
+            if cfg!(target_os = "android") && installable {
+                buttons = buttons.child(kit::btn_small("update-install", S::UpdateInstallApk.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()));
+                (format!("{} {}", S::UpdateDownloaded.get(lang), r.version), None, buttons)
+            } else {
+                buttons = buttons.child(kit::btn_small("update-install", S::UpdateRestart.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()));
+                (format!("{} {}", S::UpdateReady.get(lang), r.version), Some(S::UpdateReadySub.get(lang)), buttons)
+            }
         }
         Ui::Downloading { release, done, total, verifying } => {
             let text = if *verifying {

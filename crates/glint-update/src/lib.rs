@@ -12,7 +12,7 @@ pub use rune_update;
 use rune_update::policy::{StartInputs, decide};
 
 #[cfg(target_os = "android")]
-pub use android::{Asset, Error, Release, Result, check, download, download_path};
+pub use android::{Asset, Error, Release, Result, check, download, download_path, is_verified};
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub use desktop::Service;
 pub(crate) use notes::clean_notes;
@@ -97,9 +97,5 @@ pub fn cleanup() {
         let mut new = exe.as_os_str().to_owned();
         new.push(".new");
         let _ = std::fs::remove_file(PathBuf::from(new));
-    }
-    #[cfg(target_os = "android")]
-    {
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join("glint-update"));
     }
 }

@@ -81,7 +81,11 @@ impl Store {
     }
 
     pub fn updates_dir(&self) -> Option<PathBuf> {
-        self.cache.as_ref().map(|c| c.join("updates"))
+        #[cfg(target_os = "android")]
+        let base = self.config.as_ref().or(self.cache.as_ref());
+        #[cfg(not(target_os = "android"))]
+        let base = self.cache.as_ref();
+        base.map(|c| c.join("updates"))
     }
 
     pub fn cache_root(&self) -> Option<&std::path::Path> {

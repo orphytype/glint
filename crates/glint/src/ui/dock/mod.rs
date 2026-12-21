@@ -219,7 +219,10 @@ pub fn update_pill(s: &State) -> Option<El> {
     let lang = s.lang;
     let tip = match &s.update {
         Ui::Available(r) => format!("{} {}", S::UpdateShort.get(lang), r.version.trim_start_matches('v')),
-        Ui::Ready(r) => format!("{} {}", S::UpdateReady.get(lang), r.version.trim_start_matches('v')),
+        Ui::Ready(r) => {
+            let label = if cfg!(target_os = "android") { S::UpdateDownloaded } else { S::UpdateReady };
+            format!("{} {}", label.get(lang), r.version.trim_start_matches('v'))
+        }
         Ui::Downloading { done, total, verifying, .. } => {
             if *verifying {
                 S::UpdateVerifying.get(lang).to_owned()

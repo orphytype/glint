@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -143,6 +143,30 @@ pub fn download_path(base_dir: Option<&Path>, asset: &Asset) -> Result<PathBuf> 
     let dir = base_dir.map_or_else(|| std::env::temp_dir().join("glint-update"), Path::to_path_buf);
     std::fs::create_dir_all(&dir)?;
     Ok(dir.join(&asset.name))
+}
+
+pub fn is_verified(path: &Path, asset: &Asset) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || (asset.size > 0 && meta.len() != asset.size) {
+        return false;
+    }
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hash = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let read = match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(_) => return false,
+        };
+        hash.update(&buf[..read]);
+    }
+    let hex: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    hex == asset.sha256
 }
 
 pub async fn download(asset: &Asset, dest: &Path, mut progress: impl FnMut(u64, u64)) -> Result<()> {

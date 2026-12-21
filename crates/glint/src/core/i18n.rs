@@ -436,6 +436,8 @@ strings! {
     UpToDate => "You have the latest version", "У вас последняя версия";
     UpdateAvailable => "Update available:", "Доступно обновление:";
     UpdateReady => "Ready to restart:", "Готово к перезапуску:";
+    UpdateDownloaded => "Update downloaded:", "Обновление скачано:";
+    UpdateInstallApk => "Install update", "Установить обновление";
     UpdateInstall => "Update and restart", "Обновить и перезапустить";
     UpdateDownload => "Download update", "Скачать обновление";
     UpdateRestart => "Restart to update", "Перезапустить";

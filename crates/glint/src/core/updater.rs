@@ -295,72 +295,94 @@ mod mobile {
             }
             self.update = Ui::Checking;
             let method = self.update_method;
-            self.job(async move { glint_update::check(env!("CARGO_PKG_VERSION"), method).await }, move |s, _, res| {
-                s.update = match res {
-                    Ok(Some(release)) => {
-                        crate::diag_log::event("update", &format!("available version={}", release.version));
-                        let info = to_info(&release);
-                        s.updater = Some(Updater { pending_asset: release.asset });
-                        if !by_hand {
-                            let text = s.tr(S::UpdateToast);
-                            s.toast(text);
+            let updates_dir = self.store.updates_dir();
+            self.job(
+                async move {
+                    let release = glint_update::check(env!("CARGO_PKG_VERSION"), method).await?;
+                    let ready = match release.as_ref().and_then(|r| r.asset.as_ref()) {
+                        Some(asset) => glint_update::download_path(updates_dir.as_deref(), asset).map(|path| glint_update::is_verified(&path, asset)).unwrap_or(false),
+                        None => false,
+                    };
+                    Ok::<_, glint_update::Error>((release, ready))
+                },
+                move |s, _, res| {
+                    s.update = match res {
+                        Ok((Some(release), ready)) => {
+                            crate::diag_log::event("update", &format!("available version={}", release.version));
+                            let info = to_info(&release);
+                            s.updater = Some(Updater { pending_asset: release.asset });
+                            if !by_hand {
+                                let text = s.tr(S::UpdateToast);
+                                s.toast(text);
+                            }
+                            if ready { Ui::Ready(info) } else { Ui::Available(info) }
                         }
-                        Ui::Available(info)
-                    }
-                    Ok(None) => Ui::Latest,
-                    Err(e) if by_hand => {
-                        crate::diag_log::event("update", &format!("check failed: {e}"));
-                        Ui::Failed(failure(&e))
-                    }
-                    Err(_) => Ui::Idle,
-                };
-            });
+                        Ok((None, _)) => Ui::Latest,
+                        Err(e) if by_hand => {
+                            crate::diag_log::event("update", &format!("check failed: {e}"));
+                            Ui::Failed(failure(&e))
+                        }
+                        Err(_) => Ui::Idle,
+                    };
+                },
+            );
         }
 
         pub fn install_update(&mut self) {
-            let Ui::Available(info) = self.update.clone() else { return };
+            if self.update.busy() {
+                return;
+            }
+            let info = match self.update.clone() {
+                Ui::Available(info) | Ui::Ready(info) => info,
+                _ => return,
+            };
             let asset = self.updater.as_ref().and_then(|u| u.pending_asset.clone());
             let (Some(asset), Some(app)) = (asset, self.app.clone()) else { return };
-            self.update = Ui::Downloading { release: info.clone(), done: 0, total: asset.size, verifying: false };
+            let ready = matches!(self.update, Ui::Ready(_));
+            self.update = if ready { Ui::Installing } else { Ui::Downloading { release: info.clone(), done: 0, total: asset.size, verifying: false } };
             let progress_app = app.clone();
             let updates_dir = self.store.updates_dir();
             self.job(
                 async move {
                     let dest = glint_update::download_path(updates_dir.as_deref(), &asset)?;
-                    if let Some(dir) = dest.parent()
-                        && let Ok(entries) = std::fs::read_dir(dir)
-                    {
-                        for entry in entries.flatten() {
-                            let p = entry.path();
-                            if p != dest && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("apk")) {
-                                let _ = std::fs::remove_file(p);
+                    if !glint_update::is_verified(&dest, &asset) {
+                        if let Some(dir) = dest.parent()
+                            && let Ok(entries) = std::fs::read_dir(dir)
+                        {
+                            for entry in entries.flatten() {
+                                let p = entry.path();
+                                if p != dest && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("apk")) {
+                                    let _ = std::fs::remove_file(p);
+                                }
                             }
                         }
+                        let mut last = Instant::now() - Duration::from_secs(1);
+                        let info_for_progress = info.clone();
+                        glint_update::download(&asset, &dest, move |done, total| {
+                            if last.elapsed() >= Duration::from_millis(150) {
+                                last = Instant::now();
+                                let release = info_for_progress.clone();
+                                progress_app.update(move |s, _| {
+                                    if matches!(s.update, Ui::Downloading { .. } | Ui::Installing) {
+                                        s.update = Ui::Downloading { release, done, total, verifying: false };
+                                    }
+                                });
+                            }
+                        })
+                        .await?;
                     }
-                    let mut last = Instant::now() - Duration::from_secs(1);
-                    let info_for_progress = info.clone();
-                    glint_update::download(&asset, &dest, move |done, total| {
-                        if last.elapsed() >= Duration::from_millis(150) {
-                            last = Instant::now();
-                            let release = info_for_progress.clone();
-                            progress_app.update(move |s, _| {
-                                if matches!(s.update, Ui::Downloading { .. }) {
-                                    s.update = Ui::Downloading { release, done, total, verifying: false };
-                                }
-                            });
-                        }
-                    })
-                    .await?;
                     let install_path = dest.clone();
                     let installed = tokio::task::spawn_blocking(move || crate::platform::android::install_apk(&install_path)).await.unwrap_or(false);
                     Ok::<(bool, ReleaseInfo), glint_update::Error>((installed, info))
                 },
                 move |s, tx, res| match res {
                     Ok((installed, rel)) => {
-                        if !installed {
+                        if installed {
+                            s.update = Ui::Ready(rel);
+                        } else {
                             let _ = tx.open_url(&rel.page_url);
+                            s.update = Ui::Available(rel);
                         }
-                        s.update = Ui::Available(rel);
                     }
                     Err(e) => s.update = Ui::Failed(failure(&e)),
                 },

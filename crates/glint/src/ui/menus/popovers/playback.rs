@@ -256,7 +256,10 @@ pub(in crate::ui::menus) fn update_entries(s: &State) -> Vec<Entry> {
     let lang = s.lang;
     let (release, status, progress): (Option<&glint_update::ReleaseInfo>, String, Option<f32>) = match &s.update {
         Ui::Available(r) => (Some(r), S::UpdateMenuSub.get(lang).to_owned(), None),
-        Ui::Ready(r) => (Some(r), S::UpdateReadySub.get(lang).to_owned(), None),
+        Ui::Ready(r) => {
+            let status = if cfg!(target_os = "android") { S::UpdateDownloaded } else { S::UpdateReadySub };
+            (Some(r), status.get(lang).to_owned(), None)
+        }
         Ui::Downloading { release, done, total, verifying } => {
             if *verifying {
                 (Some(release), S::UpdateVerifying.get(lang).to_owned(), Some(1.0))
@@ -306,7 +309,7 @@ pub(in crate::ui::menus) fn update_entries(s: &State) -> Vec<Entry> {
         let android_install = cfg!(target_os = "android") && matches!(s.update, Ui::Available(_)) && s.update_method.can_install();
         out.push(Entry::Divider);
         if ready || android_install {
-            let lbl = if ready { S::UpdateRestart } else { S::UpdateDownload };
+            let lbl = if ready { if cfg!(target_os = "android") { S::UpdateInstallApk } else { S::UpdateRestart } } else { S::UpdateDownload };
             let ic = if ready { &icons::UPDATE_RING } else { &icons::DOWNLOAD };
             out.push(Entry::Row(menu_row("upd-install", ic, lbl.get(lang), false).on_press(move |s: &mut State| {
                 s.close_popover();
