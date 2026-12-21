@@ -1,5 +1,3 @@
-//! Interactive seek bars (dock top-edge progress line and Now Playing scrubber) and time tooltip.
-
 use crate::fx::{self, Slot as _};
 use crate::ui::icons;
 use crate::ui::kit::BAR_H;
@@ -10,8 +8,6 @@ use crate::theme as th;
 use crate::ui::kit::{self, Hover as _, label};
 
 pub(super) fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f32, bar_vis: f32) -> (El, El) {
-    // At y=0..2 on a r=22 corner arc, the pill edge begins at x ≈ 12.8px; spanning 10..width-10
-    // inside `clip_rounded(22.0)` tucks both ends smoothly into the curved border.
     let inset = 16.0;
     let w = (width - 2.0 * inset).max(60.0);
     let a = show_a.clamp(0.0, 1.0);
@@ -19,8 +15,6 @@ pub(super) fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f
     let buf_frac = if s.player.loading { 0.0 } else { s.player.buffered_frac.clamp(0.0, 1.0).max(frac) };
     let buf_w = (w * buf_frac).round();
     let hover_w = s.seek_hover.and_then(|(k, _, lx)| (k == "seek").then_some(lx.clamp(0.0, w).round()));
-    // Always restore the desktop 2pt seek height (mobile's full-height progress wall shares
-    // `seek_h_dock`, so resizing back to desktop would otherwise paint a full-height white block).
     if (s.seek_h_dock.replace(2.0) - 2.0).abs() > 0.1 {
         s.seek_px_dock.set(u32::MAX);
     }
@@ -98,9 +92,6 @@ pub(super) fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f
     (clipped_track, hit)
 }
 
-/// Where the bar starts and how wide it is in a window `w` wide.
-/// Floating obsidian timestamp pill with a downward pointer droplet shown above a hovered or
-/// scrubbed track seek bar.
 pub fn seek_time_tip(s: &State, key: &'static str, bar_w: f32, top_y: f32) -> Option<El> {
     if kit::is_mobile() && !s.scrubbing {
         return None;
@@ -134,8 +125,6 @@ pub fn seek_time_tip(s: &State, key: &'static str, bar_w: f32, top_y: f32) -> Op
     )
 }
 
-/// Seek line for Now Playing (`fx::BARS` when waveform is enabled, or native progress bar with
-/// buffered indicator, full-height hover wash, and optional pastel cover accent tint).
 #[expect(clippy::too_many_arguments, reason = "seek bar geometry, mode, alpha, and optional accent tint")]
 pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: f32, dock: bool, alpha: f32, tint: Option<rune::Color>) -> El {
     let a = alpha.clamp(0.0, 1.0);
@@ -219,8 +208,6 @@ pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: 
         .radius(line_r)
         .fill(th::veil(if light { 0.12 } else { 0.13 } * a))
         .transition(Transition::none())
-        // Full-hit-box hover wash driven by `slot.hov_group()` so hovering anywhere inside the
-        // tall slider zone lights up the line, matching the tooltip's hit area.
         .child(
             el().key(format!("{key}-hov"))
                 .absolute(0.0, 0.0)

@@ -166,7 +166,7 @@ def wordmark():
 
 
 def main():
-    with open(os.path.join(ROOT, "crates/glint/src/wordmark.rs"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(ROOT, "crates/glint/src/brand/wordmark.rs"), "w", encoding="utf-8", newline="\n") as f:
         f.write(wordmark())
     src = svg()
     with open(os.path.join(ROOT, "brand/svg/app-icon.svg"), "w", encoding="utf-8") as f:

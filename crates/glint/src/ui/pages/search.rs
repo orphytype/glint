@@ -1,5 +1,3 @@
-//! Search page: debounced query input, search & listening history, shelves, and categorized results.
-
 use rune::{Cursor, El, TextStyle, Transition, Tx, col, el, icon, row, text_input};
 use ym_api::{SearchResult, ShelfKind};
 
@@ -80,8 +78,6 @@ pub(super) fn search(s: &State, w: f32) -> El {
         return kit::scroll_page("search", body);
     }
 
-    // Always read tab counts from the unified `All` result (`s.search.results`), never from
-    // `search_view()` (which swaps to a single-kind response and zeroes out the other tabs).
     let counts = s.search.results.get().map(|r| [None, Some(r.tracks.results.len()), Some(r.artists.results.len()), Some(r.albums.results.len()), Some(r.playlists.results.len())]);
     let tabs = SEARCH_TABS
         .iter()
@@ -268,8 +264,6 @@ fn suggestions(s: &State, w: f32) -> Option<El> {
     any.then_some(out)
 }
 
-/// The best match as a wide card, then the first tracks under it: both span the column, so a
-/// short list never leaves a tall empty card beside it.
 fn top_row(s: &State, r: &SearchResult, _w: f32) -> Option<El> {
     let lang = s.lang;
     let tracks = &r.tracks.results;
@@ -322,8 +316,6 @@ fn search_skeleton(_w: f32) -> El {
     el().key("sr-loading").w_full().child(col().w_full().gap(28.0).child(card).child(tracks))
 }
 
-/// The top result: an artist whose name matches the query, or else the first track. Cover on the
-/// left, what it is and its name beside it, and for a track a play button on the right.
 fn top_card(s: &State, r: &SearchResult) -> Option<El> {
     let lang = s.lang;
     let q = crate::fuzzy_match::Query::new(s.search.relaid.as_deref().unwrap_or(&s.search.query));

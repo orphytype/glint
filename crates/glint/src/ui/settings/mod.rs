@@ -1,6 +1,3 @@
-//! Platform-adapted Settings shell: desktop 6-tab sidebar with instant search, and mobile
-//! 5-category pill navigation tailored for touchscreens without desktop-only clutter.
-
 #[cfg(feature = "dev-tools")]
 mod dev;
 mod general;
@@ -24,7 +21,6 @@ use crate::theme::{self as th, veil};
 pub(super) use playback::level_w;
 pub(crate) use playback::preset_label;
 
-/// Pages of Settings, in sidebar order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SetTab {
     #[default]
@@ -73,8 +69,6 @@ impl SetTab {
     }
 }
 
-/// Whether desktop-only settings (output device, Discord RPC, tray, mini player, cache folder)
-/// should be shown for the current viewport and target platform.
 pub(super) fn is_desktop_ui() -> bool {
     !cfg!(target_os = "android") && !kit::is_mobile()
 }
@@ -118,7 +112,6 @@ const MODAL_R: f32 = 20.0;
 const TILE: u32 = 0x121212;
 const PAPER: u32 = 0xf4f2ee;
 
-/// Translucent frosted surfaces for Settings derived from the unified theme tokens.
 pub(super) fn surface_shell() -> Color {
     if kit::is_mobile() { th::bg() } else { th::sheet_fill(1.0) }
 }
@@ -127,7 +120,6 @@ fn surface_rail() -> Color {
     if th::light() { th::rgba(0x000000, 0.03) } else { th::rgba(0xffffff, 0.03) }
 }
 
-/// Renders the settings dialog centered over a `w` x `h` window.
 pub fn modal(s: &State, w: f32, h: f32) -> El {
     let k = ds::kit(s);
     let lang = s.lang;
@@ -222,7 +214,6 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                     .child(rune::icon(&icons::CLOSE, 16.0).color(th::text().alpha(0.88))),
             );
 
-        // Mobile horizontal pill navigation strip — clean, thumb-friendly category switching.
         let mut pills = row().key("set-m-pills").px(16.0).py(6.0).gap(8.0).items_center();
         for mt in MOBILE_TABS {
             let on = mt == tab;
@@ -438,12 +429,10 @@ fn ghost_action(key: &str, text: &str, f: fn(&mut State)) -> El {
 
 static FOUND: Mutex<Option<(String, Color)>> = Mutex::new(None);
 
-/// The key of a setting's row, made from its name.
 pub(crate) fn item_key(name: &str) -> String {
     format!("set-item-{name}")
 }
 
-/// A soft highlight under the row opened from Settings search.
 pub(super) fn found_mark(key: &str) -> Option<El> {
     let accent = FOUND.lock().ok().and_then(|f| f.as_ref().filter(|(k, _)| k == key).map(|(_, c)| *c))?;
     Some(
@@ -762,7 +751,6 @@ pub(super) fn figure(text: String) -> El {
     label(text, th::TIME, th::text3())
 }
 
-/// Glint's app icon tile at `size` points, reusing cached pebble and glint outlines.
 pub(crate) fn app_mark(size: f32) -> El {
     type MarkOutline = (Vec<[f32; 2]>, Vec<[f32; 2]>);
     static MARK: OnceLock<MarkOutline> = OnceLock::new();

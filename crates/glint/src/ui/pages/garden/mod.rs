@@ -1,7 +1,3 @@
-//! Home's My Wave layout: a fluid procedural wave backdrop behind a centered, responsive
-//! two-column composition holding the hero player stage on the left and Yandex Music's
-//! infinitely looping personalized wave wheel on the right.
-
 mod butterflies;
 mod mobile;
 
@@ -24,7 +20,6 @@ use crate::ui::{
     kit::{self, GlowPress as _, Hover as _, label},
 };
 
-/// Converts an `[r, g, b]` tint into a hue angle in `0..360` for the fluid wave backdrop.
 fn rgb_hue([r, g, b]: [u8; 3]) -> f32 {
     let (rf, gf, bf) = (f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0);
     let max = rf.max(gf).max(bf);
@@ -43,7 +38,6 @@ fn rgb_hue([r, g, b]: [u8; 3]) -> f32 {
     (h * 60.0).rem_euclid(360.0)
 }
 
-/// Rounds `v` to the nearest even integer within `[lo, hi]` so icon glyphs stay pixel-centered.
 pub(super) fn even(v: f32, lo: f32, hi: f32) -> f32 {
     ((v * 0.5).round() * 2.0).clamp(lo, hi)
 }
@@ -113,14 +107,11 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         return mobile_garden(s, page_w, stage_h, wave_on, cur, selected_wheel, mood_name, seed, wave_seed, fill, look);
     }
 
-    // Always side-by-side (left hero player stage + right Cormorant arc wheel), centered cleanly
-    // inside a generous max band on ultrawide displays and proportionally scaled down on compact windows.
     let content_w = page_w.min(1560.0);
     let content_x = ((page_w - content_w) * 0.5).max(0.0).round();
     let stage_w = (content_w * 0.62).clamp(280.0, 960.0).round();
     let arc_w = (content_w - stage_w).max(180.0);
 
-    // Continuous proportional scale factors for left stage (`u`) and right arc (`arc_u`).
     let u = (stage_w / 720.0).min(stage_h / 760.0).clamp(0.58, 1.16);
     let arc_u = (arc_w / 420.0).min(stage_h / 760.0).clamp(0.60, 1.15);
 
@@ -135,7 +126,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
 
     let (eyebrow, eyebrow_h) = stage_eyebrow(s, cur, wave_on, stage_w, u, stay);
 
-    // Minimalist single-row obsidian pill control bar with recessed top-edge progress line.
     let btn_s = even(32.0 * u, 28.0, 34.0);
     let play_s = even(36.0 * u, 32.0, 38.0);
     let play_ic = even(22.0 * u, 18.0, 24.0);
@@ -156,8 +146,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let art_lh = (art_sz + 5.0).round();
     let art_mt = (3.0 * u).clamp(2.0, 5.0).round();
     let bar_mt = (18.0 * u).clamp(12.0, 22.0).round();
-    // Keep the Home cover compact (~1.5x smaller than the bottom control deck) so the wave halo
-    // breathes generously around it while the control deck stays wide and comfortable.
     let chrome_h = eyebrow_h + cover_mt + title_mt + (title_lh + 8.0) + art_mt + art_lh + bar_mt + deck_h;
     let deck_w = base_deck_w.min((stage_w - 32.0).max(264.0));
     let max_cover_h = (stage_h - chrome_h - 56.0).clamp(140.0, 232.0);
@@ -169,7 +157,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let cover_side = even((deck_w / 1.5 * cov_mult).min(max_cover_h * cov_mult.max(1.0)), 104.0, 268.0);
     let cover_r = (cover_side * 0.13).clamp(20.0, 28.0).round();
 
-    // Lock the wave ring dead center onto the album cover (left half of the centered band).
     let stage_cx = content_x + stage_w * 0.5;
     let cover_cy = if has_track {
         let above = eyebrow_h + cover_mt;
@@ -264,7 +251,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
 
     let divider = || el().w(1.0).h((16.0 * u).clamp(12.0, 18.0).round()).mx(div_mx).fill(div_col);
 
-    // ---- left hero player stage ----------------------------------------------------------------
     let mut stage_content = col().key("hm-stage-body").w_full().h_full().items_center().justify_center().transition(Transition::none()).child(eyebrow);
 
     if let Some(t) = cur {
@@ -411,7 +397,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         let more_b =
             bar_icon("hm-more", &ni::MORE, ic_sm, th::text().alpha(0.86), S::More.get(lang)).on_press(|s: &mut State| s.open_player_menu(rune::PopupAnchor::Key("hm-more".into())));
 
-        // Slim progress line recessed cleanly along the top rounded edge of the minimalist pill.
         let seek_inset = (deck_r * 0.68).round();
         let seek_w = (deck_w - 2.0 * seek_inset).max(110.0).round();
         let frac = if s.player.dur_ms > 0 { (s.player.pos_ms as f32 / s.player.dur_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
@@ -576,7 +561,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
 
     let stage = el().key("hm-stage").w(stage_w).h(stage_h).transition(Transition::none()).instant_changes().child(stage_content);
 
-    // ---- right infinitely-looping Yandex Music wave wheel --------------------------------------
     let ic_box = even(72.0 * arc_u, 48.0, 78.0);
     let pitch = (stage_h / 7.2).clamp(80.0, 102.0).round();
     let item_h = (ic_box + 8.0).max(60.0);
@@ -603,8 +587,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         },
     );
 
-    // Viewport-normalized parabolic arc so top and bottom items curve continuously at every
-    // window height (including tall 1080p/1440p/4K screens) instead of flattening vertically.
     let pad_l = (arc_w * 0.045).clamp(8.0, 26.0).round();
     let curve = (arc_w * 0.145).clamp(24.0, 72.0).round();
     let arc_x = |rel: f32| -> (f32, f32) {
@@ -742,8 +724,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
                     } else {
                         tx.wake_after(std::time::Duration::from_millis(16));
                     }
-                    // Clicking the wave that is already playing starts it fresh with a new
-                    // queue instead of pausing: the user asked for this wave again.
                     start_wave_with(s, &click_id);
                 })
                 .child(el().key("arc-ic").w(ic_box).h(ic_box).center().transition(Transition::none()).child(icon_el))
@@ -810,8 +790,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
 pub(super) fn finish_wave_arc(s: &mut State, d: &Drag, pitch: f32, tx: &mut Tx) {
     let vx = -d.velocity()[0] / pitch;
     if cfg!(target_os = "android") && d.touch() {
-        // A short flick can tip the nearest card over the midpoint. Longer
-        // swipes cross cards by actual finger travel, even on a fast release.
         let travel = -d.dx / pitch;
         let flick = !d.cancelled() && travel.abs() > 0.12 && travel * vx > 0.0 && vx.abs() > 1.0;
         let extra = if flick { (vx * 0.075).clamp(-0.34, 0.34) } else { 0.0 };

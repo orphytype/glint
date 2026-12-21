@@ -1,6 +1,3 @@
-//! Dedicated Downloads Manager page: live queue (active/failed), plus offline library grouped by
-//! Albums, Singles, Artists, and Tracks (with search, sort, and genre/mood filters).
-
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};

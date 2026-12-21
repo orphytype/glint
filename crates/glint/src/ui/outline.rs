@@ -1,5 +1,3 @@
-//! CPU evaluation of the shape signed-distance fields (used when pre-rendering shapes with
-//! GPU shaders disabled).
 #![expect(dead_code, reason = "CPU SDFs mirror mood.wgsl shape families")]
 
 use super::blobs::Family;
@@ -21,7 +19,6 @@ fn len(x: f32, y: f32) -> f32 {
     (x * x + y * y).sqrt()
 }
 
-/// `hash21` in `common.wgsl`.
 fn hash21(x: f32, y: f32) -> f32 {
     let (mut a, mut b, mut c) = (fract(x * 0.1031), fract(y * 0.1031), fract(x * 0.1031));
     let d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
@@ -31,7 +28,6 @@ fn hash21(x: f32, y: f32) -> f32 {
     fract((a + b) * c)
 }
 
-/// `sh_h`: the seed's number `i`, 0..1.
 fn h(seed: f32, i: f32) -> f32 {
     hash21(seed * 0.731 + i * 1.37, i * 7.13 + seed * 0.117)
 }
@@ -50,7 +46,6 @@ fn lq_edge(a: f32, seed: f32, t: f32, amp: f32) -> f32 {
     1.0 + amp * w
 }
 
-/// A polygon's signed distance, negative inside (`sh_poly7`).
 fn poly(px: f32, py: f32, v: &[[f32; 2]]) -> f32 {
     let mut d = (px - v[0][0]).powi(2) + (py - v[0][1]).powi(2);
     let mut s = 1.0;
@@ -157,7 +152,6 @@ fn sun(x: f32, y: f32, seed: f32, t: f32) -> f32 {
     (len(x, y) - r) * 0.85
 }
 
-/// `wave_form`: My Wave in its form, without the pull toward the pointer.
 fn wave_form(form: u8, x: f32, y: f32, seed: f32, t: f32, amp: f32) -> f32 {
     let l = len(x, y);
     let a = y.atan2(x);
@@ -219,13 +213,10 @@ fn wave_form(form: u8, x: f32, y: f32, seed: f32, t: f32, amp: f32) -> f32 {
     smin(f, ell(x, y, 0.90, 0.66), 0.16)
 }
 
-/// Evaluates a shape's signed distance in its own space (radius 1, y down, negative inside) at rest.
 pub fn eval_field(family: Family, form: u8, x: f32, y: f32, seed: f32) -> f32 {
     field(family, form, x, y, seed, 0.0)
 }
 
-/// The shape's function in its own space (radius 1, y down), negative inside, as `sh_f` draws it
-/// at rest (no hover, no music) at the clock's `t`.
 fn field(family: Family, form: u8, x: f32, y: f32, seed: f32, t: f32) -> f32 {
     match family {
         Family::Liquid => wave_form(form, x, y, seed, t, 1.0),

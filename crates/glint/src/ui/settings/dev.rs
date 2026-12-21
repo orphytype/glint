@@ -17,20 +17,28 @@ pub(super) fn dev(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         }
     });
 
+    let ny_year = crate::core::calendar::upcoming_new_year();
+    let ny_next = ny_year.saturating_add(1);
+    let ny_pre_lbl = format!("{ny_year} (До)");
+    let ny_post_lbl = format!("{ny_year} (После)");
+    let ny_next_lbl = format!("{ny_next}");
     let ny_btns = row()
         .gap(8.0)
         .items_center()
-        .child(kit::btn_small("dev-ny-2027-pre", "2027 (До)", None).on_press(|s: &mut State| {
+        .child(kit::btn_small("dev-ny-pre", &ny_pre_lbl, None).on_press(move |s: &mut State| {
             s.close_settings();
-            s.open_new_year_greeting_phase(Some(2027), Some(false));
+            s.open_new_year_greeting_phase(Some(ny_year), Some(false));
         }))
-        .child(kit::btn_small("dev-ny-2027-post", "2027 (После)", None).on_press(|s: &mut State| {
+        .child(kit::btn_small("dev-ny-post", &ny_post_lbl, None).on_press(move |s: &mut State| {
             s.close_settings();
-            s.open_new_year_greeting_phase(Some(2027), Some(true));
+            s.open_new_year_greeting_phase(Some(ny_year), Some(true));
         }))
-        .child(kit::btn_small("dev-ny-2028", "2028", None).on_press(|s: &mut State| {
+        .child(kit::btn_small("dev-ny-next", &ny_next_lbl, None).on_press(move |s: &mut State| {
             s.close_settings();
-            s.open_new_year_greeting_phase(Some(2028), Some(false));
+            s.open_new_year_greeting_phase(Some(ny_next), Some(false));
+        }))
+        .child(kit::btn_small("dev-snow-add", S::DevAddSnow.get(lang), None).on_press(|_s: &mut State| {
+            crate::fx::add_snow_minutes(5.0);
         }));
 
     let reset_ny = kit::btn_small("dev-ny-reset", S::ResetFolder.get(lang), None).on_press(|s: &mut State| {
@@ -38,6 +46,7 @@ pub(super) fn dev(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         s.santa_edit.clear();
         s.settings.new_year_greeted = 0;
         s.settings.new_year_upcoming_greeted = 0;
+        s.settings.winter_fx_season = 0;
         s.mark_settings_dirty();
         let msg = s.tr(S::DevResetDone);
         s.toast(msg);

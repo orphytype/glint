@@ -1,5 +1,3 @@
-//! Mobile Home layout and source-pill eyebrow bar.
-
 use crate::fx::{self, Glass, Slot as _};
 use rune::{Align, Cursor, Drag, El, Phase, TextStyle, Transition, Tx, col, el, icon, row};
 
@@ -15,12 +13,6 @@ use crate::ui::{
     kit::{self, GlowPress as _, Hover as _, label},
 };
 
-/// Builds the frosted liquid-glass top eyebrow pill on Home:
-/// - Default My Wave (`"onyourwave"`): My Wave glyph + `"Моя волна"`.
-/// - Selected My Wave section/preset (or any wave station): just the section name without
-///   `"Волна · "` and without a left icon, plus a yellow circular `×` button on the right that
-///   resets to regular My Wave and refreshes the wave wheel.
-/// - Non-wave playback (Album, Single, Playlist, Artist, Liked, History): clickable source pill.
 pub(crate) fn mobile_source_pill(s: &State, max_w: f32) -> Option<El> {
     let cur = s.current()?;
     let wave_on = dock::wave_playing(s);
@@ -165,9 +157,6 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&ym_api::Track>, wave_on: bool, 
     (glass_pill(pw, inner), pill_h)
 }
 
-/// Yandex Music–inspired vertical mobile Home stage: centered bold hero artist, floating cover,
-/// frosted play/title/like control triad, and a horizontal row of glowing colored wave cards
-/// above the icon-only bottom navigation bar.
 #[expect(clippy::too_many_arguments, reason = "mobile home garden layout and wave aura parameters")]
 pub(super) fn mobile_garden(
     s: &State,
@@ -231,7 +220,6 @@ pub(super) fn mobile_garden(
         let stage_box_h = artist_h + gap_top + cover_side + gap_bot + ctl_h;
 
         let slot_w = (page_w - 48.0).clamp(240.0, 356.0);
-        // Full viewport step so adjacent slides' controls never peek at the screen edges at rest.
         let step = page_w + 18.0;
         let cover_peek_step = (page_w * 0.5 + cover_side * 0.5 - 22.0).max(cover_side + 24.0);
         let cover_inward = if hl.show_peek { (step - cover_peek_step).max(0.0) } else { 0.0 };
@@ -246,9 +234,7 @@ pub(super) fn mobile_garden(
             let slot_dx = idx as f32 * step + offset_x;
             let u = (slot_dx / step).clamp(-1.0, 1.0);
             let dist = u.abs();
-            // Direct color/alpha attenuation (zero offscreen `.opacity()` FBO passes) for smooth motion.
             let alpha = (1.0 - 0.78 * dist).clamp(0.22, 1.0);
-            // Controls fade completely out before reaching the screen edge so side play/heart buttons never peek.
             let ctl_alpha = (1.0 - dist * 1.35).clamp(0.0, 1.0);
             let cover_shift = -u * cover_inward;
             let use_glass = hl.bar_style == 0;
@@ -302,9 +288,6 @@ pub(super) fn mobile_garden(
                 .transition(Transition::none())
                 .child(kit::playing_cover(s, track, cover_side, cover_r, if is_cur { "hm-cover-mark" } else { "hm-side-mark" }));
             if is_cur {
-                // Do not attach `on_press` directly on the cover: it would intercept pointer-down
-                // and block horizontal track-switch drags on `hm-mobile-carousel` (which already
-                // handles short taps to open Now Playing).
                 cover = cover.shadow(10.0, 26.0, th::rgba(0x000000, if light { 0.18 } else { 0.48 })).cursor(Cursor::Pointer);
             }
             if alpha < 0.99 {
@@ -452,61 +435,61 @@ pub(super) fn mobile_garden(
                 .h(stage_box_h)
                 .items_center()
                 .transition(Transition::none())
+                .instant_changes()
                 .child(artist_el)
                 .child(cover.mt(gap_top))
                 .child(triad.mt(gap_bot))
         };
 
-        let mut carousel =
-            el().key("hm-mobile-carousel").w(page_w).h(stage_box_h).clip_rounded(0.0).transition(Transition::none()).on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
-                match d.phase {
-                    Phase::Down => {
-                        d.data = 0.0;
-                        s.home_swiping = false;
-                    }
-                    Phase::Move => {
-                        if d.data == 0.0 {
-                            if d.dx.abs() > 7.0 && d.dx.abs() >= d.dy.abs() * 0.8 {
-                                d.data = 1.0;
-                                s.home_swiping = true;
-                            } else if d.dy.abs() > 10.0 && d.dy.abs() > d.dx.abs() {
-                                d.data = 2.0;
-                            }
-                        }
-                        if d.data == 1.0 {
-                            let raw = d.dx * 1.3;
-                            let blocked = (raw < 0.0 && !has_next) || (raw > 0.0 && !has_prev);
-                            let limited = if blocked { raw * 0.28 } else { raw.clamp(-step * 1.15, step * 1.15) };
-                            s.home_swipe.t = limited;
-                            s.home_swipe.v = 0.0;
+        let mut carousel = el().key("hm-mobile-carousel").w(page_w).h(stage_box_h).clip_rounded(0.0).transition(Transition::none()).instant_changes().on_drag(
+            move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                Phase::Down => {
+                    d.data = 0.0;
+                    s.home_swiping = false;
+                }
+                Phase::Move => {
+                    if d.data == 0.0 {
+                        if d.dx.abs() > 7.0 && d.dx.abs() >= d.dy.abs() * 0.8 {
+                            d.data = 1.0;
+                            s.home_swiping = true;
+                        } else if d.dy.abs() > 10.0 && d.dy.abs() > d.dx.abs() {
+                            d.data = 2.0;
                         }
                     }
-                    Phase::Up => {
-                        let vx = d.velocity()[0] * 1.3;
-                        let off = s.home_swipe.t;
-                        s.home_swiping = false;
-                        if !d.cancelled() && d.data == 1.0 {
-                            let go_next = has_next && (off < -step * 0.24 || (vx < -320.0 && off < -18.0));
-                            let go_prev = has_prev && (off > step * 0.24 || (vx > 320.0 && off > 18.0));
-                            if go_next {
-                                crate::haptic::medium();
-                                s.next();
-                                s.home_swipe.t = off + step;
-                                s.home_swipe.v = vx.clamp(-2400.0, 2400.0);
-                            } else if go_prev {
-                                crate::haptic::medium();
-                                s.prev_track_forced();
-                                s.home_swipe.t = off - step;
-                                s.home_swipe.v = vx.clamp(-2400.0, 2400.0);
-                            } else {
-                                s.home_swipe.v = vx.clamp(-1800.0, 1800.0);
-                            }
-                        } else if !d.cancelled() && d.dx.abs() < 12.0 && d.dy.abs() < 12.0 {
-                            s.set_np(true);
-                        }
+                    if d.data == 1.0 {
+                        let raw = d.dx * 1.3;
+                        let blocked = (raw < 0.0 && !has_next) || (raw > 0.0 && !has_prev);
+                        let limited = if blocked { raw * 0.28 } else { raw.clamp(-step * 1.15, step * 1.15) };
+                        s.home_swipe.t = limited;
+                        s.home_swipe.v = 0.0;
                     }
                 }
-            });
+                Phase::Up => {
+                    let vx = d.velocity()[0] * 1.3;
+                    let off = s.home_swipe.t;
+                    s.home_swiping = false;
+                    if !d.cancelled() && d.data == 1.0 {
+                        let go_next = has_next && (off < -step * 0.24 || (vx < -320.0 && off < -18.0));
+                        let go_prev = has_prev && (off > step * 0.24 || (vx > 320.0 && off > 18.0));
+                        if go_next {
+                            crate::haptic::medium();
+                            s.next();
+                            s.home_swipe.t = off + step;
+                            s.home_swipe.v = vx.clamp(-2400.0, 2400.0);
+                        } else if go_prev {
+                            crate::haptic::medium();
+                            s.prev_track_forced();
+                            s.home_swipe.t = off - step;
+                            s.home_swipe.v = vx.clamp(-2400.0, 2400.0);
+                        } else {
+                            s.home_swipe.v = vx.clamp(-1800.0, 1800.0);
+                        }
+                    } else if !d.cancelled() && d.dx.abs() < 12.0 && d.dy.abs() < 12.0 {
+                        s.set_np(true);
+                    }
+                }
+            },
+        );
 
         if let Some(pt) = prev_t {
             carousel = carousel.child(build_slide(pt, -1));
@@ -549,7 +532,6 @@ pub(super) fn mobile_garden(
         hero = hero.child(recede_el(orb_btn, stay, -8.0)).child(recede_el(title_el, stay, 6.0).mt(22.0)).child(recede_el(sub_el, stay, 10.0).mt(6.0));
     }
 
-    // ---- bottom curved horizontal My Waves arc with diffused colored dome backdrops ------------
     let arc_h = if compact_h { 164.0 } else { 184.0 };
     let item_w = (page_w * 0.31).clamp(112.0, 132.0).round();
     let pitch = item_w + 4.0;

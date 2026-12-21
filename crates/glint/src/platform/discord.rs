@@ -1,9 +1,3 @@
-//! Native Discord Rich Presence over the local Discord IPC socket/named pipe.
-//!
-//! Zero external crate dependencies: speaks Discord's binary-framed JSON IPC v1 protocol
-//! directly on a quiet background thread. Supports Windows named pipes and Unix domain sockets
-//! (including standard `$XDG_RUNTIME_DIR`, macOS `$TMPDIR`, Flatpak, and Snap paths).
-
 use std::io::{Read, Write};
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};

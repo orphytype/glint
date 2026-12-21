@@ -1,5 +1,3 @@
-//! Mobile collection rows, album tiles, dislikes view, and inline downloads tab.
-
 use std::borrow::Cow;
 
 use super::filters::format_listen_hours;

@@ -1,5 +1,3 @@
-//! Desktop titlebar, mobile top bar, header context, and Now Playing close button.
-
 use rune::{Cursor, El, Shape, TextStyle, Transition, canvas, el, icon, row};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 use std::f32::consts::FRAC_PI_2;
@@ -109,9 +107,6 @@ fn header_context(s: &State) -> El {
     trail
 }
 
-/// Draws a smooth concave inverse-quarter-circle corner fillet matching `STAGE_R` in `fill`.
-/// Uses a 1 pt overlap on the left (and optionally top) edge so fractional DPI scaling never
-/// reveals a hairline seam against the adjacent solid chrome surface.
 pub(super) fn concave_fillet_tl(key: &'static str, r: f32, top_overlap: bool, fill: rune::Color) -> El {
     let top_pad = if top_overlap { 1.0 } else { 0.0 };
     let w = r + 1.0;
@@ -133,10 +128,6 @@ pub(super) fn concave_fillet_tl(key: &'static str, r: f32, top_overlap: bool, fi
     canvas(Shape::new().fill(pts, fill).view_box(w, h)).key(key).w(w).h(h).transition(Transition::none()).motion(rune::Spring::NONE)
 }
 
-/// Top desktop chrome: an adaptive black ear on the top-left housing back/forward buttons and the
-/// current page place with smooth concave fillets into the rail and top edge, transparent window
-/// drag space across the right so the page rises to y = 0 behind the window controls, and optional
-/// status pills on the right.
 pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool, np: bool, np_t: f32) -> El {
     let left = if logged_in && !np { RAIL_W } else { 0.0 };
     let pl = if left > 0.0 { ((lead - left).max(0.0) + 12.0).max(12.0) } else { lead + kit::CHROME_INSET };
@@ -147,7 +138,6 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
         .pr(14.0 + trail)
         .items_center()
         .window_drag()
-        // While the pointer is on it, the page scrolled under it takes no hover (`kit::set_under`).
         .on_hover_change(|s: &mut State, on: bool, _tx: &mut rune::Tx| s.over_titlebar = on);
     if logged_in && !np {
         let k = ds::kit(s);
@@ -215,8 +205,6 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
     r
 }
 
-/// Compact top bar for phones and narrow viewports: avatar on right on Home, clean bold page
-/// title on top-level tabs (Explore/Search/Collection), and back + optional actions on detail pages.
 pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) -> El {
     let lang = s.lang;
     let safe_t = kit::safe_top();
@@ -390,7 +378,6 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
 
 const NP_CLOSE_S: f32 = 36.0;
 
-/// Collapse button aligned with the title bar.
 pub(super) fn np_close(s: &State, lead: f32, t: f32, interactive: bool) -> El {
     let t = t.clamp(0.0, 1.0);
     let y = (kit::safe_top() + ((TITLE_H - NP_CLOSE_S) * 0.5).max(6.0)).round();
@@ -415,5 +402,3 @@ pub(super) fn np_close(s: &State, lead: f32, t: f32, interactive: bool) -> El {
     }
     btn
 }
-
-// ---- the island ----------------------------------------------------------------------------------

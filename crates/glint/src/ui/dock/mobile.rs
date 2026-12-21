@@ -1,5 +1,3 @@
-//! Mobile bottom navigation bar and swipeable floating mini-player carousel.
-
 use rune::{Cursor, Drag, El, Icon, Phase, TextStyle, Transition, Tx, col, el, icon, row};
 
 use crate::app::{NpTab, Page, State};
@@ -12,9 +10,6 @@ use crate::ui::icons;
 use crate::ui::kit::{self, GlowPress as _, label};
 use crate::ui::np::icons as ni;
 
-// ---- mobile navigation & floating mini-player bar ---------------------------------------------
-
-/// Borderless icon-only bottom navigation bar for phones and narrow viewports.
 pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
     let items: [(Page, &'static Icon, &'static Icon, S); 4] = [
         (Page::Home, &icons::NAV_HOME, &icons::NAV_HOME_ON, S::Home),
@@ -71,7 +66,6 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
         .child(tabs)
 }
 
-/// Compact floating player pill sitting above `mobile_nav` on phones and narrow viewports.
 pub fn mobile_bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
     let safe_b = kit::safe_bottom();
     let bottom = kit::MOBILE_NAV_H + safe_b + 8.0;
@@ -86,7 +80,6 @@ pub fn mobile_bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
     mobile_bar_carousel(s, w, vis, bottom, dy, false)
 }
 
-/// Same unified floating mini-player carousel used inside Lyrics and Queue tabs on mobile.
 pub fn mobile_bar_in_np(s: &State, w: f32, bottom: f32) -> El {
     mobile_bar_carousel(s, w, 1.0, bottom, 0.0, true)
 }
@@ -320,7 +313,8 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
             .fill(bar_bg)
             .border(1.0, bar_rim)
             .shadow(6.0, 24.0, th::rgba(0x000000, if light { 0.12 } else { 0.44 } * card_vis))
-            .transition(Transition::none());
+            .transition(Transition::none())
+            .instant_changes();
         card_el = card_el.child(kit::glass_alpha(Glass::Dock, bar_r, card_vis));
         card_el.child(inner)
     };

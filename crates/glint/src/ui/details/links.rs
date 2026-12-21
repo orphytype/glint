@@ -1,5 +1,3 @@
-//! Artist external link recognition, platform table, and pill widget.
-
 use rune::{Cursor, El, Icon, Tx, row};
 
 use super::icons;
@@ -22,7 +20,6 @@ impl Platform {
     }
 }
 
-/// Ordered most-specific first (`music.youtube.com` before `youtube.com`, `music.vk.*` before `vk.*`).
 const PLATFORMS: &[Platform] = &[
     Platform { icon: &icons::SOCIAL_YOUTUBE, en: "YouTube Music", ru: "YouTube Music", domains: &["music.youtube.com"], networks: &["youtube_music", "youtubemusic"] },
     Platform { icon: &icons::SOCIAL_YOUTUBE, en: "YouTube", ru: "YouTube", domains: &["youtube.com", "youtu.be", "youtube-nocookie.com"], networks: &["youtube", "yt"] },
@@ -99,7 +96,6 @@ const PLATFORMS: &[Platform] = &[
     Platform { icon: &icons::EXTERNAL, en: "LiveJournal", ru: "LiveJournal", domains: &["livejournal.com"], networks: &["livejournal"] },
 ];
 
-/// Extracts the lowercased host and raw path from a link URL (handles missing schemes and `tg://`).
 fn url_host_and_path(href: &str) -> (Option<String>, Option<&str>) {
     let s = href.trim();
     if s.is_empty() {
@@ -142,7 +138,6 @@ fn recognize_network(net: &str, lang: Lang) -> Option<(&'static Icon, &'static s
     PLATFORMS.iter().find(|p| p.networks.iter().any(|&n| n == key)).map(|p| (p.icon, p.label(lang)))
 }
 
-/// True when the API's link title is a raw URL, handle, or URL path rather than a display name.
 fn is_raw_title(title: &str, path: Option<&str>) -> bool {
     let lower = title.to_ascii_lowercase();
     if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("www.") || title.starts_with('@') || title.starts_with('/') {
@@ -154,7 +149,6 @@ fn is_raw_title(title: &str, path: Option<&str>) -> bool {
     path.map(|p| p.trim_matches('/')).filter(|p| !p.is_empty()).is_some_and(|p| title.trim_matches('/') == p)
 }
 
-/// Icon and label for an artist link pill: recognized platform first, then human title or host.
 pub(super) fn link_badge(l: &ym_api::ArtistLink, lang: Lang) -> (&'static Icon, String) {
     let (host, path) = url_host_and_path(&l.href);
     if let Some((ic, name)) = host.as_deref().and_then(|h| recognize_host(h, lang)).or_else(|| l.social_network.as_deref().and_then(|n| recognize_network(n, lang))) {
@@ -170,7 +164,6 @@ pub(super) fn link_badge(l: &ym_api::ArtistLink, lang: Lang) -> (&'static Icon, 
     (&icons::EXTERNAL, if !title.is_empty() { title.to_owned() } else { l.href.clone() })
 }
 
-/// Renders an artist link or donation button as a pill.
 pub(super) fn link_pill(key: &str, ic: &'static Icon, title: String, url: &str, accent: bool) -> El {
     let url = url.to_owned();
     let h = 34.0;

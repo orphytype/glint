@@ -1,11 +1,3 @@
-//! The two pieces of the window that never move: the rail down the left side (the app's living
-//! mark, the four places, settings and the profile) and the player bar along the bottom of the page.
-//!
-//! The bar is always there, so a page never shifts when music starts or stops: with a track it
-//! holds the cover and names, the transport over a seek line that dances to the music, and the like,
-//! lyrics, queue and volume buttons; with nothing playing it offers My Wave. The Now Playing page
-//! carries its own player and covers both.
-
 mod mobile;
 mod seek;
 
@@ -25,23 +17,15 @@ use crate::ui::icons;
 use crate::ui::kit::{self, BAR_GAP, BAR_H, RAIL_W, TITLE_H, label};
 use crate::ui::np::icons as ni;
 
-/// A place on the rail: its hit area and its glyph.
 const NAV_BTN: f32 = 40.0;
 const PINNED_BTN: f32 = 34.0;
 const NAV_GLYPH: f32 = 20.0;
-/// The two buttons at the rail's foot (downloads, settings): together as tall as the bar, so
-/// they stand level with it.
 const FOOT_BTN: f32 = BAR_H * 0.5;
-/// The cover in the bar: nearly as tall as the bar, a little room above and below.
 const BAR_COVER: f32 = 56.0;
-/// The plate under a place on the rail: under the pointer, and (a little stronger) under the one open.
 fn nav_plate(on: bool) -> El {
     el().absolute(0.0, 0.0).w_full().h_full().radius(14.0).continuous_corners().fill(if on { th::glass_hover() } else { th::veil(0.06) }).gop(if on { 1.0 } else { 0.0 }, 1.0)
 }
-/// The round buttons of the window's chrome (back, close the player, the profile).
 pub const CHIP: f32 = kit::CHROME;
-
-// ---- the rail ----------------------------------------------------------------------------------------
 
 pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
     let items: [(Page, &'static Icon, &'static Icon, S); 4] = [
@@ -77,7 +61,6 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
                 }
             });
         if on {
-            // Both the indicator bar and active background plate glide smoothly between destinations.
             b = b
                 .child(
                     el().key("nav-pill")
@@ -148,9 +131,6 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
         .on_press(|s: &mut State| s.open_settings())
         .child(nav_plate(settings_on))
         .child(icon(if settings_on { &icons::NAV_SETTINGS_ON } else { &icons::NAV_SETTINGS }, NAV_GLYPH).color(if settings_on { th::text() } else { th::text3() }));
-    // Low in the rail, so the column's weight sits at its foot: with a bar that leaves the rail's
-    // column free (a wide window), the two foot buttons stand level with the bar, top to bottom;
-    // with one that runs under the rail, just above it.
     let bar = s.bar_active() && s.page != Page::Home;
     let level = bar && bar_span(w).0 >= RAIL_W - 2.0;
     let foot = if level {
@@ -165,15 +145,11 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
     let np_e = 1.0 - (1.0 - np_e).powi(3);
     let mut col_el = col().key("rail").absolute(0.0, 0.0).w(RAIL_W).h_full().items_center().offset(-16.0 * np_e, 0.0).transition(Transition::none()).instant_changes();
     if mac_chrome {
-        // On macOS the window's traffic-light buttons sit in the top-left corner over `rail-top`,
-        // so the profile avatar moves right below them instead of overlapping the buttons.
         col_el = col_el.child(row().key("rail-top").w(RAIL_W).h(TITLE_H).window_drag().transition(Transition::none())).child(profile(s).mt(2.0)).child(places.mt(10.0));
     } else {
         col_el = col_el.child(row().key("rail-top").w(RAIL_W).h(TITLE_H).center().window_drag().transition(Transition::none()).child(profile(s))).child(places.mt(8.0));
     }
     col_el
-        // The pins take the room between the places and the foot buttons and scroll inside it,
-        // so many of them never run under the downloads and settings.
         .child(
             col()
                 .key("rail-pins")
@@ -191,9 +167,6 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
         .child(el().h(foot))
 }
 
-/// Cover-art shortcuts for pages the user pinned. Artists use circular frames while releases and
-/// playlists keep their square cover shape. Each cover has the same secondary menu as a page
-/// header, so opening and removing a pin never depends on the current tab.
 fn pinned_strip(s: &State) -> El {
     let mut rail = col().key("pinned-items").gap(8.0).items_center();
     for item in &s.pinned_items {
@@ -229,9 +202,6 @@ fn pinned_strip(s: &State) -> El {
     rail
 }
 
-// ---- the profile -------------------------------------------------------------------------------------
-
-/// The name the account goes by.
 pub fn account_name(s: &State) -> String {
     match &s.account {
         Some(a) if !a.display_name.is_empty() => a.display_name.clone(),
@@ -244,8 +214,6 @@ fn initial(name: &str) -> String {
     name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default()
 }
 
-/// Circular button in the title bar when a newer version is available or installing.
-/// Pressing it opens the update summary popover.
 pub fn update_pill(s: &State) -> Option<El> {
     use crate::update::Ui;
     let lang = s.lang;
@@ -285,8 +253,6 @@ pub fn update_pill(s: &State) -> Option<El> {
     )
 }
 
-/// The account's picture, `size` points across (its initial until the picture is in, or when it
-/// has none). Accounts with Yandex Plus get a subtle gradient ring with an inner gap around the avatar.
 pub fn account_picture(s: &State, size: f32, initial: &str) -> El {
     let plus = s.account.as_ref().is_some_and(|a| a.has_plus) && s.session == Session::Live;
     let inner_sz = if plus { (size - 8.0).max(18.0) } else { size };
@@ -303,10 +269,7 @@ pub fn account_picture(s: &State, size: f32, initial: &str) -> El {
     row().w(size).h(size).radius(size * 0.5).center().transition(Transition::none()).child(kit::plus_avatar_ring("plus-ring", size)).child(pic)
 }
 
-/// The profile at the top of the rail: the account's picture; it opens the menu.
 pub(super) fn profile(s: &State) -> El {
-    // 38pt on mobile to align flush in height and vertical center with top-right buttons and the
-    // Dynamic Island; `CHIP` (36pt) on desktop to match the rail chrome.
     let sz = if kit::is_mobile() { 38.0 } else { CHIP };
     let r = sz * 0.5;
     row()
@@ -332,14 +295,6 @@ pub(super) fn profile(s: &State) -> El {
         .child(el().absolute(-3.0, -3.0).w(sz + 6.0).h(sz + 6.0).radius(r + 3.0).border(1.5, th::veil(if s.menu_open { 0.55 } else { 0.0 })))
 }
 
-// ---- the player bar ----------------------------------------------------------------------------------
-
-/// The bar along the bottom of the page, `w` being the window's width. It is there only while a
-/// track is loaded: it rises from below the window when one starts and sinks away when the queue
-/// is done. (Only an offset, no fade: the glass in it cannot take a group fade.)
-///
-/// In a window wider than the page's column ever gets (`kit::PAGE_MAX`), the bar stops growing
-/// too: as wide as the column plus a little, centred over it.
 pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
     let (left, width) = bar_span(w);
     let smooth = |x: f32| {
@@ -349,11 +304,7 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
     let bar_e = if s.headless && s.bar_pop.t == 0.0 && s.page != Page::Home && s.current().is_some() { 1.0 } else { smooth(s.bar_pop.t) };
     let np_out = if np_open { smooth(np_t / 0.55) } else { smooth((np_t - 0.12) / 0.65) };
     let vis = (bar_e * (1.0 - np_out)).clamp(0.0, 1.0);
-    // Slide down when opening Now Playing or leaving to Home; keep y=0 while closing Now Playing
-    // so `matched("np-cover")` lands pixel-dead-center on `bar-cover` with zero micro-snap.
     let dy = (1.0 - bar_e) * (BAR_H + BAR_GAP + 8.0) + if np_open { 38.0 * np_out } else { 0.0 };
-    // Ultra-slim 2pt progress bar tucked flush into the curved top corners of the dock pill,
-    // hidden at rest and revealed smoothly when hovering the dock or scrubbing.
     let seek_active = s.over_bar || s.scrubbing || s.seek_hover.is_some_and(|(k, _, _)| k == "seek");
     let seek_vis = if seek_active { vis } else { 0.0 };
     let dock_seek = s.current().map(|t| dock_top_seek(s, t, width, seek_vis, vis));
@@ -367,13 +318,8 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
         .pin(Some(left), None, Some(w - left - width), Some(BAR_GAP))
         .h(BAR_H)
         .offset(0.0, dy)
-        // Keep the glass slot outside a transition layer. RUNE skips backdrop effects inside a
-        // moving layer, which made the dock blur disappear for one or more frames whenever a tab
-        // remounted the page below it.
         .transition(Transition::none())
         .instant_changes()
-        // The bar is a surface of its own: a press or the pointer over it never reaches the page
-        // underneath, and while the pointer is on it the page takes no hover (`kit::set_under`).
         .on_press(|_s: &mut State| {})
         .on_hover_change(|s: &mut State, on: bool, _tx: &mut Tx| s.over_bar = on)
         .child(kit::glass_alpha(Glass::Dock, dock_r, vis))
@@ -398,9 +344,6 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
         .children(seek_hit)
 }
 
-/// Recessed 2pt progress line tucked flush into the top rounded corners of the dock pill
-/// (`clip_rounded(22.0)` clips both ends into the corner arcs) paired with an unclipped hit area
-/// and floating droplet timestamp tooltip.
 pub fn bar_span(w: f32) -> (f32, f32) {
     let max: f32 = kit::PAGE_MAX - 2.0 * kit::PAGE_PAD + 2.0 * BAR_GAP;
     let centre = RAIL_W + (w - RAIL_W) * 0.5;
@@ -510,8 +453,6 @@ fn desktop_bar_skeleton(s: &State, width: f32, vis: f32) -> El {
 fn playing(s: &State, width: f32, vis: f32) -> El {
     let Some(t) = s.current() else { return el() };
     let lang = s.lang;
-    // Three columns: track info on the left, vertically centered transport in the middle,
-    // utilities on the right. Progress runs along the top edge of the dock pill.
     let narrow = width < 920.0;
     let show_times = width >= 980.0;
     let time_w = if s.player.dur_ms >= 3_600_000 { 52.0 } else { 38.0 };
@@ -548,9 +489,6 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.set_np(true))
         .on_secondary_press(|s: &mut State, press, _tx: &mut Tx| s.open_player_menu(press.into()))
-        // While the player is open (or coming over) the cover is up there, so it is not here: the
-        // two share one id and the cover flies between them. (Two keys: the cover has to leave
-        // the tree for the flight to start, not just lose its id.)
         .child(if s.np_open {
             el().key("bar-cover-gap").w(BAR_COVER).h(BAR_COVER)
         } else {
@@ -560,7 +498,6 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         })
         .child(now_text);
 
-    // Centered, slightly larger transport controls with uniform circular hover halos.
     let bad = t.clone();
     let t_btn: f32 = if narrow { 34.0 } else { 36.0 };
     let t_skip: f32 = if narrow { 36.0 } else { 38.0 };
@@ -599,8 +536,6 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         middle = middle.opacity(vis);
     }
 
-    // The right side takes what fits, most needed first: volume always, then quality icon,
-    // queue, lyrics, mini player, and last the inline volume slider beside the speaker.
     let rbtn = RIGHT_BTN;
     let rglyph = 19.0;
     let mut room = side_w - (rbtn + RIGHT_GAP);
@@ -637,8 +572,6 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
     if quality_icon {
         right = right.child(quality_btn_at(s, "bar-quality", rbtn, th::text2()));
     }
-    // With room, a slider beside the speaker (which mutes); without, the speaker opens the volume
-    // card on hover and mutes on click.
     right = if inline_vol { right.child(volume_inline(s)) } else { right.child(volume_btn(s, rbtn)) };
     if mini_on {
         right = right.child(kit::quiet_toggle("bar-mini", &ni::MINI, rglyph, rbtn, s.mini_open, S::MiniPlayer.get(lang)).on_press(|s: &mut State| s.toggle_mini_player()));
@@ -663,7 +596,6 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .child(right)
 }
 
-/// Nudges volume from a mouse wheel or trackpad event.
 pub(super) fn volume_wheel(s: &mut State, e: rune::WheelEvent, _tx: &mut Tx) -> bool {
     if e.dy == 0.0 {
         return false;
@@ -673,7 +605,6 @@ pub(super) fn volume_wheel(s: &mut State, e: rune::WheelEvent, _tx: &mut Tx) -> 
     true
 }
 
-/// Minimalist horizontal volume slider shared by the dock bar and Now Playing.
 pub(super) fn volume_slider(s: &State, key: &'static str, w: f32) -> El {
     let v = s.player.volume.clamp(0.0, 1.0);
     let dragging = s.vol_dragging;
@@ -729,8 +660,6 @@ pub(super) fn volume_slider(s: &State, key: &'static str, w: f32) -> El {
         .children(thumb_el)
 }
 
-/// The speaker and a slider beside it: pressing the speaker mutes (and brings the volume back),
-/// dragging or pressing the slider sets it, the wheel over either nudges it.
 fn volume_inline(s: &State) -> El {
     let v = s.player.volume.clamp(0.0, 1.0);
     let ic = if v < 0.01 {
@@ -744,14 +673,10 @@ fn volume_inline(s: &State) -> El {
     row().key("vol-inline-row").gap(2.0).pr(4.0).items_center().child(speaker).child(volume_slider(s, "vol-inline", 60.0))
 }
 
-/// The bar's buttons on the right, and the room between them.
 const RIGHT_BTN: f32 = 36.0;
 const RIGHT_GAP: f32 = 3.0;
-/// What the inline volume adds to the speaker: the slider and its padding.
 const VOL_SLIDER_W: f32 = 60.0 + 2.0 + 4.0;
 
-/// The speaker opens the volume card on hover, adjusts volume on wheel, and mutes on click.
-/// Uses the same circular `quiet_btn` hover halo as every other control in the dock.
 fn volume_btn(s: &State, size: f32) -> El {
     let v = s.player.volume;
     let ic = if v < 0.01 {
@@ -777,9 +702,6 @@ fn volume_btn(s: &State, size: f32) -> El {
         .on_press(State::toggle_mute)
 }
 
-/// Cached maximum audio quality offered by Yandex for the currently playing track.
-/// Prefers the higher of the probed maximum and the live playing stream so lossless streams
-/// never display a stale lower rate.
 pub(super) fn current_track_max_quality(s: &State) -> Option<crate::net::StreamQuality> {
     let probed = s.current().and_then(|t| s.track_max_quality.get(&t.id).copied());
     let live = s.player.current_audio;
@@ -798,7 +720,6 @@ fn quality_tip(s: &State) -> String {
     format!("{} · {label} ({rate})", S::Quality.get(lang))
 }
 
-/// What the quality menu and the bar plate show for a tier: its bitrate, capped by the track.
 pub(crate) fn quality_rate_text(quality: QualityPref, max: Option<crate::net::StreamQuality>, lang: crate::i18n::Lang, compact: bool) -> String {
     let kbps = S::Kbps.get(lang);
     match quality {
@@ -826,12 +747,9 @@ pub(super) fn quality_btn_at(s: &State, key: &'static str, size: f32, rest: rune
     b.on_press(move |s: &mut State| s.open_popover(Popover::Quality { anchor: key.into() }))
 }
 
-/// Whether My Wave (one of the Home arc wheel waves, not a standalone artist/track/collection wave) is playing.
 pub fn wave_playing(s: &State) -> bool {
     s.current().is_some() && matches!(&s.player.source, Source::Wave { preset, .. } if (!preset.contains(':') && preset != "collection") || s.wheel_wave(preset).is_some())
 }
-
-// ---- shared with the player page ----------------------------------------------------------------------
 
 pub fn shuffle_btn_sized(s: &State, size: f32, glyph: f32) -> El {
     kit::quiet_toggle("shuffle", &ni::SHUFFLE, glyph, size, s.player.shuffle, S::Shuffle.get(s.lang)).on_press(|s: &mut State| s.toggle_shuffle())

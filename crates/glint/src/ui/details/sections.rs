@@ -1,5 +1,3 @@
-//! Right-column content sections for the details modal (credits, release, listeners, links, photos, facts).
-
 use rune::{Align, Color, Cursor, El, Tx, col, el, row};
 use ym_api::Track;
 
@@ -19,23 +17,19 @@ const PHOTO_MAX: usize = 6;
 const UP: u32 = 0x4fd18b;
 const DOWN: u32 = 0xf07c7c;
 
-/// Closes the details modal and navigates to `page`.
 pub(super) fn go_to(s: &mut State, page: Page) {
     s.sheet_open = false;
     s.go(page);
 }
 
-/// A labeled section in the modal's right column.
 fn section(key: &str, name: &str, body: El) -> El {
     col().key(key.to_owned()).w_full().gap(12.0).child(kit::caps(name, th::text3())).child(body)
 }
 
-/// One key/value fact row.
 fn fact_line(key: String, name: impl Into<String>, value: impl Into<String>, width: f32) -> El {
     col().key(key).w(width).gap(3.0).child(label(name.into(), th::BODY_M, th::text()).wrap().w(width)).child(label(value.into(), th::BODY, th::text2()).wrap().w(width))
 }
 
-/// Shimmering placeholder lines while track credits load.
 fn bones(key: &str, n: usize, width: f32) -> El {
     let widths = [0.42, 0.78, 0.5, 0.66, 0.36];
     col().key(key.to_owned()).w(width).gap(10.0).children((0..n).map(|i| {
@@ -48,7 +42,6 @@ fn bones(key: &str, n: usize, width: f32) -> El {
     }))
 }
 
-/// Clickable row leading to a release page or external link.
 fn lead_row(key: &str, pic: El, title: String, sub: Option<String>, out: bool, width: f32) -> El {
     let text_w = (width - 44.0 - 24.0 - 20.0).max(80.0);
     let mut words = col().grow(1.0).min_w(0.0).gap(2.0).child(label(title, th::BODY_M, th::text()).truncate().w(text_w));
@@ -86,8 +79,6 @@ fn credits(s: &State, t: &Track, width: f32) -> El {
             col().w(width).gap(14.0).children(c.iter().enumerate().map(|(i, c)| fact_line(format!("sheet-credit-{i}"), c.title.as_str(), c.value.as_str(), width)))
         }
         Load::Loading | Load::Idle if mine || s.sheet_credits.0.is_none() => return section("sheet-credits", S::SheetCredits.get(lang), bones("sheet-credits-bones", 6, width)),
-        // Yandex knows nothing about a track FckCensor brought back: show what the catalog has,
-        // and say why the rest is missing.
         _ if s.fkcensor.knows(&t.id) => {
             let mut c = col().w(width).gap(14.0).child(fact_line("sheet-credit-0".into(), S::Artist.get(lang), t.artists_line(), width));
             if let Some(al) = t.albums.first().filter(|a| !a.title.is_empty()) {
@@ -312,7 +303,6 @@ fn about(s: &State, width: f32) -> Option<El> {
     Some(section("sheet-about-sec", name.get(s.lang), label(text, th::LEAD, th::text2()).wrap().align(Align::Start).w(width).key("sheet-about")))
 }
 
-/// Builds the right-column sections in display order.
 pub(super) fn sections(s: &State, what: &Sheet, width: f32) -> Vec<El> {
     let mut out = Vec::new();
     match what {

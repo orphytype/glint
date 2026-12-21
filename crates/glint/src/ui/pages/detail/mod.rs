@@ -1,6 +1,3 @@
-//! Album, playlist, and artist detail pages: header, track list, colophon/bio card, discography,
-//! and similar artists.
-
 mod mobile_hero;
 
 use rune::{Cursor, El, FileDialogOptions, Transition, Tx, col, el, icon, row, text_input};
@@ -101,9 +98,6 @@ fn detail_facts(s: &State) -> Option<El> {
 
 fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
     let tpl = s.detail.cover.as_deref()?;
-    // `head_picture` loads `COVER_CARD` (200px) for 140-160 pt headers; read that key first so
-    // the backdrop reliably appears on every album, playlist, and artist page without waiting on
-    // an unrequested `COVER_MD` copy.
     let px = State::cover_key_px(Some(tpl), crate::art::COVER_LG)
         .and_then(|k| s.art.soft(&k))
         .or_else(|| State::cover_key_px(Some(tpl), crate::art::COVER_CARD).and_then(|k| s.art.soft(&k)))?;
@@ -152,7 +146,6 @@ pub(super) fn artist_listeners_row(n: u64, lang: Lang) -> El {
         .child(label(S::ListenersPerMonth.get(lang), th::BODY, th::text2()).truncate().min_w(0.0))
 }
 
-/// Borderless OpenCode `rune-kit` icon button for desktop page hero actions.
 pub(super) fn hero_icon_btn(k: &rune_kit::Kit, key: &'static str, ic: &'static rune::Icon, color: Option<rune::Color>, tip: &str, active: bool) -> IconButton {
     let mut b = IconButton::new(ic).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).side(38.0).label(tip).help(tip).pressed(active);
     if let Some(c) = color {
@@ -442,7 +435,6 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
         if let Some(ab) = action_bar {
             meta = meta.child(ab.mt(14.0));
         }
-        // Hero row sits directly on the page backdrop wash without a boxed frame.
         let head = if wide {
             row().key("detail-head").w_full().pt(4.0).pb(8.0).gap(28.0).items_center().transition(Transition::none()).child(head_picture(s, side)).child(meta.grow(1.0).min_w(0.0))
         } else {
@@ -573,8 +565,6 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                     }
                     col().key("d-tracks").gap(14.0).child(search_row).child(list)
                 } else if !d.is_artist {
-                    // An album's list goes without a heading: the page is the album. Its sort
-                    // is with the buttons at the top.
                     col().key("d-tracks").child(list)
                 } else {
                     let all = d.is_artist.then(|| {
@@ -658,7 +648,6 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                 body = body.child(e);
             }
         }
-        // Rows in the shape of tracks while the list loads; an album's start with a number.
         Load::Loading => body = body.child(kit::track_bones("d-track-bones", 8, !matches!(d.page, Some(Page::Album(_))))),
         Load::Idle => {}
     }

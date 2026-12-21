@@ -1,6 +1,3 @@
-//! Details modal for a track, album, playlist, or artist. Opens as a centered obsidian
-//! liquid-glass sheet with pull-down dismissal, credits, artist bio, links, photos, and facts.
-
 mod links;
 mod sections;
 
@@ -156,8 +153,6 @@ fn head_of(s: &State, what: &Sheet) -> Head {
     }
 }
 
-/// Compact header strip shared by desktop and mobile details sheets: cover, title (+ explicit
-/// badge), artists, and quick actions.
 fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> El {
     let lang = s.lang;
     let cover_side = if mobile { 54.0 } else { 60.0 };
@@ -247,9 +242,6 @@ fn sheet_header(s: &State, head: &Head, inner_w: f32, ch: f32, mobile: bool) -> 
     row().key("sheet-header").w(inner_w).gap(14.0).items_center().child(pic).child(meta_col).children((btn_count > 0).then_some(actions))
 }
 
-/// Renders the details modal as a unified minimalist single-column bottom sheet on both desktop
-/// and mobile: compact top header with small artwork, plain inline metadata, and cleanly divided
-/// scrollable sections.
 pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let Some(what) = &s.sheet else { return el() };
     let lang = s.lang;

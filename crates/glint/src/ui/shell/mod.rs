@@ -1,12 +1,7 @@
-//! The window. Back to front: the page backdrop, the current page (beside the rail), the frame
-//! snapshot (the one copy of the frame that all the blur is made from), the progressive blur at the
-//! bottom of the page, the rail, the title bar (the way back), the player bar, the menus
-//! and the toasts. The Now Playing page covers the rail and the bar with its own player; while it
-//! comes or goes it is drawn over them, on its own spring (`State::np`).
-
 mod chrome;
+mod holiday;
 mod island;
-mod new_year;
+use holiday as new_year;
 
 use rune::{Cx, El, Transition, col, el};
 
@@ -18,14 +13,9 @@ use crate::theme as th;
 use crate::ui::kit::{self, BAR_GAP, BAR_H, RAIL_W, TITLE_H};
 use crate::ui::{dock, login, np, pages};
 
-/// Where the backdrop and the page paint among the window's layers: under everything else, by
-/// order and not only by place in the tree. A page that is leaving (another tab was opened) keeps
-/// fading for a moment, and RUNE moves a leaving element to the end of the tree. Without an order
-/// the old page painted over the player bar until it had faded.
 const PAINT_PAGE: i16 = -1;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    // The look follows the OS setting via RUNE before anything below reads a colour.
     s.sys_light.set(!cx.system_dark());
     th::set_light(s.is_light());
     cx.reduced_motion(s.settings.reduce_motion);
@@ -46,8 +36,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
     }
     s.win_w.set(w);
-    // Until the GPU takes over, the launch screen covers the whole window so the page under
-    // it is left out.
     if !s.headless
         && !fx::gpu_up()
         && let Some(launch) = super::splash::view(s)
@@ -68,25 +56,19 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let np_t = s.np.t.clamp(0.0, 1.0);
     let np_full = np_open && np_t >= 0.999;
     let np_moving = (np_t > 0.001 || s.np.v != 0.0 || s.np_dragging) && s.current().is_some();
-    // Pause `view_gen` while full-screen Now Playing hides the underlying page so its covers stay
-    // cached and never reload or blink when collapsing Now Playing.
     if np_full {
         s.art.clear_watched();
     } else {
         s.art.begin_view();
     }
-    // The player bar is shown while something plays, except on Home (which has its own inline player).
     let stage_home = s.page == Page::Home;
     let bar_on = logged_in && s.bar_active() && !stage_home;
     let bar_vis = logged_in && s.bar_visible();
     kit::set_bar_on(bar_on);
-    // What the pointer is on, of the surfaces that float over the page: the page (and, under the
-    // volume card, the bar) is built taking no hover while it is on one.
     let on_card = logged_in && !np_open && s.vol_visible() && (s.vol_card_hover || s.vol_bridge_hover);
     let on_surface = s.over_titlebar || (bar_on && !np_open && s.over_bar) || on_card;
     kit::set_under(on_surface);
 
-    // Hover washes and the group styles they drive come up over a moment instead of at once.
     let desktop_chrome = logged_in && !mobile && !np_full;
     let mut app = col()
         .key("app")
@@ -97,9 +79,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(el().key("fx-pulse").absolute(0.0, 0.0).size(0.0, 0.0).live_offset(&s.fx_pulse).transition(Transition::none()));
     if logged_in {
         if !np_full {
-            // Stationary clipped page viewport (`page-stage`) + RUNE-native GPU compositor
-            // transitions: zero per-frame Rust view rebuilds during navigation, zero layout shift,
-            // crisp directional micro-glide on enter, and fast stationary dissolve on exit.
             let page_tr = if stage_home || np_open || s.headless || s.settings.reduce_motion {
                 Transition::none()
             } else {
@@ -110,8 +89,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 } else {
                     Transition::opacity().combined(Transition::offset(0.0, if mobile { 6.0 } else { 5.0 }))
                 };
-                // On mobile, unmount outgoing scroll pages immediately so two full-screen
-                // virtualized scroll containers never overlap in offscreen transition layers.
                 let exit = if mobile { Transition::none() } else { Transition::opacity() };
                 let springs = rune::SpringPair::new(rune::Spring::new(if mobile { 0.20 } else { 0.21 }, 0.0), rune::Spring::new(if mobile { 0.09 } else { 0.10 }, 0.0));
                 Transition::asymmetric(enter, exit).springs(springs)
@@ -145,9 +122,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }
                 st.child(page)
             };
-            // Capture the post-page backdrop snapshot only when chrome above the page needs it
-            // (veil/dock on non-Home pages, mobile chrome, or active overlays). Desktop Home
-            // already carries `hm-snap` for its own glass controls and has flat rail/titlebar.
             let any_overlay = bar_vis
                 || s.menu_visible()
                 || s.vol_visible()
@@ -182,30 +156,35 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 app = app.child(kit::page_scrollbar(h)).child(dock::rail(s, w, ins.leading, np_t));
             }
         }
-        // Opening (or sliding off when returning to Home, or always on mobile where Now Playing is
-        // a full-screen vertical sheet sliding over the bar without reparenting active touch drags).
         if bar_vis && ((mobile && !stage_home) || (!mobile && (np_open || stage_home))) && !np_full {
             kit::set_under(on_card);
             app = app.child(if mobile { dock::mobile_bar(s, w, np_open, np_t) } else { dock::bar(s, w, np_open, np_t) });
             kit::set_under(on_surface);
         }
-        // Mount Now Playing on the very same commit `np_open` flips true so `hm-cover`/`bar-cover`
-        // leaves and `np-cover` enters together, letting `matched("np-cover")` fly smoothly on open.
         if np_open || np_moving {
             if mobile && !np_full && np_t > 0.001 {
                 app = app.child(el().key("np-mobile-scrim").absolute(0.0, 0.0).w_full().h_full().fill(th::rgba(0x000000, 0.48 * np_t)).transition(Transition::none()));
             }
             app = app.child(np::page(s, w, h, if np_full { 1.0 } else { np_t }, np_open, np_full));
         }
-        // Snapshot the Now Playing layer for desktop frosted glass chrome (`np_close`, desktop popovers).
-        // Mobile Now Playing uses opaque sheets and has no glass close button, so skipping this avoids
-        // an extra full-screen framebuffer copy and blur pyramid every frame on phones.
-        let np_overlay = s.menu_visible() || s.track_menu_visible() || s.popover_visible() || s.sheet_visible() || s.lightbox_visible();
-        if !mobile && ((np_full && np_overlay) || ((np_open || np_moving) && fx::glass_enabled())) {
+        let np_top_overlay = s.menu_visible()
+            || s.track_menu_visible()
+            || s.popover_visible()
+            || s.sheet_visible()
+            || s.lightbox_visible()
+            || s.settings_visible()
+            || s.download_confirm.is_some()
+            || s.delete_download_confirm.is_some()
+            || s.name_dialog.is_some()
+            || s.delete_playlist_confirm.is_some()
+            || !s.toasts.is_empty()
+            || s.island_pop.t > 0.002
+            || s.new_year_open
+            || s.new_year_pop.t > 0.002
+            || (!np_open && np_moving && bar_vis);
+        if (np_open || np_moving) && np_top_overlay && fx::glass_enabled() {
             app = app.child(kit::snapshot().key("np-top-snap"));
         }
-        // Closing (or browsing) on desktop: bar sits above the fading `np` curtain so `bar-cover`
-        // flies cleanly back down into the mini-player without being hidden behind `np-canvas`.
         if bar_vis && !mobile && !np_open && !stage_home {
             kit::set_under(on_card);
             app = app.child(dock::bar(s, w, false, np_t));
@@ -252,7 +231,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if logged_in && s.track_menu_visible() {
         app = app.child(super::menu::overlay(s, cx, w, h));
     }
-    // A menu opened from Settings goes over its dialog; every other one under it.
     let over_settings = matches!(s.popover, Some(crate::app::Popover::EqPreset { .. } | crate::app::Popover::OutputDevice { .. }));
     if logged_in && s.popover_visible() && !over_settings {
         app = app.child(super::menu::popover(s, cx, w, h));
@@ -282,7 +260,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         app = app.child(super::lightbox::view(s, cx, w, h));
     }
     let blizzard = s.blizzard_active();
-    if logged_in && s.settings.winter_fx && !s.settings.reduce_motion && !blizzard && !s.new_year_open && s.new_year_pop.t <= 0.002 {
+    if logged_in && s.winter_active() && !s.settings.reduce_motion && !blizzard && !s.new_year_open && s.new_year_pop.t <= 0.002 {
         app = app.child(kit::snow_overlay(s, 0.0, 0.88));
     }
     if s.new_year_open || s.new_year_pop.t > 0.002 {
@@ -295,15 +273,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.settings.show_fps {
         app = app.child(fps_hud(s, w, mobile));
     }
-    // The launch screen covers everything while the app starts under it.
     match super::splash::view(s) {
         Some(launch) => app.child(launch),
         None => app,
     }
 }
 
-/// Where the butterflies' layer on Home is, and what in it they keep clear of and land on, from the
-/// last layout (`bugs::Geom`): all in the layer's points, with the page's scroll at that moment.
 fn measure_bugs(s: &State, cx: &mut Cx<State>, h: f32) {
     let Some(layer) = cx.window_layout("bug-layer") else { return };
     let spots = pages::bug_spots(s)

@@ -1,29 +1,20 @@
-//! The seam between the app and the desktop shell: starts it once the window is up, feeds it the
-//! player's state every frame, and carries out what the media keys and the tray ask for.
-
 use std::time::Instant;
 
 use super::{Command, Desktop, Playback};
 use crate::app::State;
 
-/// Seconds after launch the tray and the media session are started.
 pub const DESKTOP_AFTER_S: f64 = 0.4;
 impl State {
-    /// Starts the tray and the media session on the first frame, when the window exists. Not in
-    /// headless runs: they have no window to attach to and must not put icons in anyone's tray.
     fn ensure_desktop(&mut self) {
         if self.headless || self.desktop.is_some() {
             return;
         }
-        // The tray icon and the media session come up just after the window does: made with the
-        // first frame they held it back ~60 ms. Something playing can't wait for them.
         if self.now < DESKTOP_AFTER_S && self.current().is_none() {
             return;
         }
         let Some(app) = self.app.clone() else { return };
         let app_toggle = app.clone();
         self.desktop = Some(Desktop::start(self.lang, self.settings.show_tray, self.settings.discord_rpc, move |command| match command {
-            // The window takes the mini player's place, as the mini player's own expand does.
             Command::Show => app.update(|s, _| s.expand_mini_player()),
             Command::ToggleWindow => {
                 if app_toggle.is_visible() {
@@ -45,20 +36,15 @@ impl State {
         }));
     }
 
-    /// Whether the tray and the media session are still to be started (`poll` wakes for them).
     pub fn desktop_pending(&self) -> bool {
         !self.headless && self.desktop.is_none()
     }
 
-    /// Pushes the player's state to the tray and the media card. Cheap enough for every frame: it
-    /// compares against what it sent last and talks to the OS only about what changed.
     pub fn sync_desktop(&mut self) {
         if self.headless {
             return;
         }
         self.ensure_desktop();
-        // With no frames coming the player position goes stale, and a push from the
-        // notification would show where the last frame left the track, not where it is.
         self.sync_engine_position();
         #[cfg(target_os = "android")]
         if let Some(url) = super::android::take_pending_deep_link() {
@@ -83,17 +69,13 @@ impl State {
         }
     }
 
-    /// Sends the playing track's cover to the OS media card as PNG, reusing the RAM or disk cache
-    /// whenever the 300x300 cover is already loaded so it is never fetched twice.
     fn send_card_cover(&self) {
         let Some(track) = self.current() else {
-            // Nothing is playing: the next same track must send its cover again.
             *self.card_cover.borrow_mut() = None;
             return;
         };
         let Some(key) = State::cover_key(track.cover_template()) else { return };
         let id = track.id.clone();
-        // The card asks once per track: no need to fetch and encode the same picture again.
         {
             let mut asked = self.card_cover.borrow_mut();
             if asked.as_deref() == Some(id.as_str()) {
@@ -142,7 +124,6 @@ impl State {
         );
     }
 
-    /// Carries out what the media keys, the headset or the tray menu asked for.
     pub fn on_desktop(&mut self, command: Command) {
         let loaded = self.current().is_some();
         match command {
@@ -151,7 +132,6 @@ impl State {
             Command::Toggle => self.toggle_pause(),
             Command::Next if loaded => self.next(),
             Command::Prev if loaded => self.prev(),
-            // "Stop" keeps the queue: it pauses and goes back to the start.
             Command::Stop if loaded => {
                 if self.player.playing {
                     self.toggle_pause();
@@ -172,18 +152,15 @@ impl State {
             }
             _ => {}
         }
-        // The window may be hidden, so no frame is coming to do this.
         self.sync_desktop();
     }
 
-    /// Takes the tray icon and the media card down. Called as the app quits.
     pub fn shutdown_desktop(&mut self) {
         if let Some(desktop) = self.desktop.take() {
             desktop.shutdown();
         }
     }
 
-    /// Whether the close button should leave the app running in the tray instead of quitting.
     pub fn keeps_running_when_closed(&self) -> bool {
         self.settings.close_to_tray && self.desktop.as_ref().is_some_and(Desktop::tray_alive)
     }

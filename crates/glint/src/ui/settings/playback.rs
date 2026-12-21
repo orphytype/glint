@@ -1,7 +1,3 @@
-//! Sound (audio quality, desktop output device, EBU R128 loudness normalization, crossfade,
-//! behavior, 10-band equalizer) and Player/Screen (Home & My Wave, full-screen backdrop, lyrics,
-//! and desktop-only Mini Player) pages of Settings.
-
 use rune::{Cursor, Drag, El, Tx, col, el, icon, row};
 use ym_audio::{BANDS, MAX_GAIN_DB};
 
@@ -198,7 +194,6 @@ fn level(key: &str, value: f32, set: impl Fn(&mut State, f32) + 'static) -> El {
     level_w(key, value, LEVEL_W, set)
 }
 
-/// Horizontal 0..1 level slider at a custom width, shared with the player's look panel.
 pub(in crate::ui) fn level_w(key: &str, value: f32, lw: f32, set: impl Fn(&mut State, f32) + 'static) -> El {
     let v = value.clamp(0.0, 1.0);
     let ink = th::text();

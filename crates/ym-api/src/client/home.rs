@@ -1,5 +1,3 @@
-//! Home shelves and legacy Wave station endpoints.
-
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -10,8 +8,6 @@ use crate::models::{Album, Playlist, RotorBatch, Shelf, ShelfItem, ShelfKind, Tr
 use crate::{Error, Result};
 
 impl Client {
-    /// The home-page shelves. Each shelf is fetched independently; one failing does not hide the
-    /// others, and an error is returned only when nothing at all came back.
     pub async fn home(&self) -> Result<Vec<Shelf>> {
         let (personal, editorial, releases, chart) = tokio::join!(self.personal_playlists(), self.editorial_playlists(), self.new_releases(), self.chart());
         let mut shelves = Vec::new();
@@ -72,8 +68,6 @@ impl Client {
         Ok(chart_tracks(&v))
     }
 
-    /// The next batch of a Wave station (`"user:onyourwave"`). Pass the id of the last track you
-    /// were given as `queue` to continue the stream.
     pub async fn wave_tracks(&self, station: &str, seeds: &[&str], queue: Option<&str>) -> Result<RotorBatch> {
         let mut query: Vec<(&str, &str)> = seeds.iter().map(|s| ("seeds", *s)).collect();
         if let Some(q) = queue.filter(|q| !q.is_empty()) {
@@ -83,7 +77,6 @@ impl Client {
         Ok(parse_rotor(v))
     }
 
-    /// Tells the Wave what you did, which is how it learns your taste. Best-effort.
     pub async fn wave_feedback(&self, station: &str, event: WaveEvent, track_id: Option<&str>, batch_id: Option<&str>, played_secs: Option<f64>) -> Result<()> {
         let mut map = serde_json::Map::new();
         map.insert("type".into(), json!(event.as_str()));
@@ -101,7 +94,6 @@ impl Client {
     }
 }
 
-/// `result.blocks[].entities[].data`, with the extra `data` wrapper some blocks add peeled off.
 fn landing_entities(result: &Value) -> impl Iterator<Item = &Value> {
     result
         .get("blocks")
@@ -123,7 +115,6 @@ fn landing_albums(result: &Value) -> Vec<Album> {
 }
 
 fn chart_tracks(result: &Value) -> Vec<Track> {
-    // Chart entities carry `{position, track}`; the unwrapping above must not descend into it.
     result
         .get("blocks")
         .and_then(Value::as_array)
@@ -137,7 +128,6 @@ fn chart_tracks(result: &Value) -> Vec<Track> {
         .collect()
 }
 
-/// `/feed`'s `generatedPlaylists[].data`.
 fn generated_playlists(result: &Value) -> Vec<Playlist> {
     result
         .get("generatedPlaylists")

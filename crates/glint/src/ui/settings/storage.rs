@@ -1,5 +1,3 @@
-//! Storage (disk usage, cache cleanup, history) and About (version, updates, logs, links) pages.
-
 use rune::{Align, Cursor, El, Icon, Tx, col, el, row};
 
 use super::{app_mark, danger_btn, figure, found_mark, group, item, item_below, item_responsive, toggle};

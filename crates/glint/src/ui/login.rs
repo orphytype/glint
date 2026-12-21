@@ -1,6 +1,3 @@
-//! Minimal dark sign-in screen: Glint emblem, one-line instruction, compact dark matte card
-//! with Yandex OAuth launcher, token input with live detection, and sign-in button.
-
 use std::sync::OnceLock;
 
 use rune::{Align, Cursor, El, Shape, TextStyle, Transition, Tx, canvas, col, el, icon, row, text_input};

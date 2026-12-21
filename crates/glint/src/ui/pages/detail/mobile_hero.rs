@@ -1,5 +1,3 @@
-//! Mobile edge-to-edge artist and collection hero headers for detail pages.
-
 use rune::{Align, Cursor, El, TextStyle, Transition, col, el, icon, row};
 
 use super::head_picture;
@@ -10,9 +8,6 @@ use crate::ui::icons;
 use crate::ui::kit::{self, GlowPress as _, label};
 use crate::ui::pages::shared::{column, facts_line};
 
-/// Yandex Music–inspired edge-to-edge mobile artist hero: starts flush at y = 0 under the status
-/// bar with no top gap, tall high-res photo dissolving through a blurred cover layer and
-/// cover-tinted gradient into the page background.
 fn mobile_hero_circle_bones(count: usize) -> El {
     let mut actions = row().w_full().justify_center().gap(14.0).items_start();
     for i in 0..count {
@@ -74,8 +69,6 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
         photo_layer = photo_layer.child(kit::cover_rect_lg(s, Some(tpl), page_w, photo_h));
     }
 
-    // Pure top status-bar scrim that fades to 0 alpha: never paints opaque `bg` over `fx::FIELD`,
-    // so the bottom of the hero merges pixel-for-pixel into the ambient page canvas on OLED screens.
     let fade = el()
         .key("d-m-hero-fade")
         .absolute(0.0, 0.0)
@@ -213,8 +206,6 @@ pub(super) fn mobile_artist_wave_banner(s: &State) -> Option<El> {
     Some(kit::wave_banner_mobile(s, "d-m-wave-banner", S::WaveByArtist.get(lang), &s.detail.title, Station::Artist(id.clone()), detail_wave_hsl(s)))
 }
 
-/// Yandex Music-inspired centered mobile header for Albums and Playlists: cover-tinted gradient
-/// backdrop, centered 196px artwork, centered title/subtitle, and 3-4 clean circular action buttons.
 pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
     let lang = s.lang;
     let light = th::light();

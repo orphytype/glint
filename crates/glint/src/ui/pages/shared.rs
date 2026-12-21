@@ -1,6 +1,3 @@
-//! Shared page components: horizontal carousels, card grids, media cards, virtualized track
-//! lists, and My Wave helpers.
-
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,8 +77,6 @@ pub(super) fn column(w: f32) -> f32 {
     ((w - kit::rail_w()).min(PAGE_MAX) - 2.0 * kit::page_pad()).max(260.0)
 }
 
-/// Visible card range `[start..end)` for a horizontal shelf, keeping a 1-card buffer on both
-/// sides for smooth scrolling without decoding far-offscreen covers into RAM.
 pub(super) fn hscroll_range(key: &str, n: usize, card: f32, w: f32) -> std::ops::Range<usize> {
     let pitch = (card + CARD_GAP).max(1.0);
     let avail = column(w);
@@ -104,7 +99,6 @@ pub(super) fn hscroll(s: &State, key: String, card: f32, cards: Vec<El>) -> El {
         let full_w = s.win_w.get().max(320.0);
         r = r.w(full_w).ml(-pad).px(pad);
     } else {
-        // Cards fade out at the edges on desktop; on mobile they scroll edge-to-edge.
         r = r.w_full().scroll_edge_fade(36.0);
     }
     kit::wheel_to_page(
@@ -165,6 +159,9 @@ pub(super) fn row_arrows(s: &State, key: &str, n: usize, card: f32, w: f32) -> O
                 let to = (((off / pitch).round() + dir * k) * pitch).clamp(0.0, max);
                 tx.scroll_to(row_key.clone(), to, 0.0);
                 if let Ok(mut m) = going_map().lock() {
+                    if m.len() >= 128 && !m.contains_key(&row_key) {
+                        m.clear();
+                    }
                     m.insert(row_key.clone(), to);
                 }
             });
@@ -182,8 +179,6 @@ pub(super) fn heading_side(arrows: Option<El>, more: Option<El>) -> Option<El> {
     }
 }
 
-/// Fixed row height for virtualized card grids: full-bleed square editorial tiles need only
-/// `size + GRID_GAP`, while circular artist portraits carry a single centered name underneath.
 pub(super) fn card_row_h(size: f32, artist: bool) -> f32 {
     if artist {
         size + 36.0 + GRID_GAP
@@ -194,8 +189,6 @@ pub(super) fn card_row_h(size: f32, artist: bool) -> f32 {
     }
 }
 
-/// Virtualized card grid: mounts only rows near the viewport and decodes cover art only for
-/// visible rows plus a 1-row scroll buffer above and below.
 pub(super) fn virtual_grid<F>(key: impl Into<String>, n: usize, cols: usize, row_h: f32, build_item: F) -> El
 where
     F: Fn(&State, usize, bool) -> El + 'static,

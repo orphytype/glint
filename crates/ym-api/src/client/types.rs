@@ -1,19 +1,12 @@
-//! Small public request/response types exposed by [`crate::Client`].
-
-/// How much audio quality to ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum Quality {
-    /// The smallest files (about 64 kbps AAC).
     Saver,
-    /// Up to 192 kbps.
     Balanced,
-    /// The highest rendition available for the track: FLAC when offered, else the best lossy stream.
     #[default]
     Best,
 }
 
 impl Quality {
-    /// The `quality` the signed `get-file-info` endpoint takes.
     pub(crate) fn file_info_name(self) -> &'static str {
         match self {
             Quality::Saver => "nq",
@@ -45,7 +38,6 @@ impl SearchKind {
     }
 }
 
-/// What besides a track can be liked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Likeable {
     Album,
@@ -54,7 +46,6 @@ pub enum Likeable {
 }
 
 impl Likeable {
-    /// The path segment and the form field the likes endpoints take.
     pub(super) fn names(self) -> (&'static str, &'static str) {
         match self {
             Likeable::Album => ("albums", "album-ids"),
@@ -64,9 +55,6 @@ impl Likeable {
     }
 }
 
-/// Where to fetch a track's audio. One URL per signing salt: try them in order, the CDN answers
-/// 403 to a wrong signature. When Yandex delivers `encraw` (the standard transport for lossless
-/// `flac-mp4`), `key` holds the 16-byte AES-128-CTR decryption key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamInfo {
     pub urls: Vec<String>,
@@ -76,7 +64,6 @@ pub struct StreamInfo {
     pub key: Option<[u8; 16]>,
 }
 
-/// What happened, for the Wave's feedback channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaveEvent {
     RadioStarted,

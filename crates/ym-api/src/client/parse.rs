@@ -1,5 +1,3 @@
-//! Parsing, validation and time helpers shared across the HTTP client modules.
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
@@ -8,7 +6,6 @@ use serde_json::Value;
 use crate::models::strip_nulls;
 use crate::{Error, Result};
 
-/// Ids that end up inside a URL path must be plain.
 pub(crate) fn seg(id: &str) -> Result<&str> {
     let plain = !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'));
     if plain { Ok(id) } else { Err(Error::Parse(format!("unexpected id {id:?}"))) }
@@ -46,8 +43,6 @@ pub(crate) fn from_value<T: DeserializeOwned>(v: Value, what: &str) -> Result<T>
     serde_json::from_value(v).map_err(|e| Error::Parse(format!("{what}: {e}")))
 }
 
-/// List items that may or may not be wrapped (`[{"album": {..}, "timestamp": ".."}, ..]` vs
-/// `[{..}, ..]`), sorted newest-added first whenever ISO-8601 `"timestamp"` fields are present.
 pub(super) fn unwrap_items_newest_first<T: DeserializeOwned>(v: Value, key: &str) -> Vec<T> {
     let Value::Array(items) = v else { return Vec::new() };
     let mut stamped: Vec<(Option<String>, T)> = items
@@ -72,13 +67,11 @@ fn truncate(s: &str, max: usize) -> String {
     }
 }
 
-/// Unwraps the `{"result": …, "error": …}` envelope, mapping failures to [`Error`]s.
 pub(super) fn parse_envelope(status: u16, body: &str) -> Result<Value> {
     let mut parsed: Option<Value> = serde_json::from_str(body).ok();
     let (name, message) = match parsed.as_ref().and_then(|v| v.get("error")).filter(|e| !e.is_null()) {
         Some(e) => {
             let get = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
-            // Some failures put a bare string here.
             if let Some(s) = e.as_str() { (String::new(), s.to_owned()) } else { (get("name").to_lowercase(), get("message")) }
         }
         None => (String::new(), String::new()),
@@ -110,8 +103,6 @@ pub(super) fn parse_envelope(status: u16, body: &str) -> Result<Value> {
     }
 }
 
-/// Unwraps `{"result": …}` when present, or returns the root JSON value directly for modern
-/// desktop endpoints (such as `/wheel/new` and `/rotor/session/*`) that omit the envelope.
 pub(super) fn parse_maybe_envelope(status: u16, body: &str) -> Result<Value> {
     let mut parsed: Option<Value> = serde_json::from_str(body).ok();
     let (name, message) = match parsed.as_ref().and_then(|v| v.get("error")).filter(|e| !e.is_null()) {
@@ -146,11 +137,9 @@ pub(super) fn parse_maybe_envelope(status: u16, body: &str) -> Result<Value> {
     Ok(out)
 }
 
-/// `"2023-11-14T22:13:20.000Z"` for a Unix time in milliseconds.
 pub(crate) fn iso8601(unix_ms: u64) -> String {
     let secs = unix_ms / 1000;
     let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
-    // Howard Hinnant's civil-from-days.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);

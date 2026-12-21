@@ -1,11 +1,8 @@
-//! Ambient decorative bug/butterfly overlay on the Home garden stage.
-
 use crate::fx::{self, Slot as _};
 use rune::{El, Transition, Tx, el};
 
 use crate::app::State;
 
-/// Layout keys that butterflies perch on or steer around when enabled in Settings.
 pub fn bug_spots(_s: &State) -> Vec<(String, bool)> {
     vec![("hm-cover".to_owned(), false), ("hm-source".to_owned(), false), ("hm-control-bar".to_owned(), false), ("hm-track-title".to_owned(), false)]
 }

@@ -1,6 +1,3 @@
-//! Home page (full-height fluid Wave stage + infinite arc wheel) and dedicated Explore page
-//! (New Releases, Ranked Chart, Personal playlists, My Waves by mood, and Editorial picks).
-
 use rune::{Align, Cursor, El, TextStyle, Transition, col, el, icon, row};
 use ym_api::{Shelf, ShelfItem, ShelfKind, Track};
 
@@ -12,7 +9,6 @@ use crate::theme as th;
 use crate::ui::icons;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, label};
 
-/// Home screen: full-height 3D-textured fluid Wave stage paired with the infinite My Wave arc wheel.
 pub(super) fn home(s: &State, w: f32, h: f32) -> El {
     crate::app::clear_page_key();
     let rail = kit::rail_w();
@@ -24,7 +20,6 @@ pub(super) fn home(s: &State, w: f32, h: f32) -> El {
     row().key("home").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).instant_changes().child(top)
 }
 
-/// Dedicated Explore page: New Releases -> Chart -> Personal -> My Waves -> Editorial picks.
 pub(super) fn explore(s: &State, w: f32) -> El {
     let cw = column(w);
     let mobile = kit::is_mobile();
@@ -84,7 +79,6 @@ pub(super) fn explore(s: &State, w: f32) -> El {
     kit::scroll_page_live("explore", body)
 }
 
-/// Horizontal My Waves shelf (moods / activities / artist styles) placed right after Personal playlists.
 fn explore_waves_shelf(s: &State, w: f32, mobile: bool) -> Option<El> {
     let items: Vec<_> = s.wheel_waves.iter().filter(|wv| !wv.control_accent && !wv.name.contains("Встряхнуть")).take(14).collect();
     if items.is_empty() {

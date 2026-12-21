@@ -1,5 +1,3 @@
-//! Genre/mood filter chips and listening duration formatting for Library and Downloads.
-
 use std::collections::HashMap;
 
 use rune::{Cursor, El, row};
@@ -39,7 +37,6 @@ fn track_matches_mood(track: &Track, mood: &str) -> bool {
     }
 }
 
-/// Evaluates whether `track` matches the selected Liked filter chip (`""`, `"mood:*"`, or `"genre:*"`).
 pub(crate) fn track_matches_filter(track: &Track, filter: &str) -> bool {
     if filter.is_empty() {
         return true;

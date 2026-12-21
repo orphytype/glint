@@ -94,6 +94,7 @@ pub(super) fn island(s: &State, win_w: f32, win_h: f32) -> El {
 
 fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) -> El {
     let lang = s.lang;
+    let light = th::light();
     let top_y = kit::safe_top().max(10.0) + 6.0;
     let drag_y = s.toast_drag_y.t;
     let drag_fade = (1.0 - (-drag_y / 46.0).clamp(0.0, 1.0)).clamp(0.15, 1.0);
@@ -109,8 +110,9 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
     match content {
         Content::Toast(t) => {
             shake_x = shake_offset(s, t.shake_at);
-            let (glyph, tint) = kind_glyph(t.kind);
-            let txt_col = if t.error { th::rgb(0xffb4b8) } else { th::rgba(0xffffff, 0.96) };
+            let (glyph, raw_tint) = kind_glyph(t.kind);
+            let tint = if t.kind == ToastKind::Info { if light { th::text2() } else { th::rgba(0xffffff, 0.86) } } else { raw_tint };
+            let txt_col = if t.error { if light { th::rgb(0xc62828) } else { th::rgb(0xffb4b8) } } else { th::text() };
             inner = inner.child(icon(glyph, 14.0).color(tint)).child(
                 label(t.text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(17.0), txt_col).wrap().max_lines(4).min_w(0.0).max_w(if t.action.is_some() {
                     max_w - 134.0
@@ -120,6 +122,8 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
             );
             if let Some(act) = t.action {
                 let lbl = act.label().get(lang);
+                let pill_fill = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.16) };
+                let pill_hov = if light { th::rgba(0x000000, 0.14) } else { th::rgba(0xffffff, 0.24) };
                 let btn = row()
                     .key("notif-m-act")
                     .role("button")
@@ -129,11 +133,11 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
                     .radius(13.0)
                     .center()
                     .cursor(Cursor::Pointer)
-                    .fill(th::rgba(0xffffff, 0.16))
-                    .hov(th::rgba(0xffffff, 0.24))
+                    .fill(pill_fill)
+                    .hov(pill_hov)
                     .glow_press(13.0)
                     .on_press(|s: &mut State| s.run_toast_action())
-                    .child(label(lbl, TextStyle::new(12.0, 600.0).family(th::SANS).lh(14.0), th::rgb(0xffffff)));
+                    .child(label(lbl, TextStyle::new(12.0, 600.0).family(th::SANS).lh(14.0), th::text()));
                 inner = inner.child(btn);
             }
         }
@@ -144,7 +148,7 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
             } else {
                 icon(if a.failed > 0 && a.done == 0 { &icons::ALERT } else { &icons::CHECK }, 14.0).color(tint)
             };
-            inner = inner.child(badge).child(label(text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(16.0), th::rgba(0xffffff, 0.96)).truncate().min_w(0.0));
+            inner = inner.child(badge).child(label(text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(16.0), th::text()).truncate().min_w(0.0));
         }
     }
 
@@ -153,9 +157,8 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
         .min_h(40.0)
         .radius(r)
         .continuous_corners()
-        .fill(th::rgba(0x0b0b0e, 0.94))
-        .border(1.0, th::rgba(0xffffff, 0.12))
-        .shadow(10.0, 26.0, th::rgba(0x000000, 0.44 * final_alpha))
+        .clip_rounded(r)
+        .shadow(10.0, 26.0, th::rgba(0x000000, if light { 0.16 * final_alpha } else { 0.44 * final_alpha }))
         .offset(shake_x, enter_y + drag_y)
         .scale(scale)
         .opacity(final_alpha)
@@ -178,6 +181,7 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
                 }
             }
         })
+        .child(glass_capsule_bg("notif-m-bg".into(), r, final_alpha, light))
         .child(inner);
 
     row().key("notif-host").pin(Some(0.0), Some(top_y), Some(0.0), None).justify_center().child(pill)
@@ -215,8 +219,6 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
         let (bar_left, bar_w) = crate::ui::dock::bar_span(win_w);
         ((win_w - bar_left - bar_w).max(BAR_GAP), BAR_H + BAR_GAP + 12.0, (bar_w - 24.0).clamp(240.0, 420.0))
     } else {
-        // When the bottom bar is hidden (Home, fullscreen Now Playing, or idle), anchor to the
-        // bottom-right corner clear of Home's corner mini-player button.
         let bot = if stage_home { 66.0 } else { 20.0 };
         (20.0, bot, (win_w - 40.0).clamp(240.0, 420.0))
     };

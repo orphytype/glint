@@ -1,16 +1,18 @@
-//! The view: the shell (title bar, dock, toasts), the pages and the widgets they share.
-
 pub mod blobs;
+pub mod components;
 pub mod design;
 mod details;
 mod dock;
 mod icons;
-pub mod kit;
+pub use components as kit;
 mod lightbox;
 mod login;
-mod menu;
-pub mod mini;
-pub mod np;
+mod menus;
+use menus as menu;
+pub mod mini_player;
+pub use mini_player as mini;
+pub mod now_playing;
+pub use now_playing as np;
 
 mod outline;
 pub(crate) mod pages;

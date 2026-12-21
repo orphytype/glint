@@ -1,5 +1,3 @@
-//! Main page router: Home, Search, Library, and Album/Playlist/Artist detail views.
-
 mod detail;
 mod downloads;
 mod garden;

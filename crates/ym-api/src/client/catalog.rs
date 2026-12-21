@@ -1,5 +1,3 @@
-//! Account, library, catalog entities, likes and search endpoints.
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -13,11 +11,9 @@ use super::{APP_UA, BATCH, Client, Likeable, MAX_TEXT_BYTES, SearchKind, read_li
 use crate::models::{Account, Album, Artist, ArtistPage, Credit, Playlist, SearchResult, TopArtist, Track, TrackRef, donation_url, lossy_vec};
 use crate::{Error, Result};
 
-/// Yandex ID's "who am I" endpoint: the account's picture (the music API does not give it).
 const PASSPORT_INFO: &str = "https://login.yandex.ru/info?format=json";
 
 impl Client {
-    /// Who the token belongs to. Doubles as the "is this token any good?" check.
     pub async fn account(&self) -> Result<Account> {
         let v = self.get("/account/status", &[]).await?;
         let acct = v.get("account").ok_or_else(|| Error::Parse("account/status has no account".into()))?;
@@ -32,13 +28,10 @@ impl Client {
         Ok(Account { uid, login, display_name, has_plus })
     }
 
-    /// The liked tracks as bare references, newest first. Hydrate pages of them with
-    /// [`Client::tracks`].
     pub async fn liked_track_refs(&self, uid: i64) -> Result<Vec<TrackRef>> {
         let mut v = self.get(&format!("/users/{uid}/likes/tracks"), &[]).await?;
         let raw = v.pointer_mut("/library/tracks").map(Value::take).unwrap_or(Value::Null);
         let mut refs: Vec<TrackRef> = lossy_vec(raw);
-        // Timestamps are ISO-8601 strings, so they sort as text; an unstamped list keeps its order.
         refs.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
         Ok(refs)
     }
@@ -53,7 +46,6 @@ impl Client {
         Ok(unwrap_items_newest_first(v, "artist"))
     }
 
-    /// Account's most-listened artists over the past month with listening time and rank movement.
     pub async fn top_artists(&self, count: u32) -> Result<Vec<TopArtist>> {
         let count = count.clamp(1, 50);
         let v = self.call_flex(self.desktop_api(Method::GET, &format!("/personal/top/artists/month?count={count}"))).await?;
@@ -72,13 +64,11 @@ impl Client {
         Ok(out)
     }
 
-    /// Playlists the account has liked (other people's or editorial playlists).
     pub async fn liked_playlists(&self, uid: i64) -> Result<Vec<Playlist>> {
         let v = self.get(&format!("/users/{uid}/likes/playlists"), &[]).await?;
         Ok(unwrap_items_newest_first(v, "playlist"))
     }
 
-    /// Disliked tracks as bare references, newest first.
     pub async fn disliked_track_refs(&self, uid: i64) -> Result<Vec<TrackRef>> {
         let mut v = self.get(&format!("/users/{uid}/dislikes/tracks"), &[]).await?;
         let raw = v.pointer_mut("/library/tracks").map(Value::take).unwrap_or(Value::Null);
@@ -87,18 +77,15 @@ impl Client {
         Ok(refs)
     }
 
-    /// Removes tracks from the account's dislikes list.
     pub async fn undislike_tracks(&self, uid: i64, ids: &[String]) -> Result<()> {
         self.track_list_action(&format!("/users/{uid}/dislikes/tracks/remove"), ids).await
     }
 
-    /// Artists the account has disliked, newest first.
     pub async fn disliked_artists(&self, uid: i64) -> Result<Vec<Artist>> {
         let v = self.get(&format!("/users/{uid}/dislikes/artists"), &[("with-timestamps", "true")]).await?;
         Ok(unwrap_items_newest_first(v, "artist"))
     }
 
-    /// Removes an artist from the account's dislikes list.
     pub async fn undislike_artist(&self, uid: i64, id: &str) -> Result<()> {
         self.post_form(&format!("/users/{uid}/dislikes/artists/remove"), &[("artist-ids", seg(id)?)]).await.map(drop)
     }
@@ -112,7 +99,6 @@ impl Client {
         Ok(list)
     }
 
-    /// A playlist with all its tracks resolved.
     pub async fn playlist(&self, uid: i64, kind: i64) -> Result<Playlist> {
         let v = self.get(&format!("/users/{uid}/playlists/{kind}"), &[("rich-tracks", "true")]).await?;
         let mut playlist: Playlist = from_value(v, "playlist")?;
@@ -145,7 +131,6 @@ impl Client {
         Ok(out)
     }
 
-    /// Every track of an artist (the first `limit`), most popular first.
     pub async fn artist_tracks(&self, id: &str, limit: u32) -> Result<Vec<Track>> {
         let size = limit.clamp(1, 500).to_string();
         let mut v = self.get(&format!("/artists/{}/tracks", seg(id)?), &[("page", "0"), ("page-size", size.as_str())]).await?;
@@ -153,9 +138,6 @@ impl Client {
         Ok(lossy_vec(raw))
     }
 
-    /// The picture of the signed-in account, as a URL on Yandex's avatar CDN; `None` when the
-    /// account has none (or the service will not say). The token goes to Yandex ID here, the
-    /// service that issued it, and to nothing else.
     pub async fn avatar(&self) -> Result<Option<String>> {
         let Some(value) = self.auth_header() else { return Ok(None) };
         let resp = self.inner.http.get(PASSPORT_INFO).header(USER_AGENT, APP_UA).header(AUTHORIZATION, value).timeout(Duration::from_secs(15)).send().await?;
@@ -174,8 +156,6 @@ impl Client {
         Ok(page)
     }
 
-    /// Who made a track, as the service credits them: performers, the authors of the music and
-    /// the words, the label, where the recording comes from.
     pub async fn track_credits(&self, id: &str) -> Result<Vec<Credit>> {
         let base = id.split(':').next().unwrap_or(id);
         let mut v = self.get(&format!("/tracks/{}/credits", seg(base)?), &[]).await?;
@@ -185,7 +165,6 @@ impl Client {
         Ok(credits)
     }
 
-    /// Full track objects for ids (`"123"` or `"123:456"`), in the order asked for.
     pub async fn tracks(&self, ids: &[String]) -> Result<Vec<Track>> {
         let mut out: Vec<Track> = Vec::with_capacity(ids.len());
         for chunk in ids.chunks(BATCH) {
@@ -209,7 +188,6 @@ impl Client {
         self.track_list_action(&format!("/users/{uid}/dislikes/tracks/add-multiple"), ids).await
     }
 
-    /// Likes (or, with `like` false, unlikes) an album, an artist or a playlist (`"uid:kind"`).
     pub async fn set_item_like(&self, uid: i64, what: Likeable, id: &str, like: bool) -> Result<()> {
         let (plural, key) = what.names();
         let path = format!("/users/{uid}/likes/{plural}/{}", if like { "add-multiple" } else { "remove" });
@@ -217,7 +195,6 @@ impl Client {
         self.post_form(&path, &[(key, id)]).await.map(drop)
     }
 
-    /// The playlists the account liked, each as `"uid:kind"`.
     pub async fn liked_playlist_ids(&self, uid: i64) -> Result<Vec<String>> {
         let v = self.get(&format!("/users/{uid}/likes/playlists"), &[]).await?;
         let lists: Vec<Playlist> = unwrap_items_newest_first(v, "playlist");
@@ -241,13 +218,11 @@ impl Client {
     }
 }
 
-/// The picture URL in a Yandex ID `info` answer, if the account has set one.
 fn avatar_url(v: &Value) -> Option<String> {
     if v.get("is_avatar_empty").and_then(Value::as_bool).unwrap_or(false) {
         return None;
     }
     let id = v.get("default_avatar_id").and_then(Value::as_str)?.trim();
-    // An id is a couple of path segments of letters, digits, '-' and '_' ("1234/abc-5").
     if id.is_empty() || id.len() > 200 || !id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/')) || id.contains("//") {
         return None;
     }

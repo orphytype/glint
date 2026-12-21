@@ -1,5 +1,3 @@
-//! Collection hub bento overview: liked preview, top artists, playlists, albums, and quick nav.
-
 use rune::{Align, Cursor, El, TextStyle, col, el, icon, row};
 use ym_api::Artist;
 use ym_api::{TopArtist, Track};
@@ -71,7 +69,6 @@ pub(super) fn small_pill(key: &'static str, text: &str, on: bool, on_press: fn(&
     b
 }
 
-/// Compact 52pt track row used in the 2-column × 4-row Collection previews (Liked & Downloads).
 fn compact_track_row(s: &State, t: &Track, src: ListSrc, key_prefix: &str, idx: usize) -> El {
     let lang = s.lang;
     let playing = s.current().is_some_and(|c| c.id == t.id);
@@ -181,8 +178,6 @@ fn compact_track_grid(s: &State, tracks: &[Track], src: ListSrc, key_prefix: &st
     row().key(format!("{key_prefix}-grid")).w_full().gap(24.0).child(left).child(right)
 }
 
-/// Top listened artist card: clean circular portrait with floating rank pill pinned to the
-/// bottom edge of the portrait, plus tight centered name and listening hours.
 pub(super) fn top_artist_card(s: &State, ta: &TopArtist, size: f32, load: bool) -> El {
     let lang = s.lang;
     let id = ta.artist.id.clone();
@@ -276,8 +271,6 @@ fn bento_nav_pill(key: &'static str, title: &str, count: Option<usize>, target: 
     inner
 }
 
-/// Computes an averaged HSL wave tint from the covers of the user's Liked tracks
-/// (circular mean for hue, arithmetic mean for saturation/lightness).
 pub(super) fn collection_wave_hsl(s: &State) -> [f32; 3] {
     let mut sin_sum = 0.0f32;
     let mut cos_sum = 0.0f32;
@@ -319,7 +312,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
     let ar_card = card.min(if mobile { 126.0 } else { 154.0 });
     let mut body = col().gap(if mobile { 24.0 } else { 28.0 }).mt(if mobile { 6.0 } else { 0.0 });
 
-    // ---- 1. Collection header, liked preview, and category pills ----
     let liked_count = s.library.tracks.get().map(Vec::len);
 
     let top_hero = if mobile {
@@ -420,7 +412,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
     liked_sec = liked_sec.child(quick_nav);
     body = body.child(kit::rise(liked_sec, 0));
 
-    // ---- 2. Favorite artists (monthly top with rank badge, extended with liked artists so the row stays full) -
     let top = s.library.top_artists.get().filter(|v| !v.is_empty());
     let liked_ar = s.library.artists.get().filter(|v| !v.is_empty());
     if let Some(list) = top {
@@ -474,7 +465,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
             body.child(col().key("lib-ov-artists").w_full().gap(10.0).child(section_link(s, "lib-ov-artists-h", S::FavoriteArtists.get(lang), LibTab::Artists, None)).child(bones));
     }
 
-    // ---- 3. My playlists (Created by you / You liked) ------------------------------------------
     let pl_tab = s.library.playlist_tab;
     let pl_pills = row()
         .key("lib-ov-pl-tabs")
@@ -521,7 +511,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
         2,
     ));
 
-    // ---- 4. Favorite albums --------------------------------------------------------------------
     if let Some(albums) = s.library.albums.get().filter(|v| !v.is_empty()) {
         let row_key = "lib-ov-albums".to_owned();
         let vis = hscroll_range(&row_key, albums.len(), card, w);
@@ -538,7 +527,6 @@ pub(super) fn overview(s: &State, w: f32) -> El {
         ));
     }
 
-    // ---- 5. Downloaded tracks ------------------------------------------------------------------
     let dl_body = if dl_total > 0 {
         let dl_preview: Vec<Track> = s
             .download_order

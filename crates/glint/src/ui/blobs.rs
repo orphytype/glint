@@ -1,10 +1,3 @@
-//! The shapes of Home. Each is drawn on the GPU (`fx::SHAPE`, `fs_shape`) from a family and a
-//! seed: My Wave a body of glowing liquid, each mood a picture of what it is (a heart, a moon, a
-//! crown...) printed in the same liquid in its own colour,
-//! a wave card's ribbons, an artist's picture. The seed sets how a shape's edge swells and how its
-//! colours flow, so the same seed draws the same garden; a new start of the app, or the button
-//! that rolls them, draws another.
-
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -13,7 +6,6 @@ use rune::{El, Pixels, Transition, el};
 use crate::fx;
 use crate::theme as th;
 
-/// A small, fast, seedable random source (xorshift64*).
 #[derive(Clone, Copy)]
 pub struct Rng(u64);
 
@@ -29,7 +21,6 @@ impl Rng {
         self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
-    /// In `lo..hi`.
     pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (hi - lo) * ((self.next() >> 40) as f32 / (1u64 << 24) as f32)
     }
@@ -38,45 +29,28 @@ impl Rng {
         (self.next() % n.max(1) as u64) as usize
     }
 
-    /// A seed for one shape: the shader hashes it, so any value in a wide range will do.
     pub fn seed(&mut self) -> f32 {
         self.range(1.0, 997.0).floor() + self.range(0.0, 1.0)
     }
 }
 
-/// What a shape is (the shader's family numbers).
 #[expect(dead_code, reason = "shader family ids matched in mood.wgsl and outline.rs")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
-    /// Ribbons of light flowing across a dithered gradient (it fills its box): a wave card.
     Ribbon = 17,
-    /// Stage Home My Wave: 3D-textured fluid wave backdrop.
     Liquid = 19,
-    /// A rounder, calmer pebble of the same liquid.
     Pebble = 20,
-    // The pictures of the moods, in the same printed liquid, each drawn a little differently for
-    // every seed.
-    /// A heart, its lobes uneven, beating slowly.
     Heart = 9,
-    /// A lightning bolt that crackles now and then.
     Bolt = 10,
-    /// A crescent moon.
     Moon = 11,
-    /// A raindrop, its point up.
     Drop = 12,
-    /// A compass star, four long points and four short.
     Star = 13,
-    /// A crown, a jewel on each of its three points.
     Crown = 14,
-    /// A sun with turning rays.
     Sun = 15,
 }
 
 #[expect(dead_code, reason = "shape geometry mirrors mood.wgsl")]
 impl Family {
-    /// How far the shape reaches out from its middle along either axis, in its own units, at the
-    /// worst its seed and sway can make it (as `shape_ext` in the shader). Measured, not guessed:
-    /// a heart's lobes reach well past its radius, and a reach set short cut its ring off.
     fn reach(self) -> f32 {
         match self {
             Family::Heart => 1.23,
@@ -92,19 +66,14 @@ impl Family {
     }
 }
 
-/// Points kept clear between a shape's furthest reach and its box: the ring of the chosen one
-/// stands 4.5 out and is 1.3 thick either side, and the slot cuts off at the box (`shape_r`).
 #[expect(dead_code, reason = "used by blobs::radius")]
 const SHAPE_MARGIN: f32 = 8.5;
 
-/// The radius (points) `fs_shape` draws a shape of a `side` box about, so a shape's place before
-/// the compositor is up can be the same circle.
 #[expect(dead_code, reason = "mirrors shape_r in mood.wgsl")]
 pub fn radius(family: Family, side: f32) -> f32 {
     match family {
         Family::Liquid => side * 0.40,
         Family::Ribbon => side * 0.5 / 1.045,
-        // As `shape_r` in the shader: a part of the box, with room for the ring.
         f => {
             let base = match f {
                 Family::Pebble => 0.43,
@@ -116,8 +85,6 @@ pub fn radius(family: Family, side: f32) -> f32 {
     }
 }
 
-/// How a shape stands: chosen (it wears a ring), under the pointer (it lifts), and its place in
-/// the order the garden comes up in.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Look {
     pub chosen: bool,
@@ -131,13 +98,10 @@ impl Look {
     }
 }
 
-/// How the shape is filled: a hue of its own, or the playing cover (that hue if nothing plays).
 #[derive(Clone, Copy, Debug)]
 pub enum Fill {
     Hue(f32),
     Cover(f32),
-    /// The playing cover, whole at once rather than washing over the one before (the first
-    /// cover after its own colour).
     CoverNow(f32),
 }
 
@@ -196,7 +160,6 @@ fn cpu_aura_cache() -> &'static Mutex<HashMap<CpuAuraKey, Pixels>> {
     &CPU_AURA_CACHE
 }
 
-/// Drops cached CPU-rendered Home shapes and wave textures when the main window hides.
 pub fn clear_cache() {
     if let Ok(mut c) = cpu_shape_cache().lock() {
         c.clear();
@@ -206,8 +169,6 @@ pub fn clear_cache() {
     }
 }
 
-/// Pre-rendered CPU fallback for the soft ragged layered fluid morph behind Stage Home when GPU
-/// shaders are off. Compact (220x220 = ~193 KB) and cached.
 #[expect(dead_code, reason = "kept for reference")]
 fn cpu_wave_aura_pixels(seed: f32, form: u8, hue: f32, sat_scale: f32, hovered: bool) -> Pixels {
     let light = th::light();
@@ -324,8 +285,6 @@ fn cpu_wave_aura_pixels(seed: f32, form: u8, hue: f32, sat_scale: f32, hovered: 
     pixels
 }
 
-/// Pre-renders a Home garden shape into a cached CPU `Pixels` texture when GPU shaders are off,
-/// reusing the exact SDFs from `ui::outline`.
 #[expect(dead_code, reason = "CPU fallback for blobs::shape")]
 fn cpu_shape_pixels(family: Family, form: u8, seed: f32, hue: f32, look: Look, side: f32) -> Pixels {
     let light = th::light();
@@ -375,7 +334,6 @@ fn cpu_shape_pixels(family: Family, form: u8, seed: f32, hue: f32, look: Look, s
             if a <= 0.002 {
                 continue;
             }
-            // Soft radial dome shading from upper-left + crisp inner rim highlight + fine grain to prevent banding.
             let dome = (1.0 - ((dx + 0.18).powi(2) + (dy + 0.22).powi(2)).sqrt() * 0.62).clamp(0.0, 1.0);
             let dome = dome * dome * (3.0 - 2.0 * dome);
             let rim = if d < 0.0 { ((d + rim_width) / rim_width).clamp(0.0, 1.0) } else { 0.0 };
@@ -420,8 +378,6 @@ fn shape_slot(base: El, data: [f32; 4]) -> El {
     base.effect(fx::SHAPE).effect_data(data)
 }
 
-/// Subtle translucent wash tinted by the playing cover's hue (`Palette::wave`), or `None` for
-/// monochrome covers so neutral backdrops stay clean grey/charcoal.
 pub fn cover_tint([hue, sat, _]: [f32; 3], is_light: bool, alpha: f32) -> Option<rune::Color> {
     let sat = sat.clamp(0.0, 1.0);
     if sat <= 0.08 || alpha <= 0.001 {
@@ -430,13 +386,6 @@ pub fn cover_tint([hue, sat, _]: [f32; 3], is_light: bool, alpha: f32) -> Option
     Some(rgb_color(hsl_to_rgb(hue, (sat * 0.45).min(0.45), if is_light { 0.44 } else { 0.56 }), alpha))
 }
 
-/// A wave card's ground filling its parent: ribbons of light in `hue` and its neighbours flowing
-/// across a dithered gradient, quicker under the pointer (`hovered`) and swelling with the music
-/// while its wave plays (`on`).
-/// `sat` and `light` (0..1 each) travel in the hue's slot: `hue + 360 * (s + 16 * l)`, each in
-/// sixteen steps.
-/// Multiplied by `alpha` (`0..1`) directly in the shader / fallback fills so fading a wave card
-/// never allocates an isolated offscreen compositing layer.
 pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 3], hovered: bool, on: bool, radius: f32, alpha: f32) -> El {
     let key: String = key.into();
     let a = alpha.clamp(0.0, 1.0);
@@ -482,8 +431,6 @@ pub fn ribbon_alpha(key: impl Into<String>, seed: f32, [hue, sat, light]: [f32; 
     shape_slot(base, [Family::Ribbon as u32 as f32, seed, packed, look.flags()])
 }
 
-/// Stage Home's full-bleed 3D-texture fluid backdrop (`Family::Liquid`, rendered by
-/// `fs_wave_stage` on GPU and cached aura texture on CPU / shaders-off).
 #[expect(clippy::too_many_arguments, reason = "explicit stage geometry and visual parameters")]
 pub fn wave_aura(key: impl Into<String>, seed: f32, fill: Fill, sat_scale: f32, look: Look, wave: crate::store::WaveLook, w: f32, h: f32, radius: f32) -> El {
     let key: String = key.into();
@@ -496,7 +443,6 @@ pub fn wave_aura(key: impl Into<String>, seed: f32, fill: Fill, sat_scale: f32, 
     shape_slot(base, [Family::Liquid as u32 as f32 + (code + 0.5) / 64.0, seed, fill.data(), look.flags()])
 }
 
-/// One shape filling a `w` by `h` box.
 #[expect(dead_code, reason = "general shape builder for mood.wgsl")]
 pub fn shape(key: impl Into<String>, family: Family, seed: f32, fill: Fill, look: Look, w: f32, h: f32) -> El {
     let key: String = key.into();

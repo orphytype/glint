@@ -1,6 +1,3 @@
-//! General (account, prominent holiday theme toggle, appearance, desktop system/integrations)
-//! and desktop-only Shortcuts pages of Settings.
-
 use rune::{Align, Color, Cursor, El, Tx, col, icon, row};
 
 use super::{ROW_PAD, figure, found_mark, group, is_desktop_ui, item, item_enabled, item_key, item_responsive, segmented, toggle, toggle_enabled};
@@ -69,8 +66,6 @@ fn account_card(s: &State) -> El {
         .child(sign_out)
 }
 
-/// Prominent one-tap Holiday / Winter mode card right on the first page of Settings, so snowfall,
-/// frosted glass, holiday splash, and New Year greeting can all be toggled effortlessly.
 fn holiday_card(s: &State, k: &rune_kit::Kit) -> El {
     let lang = s.lang;
     let on = s.settings.winter_fx;
@@ -95,10 +90,16 @@ fn holiday_card(s: &State, k: &rune_kit::Kit) -> El {
         })
     });
 
-    let styles = [SnowStyle::Flakes, SnowStyle::Morph, SnowStyle::Snow];
+    let clear_btn = on.then(|| {
+        kit::btn_small("set-snow-clear", S::ClearSnow.get(lang), None).on_press(|_s: &mut State| {
+            crate::fx::trigger_snow_clear();
+        })
+    });
+
+    let styles = [SnowStyle::Flakes, SnowStyle::Mixed, SnowStyle::Snow];
     let style_ctrl = segmented(
         k,
-        &[S::SnowFlakes.get(lang), S::SnowMorph.get(lang), S::SnowDots.get(lang)],
+        &[S::SnowFlakes.get(lang), S::SnowMixed.get(lang), S::SnowDots.get(lang)],
         styles.iter().position(|m| *m == s.settings.snow_style).unwrap_or(0),
         move |s, i| {
             s.settings.snow_style = styles[i];
@@ -120,11 +121,18 @@ fn holiday_card(s: &State, k: &rune_kit::Kit) -> El {
     let mut inner = col().key("set-holiday").w_full().px(ds::row_pad_x()).py(if mobile { 14.0 } else { 13.0 }).gap(12.0);
     if mobile {
         inner = inner.child(row().w_full().gap(12.0).items_center().child(copy).child(sw));
-        if let Some(btn) = preview_btn {
-            inner = inner.child(row().w_full().child(btn));
+        if preview_btn.is_some() || clear_btn.is_some() {
+            let mut actions = row().w_full().gap(8.0);
+            if let Some(btn) = preview_btn {
+                actions = actions.child(btn.grow(1.0).justify_center());
+            }
+            if let Some(btn) = clear_btn {
+                actions = actions.child(btn.grow(1.0).justify_center());
+            }
+            inner = inner.child(actions);
         }
     } else {
-        inner = inner.child(row().w_full().gap(14.0).items_center().child(copy).children(preview_btn).child(sw));
+        inner = inner.child(row().w_full().gap(10.0).items_center().child(copy).children(clear_btn).children(preview_btn).child(sw));
     }
 
     if on {
@@ -213,7 +221,11 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
 
     let offline = toggle(k, s.settings.offline_mode, S::OfflineMode.get(lang), |s| s.set_offline_mode(!s.settings.offline_mode));
 
-    let mut groups = vec![account_card(s), holiday_card(s, k), group("set-appearance", Some(S::SetAppearance.get(lang)), appearance_rows, None)];
+    let mut groups = vec![account_card(s)];
+    if crate::app::is_holiday_season() {
+        groups.push(holiday_card(s, k));
+    }
+    groups.push(group("set-appearance", Some(S::SetAppearance.get(lang)), appearance_rows, None));
 
     if desktop {
         let rpc = toggle(k, s.settings.discord_rpc, S::DiscordRpc.get(lang), |s| s.set_discord_rpc(!s.settings.discord_rpc));
@@ -246,7 +258,6 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     groups
 }
 
-/// Search and listening history, on the Storage page.
 pub(super) fn history(s: &State) -> El {
     let lang = s.lang;
     let clear = |key: &str, empty: bool, f: fn(&mut State)| -> El {

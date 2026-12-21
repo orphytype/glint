@@ -1,6 +1,3 @@
-//! Collection hub ("Коллекция") and sub-views: liked tracks, top artists, playlists, albums,
-//! downloaded tracks, and dislikes.
-
 mod filters;
 mod overview;
 mod sections;
@@ -59,9 +56,6 @@ pub(super) fn liked_playlist_cover(s: &State, key: &'static str, side: f32, radi
     art.child(el().absolute(0.0, 0.0).w_full().h_full().radius(radius).fill(th::rgba(0x000000, 0.10)).border(1.0, kit::cover_border()))
 }
 
-/// Yandex Music-inspired edge-to-edge mobile hero for Liked ("Мне нравится"):
-/// warm crimson-terracotta atmospheric backdrop, large melting heart artwork,
-/// centered title & track/duration summary, and circular Download + Play actions.
 fn mobile_liked_hero(s: &State, w: f32) -> El {
     let lang = s.lang;
     let light = th::light();
@@ -508,7 +502,6 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
         body = body.child(kit::wave_banner_mobile(s, "lib-m-wave-banner", wave_cap, S::Liked.get(lang), Station::Collection, [6.0, 0.56, 0.50]));
     }
 
-    // On the Favorite Artists sub-view, show the monthly top-hours strip above all liked artists.
     if tab == LibTab::Artists
         && q.is_empty()
         && let Some(top) = s.library.top_artists.get().filter(|v| !v.is_empty())

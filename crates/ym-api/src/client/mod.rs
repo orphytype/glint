@@ -1,22 +1,7 @@
-//! The HTTP client. Every network call the app makes lives under `client/`, so "what does this
-//! app send where" is answered in one module:
-//!
-//! * the OAuth token is attached to requests for `api.music.yandex.net` (see [`Client::api`])
-//!   and to one request to Yandex's own sign-in service, `login.yandex.ru/info`, which says which
-//!   picture the account uses (see [`Client::avatar`]); audio, lyrics, artwork, LRCLIB and
-//!   lrc.red requests never carry it;
-//! * lrc.red is asked only when the person has given a contact for its User-Agent (its terms
-//!   require one); the track's title and artist go in the search query, nothing else does;
-//! * redirects are followed only to Yandex hosts, `lrclib.net`, `lrc.red` and
-//!   `raw.githubusercontent.com`, and URLs that came out of a response are checked against
-//!   [`cover::is_trusted_host`] before they are fetched;
-//! * bodies are size-limited, ids that end up in a URL path are validated;
-//! * responses are parsed leniently: the service omits fields freely, so one odd element never
-//!   costs the whole page.
-
 mod catalog;
 mod home;
-mod lyrics;
+mod lyrics_api;
+mod lyrics_parse;
 mod media;
 mod parse;
 mod types;
@@ -39,9 +24,7 @@ pub use types::{Likeable, Quality, SearchKind, StreamInfo, WaveEvent};
 pub(crate) use parse::{as_id, from_value, https, iso8601, seg, unix_millis};
 
 const API: &str = "https://api.music.yandex.net";
-/// What the service expects its desktop client to call itself; every open-source client sends it.
 const CLIENT_ID: &str = "YandexMusicDesktopAppWindows/5.29.1";
-/// What the signed file-info and desktop wheel/rotor-session endpoints expect to be talking to.
 pub(crate) const FILE_INFO_CLIENT: &str = "YandexMusicDesktopAppWindows/5.126.1";
 const DESKTOP_DEVICE: &str = "manufacturer=; model=; uuid=7f2c9a10-4b8d-4e3a-9c5f-1a2b3c4d5e6f; os=win32; os_version=; device_id=7f2c9a104b8d4e3a9c5f1a2b3c4d5e6f; clid=0";
 pub(super) const APP_UA: &str = concat!("Glint/", env!("CARGO_PKG_VERSION"), " (unofficial client)");
@@ -50,29 +33,20 @@ const MAX_JSON_BYTES: u64 = 64 << 20;
 pub(super) const MAX_AUDIO_BYTES: u64 = 4 << 30;
 pub(super) const MAX_IMAGE_BYTES: u64 = 16 << 20;
 pub(super) const MAX_TEXT_BYTES: u64 = 4 << 20;
-/// How many ids one batch request carries.
 pub(super) const BATCH: usize = 100;
-/// How many lrc.red answers to remember.
 pub(super) const LRCRED_SEEN_MAX: usize = 64;
 
 pub(super) struct Inner {
     pub(super) http: reqwest::Client,
-    /// Pre-built sensitive `OAuth <token>` header so API requests avoid formatting/parsing per call.
     auth_header: RwLock<Option<HeaderValue>>,
     lang: RwLock<String>,
-    /// The User-Agent for lrc.red; `None` keeps lrc.red switched off.
     pub(super) lrcred_ua: RwLock<Option<String>>,
-    /// What lrc.red said for a track id this session, so a track is asked about once.
     pub(super) lrcred_seen: Mutex<HashMap<String, Option<Lyrics>>>,
-    /// Optional Bearer key for `api.spicylyrics.org/v1/*` (`SPICY_LYRICS_API_KEY`).
     pub(super) spicy_key: RwLock<Option<String>>,
-    /// Cached Musixmatch desktop usertoken and expiry instant.
     pub(super) mxm_token: Mutex<Option<(String, std::time::Instant)>>,
-    /// Cooldown expiry for external lyrics providers that timed out or failed transport (e.g. without VPN).
     pub(super) blocked_until: Mutex<HashMap<&'static str, std::time::Instant>>,
 }
 
-/// Cheap to clone; clones share the connection pool, the token and the language.
 #[derive(Clone)]
 pub struct Client {
     pub(super) inner: Arc<Inner>,
@@ -120,7 +94,6 @@ impl Client {
         })
     }
 
-    /// Sets (or clears) the OAuth token. Pass it through [`crate::auth::extract_token`] first.
     pub fn set_token(&self, token: Option<String>) {
         let header = token.filter(|t| !t.is_empty()).and_then(|t| {
             let mut value = HeaderValue::from_str(&format!("OAuth {t}")).ok()?;
@@ -134,14 +107,10 @@ impl Client {
         self.inner.auth_header.read().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 
-    /// `"ru"` or `"en"`: the language the service writes playlist titles and the like in.
     pub fn set_language(&self, lang: &str) {
         *self.inner.lang.write().unwrap_or_else(PoisonError::into_inner) = lang.to_owned();
     }
 
-    /// Turns word-by-word lyrics from lrc.red on or off. Its terms ask every client to send a
-    /// User-Agent with a way to reach whoever runs it, so it stays off until `contact` (a link, an
-    /// address) is given; an unusable contact switches it off too.
     pub fn set_lrcred_contact(&self, contact: Option<&str>) {
         let ua = contact.and_then(|c| lrcred::user_agent(env!("CARGO_PKG_VERSION"), c));
         *self.inner.lrcred_ua.write().unwrap_or_else(PoisonError::into_inner) = ua;
@@ -160,7 +129,6 @@ impl Client {
         self.auth_header()?.to_str().ok().map(str::to_owned)
     }
 
-    /// A request to the music API: the only place the token is attached.
     pub(crate) fn api(&self, method: Method, path: &str) -> RequestBuilder {
         let lang = self.inner.lang.read().unwrap_or_else(PoisonError::into_inner).clone();
         let mut rb = self
@@ -177,8 +145,6 @@ impl Client {
         rb
     }
 
-    /// A request to the desktop-only music endpoints (`/wheel/new`, `/rotor/session/*`), carrying
-    /// the desktop client and device headers the service expects.
     pub(crate) fn desktop_api(&self, method: Method, path: &str) -> RequestBuilder {
         let lang = self.inner.lang.read().unwrap_or_else(PoisonError::into_inner).clone();
         let mut rb = self
@@ -204,8 +170,6 @@ impl Client {
         parse::parse_maybe_envelope(status, &String::from_utf8_lossy(&body))
     }
 
-    /// Sends a request to an endpoint that may omit the outer `result` envelope; transient
-    /// failures get one retry.
     pub(crate) async fn call_flex(&self, rb: RequestBuilder) -> Result<Value> {
         let again = rb.try_clone();
         match self.call_flex_once(rb).await {
@@ -227,7 +191,6 @@ impl Client {
         parse::parse_envelope(status, &String::from_utf8_lossy(&body))
     }
 
-    /// Sends the request and returns the envelope's `result`; transient failures get one retry.
     pub(crate) async fn call(&self, rb: RequestBuilder) -> Result<Value> {
         let again = rb.try_clone();
         match self.call_once(rb).await {
@@ -251,9 +214,6 @@ impl Client {
         self.call(self.api(Method::POST, path).form(form)).await
     }
 
-    /// A plain GET of a (checked) absolute URL, without credentials. When `timeout_secs` is `None`,
-    /// the transfer relies on the client's connect and per-chunk read timeouts so multi-hour audio
-    /// downloads are not cut short while bytes keep arriving.
     pub(super) async fn fetch(&self, url: &str, max: u64, timeout_secs: Option<u64>, mut progress: impl FnMut(u64, Option<u64>)) -> Result<Vec<u8>> {
         let mut req = self.inner.http.get(url).header(USER_AGENT, CLIENT_ID);
         if let Some(secs) = timeout_secs {
@@ -267,9 +227,6 @@ impl Client {
         read_limited(resp, max, &mut progress).await
     }
 
-    /// Streams a (checked) absolute URL straight to `path` on disk using a small 64 KiB buffer,
-    /// decrypting `encraw` chunks on the fly when `cipher` is provided, and returning
-    /// `(total_bytes, head_bytes)` without ever holding the whole audio file in RAM.
     pub(super) async fn fetch_to_file(&self, url: &str, max: u64, path: &std::path::Path, cipher: Option<crate::aes_ctr::Aes128Ctr>) -> Result<(u64, Vec<u8>)> {
         use std::io::Write as _;
 

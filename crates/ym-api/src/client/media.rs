@@ -1,28 +1,19 @@
-//! Audio stream resolution, downloads, FkCensor replacements and artwork fetching.
-
 use super::parse::{https, seg};
 use super::{CLIENT_ID, Client, MAX_AUDIO_BYTES, MAX_IMAGE_BYTES, Quality, StreamInfo};
 use crate::aes_ctr::Aes128Ctr;
 use crate::models::{DownloadInfo, lossy_vec};
 use crate::{Error, Result, cover, sign};
 
-/// An open streaming audio HTTP response whose body can be read chunk-by-chunk as it arrives,
-/// decrypting `encraw` AES-128-CTR streams on the fly at the exact byte offset.
 pub struct AudioResponse {
     resp: reqwest::Response,
-    /// Total file size in bytes when known from `Content-Range`, `Content-Length`, or metadata.
     pub total_len: Option<u64>,
-    /// True when the server signaled HTTP Range support (or answered with `206 Partial Content`).
     pub accepts_ranges: bool,
-    /// True when the server answered `206 Partial Content` for a non-zero `from` offset.
     pub partial: bool,
     cipher: Option<Aes128Ctr>,
     pos: u64,
 }
 
 impl AudioResponse {
-    /// Reads the next chunk from the network (decrypting in place when `encraw`), returning
-    /// `Ok(None)` at EOF.
     pub async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>> {
         let Some(bytes) = self.resp.chunk().await? else { return Ok(None) };
         let mut chunk = bytes.to_vec();
@@ -35,9 +26,6 @@ impl AudioResponse {
 }
 
 impl Client {
-    /// Resolves the audio URL(s) for a track. `Quality::Best` asks the signed `get-file-info`
-    /// endpoint for FLAC (`flac-mp4`/`flac`) or the best available stream, falling back to
-    /// `download-info` when that fails or offers a lower lossy bitrate.
     pub async fn stream(&self, track_id: &str, quality: Quality) -> Result<StreamInfo> {
         if quality == Quality::Best {
             match self.file_info(track_id, quality).await {
@@ -81,7 +69,6 @@ impl Client {
         })
     }
 
-    /// Returns the audio file size in bytes from stream metadata, HTTP HEAD, or a 1-byte range probe.
     pub async fn audio_size(&self, info: &StreamInfo) -> Option<u64> {
         if info.size_bytes > 0 {
             return Some(info.size_bytes);
@@ -107,8 +94,6 @@ impl Client {
         None
     }
 
-    /// Downloads the audio file, decrypting `encraw` streams when `info.key` is present.
-    /// `progress(downloaded, total)` is called as chunks arrive.
     pub async fn fetch_audio(&self, info: &StreamInfo, mut progress: impl FnMut(u64, Option<u64>)) -> Result<Vec<u8>> {
         let mut last = Error::Api("no stream URL".into());
         for url in &info.urls {
@@ -122,7 +107,6 @@ impl Client {
                     }
                     return Ok(bytes);
                 }
-                // A wrong signature is a 403: the next salt may be the right one.
                 Err(e @ Error::Http { .. }) => last = e,
                 Err(e) => return Err(e),
             }
@@ -130,8 +114,6 @@ impl Client {
         Err(last)
     }
 
-    /// Streams the audio file directly to `path` on disk without buffering the whole file in RAM,
-    /// decrypting `encraw` chunks on the fly when `info.key` is present.
     pub async fn fetch_audio_to_file(&self, info: &StreamInfo, path: &std::path::Path) -> Result<(u64, Vec<u8>)> {
         let mut last = Error::Api("no stream URL".into());
         let cipher = info.key.map(Aes128Ctr::new);
@@ -148,7 +130,6 @@ impl Client {
         Err(last)
     }
 
-    /// Streams a replacement audio file from FkCensorData directly to `path` on disk.
     pub async fn fetch_fkcensor_audio_to_file(&self, url: &str, path: &std::path::Path) -> Result<(u64, Vec<u8>)> {
         if !url.starts_with("https://raw.githubusercontent.com/") {
             return Err(Error::Parse("replacement audio points outside GitHub raw".into()));
@@ -156,7 +137,6 @@ impl Client {
         self.fetch_to_file(url, MAX_AUDIO_BYTES, path, None).await
     }
 
-    /// Opens a streaming HTTP response for `info` starting at byte `from` without reading the body.
     pub async fn open_audio(&self, info: &StreamInfo, from: u64) -> Result<AudioResponse> {
         let mut last = Error::Api("no stream URL".into());
         let hint_len = (info.size_bytes > 0).then_some(info.size_bytes);
@@ -174,7 +154,6 @@ impl Client {
         Err(last)
     }
 
-    /// Opens a streaming HTTP response for a replacement audio file from FkCensorData.
     pub async fn open_fkcensor_audio(&self, url: &str, from: u64) -> Result<AudioResponse> {
         if !url.starts_with("https://raw.githubusercontent.com/") {
             return Err(Error::Parse("replacement audio points outside GitHub raw".into()));
@@ -208,12 +187,10 @@ impl Client {
         Ok(AudioResponse { resp, total_len, accepts_ranges, partial, cipher, pos })
     }
 
-    /// Loads the public FkCensorData catalog without sending the account token.
     pub async fn fkcensor_catalog(&self) -> Result<crate::fkcensor::Catalog> {
         crate::fkcensor::fetch_catalog(&self.inner.http).await
     }
 
-    /// Downloads a replacement audio file from the pinned FkCensorData host.
     pub async fn fetch_fkcensor_audio(&self, url: &str) -> Result<Vec<u8>> {
         if !url.starts_with("https://raw.githubusercontent.com/") {
             return Err(Error::Parse("replacement audio points outside GitHub raw".into()));
@@ -221,7 +198,6 @@ impl Client {
         self.fetch(url, MAX_AUDIO_BYTES, None, |_, _| {}).await
     }
 
-    /// Fetches synced LRC lyrics hosted by FkCensorData.
     pub async fn fetch_fkcensor_lrc(&self, url: &str) -> Result<String> {
         if !url.starts_with("https://raw.githubusercontent.com/fcensor-data/") {
             return Err(Error::Parse("replacement lyrics point outside FkCensorData".into()));
@@ -229,7 +205,6 @@ impl Client {
         self.fetch_text(url).await
     }
 
-    /// Fetches artwork from trusted Yandex or FkCensorData cover hosts.
     pub async fn fetch_image(&self, url: &str) -> Result<Vec<u8>> {
         if !cover::is_trusted_image_host(url) {
             return Err(Error::Api("refusing to fetch an image from an unexpected host".into()));
@@ -238,8 +213,6 @@ impl Client {
     }
 }
 
-/// Which audio rendition to download. Previews are never picked; formats we may not be able to
-/// decode (HE-AAC) only when nothing else is offered; at equal bitrate MP3 wins over AAC.
 fn pick_download_info(infos: &[DownloadInfo], quality: Quality) -> Option<&DownloadInfo> {
     let rank = |codec: &str| match codec {
         "flac" => 0u8,
