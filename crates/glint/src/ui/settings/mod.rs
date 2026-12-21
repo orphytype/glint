@@ -161,14 +161,13 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     };
 
     let reset_action = match tab {
-        SetTab::General => Some(ghost_action("set-general-reset", S::StageReset.get(lang), reset_general)),
-        SetTab::Sound => Some(ghost_action("set-sound-reset", S::StageReset.get(lang), reset_sound)),
-        SetTab::Player => Some(ghost_action("set-player-reset", S::StageReset.get(lang), reset_player)),
-        SetTab::Keys => Some(ghost_action("keys-reset", S::StageReset.get(lang), State::reset_keys)),
-        SetTab::Storage => Some(ghost_action("set-storage-reset", S::StageReset.get(lang), reset_storage)),
-        SetTab::About => Some(ghost_action("set-about-reset", S::StageReset.get(lang), reset_about)),
-        #[cfg(feature = "dev-tools")]
-        SetTab::Dev => None,
+        SetTab::General if general_changed(s) => Some(reset_icon(&k, "set-general-reset", S::StageReset.get(lang), reset_general)),
+        SetTab::Sound if sound_changed(s) => Some(reset_icon(&k, "set-sound-reset", S::StageReset.get(lang), reset_sound)),
+        SetTab::Player if player_changed(s) => Some(reset_icon(&k, "set-player-reset", S::StageReset.get(lang), reset_player)),
+        SetTab::Keys if !s.settings.keys.is_empty() => Some(reset_icon(&k, "keys-reset", S::StageReset.get(lang), State::reset_keys)),
+        SetTab::Storage if s.settings.custom_cache_dir.is_some() => Some(reset_icon(&k, "set-storage-reset", S::StageReset.get(lang), reset_storage)),
+        SetTab::About if about_changed(s) => Some(reset_icon(&k, "set-about-reset", S::StageReset.get(lang), reset_about)),
+        _ => None,
     };
 
     let t = if s.headless && s.settings_open && s.settings_pop.t == 0.0 { 1.0 } else { s.settings_pop.t.clamp(0.0, 1.0) };
@@ -409,22 +408,8 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     backdrop.child(card)
 }
 
-fn ghost_action(key: &str, text: &str, f: fn(&mut State)) -> El {
-    row()
-        .key(key.to_owned())
-        .role("button")
-        .label(text)
-        .h(28.0)
-        .px(12.0)
-        .radius(14.0)
-        .center()
-        .fill(th::glass_fill())
-        .border(1.0, th::glass_border())
-        .cursor(Cursor::Pointer)
-        .hov(th::glass_hover())
-        .glow_press(14.0)
-        .on_press(f)
-        .child(label(text.to_owned(), th::SMALL, th::text2()))
+fn reset_icon(k: &rune_kit::Kit, key: &str, text: &str, f: fn(&mut State)) -> El {
+    IconButton::new(&icons::RESET).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Regular).label(text).help(text).on_press(f).build(k).key(key.to_owned())
 }
 
 static FOUND: Mutex<Option<(String, Color)>> = Mutex::new(None);
@@ -763,6 +748,25 @@ pub(crate) fn app_mark(size: f32) -> El {
     el().w(size).h(size).radius(size * 0.27).fill(tile).border(1.0, Color::WHITE.alpha(0.08)).child(rune::canvas(shape).absolute(0.0, 0.0).w(size).h(size))
 }
 
+fn general_changed(s: &State) -> bool {
+    let d = crate::store::Settings::default();
+    let st = &s.settings;
+    st.theme != d.theme
+        || st.accent != d.accent
+        || st.butterflies != d.butterflies
+        || st.butterfly_count != d.butterfly_count
+        || st.reduce_motion != d.reduce_motion
+        || st.winter_fx != d.winter_fx
+        || st.snow_style != d.snow_style
+        || st.snow_density != d.snow_density
+        || st.offline_mode != d.offline_mode
+        || st.discord_rpc != d.discord_rpc
+        || st.autostart != d.autostart
+        || st.autostart_hidden != d.autostart_hidden
+        || st.show_tray != d.show_tray
+        || st.close_to_tray != d.close_to_tray
+}
+
 fn reset_general(s: &mut State) {
     let d = crate::store::Settings::default();
     s.settings.theme = d.theme;
@@ -782,6 +786,22 @@ fn reset_general(s: &mut State) {
     s.mark_settings_dirty();
 }
 
+fn sound_changed(s: &State) -> bool {
+    let d = crate::store::Settings::default();
+    let st = &s.settings;
+    let eq = &s.player.eq;
+    let out_changed = cfg!(not(target_os = "android")) && st.output_device.is_some();
+    st.quality != d.quality
+        || out_changed
+        || st.normalize_volume != d.normalize_volume
+        || st.crossfade_secs != d.crossfade_secs
+        || st.fkcensor != d.fkcensor
+        || st.play_on_launch != d.play_on_launch
+        || eq.enabled != d.eq_enabled
+        || (eq.preamp_db - d.eq_preamp).abs() > 0.001
+        || eq.gains_db.iter().zip(d.eq_gains.iter()).any(|(a, b)| (a - b).abs() > 0.001)
+}
+
 fn reset_sound(s: &mut State) {
     let d = crate::store::Settings::default();
     s.set_quality(d.quality);
@@ -796,6 +816,21 @@ fn reset_sound(s: &mut State) {
     s.player.eq.gains_db = d.eq_gains;
     s.apply_eq();
     s.mark_settings_dirty();
+}
+
+fn player_changed(s: &State) -> bool {
+    let d = crate::store::Settings::default();
+    let st = &s.settings;
+    menu::look_changed(s)
+        || st.home_look != d.home_look
+        || st.wave_look != d.wave_look
+        || st.player_layout != d.player_layout
+        || st.word_lyrics != d.word_lyrics
+        || st.mini_style != d.mini_style
+        || st.mini_always_on_top != d.mini_always_on_top
+        || (st.mini_opacity - d.mini_opacity).abs() > 0.001
+        || st.mini_on_close != d.mini_on_close
+        || st.mini_pos != d.mini_pos
 }
 
 fn reset_player(s: &mut State) {
@@ -815,6 +850,12 @@ fn reset_player(s: &mut State) {
 
 fn reset_storage(s: &mut State) {
     s.set_custom_cache_dir(None);
+}
+
+fn about_changed(s: &State) -> bool {
+    let d = crate::store::Settings::default();
+    let st = &s.settings;
+    st.auto_update != d.auto_update || st.logging != d.logging || st.show_fps != d.show_fps
 }
 
 fn reset_about(s: &mut State) {
