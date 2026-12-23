@@ -140,9 +140,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Both targets build on Intel runners: GitHub's hosted macOS arm64 pool is
+          # frequently unavailable and cancels queued jobs after 15 minutes.
           - label: aarch64
             target: aarch64-apple-darwin
-            runner: macos-latest
+            runner: macos-15-intel
           - label: x86_64
             target: x86_64-apple-darwin
             runner: macos-15-intel
