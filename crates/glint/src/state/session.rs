@@ -277,8 +277,10 @@ impl State {
         self.wheel_seen.clear();
         self.wave_name = None;
         self.liked.clear();
+        self.unliked_kept.clear();
         self.disliked.clear();
         self.liked_items.clear();
+        self.presaved_ids.clear();
         self.likes_loaded = false;
         self.library = Library::default();
         self.detail = Detail::default();

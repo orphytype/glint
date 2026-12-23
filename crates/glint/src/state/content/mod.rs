@@ -92,6 +92,7 @@ impl State {
         self.refresh_wheel_waves();
         self.job(async move { b.liked_tracks(uid, &fc, fc_on).await }, move |s, _, res| match res {
             Ok(v) => {
+                s.unliked_kept.clear();
                 s.liked = v.iter().map(|t| t.id.clone()).collect();
                 s.library.tracks = Load::Ready(v);
                 s.save_library_snapshot();
@@ -277,6 +278,9 @@ impl State {
     pub fn load_library_tab(&mut self, tab: LibTab) {
         if self.library.tab != tab {
             let prev = self.library.tab;
+            if prev == LibTab::Tracks || (prev == LibTab::Overview && tab != LibTab::Tracks) {
+                self.flush_unliked_kept();
+            }
             let dir = if tab == LibTab::Overview {
                 -1.0
             } else if prev == LibTab::Overview {

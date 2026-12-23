@@ -100,6 +100,9 @@ impl State {
             self.np = super::Pop::default();
         }
         if self.page != page {
+            if self.page == Page::Library {
+                self.flush_unliked_kept();
+            }
             let dir = if matches!(page, Page::Album(_) | Page::Playlist(..) | Page::Artist(_) | Page::Downloads) { 1.0 } else { 0.0 };
             self.reset_scroll(&page);
             self.page = page.clone();
@@ -203,6 +206,9 @@ impl State {
             }
         }
         if !same {
+            if self.page == Page::Library {
+                self.flush_unliked_kept();
+            }
             self.keep_scroll(&p);
         } else if was_np && !np {
             self.restore_current_scroll();

@@ -149,9 +149,21 @@ impl State {
         self.set_like(track, like);
     }
 
+    pub fn flush_unliked_kept(&mut self) {
+        if self.unliked_kept.is_empty() {
+            return;
+        }
+        if let Load::Ready(v) = &mut self.library.tracks {
+            v.retain(|t| !self.unliked_kept.contains(&t.id));
+        }
+        self.unliked_kept.clear();
+    }
+
     pub fn set_like(&mut self, track: &Track, like: bool) {
+        let viewing_liked = self.page == super::Page::Library && matches!(self.library.tab, super::LibTab::Tracks | super::LibTab::Overview);
         if like {
             self.liked.insert(track.id.clone());
+            self.unliked_kept.remove(&track.id);
             self.disliked.remove(&track.id);
             if let Load::Ready(v) = &mut self.library.tracks
                 && !v.iter().any(|t| t.id == track.id)
@@ -160,7 +172,11 @@ impl State {
             }
         } else {
             self.liked.remove(&track.id);
-            if let Load::Ready(v) = &mut self.library.tracks {
+            if viewing_liked {
+                if self.unliked_kept.len() < 500 {
+                    self.unliked_kept.insert(track.id.clone());
+                }
+            } else if let Load::Ready(v) = &mut self.library.tracks {
                 v.retain(|t| t.id != track.id);
             }
         }
@@ -179,6 +195,7 @@ impl State {
                         }
                     } else {
                         s.liked.insert(t.id.clone());
+                        s.unliked_kept.remove(&t.id);
                         if let Load::Ready(v) = &mut s.library.tracks
                             && !v.iter().any(|x| x.id == t.id)
                         {
