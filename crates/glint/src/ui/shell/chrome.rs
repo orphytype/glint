@@ -1,14 +1,12 @@
 use rune::{Cursor, El, Shape, TextStyle, Transition, canvas, el, icon, row};
-use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 use std::f32::consts::FRAC_PI_2;
 
 use super::chip_surface;
 use crate::app::{LibTab, Page, State};
-use crate::fx;
 use crate::i18n::S;
 use crate::theme as th;
 use crate::ui::{
-    design as ds, dock, icons,
+    dock, icons,
     kit::{self, GlowPress as _, Hover as _, RAIL_W, TITLE_H, label},
     pages,
 };
@@ -140,29 +138,30 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
         .window_drag()
         .on_hover_change(|s: &mut State, on: bool, _tx: &mut rune::Tx| s.over_titlebar = on);
     if logged_in && !np {
-        let k = ds::kit(s);
         let nav_vis = (1.0 - (np_t / 0.48).clamp(0.0, 1.0)).clamp(0.0, 1.0);
         let nav_vis = nav_vis * nav_vis * (3.0 - 2.0 * nav_vis);
-        let mut back = IconButton::new(&icons::CHEVRON_LEFT)
-            .variant(IconButtonVariant::GhostMuted)
-            .control_size(ControlSize::Small)
-            .side(30.0)
-            .label(S::Back.get(s.lang))
-            .help(S::Back.get(s.lang))
-            .disabled(!s.can_back());
-        if s.can_back() {
-            back = back.on_press(|s: &mut State| s.back());
-        }
-        let mut fwd = IconButton::new(&icons::CHEVRON_RIGHT)
-            .variant(IconButtonVariant::GhostMuted)
-            .control_size(ControlSize::Small)
-            .side(30.0)
-            .label(S::Forward.get(s.lang))
-            .help(S::Forward.get(s.lang))
-            .disabled(!s.can_forward());
-        if s.can_forward() {
-            fwd = fwd.on_press(|s: &mut State| s.go_forward());
-        }
+        let nav_btn = |key: &'static str, ic: &'static rune::Icon, tip: &'static str, enabled: bool, on_press: fn(&mut State)| {
+            let mut b = row()
+                .key(key)
+                .role("button")
+                .label(tip)
+                .help(tip)
+                .disabled(!enabled)
+                .w(30.0)
+                .h(30.0)
+                .radius(15.0)
+                .continuous_corners()
+                .center()
+                .no_window_drag()
+                .fill(if enabled { th::glass_fill() } else { th::veil(0.03) })
+                .child(icon(ic, 15.0).color(if enabled { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()));
+            if enabled {
+                b = b.cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).hov_group().on_press(on_press);
+            }
+            b
+        };
+        let back = nav_btn("back", &icons::CHEVRON_LEFT, S::Back.get(s.lang), s.can_back(), |s: &mut State| s.back());
+        let fwd = nav_btn("forward", &icons::CHEVRON_RIGHT, S::Forward.get(s.lang), s.can_forward(), |s: &mut State| s.go_forward());
         let ear_max_w = (w - RAIL_W - trail - 220.0).max(200.0);
         let ear_body = row()
             .key("titlebar-nav")
@@ -171,7 +170,7 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
             .pl(pl)
             .pr(20.0)
             .items_center()
-            .gap(4.0)
+            .gap(6.0)
             .fill(th::chrome_bg())
             .corners([0.0, 0.0, kit::STAGE_R, 0.0])
             .continuous_corners()
@@ -179,9 +178,9 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
             .motion(rune::Spring::NONE)
             .instant_changes()
             .window_drag()
-            .child(back.build(&k).key("back").no_window_drag())
-            .child(fwd.build(&k).key("forward").no_window_drag())
-            .child(el().w(8.0))
+            .child(back)
+            .child(fwd)
+            .child(el().w(6.0))
             .child(header_context(s));
         let ear_fillet = concave_fillet_tl("ear-fillet-r", kit::STAGE_R, false, th::chrome_bg()).ml(-1.0);
         let mut ear_wrap = row()
@@ -239,13 +238,20 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
         let top_btn_fill = th::chip_fill(1.0);
         let top_btn_hov = th::chip_hover();
         let top_btn = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon| {
-            let mut b = row().key(key).role("button").label(lbl).w(38.0).h(38.0).radius(19.0).center().cursor(Cursor::Pointer).hov(top_btn_hov).glow_press(19.0);
-            if fx::glass_enabled() {
-                b = b.child(kit::glass(fx::Glass::Chip, 19.0));
-            } else {
-                b = b.fill(top_btn_fill).border(1.0, th::chip_border(1.0));
-            }
-            b.child(icon(ic, 18.0).color(th::text()))
+            row()
+                .key(key)
+                .role("button")
+                .label(lbl)
+                .w(38.0)
+                .h(38.0)
+                .radius(19.0)
+                .continuous_corners()
+                .center()
+                .cursor(Cursor::Pointer)
+                .fill(top_btn_fill)
+                .hov(top_btn_hov)
+                .glow_press(19.0)
+                .child(icon(ic, 18.0).color(th::text()))
         };
         if is_home {
             r = r.child(dock::profile(s));
@@ -316,14 +322,23 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
                 .caret(s.caret_color(s.library.filter.focused, p.accent), p.accent.alpha(0.30))
                 .on_edit(|s: &mut State| &mut s.library.filter);
             let clear = (!s.library.filter.text.trim().is_empty()).then(|| kit::search_clear("lib-top-search-clear", lang).on_press(|s: &mut State| s.library.filter.clear()));
-            let mut search_box =
-                row().key("lib-top-search").grow(1.0).min_w(0.0).h(38.0).pl(12.0).pr(8.0).gap(8.0).radius(19.0).clip_rounded(19.0).items_center().transition(Transition::none());
-            if fx::glass_enabled() {
-                search_box = search_box.child(kit::glass(fx::Glass::Chip, 19.0));
-            } else {
-                search_box = search_box.fill(top_btn_fill).border(1.0, th::chip_border(1.0));
-            }
-            search_box = search_box.child(icon(&icons::SEARCH, 16.0).color(th::text2())).child(input).children(clear);
+            let search_box = row()
+                .key("lib-top-search")
+                .grow(1.0)
+                .min_w(0.0)
+                .h(38.0)
+                .pl(12.0)
+                .pr(8.0)
+                .gap(8.0)
+                .radius(19.0)
+                .continuous_corners()
+                .clip_rounded(19.0)
+                .fill(top_btn_fill)
+                .items_center()
+                .transition(Transition::none())
+                .child(icon(&icons::SEARCH, 16.0).color(th::text2()))
+                .child(input)
+                .children(clear);
             r = r.child(search_box);
         } else {
             let spacer = el().grow(1.0).h_full();
@@ -350,24 +365,21 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
             );
         } else if is_collection {
             let dl_active = s.download_activity.map_or(0, |a| a.active);
-            let mut dl_btn = row()
+            let dl_btn = row()
                 .key("mtop-downloads")
                 .role("button")
                 .label(S::DownloadManager.get(lang))
                 .w(38.0)
                 .h(38.0)
                 .radius(19.0)
+                .continuous_corners()
                 .center()
                 .cursor(Cursor::Pointer)
+                .fill(top_btn_fill)
                 .hov(top_btn_hov)
                 .glow_press(19.0)
-                .on_press(|s: &mut State| s.open_downloads_manager());
-            if fx::glass_enabled() {
-                dl_btn = dl_btn.child(kit::glass(fx::Glass::Chip, 19.0));
-            } else {
-                dl_btn = dl_btn.fill(top_btn_fill).border(1.0, th::chip_border(1.0));
-            }
-            dl_btn = dl_btn.child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 18.0).color(th::text()) });
+                .on_press(|s: &mut State| s.open_downloads_manager())
+                .child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 18.0).color(th::text()) });
             r = r.child(dl_btn).child(top_btn("mtop-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
         } else if is_home {
             r = r.child(top_btn("mtop-home-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));

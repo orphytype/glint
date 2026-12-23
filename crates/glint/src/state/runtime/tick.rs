@@ -58,7 +58,6 @@ impl State {
     pub fn tick(&mut self, t: f64) -> bool {
         self.prev_now = self.now;
         self.now = t;
-        self.sync_backdrop();
         if !self.headless && self.session == Session::Live && self.now - self.holiday_checked_at >= 60.0 {
             self.sync_holiday_season();
         }

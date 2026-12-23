@@ -14,7 +14,7 @@ use crate::i18n::S;
 use crate::theme as th;
 use crate::ui::blobs::{self, Fill, Look, Rng};
 use crate::ui::np::icons as ni;
-use crate::ui::pages::shared::{start_wave_with, wave_hue, wave_title};
+use crate::ui::pages::shared::{start_wave_with, wave_hue};
 use crate::ui::{
     dock, icons,
     kit::{self, GlowPress as _, Hover as _, label},
@@ -68,7 +68,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let has_track = cur.is_some();
     let playing = has_track && s.player.playing;
     let selected_wheel = s.wheel_wave(&s.wave_choice);
-    let mood_name = selected_wheel.map(|w| w.name.clone()).unwrap_or_else(|| wave_title(&s.wave_choice).get(lang).to_owned());
 
     let hue = if !fx::wave_ready() && has_track && s.palette.wave[1] > 0.12 {
         s.palette.wave[0]
@@ -104,7 +103,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     };
 
     if kit::is_mobile() {
-        return mobile_garden(s, page_w, stage_h, wave_on, cur, selected_wheel, mood_name, seed, wave_seed, fill, look);
+        return mobile_garden(s, page_w, stage_h, wave_on, cur, seed, wave_seed, fill, look);
     }
 
     let content_w = page_w.min(1560.0);
@@ -119,7 +118,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let div_col = if light { th::rgba(0x000000, 0.085) } else { th::rgba(0xffffff, 0.11) };
 
     let np_t = s.np.t.clamp(0.0, 1.0);
-    let recede = smooth(np_t / 0.52);
+    let recede = if s.np_open { smooth(np_t / 0.52) } else { smooth((np_t - 0.06) / 0.68) };
     let page_t = s.page_pop.t.clamp(0.0, 1.0);
     let page_alpha = smooth(page_t / 0.76);
     let stay = ((1.0 - recede) * page_alpha).clamp(0.0, 1.0);
@@ -251,7 +250,11 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
 
     let divider = || el().w(1.0).h((16.0 * u).clamp(12.0, 18.0).round()).mx(div_mx).fill(div_col);
 
-    let mut stage_content = col().key("hm-stage-body").w_full().h_full().items_center().justify_center().transition(Transition::none()).child(eyebrow);
+    let show_eyebrow = has_track || s.wave_choice != "onyourwave";
+    let mut stage_content = col().key("hm-stage-body").w_full().h_full().items_center().justify_center().transition(Transition::none());
+    if show_eyebrow {
+        stage_content = stage_content.child(eyebrow);
+    }
 
     if let Some(t) = cur {
         let cover = if s.np_open {
@@ -355,10 +358,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         let liked = s.is_liked(&t.id);
         let disliked = s.is_disliked(&t.id);
         let dislike_col = if disliked { th::rgb(0xef5350) } else { th::text().alpha(0.86) };
-        let mut dislike_b = bar_icon("hm-dislike", &ni::DISLIKE, ic_sm, dislike_col, S::Dislike.get(lang)).checked(disliked).on_press(move |s: &mut State| s.toggle_dislike(&bad));
-        if disliked {
-            dislike_b = dislike_b.fill(th::rgba(0xef5350, 0.16));
-        }
+        let dislike_b = bar_icon("hm-dislike", &ni::DISLIKE, ic_sm, dislike_col, S::Dislike.get(lang)).checked(disliked).on_press(move |s: &mut State| s.toggle_dislike(&bad));
         let like_glyph = kit::swap_glyph(
             format!("hm-like-{}-{liked}", t.id),
             icon(if liked { &ni::HEART_FILL } else { &ni::HEART }, ic_sm).color(if liked { th::like_red() } else { th::text().alpha(0.86) }),
@@ -508,55 +508,34 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         let cover_place = el().key("hm-cover-place").w(cover_side).h(cover_side).mt(cover_mt).transition(Transition::none()).instant_changes().child(cover);
         stage_content = stage_content.child(cover_place).child(meta_block.mt(title_mt)).child(deck.mt(bar_mt));
     } else {
-        let orb_outer = even(104.0 * u, 84.0, 112.0);
-        let orb_inner = even(76.0 * u, 62.0, 82.0);
-        let orb_ic = even(28.0 * u, 22.0, 32.0);
-        let orb_r = orb_outer * 0.5;
-        let halo_bg = if light { th::rgba(0x141418, 0.08) } else { th::rgba(0xffffff, 0.10) };
-        let halo_rim = if light { th::rgba(0x141418, 0.14) } else { th::rgba(0xffffff, 0.18) };
-        let mut orb_btn = row()
+        let idle_sz = (36.0 * u).clamp(26.0, 44.0).round();
+        let idle_ic = (idle_sz * 1.22).round();
+        let idle_gap = (10.0 * u).clamp(8.0, 14.0).round();
+        let idle_style = TextStyle::new(idle_sz, 740.0).family(th::SANS).tracking(-0.7).lh(idle_sz + 6.0);
+        let idle_glyph = if s.player.loading { kit::spin(icon(&icons::SPINNER, idle_ic * 0.78).color(th::text())) } else { icon(&ni::PLAY, idle_ic).color(th::text()) };
+        let wave_btn = row()
             .key("hero-go")
             .role("button")
-            .label(S::Listen.get(lang))
+            .label(S::WaveTitle.get(lang))
             .help(S::Listen.get(lang))
-            .w(orb_outer)
-            .h(orb_outer)
-            .radius(orb_r)
-            .center()
+            .pl((14.0 * u).round())
+            .pr((22.0 * u).round())
+            .py((10.0 * u).round())
+            .gap(idle_gap)
+            .radius(20.0)
+            .continuous_corners()
+            .items_center()
+            .justify_center()
             .cursor(Cursor::Pointer)
-            .glow_press(orb_r)
-            .on_press(go);
-        if fx::glass_enabled() {
-            orb_btn = orb_btn.child(kit::glass_alpha(Glass::Chip, orb_r, stay));
-        } else {
-            orb_btn = orb_btn.fill(halo_bg).border(1.0, halo_rim);
-        }
-        orb_btn = orb_btn.child(
-            row()
-                .w(orb_inner)
-                .h(orb_inner)
-                .radius(orb_inner * 0.5)
-                .center()
-                .fill(play_bg)
-                .hov(play_bg.alpha(0.92))
-                .shadow(8.0, 26.0, th::rgba(0x000000, if light { 0.18 } else { 0.44 }))
-                .child(icon(&ni::PLAY, orb_ic).color(play_fg).pl(3.0)),
-        );
-        let idle_sz = (34.0 * u).clamp(24.0, 42.0).round();
-        let idle_style = TextStyle::new(idle_sz, 780.0).family(th::SANS).tracking(-0.7).lh(idle_sz + 6.0);
-        let subtitle = selected_wheel.map(|w| w.description.as_str()).filter(|d| !d.is_empty()).unwrap_or(match lang {
-            crate::i18n::Lang::Ru => "Бесконечный поток под ваш вкус",
-            crate::i18n::Lang::En => "Endless mix tuned to your taste",
-        });
-        let sub_style = TextStyle::new((14.0 * u).clamp(12.5, 15.5), 480.0).family(th::SANS).lh(19.0);
-        let _ = (vol_btn, prev_btn, next_btn, divider, play_glyph);
-        stage_content = stage_content
-            .child(recede_el(orb_btn, stay, -8.0).mt((22.0 * u).round()))
-            .child(recede_el(label(mood_name, idle_style, th::text()).align(Align::Center).max_lines(2).max_w((stage_w - 40.0).max(200.0)), stay, 6.0).mt((22.0 * u).round()))
-            .child(
-                recede_el(label(subtitle.to_owned(), sub_style, th::text2()).align(Align::Center).max_lines(2).max_w((stage_w - 64.0).max(200.0)), stay, 10.0)
-                    .mt((6.0 * u).round()),
-            );
+            .hov(th::veil(0.06))
+            .press(th::veil(0.11))
+            .glow_press(20.0)
+            .on_press(go)
+            .child(idle_glyph)
+            .child(label(S::WaveTitle.get(lang).to_owned(), idle_style, th::text()).truncate().max_w((stage_w - 88.0).max(180.0)));
+        let _ = (vol_btn, prev_btn, next_btn, divider, play_glyph, play_bg, play_fg);
+        let btn_mt = if show_eyebrow { (14.0 * u).round() } else { 0.0 };
+        stage_content = stage_content.child(recede_el(wave_btn, stay, 6.0).mt(btn_mt));
     }
 
     let stage = el().key("hm-stage").w(stage_w).h(stage_h).transition(Transition::none()).instant_changes().child(stage_content);
@@ -772,16 +751,16 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         .offset(0.0, (1.0 - stay) * 14.0)
         .center()
         .cursor(Cursor::Pointer)
+        .fill(th::chip_fill(stay))
         .hov(cell_hov)
         .transition(Transition::none())
         .instant_changes()
         .on_press(|s: &mut State| s.toggle_mini_player())
-        .child(kit::glass_alpha(Glass::Chip, 19.0, stay))
         .glow_press(19.0)
         .child(mini_icon);
 
     let mut root = el().key("garden").w_full().h(stage_h).transition(Transition::none()).child(aura);
-    if fx::glass_enabled() {
+    if fx::glass_enabled() && stay > 0.0 {
         root = root.child(kit::snapshot().key("hm-snap"));
     }
     root.child(foreground).child(mini_corner)

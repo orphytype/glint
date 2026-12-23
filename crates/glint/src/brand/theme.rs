@@ -37,12 +37,43 @@ pub fn light() -> bool {
     LIGHT.load(Ordering::Relaxed)
 }
 
-const DARK_CHROME: u32 = 0x050507;
-const DARK_CANVAS: u32 = 0x0c0d11;
+const DARK_CHROME: u32 = 0x050506;
+const DARK_CANVAS: u32 = 0x0d0d0e;
 const DARK_INK: u32 = 0xffffff;
-const LIGHT_CHROME: u32 = 0xededf0;
-const LIGHT_CANVAS: u32 = 0xffffff;
+const LIGHT_CHROME: u32 = 0xe9e9ee;
+const LIGHT_CANVAS: u32 = 0xf5f5f7;
 const LIGHT_INK: u32 = 0x161618;
+
+const DARK_SURFACES: [u32; 8] = [0x0d0d0e, 0x161617, 0x1e1e1f, 0x262628, 0x303032, 0x3a3a3d, 0x454548, 0x505054];
+const LIGHT_SURFACES: [u32; 8] = [0xf5f5f7, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff];
+
+pub fn surface_bg(level: u8, alpha: f32) -> Color {
+    let idx = usize::from(level.clamp(1, 8) - 1);
+    let hex = if light() { LIGHT_SURFACES[idx] } else { DARK_SURFACES[idx] };
+    rgba(hex, alpha.clamp(0.0, 1.0))
+}
+
+pub fn surface_shadow(level: u8, alpha: f32) -> (f32, f32, Color) {
+    let a = alpha.clamp(0.0, 1.0);
+    let (y, blur, dark_a, light_a) = match level.clamp(1, 8) {
+        1 => (0.0, 0.0, 0.0, 0.0),
+        2 => (12.0, 34.0, 0.44, 0.10),
+        3 => (18.0, 50.0, 0.58, 0.15),
+        4 => (14.0, 38.0, 0.56, 0.18),
+        5 => (16.0, 42.0, 0.60, 0.22),
+        6 => (18.0, 46.0, 0.64, 0.25),
+        _ => (14.0, 34.0, 0.58, 0.22),
+    };
+    (y, blur, rgba(0x000000, (if light() { light_a } else { dark_a }) * a))
+}
+
+pub fn surface_hover() -> Color {
+    if light() { rgba(0x0f172a, 0.06) } else { rgba(0xffffff, 0.065) }
+}
+
+pub fn surface_selected() -> Color {
+    if light() { rgba(0x0f172a, 0.10) } else { rgba(0xffffff, 0.11) }
+}
 
 pub fn canvas() -> [f32; 3] {
     hex_to_f3(if light() { LIGHT_CANVAS } else { DARK_CANVAS })
@@ -68,70 +99,58 @@ pub fn text() -> Color {
     rgba(ink_hex(), 0.96)
 }
 pub fn text2() -> Color {
-    rgba(ink_hex(), if light() { 0.58 } else { 0.56 })
+    rgba(ink_hex(), if light() { 0.62 } else { 0.66 })
 }
 pub fn text3() -> Color {
-    rgba(ink_hex(), if light() { 0.38 } else { 0.36 })
+    rgba(ink_hex(), if light() { 0.44 } else { 0.46 })
 }
 pub fn veil(a: f32) -> Color {
     rgba(ink_hex(), a)
 }
-pub fn hairline() -> Color {
-    if light() { rgba(0x000000, 0.075) } else { rgba(0xffffff, 0.09) }
-}
 pub fn pop() -> Color {
-    rgb(if light() { 0xfafafc } else { 0x101114 })
+    surface_bg(2, 1.0)
 }
 pub fn glass_fill() -> Color {
-    if light() { rgba(0x000000, 0.055) } else { rgba(0xffffff, 0.07) }
-}
-pub fn glass_border() -> Color {
-    if light() { rgba(0x000000, 0.08) } else { rgba(0xffffff, 0.12) }
-}
-pub fn glass_border_strong() -> Color {
-    if light() { rgba(0x000000, 0.13) } else { rgba(0xffffff, 0.20) }
+    if light() { rgba(0x0f172a, 0.055) } else { rgba(0xffffff, 0.07) }
 }
 pub fn glass_hover() -> Color {
-    if light() { rgba(0x000000, 0.085) } else { rgba(0xffffff, 0.11) }
+    if light() { rgba(0x0f172a, 0.095) } else { rgba(0xffffff, 0.11) }
 }
 pub fn glass_press() -> Color {
-    if light() { rgba(0x000000, 0.125) } else { rgba(0xffffff, 0.16) }
+    if light() { rgba(0x0f172a, 0.14) } else { rgba(0xffffff, 0.15) }
+}
+pub fn pill_active() -> Color {
+    if light() { rgb(0xffffff) } else { surface_bg(5, 1.0) }
 }
 pub fn sheet_fill(alpha: f32) -> Color {
-    let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0xf7f7fa, 0.98 * a) } else { rgba(0x16171d, 0.98 * a) }
+    surface_bg(3, 0.99 * alpha.clamp(0.0, 1.0))
 }
 pub fn sheet_border(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0x000000, 0.08 * a) } else { rgba(0xffffff, 0.10 * a) }
+    if light() { rgba(0x0f172a, 0.08 * a) } else { rgba(0xe4e9ff, 0.09 * a) }
 }
 pub fn menu_fill(alpha: f32) -> Color {
-    let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0xf8f8fb, 0.84 * a) } else { rgba(0x111216, 0.74 * a) }
-}
-pub fn menu_border(alpha: f32) -> Color {
-    let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0x000000, 0.095 * a) } else { rgba(0xffffff, 0.155 * a) }
+    surface_bg(4, 0.99 * alpha.clamp(0.0, 1.0))
 }
 pub fn block_fill() -> Color {
-    if light() { rgba(0x000000, 0.035) } else { rgba(0xffffff, 0.045) }
+    if light() { rgba(0x0f172a, 0.032) } else { rgba(0xe4e9ff, 0.038) }
 }
 pub fn block_raised() -> Color {
-    if light() { rgba(0x000000, 0.065) } else { rgba(0xffffff, 0.095) }
+    if light() { rgba(0x0f172a, 0.065) } else { rgba(0xe4e9ff, 0.09) }
 }
 pub fn block_sep() -> Color {
-    if light() { rgba(0x000000, 0.065) } else { rgba(0xffffff, 0.075) }
+    if light() { rgba(0x0f172a, 0.065) } else { rgba(0xe4e9ff, 0.07) }
 }
 pub fn chip_fill(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0xffffff, 0.78 * a) } else { rgba(0x0c0d11, 0.66 * a) }
+    if light() { rgba(0x0f172a, 0.055 * a) } else { rgba(0xe4e9ff, 0.062 * a) }
 }
 pub fn chip_hover() -> Color {
-    if light() { rgba(0xffffff, 0.92) } else { rgba(0x181a22, 0.78) }
+    glass_hover()
 }
 pub fn chip_border(alpha: f32) -> Color {
-    let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0x000000, 0.09 * a) } else { rgba(0xffffff, 0.13 * a) }
+    let _ = alpha;
+    Color::TRANSPARENT
 }
 pub fn scrim(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
@@ -200,7 +219,7 @@ pub const RELEASE_S: TextStyle = TextStyle::new(25.0, 700.0).family(SANS).tracki
 pub const BYLINE_M: TextStyle = TextStyle::new(14.5, 450.0).family(SANS).lh(20.0);
 pub const H1: TextStyle = TextStyle::new(17.5, 600.0).family(SANS).tracking(-0.2).lh(23.0);
 pub const SECTION: TextStyle = TextStyle::new(17.5, 600.0).family(SANS).tracking(-0.2).lh(23.0);
-pub const H2: TextStyle = TextStyle::new(16.0, 600.0).family(SANS).tracking(-0.1).lh(22.0);
+pub const H2: TextStyle = TextStyle::new(17.5, 640.0).family(SANS).tracking(-0.2).lh(22.0);
 pub const H3: TextStyle = TextStyle::new(14.0, 600.0).family(SANS).lh(19.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0).family(SANS).lh(20.0);
 pub const BODY_M: TextStyle = TextStyle::new(14.0, 500.0).family(SANS).lh(20.0);
@@ -217,20 +236,12 @@ pub const LYRIC_CARD: TextStyle = display(26.0, 32.0);
 pub fn lyric_face(style: TextStyle, font: u8) -> TextStyle {
     let mut t = style;
     match font {
-        2 => {}
-        1 => {
+        1 => {}
+        _ => {
             t.family = SANS;
             t.size *= 0.80;
             t.weight = 600.0;
             t.tracking = -t.size * 0.02;
-            t.line_height *= 0.92;
-            t.italic = false;
-        }
-        _ => {
-            t.family = Family::Named("Commissioner");
-            t.size *= 0.80;
-            t.weight = 600.0;
-            t.tracking = -t.size * 0.015;
             t.line_height *= 0.92;
             t.italic = false;
         }

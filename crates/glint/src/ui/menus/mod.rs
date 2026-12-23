@@ -7,7 +7,6 @@ use rune::{Cursor, Cx, El, Icon, PopupAnchor, Transition, col, el, row};
 
 use super::icons;
 use super::kit::{self, label, menu_row};
-use super::np;
 use crate::app::{Popover, State};
 use crate::i18n::S;
 use crate::theme as th;
@@ -20,7 +19,7 @@ const RADIUS: f32 = 19.0;
 pub(super) const PAD: f32 = 7.0;
 pub(super) const EDGE: f32 = 12.0;
 const GAP: f32 = 8.0;
-const DIVIDER: f32 = 11.0;
+const DIVIDER: f32 = 8.0;
 pub(super) const HEAD: f32 = 44.0;
 
 pub(super) enum Entry {
@@ -46,7 +45,7 @@ pub(super) fn height(entries: &[Entry]) -> f32 {
 }
 
 fn divider() -> El {
-    row().w_full().h(DIVIDER).px(10.0).items_center().child(el().w_full().h(1.0).fill(th::block_sep()))
+    el().w_full().h(DIVIDER)
 }
 
 pub(super) struct Flow {
@@ -89,7 +88,6 @@ fn is_touch_surface() -> bool {
 }
 
 fn render_flat_entries(entries: Vec<Entry>) -> Vec<El> {
-    let sep_col = th::block_sep();
     let mut out: Vec<El> = Vec::new();
     let mut prev_divider = true;
     for entry in entries {
@@ -100,7 +98,7 @@ fn render_flat_entries(entries: Vec<Entry>) -> Vec<El> {
             }
             Entry::Divider => {
                 if !prev_divider {
-                    out.push(row().w_full().h(9.0).px(12.0).items_center().child(el().w_full().h(1.0).fill(sep_col)));
+                    out.push(el().w_full().h(8.0));
                     prev_divider = true;
                 }
             }
@@ -227,7 +225,6 @@ pub(super) fn bottom_sheet(
     };
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    layer = layer.child(kit::snapshot().key(format!("{name}-snap")));
     if open || ease > 0.01 {
         let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().fill(th::scrim(ease)).transition(Transition::none());
         if open {
@@ -284,7 +281,6 @@ pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: b
     };
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    layer = layer.child(kit::snapshot().key(format!("{name}-snap")));
     if open || ease > 0.01 {
         let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().px(20.0).center().fill(th::scrim(ease)).transition(Transition::none()).child(card);
         if open {
@@ -295,8 +291,23 @@ pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: b
     layer
 }
 
+pub(super) fn menu_level(s: &State) -> u8 {
+    if s.settings_open || s.sheet_open || s.download_confirm.is_some() || s.name_dialog.is_some() { 5 } else { 4 }
+}
+
 #[expect(clippy::too_many_arguments, reason = "context menu positioning and sizing parameters")]
-pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool, win_h: f32, _drag_y: f32, flow: &Flow, entries: Vec<Entry>, close: fn(&mut State)) -> El {
+pub(super) fn flow_menu(
+    name: &'static str,
+    level: u8,
+    t: f32,
+    open: bool,
+    modal_card: bool,
+    win_h: f32,
+    _drag_y: f32,
+    flow: &Flow,
+    entries: Vec<Entry>,
+    close: fn(&mut State),
+) -> El {
     if is_touch_surface() {
         return center_modal(name, t, open, modal_card, win_h, None, entries, close);
     }
@@ -325,7 +336,7 @@ pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool
         items = items.child(if a < 0.999 { el.opacity(a) } else { el });
     }
     let body = if t < 0.995 { el().key(format!("{name}-clip")).absolute(0.0, 0.0).w(w).h(h).clip_rounded(radius).transition(Transition::none()).child(items) } else { items };
-    let shadow_col = th::rgba(0x000000, if th::light() { 0.14 } else { 0.46 } * skin);
+    let (sy, sblur, shadow_col) = th::surface_shadow(level, skin);
     let card = el()
         .key(format!("{name}-card"))
         .absolute(x, y)
@@ -333,8 +344,8 @@ pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool
         .h(h)
         .radius(radius)
         .continuous_corners()
-        .shadow(14.0, 36.0, shadow_col)
-        .children(kit::frost(radius, skin))
+        .shadow(sy, sblur, shadow_col)
+        .children(kit::frost_at(level, radius, skin))
         .transition(Transition::none())
         .child(body);
     let card = if modal_card {
@@ -346,7 +357,6 @@ pub(super) fn flow_menu(name: &'static str, t: f32, open: bool, modal_card: bool
     };
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    layer = layer.child(kit::snapshot().key(format!("{name}-snap")));
     if open {
         layer = layer.child(
             el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().on_press(move |s: &mut State| close(s)).on_secondary_press(move |s: &mut State, _, _| close(s)),
@@ -363,10 +373,6 @@ pub fn popover(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         Popover::Card { item, .. } => (popovers::card_entries(s, item), 220.0, 340.0, None),
         Popover::Waves { choices, .. } => (popovers::wave_entries(s, choices), 248.0, 360.0, None),
         Popover::Quality { .. } => (popovers::quality_entries(s), 228.0, 340.0, None),
-        Popover::Stage { .. } => {
-            let pw = panels::stage_w(s, w, h);
-            (panels::stage_entries(s, pw, h), pw, pw, Some(pw))
-        }
         Popover::Pinned { item, .. } => (popovers::pinned_entries(s, item), 210.0, 320.0, None),
         Popover::Liked { .. } => (popovers::liked_entries(s), 224.0, 340.0, None),
         Popover::EqPreset { .. } => (popovers::eq_entries(s), 176.0, 300.0, None),
@@ -379,16 +385,12 @@ pub fn popover(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     };
     let measured = kit::finish_menu_measure();
     let width = fixed_w.unwrap_or_else(|| measured.clamp(min_w, max_w)).min((w - 2.0 * EDGE).max(min_w));
-    let mut flow = place_w(cx, &PopupAnchor::Key(p.anchor().into()), width, height(&list), w, h);
-    if matches!(p, Popover::Stage { .. }) {
-        let (cover_x, cover) = np::cover_span(s, w, h);
-        flow.to[0] = (cover_x + (cover - width) * 0.5).clamp(EDGE, (w - width - EDGE).max(EDGE));
-    }
-    let is_info_sheet = matches!(p, Popover::Stage { .. } | Popover::Update { .. } | Popover::Actions { .. } | Popover::Liked { .. } | Popover::Card { .. });
+    let flow = place_w(cx, &PopupAnchor::Key(p.anchor().into()), width, height(&list), w, h);
+    let is_info_sheet = matches!(p, Popover::Update { .. } | Popover::Actions { .. } | Popover::Liked { .. } | Popover::Card { .. });
     if is_touch_surface() && is_info_sheet {
         return bottom_sheet("popover", s.pop.t, s.popover_open, s.popover_open, h, s.sheet_drag.t, None, list, State::close_popover);
     }
-    flow_menu("popover", s.pop.t, s.popover_open, s.popover_open, h, s.sheet_drag.t, &flow, list, State::close_popover)
+    flow_menu("popover", menu_level(s), s.pop.t, s.popover_open, s.popover_open, h, s.sheet_drag.t, &flow, list, State::close_popover)
 }
 
 const VOL_W: f32 = 44.0;
@@ -398,15 +400,17 @@ const VOL_BOTTOM: f32 = 14.0;
 
 pub fn volume(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let t = s.vol.t;
-    let (from, from_radius, on_home) = match cx.window_layout("hm-vol") {
-        Some(r) => (r, r[2].min(r[3]) * 0.5, true),
-        None => match cx.window_layout("vol-btn").or_else(|| cx.window_layout("vol-mute")) {
-            Some(r) => (r, r[2].min(r[3]) * 0.5, false),
-            None => ([w * 0.5, h * 0.5, 0.0, 0.0], 0.0, false),
-        },
+    let anchor = if s.np_open {
+        cx.window_layout("np-vol-btn").map(|r| (r, true))
+    } else {
+        cx.window_layout("hm-vol").map(|r| (r, true)).or_else(|| cx.window_layout("vol-btn").or_else(|| cx.window_layout("vol-mute")).map(|r| (r, false)))
+    };
+    let (from, from_radius, free_pos) = match anchor {
+        Some((r, free)) => (r, r[2].min(r[3]) * 0.5, free),
+        None => ([w * 0.5, h * 0.5, 0.0, 0.0], 0.0, false),
     };
     let cx_mid = from[0] + from[2] * 0.5;
-    let to_y = if on_home {
+    let to_y = if free_pos {
         (from[1] - GAP - VOL_H).max(EDGE)
     } else {
         let dock_top = h - kit::BAR_GAP - kit::BAR_H;
@@ -449,6 +453,7 @@ pub fn volume(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     if t < 0.995 {
         inner = inner.clip_rounded(radius);
     }
+    let (sy, sblur, shadow_col) = th::surface_shadow(4, skin);
     let card = el()
         .key("vol-card")
         .absolute(x, y)
@@ -456,7 +461,8 @@ pub fn volume(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         .h(ch)
         .radius(radius)
         .continuous_corners()
-        .children(kit::frost(radius, skin))
+        .shadow(sy, sblur, shadow_col)
+        .children(kit::frost_at(4, radius, skin))
         .transition(Transition::none())
         .on_press(|_s: &mut State| {})
         .on_wheel(super::dock::volume_wheel)
@@ -493,7 +499,7 @@ pub fn volume(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
                 }
             })
     });
-    el().key("vol-layer").absolute(0.0, 0.0).w(0.0).h(0.0).transition(Transition::none()).child(kit::snapshot().key("vol-snap").w(w).h(h)).children(bridge).child(card)
+    el().key("vol-layer").absolute(0.0, 0.0).w(0.0).h(0.0).transition(Transition::none()).children(bridge).child(card)
 }
 
 pub fn profile(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
@@ -527,5 +533,5 @@ pub fn profile(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         }
         None => place_w(cx, &PopupAnchor::Key("profile".into()), card_w, card_h, w, h),
     };
-    flow_menu("menu", s.menu.t, s.menu_open, s.menu_open, h, s.sheet_drag.t, &flow, list, |s| s.menu_open = false)
+    flow_menu("menu", menu_level(s), s.menu.t, s.menu_open, s.menu_open, h, s.sheet_drag.t, &flow, list, |s| s.menu_open = false)
 }

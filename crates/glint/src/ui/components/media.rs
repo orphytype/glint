@@ -7,7 +7,7 @@ use ym_api::{Artist, Track};
 
 use super::marquee::marquee;
 use super::{GlowPress as _, Hover as _, label, under};
-use crate::app::{Page, Popover, Source, State, Station, WaveChoice};
+use crate::app::{Page, Source, State, Station};
 use crate::fx;
 use crate::i18n::S;
 use crate::theme::{self as th, veil};
@@ -283,94 +283,6 @@ pub fn wave_glyph(side: f32, color: Color) -> El {
         .transition(Transition::none())
 }
 
-#[expect(clippy::too_many_arguments, reason = "explicit wave card configuration and transition alpha")]
-pub fn wave_card_alpha(s: &State, key: &str, caption: &str, name: &str, station: Station, w: Option<f32>, more: Option<Vec<WaveChoice>>, alpha: f32) -> El {
-    let a = alpha.clamp(0.0, 1.0);
-    let playing = matches!(&s.player.source, Source::Wave { preset, .. } if station.is(preset)) && s.current().is_some();
-    let on = playing && s.player.playing;
-    let seed = (key.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(u32::from(b))) % 997) as f32 + 0.37;
-    let hovered = !under() && s.wave_hover.as_deref() == Some(key);
-    let owner = key.to_owned();
-    let wave_name = name.to_owned();
-    let wave_r = 15.0;
-    let go = col()
-        .key(format!("{key}-go"))
-        .role("button")
-        .label(caption)
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .pl(16.0)
-        .pr(if more.is_some() { 10.0 } else { 18.0 })
-        .gap(1.0)
-        .justify_center()
-        .corners(if more.is_some() { [wave_r, 0.0, 0.0, wave_r] } else { [wave_r; 4] })
-        .cursor(Cursor::Pointer)
-        .hov(veil(0.04 * a))
-        .press(veil(0.10 * a))
-        .transition(Transition::none())
-        .on_press(move |s: &mut State| {
-            if playing {
-                s.toggle_pause();
-            } else {
-                s.start_station(&station, &wave_name);
-            }
-        })
-        .child(label(caption.to_owned(), th::SMALL, th::fade(th::text2(), a)).truncate())
-        .child(
-            row()
-                .gap(6.0)
-                .items_center()
-                .min_w(0.0)
-                .child(icon(if on { &icons::PAUSE } else { &icons::PLAY }, 16.0).color(th::text().alpha(a)).ml(-3.0))
-                .child(label(name.to_owned(), th::H3, th::text().alpha(a)).truncate().min_w(0.0)),
-        );
-    let mut c = row()
-        .key(key.to_owned())
-        .h(58.0)
-        .items_center()
-        .radius(wave_r)
-        .clip_rounded(wave_r)
-        .transition(Transition::none())
-        .on_hover_change(move |s: &mut State, over: bool, _tx: &mut Tx| {
-            if over {
-                s.wave_hover = Some(owner.clone());
-            } else if s.wave_hover.as_deref() == Some(owner.as_str()) {
-                s.wave_hover = None;
-            }
-        })
-        .child(blobs::ribbon_alpha(format!("{key}-ribbon"), seed, s.palette.wave, hovered, on, wave_r, a))
-        .children(fx::ribbon_ready().then(|| el().absolute(0.0, 0.0).w_full().h_full().radius(wave_r).fill(th::bg().alpha(0.32 * a))))
-        .child(go);
-    if let Some(choices) = more {
-        let anchor = format!("{key}-more");
-        let open = s.popover_open && matches!(&s.popover, Some(Popover::Waves { anchor: a, .. }) if *a == anchor);
-        let a2 = anchor.clone();
-        c = c.child(el().w(1.0).h(24.0).fill(veil(0.14 * a))).child(
-            row()
-                .key(anchor)
-                .role("button")
-                .label(S::MoreWaves.get(s.lang))
-                .help(S::MoreWaves.get(s.lang))
-                .checked(open)
-                .w(44.0)
-                .h_full()
-                .corners([0.0, wave_r, wave_r, 0.0])
-                .center()
-                .cursor(Cursor::Pointer)
-                .hov(veil(0.06 * a))
-                .press(veil(0.12 * a))
-                .transition(Transition::none())
-                .on_press(move |s: &mut State| s.open_popover(Popover::Waves { choices: choices.clone(), anchor: a2.clone() }))
-                .child(super::chevron(17.0, open, th::text().alpha(a))),
-        );
-    }
-    match w {
-        Some(w) => c.w(w),
-        None => c.min_w(200.0).max_w(320.0),
-    }
-}
-
 pub fn wave_banner_mobile(s: &State, key: &str, caption: &str, name: &str, station: Station, wave_hsl: [f32; 3]) -> El {
     wave_banner_h(s, key, caption, name, station, wave_hsl, 64.0, true)
 }
@@ -397,10 +309,8 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
         icon(if on { &icons::PAUSE } else { &icons::PLAY }, 14.0).color(th::rgb(0xffffff))
     };
     let banner_r = (h * 0.34).clamp(16.0, 22.0);
-    let mut banner = el().key(key.to_owned()).role("button").label(caption).w_full().h(h).radius(banner_r).clip_rounded(banner_r);
-    if bordered {
-        banner = banner.border(1.0, th::glass_border());
-    }
+    let _ = bordered;
+    let banner = el().key(key.to_owned()).role("button").label(caption).w_full().h(h).radius(banner_r).clip_rounded(banner_r);
     banner
         .cursor(Cursor::Pointer)
         .transition(Transition::none())

@@ -16,9 +16,16 @@ use crate::ui::np::icons as np_icons;
 pub const ROW_H: f32 = 54.0;
 pub const ROW_COVER: f32 = 40.0;
 pub const ROW_COVER_R: f32 = 8.0;
+pub const QUEUE_ROW_H: f32 = 76.0;
+pub const QUEUE_ROW_COVER: f32 = 58.0;
+pub const QUEUE_ROW_COVER_R: f32 = 12.0;
 
 pub fn row_h() -> f32 {
     if super::is_mobile() { 58.0 } else { ROW_H }
+}
+
+pub fn queue_row_h() -> f32 {
+    if super::is_mobile() { 64.0 } else { QUEUE_ROW_H }
 }
 
 fn row_cover_sz() -> f32 {
@@ -32,6 +39,9 @@ fn row_title_style() -> TextStyle {
 fn row_artist_style() -> TextStyle {
     if super::is_mobile() { TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.5) } else { ROW_ARTIST }
 }
+const QUEUE_TITLE: TextStyle = TextStyle::new(17.0, 580.0).family(th::SANS).tracking(-0.15).lh(22.0);
+const QUEUE_ARTIST: TextStyle = TextStyle::new(14.5, 440.0).family(th::SANS).lh(19.5);
+const QUEUE_TIME: TextStyle = TextStyle::new(14.0, 440.0).family(th::SANS).lh(18.0).features("'tnum' 1");
 pub const ROW_PAD: f32 = 10.0;
 const ROW_PR: f32 = ROW_PAD;
 const ROW_GAP: f32 = 14.0;
@@ -39,12 +49,12 @@ const ROW_TITLE: TextStyle = TextStyle::new(15.0, 500.0).family(th::SANS).lh(20.
 const ROW_ARTIST: TextStyle = TextStyle::new(13.0, 400.0).family(th::SANS).lh(17.5);
 const ROW_TIME: TextStyle = TextStyle::new(13.0, 400.0).family(th::SANS).lh(17.0).features("'tnum' 1");
 const ROW_BTN: f32 = 32.0;
-const ROW_GLYPH: f32 = 16.5;
+const ROW_GLYPH: f32 = 17.5;
 const ROW_DUR_W: f32 = 44.0;
 pub const ROW_TIME_INSET: f32 = 2.0;
 const ROW_ACTIONS: f32 = ROW_BTN * 2.0 + ROW_DUR_W + 8.0;
-const ROW_NUM: f32 = 28.0;
-const ROW_NUM_GAP: f32 = 12.0;
+const ROW_NUM: f32 = 22.0;
+const ROW_NUM_GAP: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListSrc {
@@ -234,16 +244,12 @@ fn open_track_menu(s: &mut State, track: &Track, queue_index: Option<usize>, anc
     s.open_track_menu(track.clone(), queue_index, anchor.into());
 }
 
-fn row_btn(key: String, ic: &'static Icon, glyph: f32, name: &str) -> El {
-    ibtn_gop(key, ic, glyph, ROW_BTN, th::text2(), name)
-}
-
 pub fn bleed(list: El) -> El {
-    list.w_full()
+    if super::is_mobile() { list.w_full() } else { list.ml(-ROW_PAD).mr(-ROW_PAD) }
 }
 
 fn heart_glyph(size: f32) -> f32 {
-    (size * 0.48).round().clamp(14.0, 18.0)
+    (size * 0.56).round().clamp(16.0, 20.0)
 }
 
 fn like_button(s: &State, track: &Track, size: f32, on: bool, hover_only: bool) -> El {
@@ -328,10 +334,9 @@ pub fn fade_text(key: String, text: String, style: TextStyle, color: Color, max_
     el().key(key).w(max_w).max_w(max_w).min_w(0.0).clip_fade(0.0, 0.0, 24.0, 0.0).transition(Transition::none()).child(strip)
 }
 
-fn title_line(s: &State, t: &Track, name: String, ink: Color, width: f32, moving: bool) -> El {
+fn title_line(s: &State, t: &Track, name: String, ink: Color, width: f32, moving: bool, style: TextStyle) -> El {
     let explicit = t.is_explicit();
     let clean = s.clean_tracks.contains(&t.id);
-    let style = row_title_style();
     let mobile = super::is_mobile();
     let show_exp_here = mobile && explicit;
     let line = if mobile {
@@ -354,11 +359,11 @@ fn title_line(s: &State, t: &Track, name: String, ink: Color, width: f32, moving
     r
 }
 
-fn marker(s: &State, on_cover: bool) -> Option<El> {
+fn marker(s: &State, on_cover: bool, size: f32) -> Option<El> {
     if !fx::ready() {
         return None;
     }
-    Some(el().key("playing-marker").w(22.0).h(22.0).transition(Transition::none()).fx(fx::MORPH).fx_data([
+    Some(el().key("playing-marker").w(size).h(size).transition(Transition::none()).fx(fx::MORPH).fx_data([
         if s.player.playing { 1.0 } else { 0.0 },
         if on_cover { 1.0 } else { 0.0 },
         0.0,
@@ -366,7 +371,8 @@ fn marker(s: &State, on_cover: bool) -> Option<El> {
     ]))
 }
 
-fn row_cover(s: &State, t: &Track, playing: bool, hovered: bool, dim_past: bool, load_art: bool) -> El {
+#[expect(clippy::too_many_arguments, reason = "shared cover thumbnail builder for track and queue rows")]
+fn row_cover(s: &State, t: &Track, playing: bool, hovered: bool, dim_past: bool, load_art: bool, cov: f32, cov_r: f32) -> El {
     let dim_a = if playing && fx::ready() {
         0.52
     } else if dim_past {
@@ -375,15 +381,16 @@ fn row_cover(s: &State, t: &Track, playing: bool, hovered: bool, dim_past: bool,
         0.0
     };
     let dim = th::rgba(0x000000, dim_a);
-    let cov = row_cover_sz();
-    let art = if load_art { cover_sm(s, t.cover_template(), cov, ROW_COVER_R) } else { cover_placeholder(cov, ROW_COVER_R) };
+    let art = if load_art { cover_sm(s, t.cover_template(), cov, cov_r) } else { cover_placeholder(cov, cov_r) };
+    let glyph = if cov >= 52.0 { 24.0 } else { 19.0 };
+    let mark_sz = if cov >= 52.0 { 24.0 } else { 20.0 };
     let mut c = el()
         .key("rc")
         .w(cov)
         .h(cov)
         .transition(Transition::none())
         .child(art)
-        .child(el().key("rc-dim").absolute(0.0, 0.0).w_full().h_full().radius(ROW_COVER_R).transition(Transition::none()).fill(dim));
+        .child(el().key("rc-dim").absolute(0.0, 0.0).w_full().h_full().radius(cov_r).continuous_corners().transition(Transition::none()).fill(dim));
     if playing {
         if hovered {
             c = c.child(
@@ -394,22 +401,23 @@ fn row_cover(s: &State, t: &Track, playing: bool, hovered: bool, dim_past: bool,
                     .h_full()
                     .center()
                     .fill(th::rgba(0x000000, 0.36))
-                    .radius(ROW_COVER_R)
+                    .radius(cov_r)
+                    .continuous_corners()
                     .transition(Transition::none())
-                    .child(icon(if s.player.playing { &icons::PAUSE } else { &icons::PLAY }, 16.0).color(th::rgb(0xffffff))),
+                    .child(icon(if s.player.playing { &icons::PAUSE } else { &icons::PLAY }, glyph).color(th::rgb(0xffffff))),
             );
-        } else if let Some(m) = marker(s, true) {
+        } else if let Some(m) = marker(s, true, mark_sz) {
             c = c.child(row().key("rc-mark").absolute(0.0, 0.0).w_full().h_full().center().transition(Transition::none()).child(m));
         }
     } else {
         c = c
-            .child(el().key("rc-play-bg").absolute(0.0, 0.0).w_full().h_full().fill(th::rgba(0x000000, 0.36)).radius(ROW_COVER_R).gop(0.0, 1.0))
-            .child(row().key("rc-play").absolute(0.0, 0.0).w_full().h_full().center().child(icon(&icons::PLAY, 16.0).color(th::rgb(0xffffff)).gop(0.0, 1.0)));
+            .child(el().key("rc-play-bg").absolute(0.0, 0.0).w_full().h_full().fill(th::rgba(0x000000, 0.36)).radius(cov_r).continuous_corners().gop(0.0, 1.0))
+            .child(row().key("rc-play").absolute(0.0, 0.0).w_full().h_full().center().child(icon(&icons::PLAY, glyph).color(th::rgb(0xffffff)).gop(0.0, 1.0)));
     }
     c
 }
 
-fn download_status(s: &State, t: &Track) -> Option<El> {
+fn download_status_sized(s: &State, t: &Track, btn_sz: f32, glyph: f32) -> Option<El> {
     let state = s.downloads.get(&t.id).copied();
     let (mut ic, color, help) = match state {
         Some(DownloadState::Downloading) => (&icons::SPINNER, th::text2(), S::DownloadInProgress),
@@ -428,21 +436,15 @@ fn download_status(s: &State, t: &Track) -> Option<El> {
     }
     let help_text = help_buf.as_deref().unwrap_or_else(|| help.get(s.lang));
     Some(match state {
-        Some(DownloadState::Downloading) => row()
-            .key(format!("download-{}", t.id))
-            .role("status")
-            .label(help_text)
-            .help(help_text)
-            .w(ROW_BTN)
-            .h(ROW_BTN)
-            .center()
-            .child(super::spin(icon(ic, ROW_GLYPH).color(color))),
+        Some(DownloadState::Downloading) => {
+            row().key(format!("download-{}", t.id)).role("status").label(help_text).help(help_text).w(btn_sz).h(btn_sz).center().child(super::spin(icon(ic, glyph).color(color)))
+        }
         Some(DownloadState::Done) => {
-            row().key(format!("download-done-{}", t.id)).role("status").label(help_text).help(help_text).w(ROW_BTN).h(ROW_BTN).center().child(icon(ic, ROW_GLYPH).color(color))
+            row().key(format!("download-done-{}", t.id)).role("status").label(help_text).help(help_text).w(btn_sz).h(btn_sz).center().child(icon(ic, glyph).color(color))
         }
         Some(DownloadState::Failed) => {
             let track = t.clone();
-            ibtn(format!("download-{}", t.id), ic, ROW_GLYPH, ROW_BTN, color, help_text).on_press(move |s: &mut State| s.ask_download(vec![track.clone()]))
+            ibtn(format!("download-{}", t.id), ic, glyph, btn_sz, color, help_text).on_press(move |s: &mut State| s.ask_download(vec![track.clone()]))
         }
         None => return None,
     })
@@ -500,11 +502,46 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     let moving = marquee_on(s, &hot);
     let room_w = room(&hot);
     let mobile = super::is_mobile();
-    let rh = row_h();
-    let btn_sz = if mobile { 34.0 } else { ROW_BTN };
-    let row_pl = if mobile { 8.0 } else { ROW_PAD };
-    let row_pr = if mobile { 4.0 } else { ROW_PR };
-    let row_gap = if mobile { 10.0 } else { ROW_GAP };
+    let big_q = queue && !mobile;
+    let rh = if queue { queue_row_h() } else { row_h() };
+    let cov_sz = if big_q { QUEUE_ROW_COVER } else { row_cover_sz() };
+    let cov_r = if big_q { QUEUE_ROW_COVER_R } else { ROW_COVER_R };
+    let title_st = if big_q { QUEUE_TITLE } else { row_title_style() };
+    let artist_st = if big_q { QUEUE_ARTIST } else { row_artist_style() };
+    let time_st = if big_q { QUEUE_TIME } else { ROW_TIME };
+    let btn_sz = if big_q {
+        36.0
+    } else if mobile {
+        34.0
+    } else {
+        ROW_BTN
+    };
+    let glyph_sz = if big_q { 19.0 } else { ROW_GLYPH };
+    let dur_w = if big_q { 50.0 } else { ROW_DUR_W };
+    let actions_w = if big_q { btn_sz * 2.0 + dur_w + 10.0 } else { ROW_ACTIONS };
+    let row_pl = if mobile {
+        8.0
+    } else if big_q {
+        14.0
+    } else {
+        ROW_PAD
+    };
+    let row_pr = if mobile {
+        4.0
+    } else if big_q {
+        14.0
+    } else {
+        ROW_PR
+    };
+    let row_gap = if mobile {
+        10.0
+    } else if num.is_some() {
+        ROW_NUM_GAP
+    } else if big_q {
+        16.0
+    } else {
+        ROW_GAP
+    };
     let dl_mobile = if mobile {
         match s.downloads.get(&t.id).copied() {
             Some(DownloadState::Done) => Some(
@@ -538,12 +575,12 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     let mobile_text_w = (mobile_row_w - row_pl - row_pr - mobile_lead_w - row_gap - mobile_actions_w).max(108.0);
     let meta = if mobile {
         if !t.artists.is_empty() {
-            artists_row_in_width(s, &t.artists, row_artist_style(), false, &format!("{hot}-ar"), artist_ink, mobile_text_w, false)
+            artists_row_in_width(s, &t.artists, artist_st, false, &format!("{hot}-ar"), artist_ink, mobile_text_w, false)
         } else {
-            fade_text(format!("ar-m-{}", t.id), t.artists_line(), row_artist_style(), artist_ink, mobile_text_w)
+            fade_text(format!("ar-m-{}", t.id), t.artists_line(), artist_st, artist_ink, mobile_text_w)
         }
     } else {
-        artists_row_in_width(s, &t.artists, row_artist_style(), false, &format!("{hot}-ar"), artist_ink, room_w, moving)
+        artists_row_in_width(s, &t.artists, artist_st, false, &format!("{hot}-ar"), artist_ink, room_w, moving)
     };
     let (id, t2, t3) = (t.id.clone(), t.clone(), t.clone());
     let more_key = format!("more-{}", t.id);
@@ -563,22 +600,33 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
             .children(dl_mobile)
             .child(more)
     } else {
-        let heart = like_button(s, t, btn_sz, liked, !liked);
-        let more = row_btn(more_key, &icons::MORE, ROW_GLYPH + 2.0, S::More.get(s.lang)).on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
+        let kept_unliked = !liked && s.unliked_kept.contains(&t.id);
+        let heart = like_button(s, t, btn_sz, liked, !liked && !kept_unliked);
+        let more = ibtn_gop(more_key, &icons::MORE, if big_q { 19.5 } else { 18.0 }, btn_sz, th::text2(), S::More.get(s.lang))
+            .on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
         let tail_slot = el()
-            .w(ROW_DUR_W)
-            .h(ROW_BTN)
+            .w(dur_w)
+            .h(btn_sz)
             .child(
                 row()
                     .absolute(0.0, 0.0)
-                    .w(ROW_DUR_W)
-                    .h(ROW_BTN)
+                    .w(dur_w)
+                    .h(btn_sz)
                     .justify_end()
                     .items_center()
-                    .child(label(crate::player::fmt_time(t.duration_ms.unwrap_or(0)), ROW_TIME, th::text3()).gop(1.0, 0.0)),
+                    .child(label(crate::player::fmt_time(t.duration_ms.unwrap_or(0)), time_st, th::text2()).gop(1.0, 0.0)),
             )
-            .child(row().absolute(0.0, 0.0).w(ROW_DUR_W).h(ROW_BTN).justify_end().items_center().child(more));
-        row().key(format!("row-actions-{}", t.id)).w(ROW_ACTIONS).h(ROW_BTN).gap(4.0).justify_end().items_center().children(download_status(s, t)).child(heart).child(tail_slot)
+            .child(row().absolute(0.0, 0.0).w(dur_w).h(btn_sz).justify_end().items_center().child(more));
+        row()
+            .key(format!("row-actions-{}", t.id))
+            .w(actions_w)
+            .h(btn_sz)
+            .gap(if big_q { 5.0 } else { 4.0 })
+            .justify_end()
+            .items_center()
+            .children(download_status_sized(s, t, btn_sz, glyph_sz))
+            .child(heart)
+            .child(tail_slot)
     };
 
     let mut r = row()
@@ -590,13 +638,13 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         .pr(row_pr)
         .gap(row_gap)
         .items_center()
-        .radius(crate::ui::design::row_r())
+        .radius(if big_q { 16.0 } else { crate::ui::design::row_r() })
         .continuous_corners()
         .cursor(Cursor::Pointer)
         .fill(if is_dragging {
             th::glass_press()
         } else if playing {
-            th::block_fill()
+            if big_q { veil(if th::light() { 0.075 } else { 0.095 }) } else { th::block_fill() }
         } else {
             Color::TRANSPARENT
         })
@@ -671,18 +719,16 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     r = if mobile { r.w(mobile_row_w).max_w(mobile_row_w) } else { r.w_full() };
     let lead = match num {
         Some(n) => row_number(s, n, playing, moving),
-        None if !mobile && !queue => {
-            let cov = row_cover_sz();
-            let art = if load_art { cover_sm(s, t.cover_template(), cov, ROW_COVER_R) } else { cover_placeholder(cov, ROW_COVER_R) };
-            row().gap(ROW_NUM_GAP).items_center().child(row_number(s, row_idx + 1, playing, moving)).child(el().w(cov).h(cov).radius(ROW_COVER_R).continuous_corners().child(art))
-        }
-        None => row_cover(s, t, playing, moving, dim_past, load_art),
+        None => row_cover(s, t, playing, moving, dim_past, load_art, cov_sz, cov_r),
     };
     let mid = if mobile {
-        col().w(mobile_text_w).max_w(mobile_text_w).min_w(0.0).h_full().justify_center().gap(2.0).child(title_line(s, t, title, ink, mobile_text_w, false)).child(meta)
+        col().w(mobile_text_w).max_w(mobile_text_w).min_w(0.0).h_full().justify_center().gap(2.0).child(title_line(s, t, title, ink, mobile_text_w, false, title_st)).child(meta)
     } else {
         let sub_row = if t.is_explicit() { row().w_full().min_w(0.0).gap(6.0).items_center().child(explicit_badge(s)).child(meta) } else { meta };
-        measure_room(col().grow(1.0).min_w(0.0).h_full().justify_center().gap(2.0).child(title_line(s, t, title, ink, room_w, moving)).child(sub_row), hot.clone())
+        measure_room(
+            col().grow(1.0).min_w(0.0).h_full().justify_center().gap(if big_q { 3.5 } else { 2.0 }).child(title_line(s, t, title, ink, room_w, moving, title_st)).child(sub_row),
+            hot.clone(),
+        )
     };
     r = r.child(lead).child(mid).child(actions);
     if mobile && !reorderable {
@@ -743,8 +789,8 @@ fn row_number(s: &State, n: usize, playing: bool, hovered: bool) -> El {
     let mut c = el().key("rn").w(ROW_NUM).h(ROW_COVER).transition(Transition::none());
     if playing {
         let inner = if hovered {
-            icon(if s.player.playing { &icons::PAUSE } else { &icons::PLAY }, 15.0).color(th::text())
-        } else if let Some(m) = marker(s, false) {
+            icon(if s.player.playing { &icons::PAUSE } else { &icons::PLAY }, 20.0).color(th::text())
+        } else if let Some(m) = marker(s, false, 20.0) {
             m
         } else {
             label(n.to_string(), th::TIME, s.pal().accent)
@@ -753,39 +799,23 @@ fn row_number(s: &State, n: usize, playing: bool, hovered: bool) -> El {
     } else {
         c = c
             .child(row().absolute(0.0, 0.0).w_full().h_full().center().child(label(n.to_string(), th::TIME, th::text3()).gop(1.0, 0.0)))
-            .child(row().absolute(0.0, 0.0).w_full().h_full().center().child(icon(&icons::PLAY, 15.0).color(th::text()).gop(0.0, 1.0)));
+            .child(row().absolute(0.0, 0.0).w_full().h_full().center().child(icon(&icons::PLAY, 20.0).color(th::text()).gop(0.0, 1.0)));
     }
     c
 }
 
-pub fn track_list_header(lang: crate::i18n::Lang) -> El {
+pub fn track_list_header(lang: crate::i18n::Lang, numbered: bool) -> El {
     let title_lbl = match lang {
         crate::i18n::Lang::Ru => "Название",
         crate::i18n::Lang::En => "Title",
     };
     let hdr_style = TextStyle::new(12.5, 500.0).family(th::SANS).lh(16.0);
-    col()
-        .key("track-list-hdr")
-        .w_full()
-        .mb(6.0)
-        .child(
-            row()
-                .w_full()
-                .h(34.0)
-                .pl(ROW_PAD)
-                .pr(ROW_PR)
-                .gap(ROW_GAP)
-                .items_center()
-                .child(label("#", hdr_style, th::text3()).w(ROW_NUM).align(rune::Align::Center))
-                .child(label(title_lbl, hdr_style, th::text3()).grow(1.0).min_w(0.0))
-                .child(
-                    row()
-                        .w(ROW_ACTIONS)
-                        .gap(4.0)
-                        .justify_end()
-                        .items_center()
-                        .child(row().w(ROW_DUR_W).justify_end().items_center().child(icon(&icons::CLOCK, 15.0).color(th::text3()))),
-                ),
-        )
-        .child(el().w_full().h(1.0).fill(veil(0.08)))
+    let mut r = row().w_full().h(34.0).pl(ROW_PAD).pr(ROW_PR).gap(if numbered { ROW_NUM_GAP } else { ROW_GAP }).items_center();
+    if numbered {
+        r = r.child(label("#", hdr_style, th::text3()).w(ROW_NUM).align(rune::Align::Center));
+    }
+    r = r.child(label(title_lbl, hdr_style, th::text3()).grow(1.0).min_w(0.0)).child(
+        row().w(ROW_ACTIONS).gap(4.0).justify_end().items_center().child(row().w(ROW_DUR_W).justify_end().items_center().child(icon(&icons::CLOCK, 15.0).color(th::text3()))),
+    );
+    col().key("track-list-hdr").w_full().mb(6.0).child(r).child(row().w_full().px(ROW_PAD).child(el().w_full().h(1.0).fill(veil(0.08))))
 }

@@ -651,7 +651,7 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
                 let list = if shown_n == 0 {
                     kit::empty(&p, Ill::Lens, S::NoResults.get(lang))
                 } else {
-                    track_list_with_header("dlm-tracks-rows", shown_n, ListSrc::Downloads, Some(lang))
+                    track_list_with_header("dlm-tracks-rows", shown_n, ListSrc::Downloads, Some(lang), false)
                 };
                 tr_col.child(list)
             }

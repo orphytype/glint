@@ -428,16 +428,50 @@ impl ArtCache {
         e.stage_bg = Some((light, px.clone()));
         drop(g);
         let mut rgba = melt(t.width, t.height, &t.rgba);
-        let alpha = if light { 0.34 } else { 0.54 };
-        let (wash_rgb, wash_a) = if light { ([255.0f32, 255.0, 255.0], 0.32) } else { ([0.0f32, 0.0, 0.0], 0.38) };
         let bg = [canvas[0] * 255.0, canvas[1] * 255.0, canvas[2] * 255.0];
-        for chunk in rgba.as_chunks_mut::<4>().0 {
-            for c in 0..3 {
-                let over_bg = bg[c] * (1.0 - alpha) + f32::from(chunk[c]) * alpha;
-                let final_c = over_bg * (1.0 - wash_a) + wash_rgb[c] * wash_a;
-                chunk[c] = final_c.round().clamp(0.0, 255.0) as u8;
+        let mut luma_sum = 0.0f32;
+        let px_count = (rgba.len() / 4).max(1) as f32;
+        for chunk in rgba.as_chunks::<4>().0 {
+            luma_sum += (0.2126 * f32::from(chunk[0]) + 0.7152 * f32::from(chunk[1]) + 0.0722 * f32::from(chunk[2])) / 255.0;
+        }
+        let avg_luma = (luma_sum / px_count).clamp(0.02, 1.0);
+        if light {
+            let alpha = 0.44f32;
+            let sat = 1.28f32;
+            for chunk in rgba.as_chunks_mut::<4>().0 {
+                let r = f32::from(chunk[0]);
+                let g = f32::from(chunk[1]);
+                let b = f32::from(chunk[2]);
+                let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                let src = [(grey + (r - grey) * sat).clamp(0.0, 255.0), (grey + (g - grey) * sat).clamp(0.0, 255.0), (grey + (b - grey) * sat).clamp(0.0, 255.0)];
+                for c in 0..3 {
+                    chunk[c] = (bg[c] * (1.0 - alpha) + src[c] * alpha).round().clamp(0.0, 255.0) as u8;
+                }
+                chunk[3] = 255;
             }
-            chunk[3] = 255;
+        } else {
+            let target_luma = if avg_luma < 0.16 {
+                0.22
+            } else if avg_luma > 0.52 {
+                0.26
+            } else {
+                0.25
+            };
+            let gain = (target_luma / avg_luma).clamp(0.32, 2.35);
+            let sat = 1.36f32;
+            let floor_mix = 0.12f32;
+            for chunk in rgba.as_chunks_mut::<4>().0 {
+                let r = f32::from(chunk[0]) * gain;
+                let g = f32::from(chunk[1]) * gain;
+                let b = f32::from(chunk[2]) * gain;
+                let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                let sat_rgb = [(grey + (r - grey) * sat).clamp(0.0, 255.0), (grey + (g - grey) * sat).clamp(0.0, 255.0), (grey + (b - grey) * sat).clamp(0.0, 255.0)];
+                for c in 0..3 {
+                    let v = bg[c] * floor_mix + sat_rgb[c] * (1.0 - floor_mix);
+                    chunk[c] = v.round().clamp(0.0, 255.0) as u8;
+                }
+                chunk[3] = 255;
+            }
         }
         px.set(t.width, t.height, rgba);
         Some(px)

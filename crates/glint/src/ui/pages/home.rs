@@ -151,14 +151,6 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
     let playing = s.current().is_some_and(|c| c.id == t.id);
     let ink = if playing { s.pal().accent } else { th::text() };
     let id = t.id.clone();
-    let rank_col = if rank == 1 {
-        if th::light() { th::rgb(0xc07a00) } else { th::rgb(0xffdc4e) }
-    } else if rank <= 3 {
-        th::text()
-    } else {
-        th::text3()
-    };
-    let rank_label = label(format!("{rank:02}"), TextStyle::new(12.5, 700.0).family(th::SANS).lh(16.0), rank_col).w(22.0).align(Align::Center);
 
     let play_ic = if playing && s.player.playing { &icons::PAUSE } else { &icons::PLAY };
     let cov_r = crate::ui::design::cover_r_sm();
@@ -200,7 +192,6 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
         .hov(th::veil(0.06))
         .press(th::veil(0.10))
         .on_press(move |s: &mut State| s.play_shelf_track(shelf_idx, &id))
-        .child(rank_label)
         .child(cover)
         .child(meta);
 

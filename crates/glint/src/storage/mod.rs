@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 pub use downloads::{DownloadStore, DownloadedTrack};
 pub use settings::{
-    BackdropLook, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, Settings, SnowDensity, SnowStyle, StageLook, ThemeMode, WaveLook, WaveTune,
+    FpsCap, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, Settings, ShaderFps, ShaderQuality, SnowDensity, SnowStyle, StageLook, ThemeMode, UiScale,
+    VolumeStyle, WaveLook, WaveTune,
 };
 pub use snapshots::{HomeSnapshot, LibrarySnapshot, PlaybackSnapshot};
 
@@ -66,10 +67,6 @@ impl Store {
 
     pub fn none() -> Store {
         Store { config: None, cache: None, default_cache: None, portable: true }
-    }
-
-    pub fn backdrop_file(&self) -> Option<PathBuf> {
-        self.write_file("backdrop.img")
     }
 
     pub fn cache_dir(&self) -> Option<PathBuf> {

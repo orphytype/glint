@@ -63,7 +63,7 @@ pub(super) fn search(s: &State, w: f32) -> El {
         }
         if !s.listening_history.is_empty() {
             let count = s.listening_history.len().min(8);
-            let list = kit::bleed(track_list("sh-listening", count, ListSrc::History));
+            let list = track_list("sh-listening", count, ListSrc::History);
             body = body.child(kit::rise(
                 col()
                     .gap(8.0)

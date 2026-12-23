@@ -318,7 +318,7 @@ impl State {
                 drag.dy = d.dy;
                 let len = if queue { self.player.queue.len() } else { self.detail.tracks.len() };
                 if len > 1 {
-                    let row_h = crate::ui::kit::ROW_H;
+                    let row_h = if queue { crate::ui::kit::queue_row_h() } else { crate::ui::kit::ROW_H };
                     let raw = (drag.start as f32 + (d.dy / row_h).round()) as isize;
                     let target = raw.clamp(0, len as isize - 1) as usize;
                     if target != drag.cur && drag.cur < len {

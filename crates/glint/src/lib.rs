@@ -14,7 +14,7 @@ mod ui;
 pub(crate) use brand::{mark as brand_mark, theme, wordmark};
 pub(crate) use core::{autostart, diagnostics as diag_log, fuzzy as fuzzy_match, genre, haptics as haptic, i18n, keys, updater as update};
 pub(crate) use graphics as fx;
-pub(crate) use media::{artwork as art, backdrop, butterflies, censor as fkcensor, palette, playlists, tags as audio_tags};
+pub(crate) use media::{artwork as art, butterflies, censor as fkcensor, palette, playlists, tags as audio_tags};
 pub(crate) use network as net;
 pub(crate) use playback as player;
 pub(crate) use state as app;

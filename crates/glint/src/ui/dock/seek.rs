@@ -110,8 +110,7 @@ pub fn seek_time_tip(s: &State, key: &'static str, bar_w: f32, top_y: f32) -> Op
     let px = (cx - pw * 0.5).clamp(0.0, (bar_w - pw).max(0.0)).round();
     let tip_x = (cx - px - 6.0).clamp(6.0, (pw - 18.0).max(6.0)).round();
     let light = th::light();
-    let bg = if light { th::rgba(0xfafafc, 0.96) } else { th::rgba(0x111216, 0.94) };
-    let rim = th::glass_border_strong();
+    let bg = if light { th::rgba(0xfafafc, 0.96) } else { th::rgba(0x16171d, 0.96) };
     let sh_col = th::rgba(0x000000, if light { 0.14 } else { 0.48 });
     Some(
         el().key(format!("{key}-tip"))
@@ -120,7 +119,7 @@ pub fn seek_time_tip(s: &State, key: &'static str, bar_w: f32, top_y: f32) -> Op
             .h(ph + 7.0)
             .transition(Transition::none())
             .instant_changes()
-            .child(row().w(pw).h(ph).radius(12.0).center().fill(bg).border(1.0, rim).shadow(6.0, 16.0, sh_col).child(label(txt, style, th::text())))
+            .child(row().w(pw).h(ph).radius(12.0).center().fill(bg).shadow(6.0, 16.0, sh_col).child(label(txt, style, th::text())))
             .child(icon(&icons::TOOLTIP_DROPLET, 12.0).color(bg).absolute(tip_x, ph - 2.0)),
     )
 }
@@ -161,7 +160,7 @@ pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: 
     let tip = (a > 0.5).then(|| seek_time_tip(s, key, w, if h < 24.0 { -30.0 } else { -26.0 })).flatten();
     let slot =
         el().key(key).role("slider").w_full().h(h).cursor(Cursor::Pointer).transition(Transition::none()).on_drag(drag).on_pointer_move_local(on_move).on_hover_change(on_hover);
-    if !dock && s.settings.stage.waveform && fx::bars_ready() {
+    if !dock && fx::bars_ready() {
         let (pitch, bar) = if h < 24.0 { (5.0, 2.5) } else { (6.0, 3.0) };
         return slot
             .child(el().key(format!("{key}-bars")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::BARS).fx_data([seed, pitch, bar, 1.0 - a]))

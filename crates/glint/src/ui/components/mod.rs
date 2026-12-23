@@ -17,17 +17,17 @@ use crate::theme::{self as th, Pal};
 
 pub use controls::{
     BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_box, bone_fill, bone_hero_fade, bone_surface, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small,
-    btn_small_disabled, button_bone, button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn,
-    np_play_btn_quiet, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body,
-    tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
+    btn_small_disabled, button_bone, button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn_quiet, quiet_btn,
+    quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip,
+    tab_track, text_bone,
 };
 pub use marquee::{clear_cache as clear_marquee_cache, marquee, marquee_hover, marquee_on};
 pub use media::{
     artist_line_width, artists_row_in_width, clear_ring_cache, cover, cover_border, cover_placeholder, cover_rect_lg, cover_sm, cover_tile, picture_url, playing_cover,
-    playing_cover_lg, plus_avatar_ring, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_card_alpha, wave_glyph, wheel_art,
+    playing_cover_lg, plus_avatar_ring, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_glyph, wheel_art,
 };
 pub use rows::{
-    ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, row_h, track_bones, track_fields,
+    ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, queue_row_h, row_h, track_bones, track_fields,
     track_list_header, track_row, track_row_lazy,
 };
 
@@ -222,16 +222,16 @@ impl GlowPress for El {
 
 pub fn help_look(dark: bool) -> rune::HelpLook {
     rune::HelpLook::system(dark)
-        .fill(if dark { th::rgba(0x111216, 0.94) } else { th::rgba(0xfafafc, 0.96) })
+        .fill(if dark { th::rgba(0x3a3a3d, 0.98) } else { th::rgba(0xffffff, 0.99) })
         .ink(if dark { th::rgb(0xffffff) } else { th::rgb(0x161618) })
-        .ring(1.0, if dark { th::rgba(0xffffff, 0.16) } else { th::rgba(0x000000, 0.11) })
+        .ring(0.0, Color::TRANSPARENT)
         .radius(12.0)
         .padding(11.0, 6.0)
         .font(TextStyle::new(12.0, 520.0).family(th::SANS).lh(16.0))
         .gap(6.0)
         .arrow(5.5)
         .fade(0.14, 0.10, 0.94)
-        .shadows([rune::Shadow::core_animation(0.0, 8.0, 12.0, th::rgba(0x000000, if dark { 0.50 } else { 0.14 }))])
+        .shadows([rune::Shadow::core_animation(0.0, 8.0, 16.0, th::rgba(0x000000, if dark { 0.48 } else { 0.16 }))])
 }
 
 pub fn label(s: impl Into<String>, style: TextStyle, color: Color) -> El {
@@ -298,10 +298,6 @@ pub fn snapshot() -> El {
     fx::snap_slot(el().key("snapshot").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()))
 }
 
-pub fn glass(kind: Glass, radius: f32) -> El {
-    glass_alpha(kind, radius, 1.0)
-}
-
 pub fn glass_alpha(kind: Glass, radius: f32, alpha: f32) -> El {
     glass_corners(kind, [radius; 4], alpha)
 }
@@ -312,23 +308,17 @@ pub fn glass_corners(kind: Glass, corners: [f32; 4], alpha: f32) -> El {
     if fx::glass_enabled() {
         return pane.effect(fx::glass(kind)).fx_data([1.0 - alpha, 0.0, 0.0, 0.0]);
     }
-    let (fill, edge) = match kind {
-        Glass::Dock | Glass::Card | Glass::Sheet => (th::sheet_fill(alpha), th::sheet_border(alpha)),
-        Glass::Chip => (th::chip_fill(alpha), th::chip_border(alpha)),
-        Glass::Menu => (th::menu_fill(alpha), th::menu_border(alpha)),
+    let fill = match kind {
+        Glass::Dock | Glass::Card | Glass::Sheet => th::sheet_fill(alpha),
+        Glass::Chip => th::chip_fill(alpha),
+        Glass::Menu => th::menu_fill(alpha),
     };
-    pane.fill(fill).border(1.0, edge)
+    pane.fill(fill)
 }
 
-pub fn frost(radius: f32, skin: f32) -> [El; 2] {
+pub fn frost_at(level: u8, radius: f32, skin: f32) -> [El; 1] {
     let skin = skin.clamp(0.0, 1.0);
-    let blur_layer = if fx::glass_enabled() {
-        glass_alpha(Glass::Menu, radius, skin)
-    } else {
-        el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::menu_fill(skin)).transition(Transition::none())
-    };
-    let rim_layer = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, th::menu_border(skin)).transition(Transition::none());
-    [blur_layer, rim_layer]
+    [el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::surface_bg(level, 0.99 * skin)).transition(Transition::none())]
 }
 
 pub fn snow_overlay(s: &State, festive: f32, strength: f32) -> El {
@@ -609,16 +599,12 @@ pub fn list_state<T>(l: &Load<T>, s: &State) -> Option<El> {
                 crate::i18n::Lang::En => format!("Downloads · {dl_count}"),
             };
 
-            let status = row()
-                .h(30.0)
-                .px(12.0)
-                .gap(7.0)
-                .radius(15.0)
-                .items_center()
-                .fill(th::glass_fill())
-                .border(1.0, th::glass_border())
-                .child(shapes::ill_unplugged_inline(20.0, th::rgb(0xff6b5e)))
-                .child(label(status_txt, TextStyle::new(12.5, 560.0).family(th::SANS).lh(16.0), th::text2()));
+            let status =
+                row().h(30.0).px(12.0).gap(7.0).radius(15.0).items_center().fill(th::glass_fill()).child(shapes::ill_unplugged_inline(20.0, th::rgb(0xff6b5e))).child(label(
+                    status_txt,
+                    TextStyle::new(12.5, 560.0).family(th::SANS).lh(16.0),
+                    th::text2(),
+                ));
 
             let btn_sz = if mobile { rune_kit::ControlSize::ExtraLarge } else { rune_kit::ControlSize::Large };
             let retry_btn = rune_kit::Button::new(S::Retry.get(lang))
@@ -663,4 +649,37 @@ pub fn list_state<T>(l: &Load<T>, s: &State) -> Option<El> {
         }
         Load::Idle | Load::Loading | Load::Ready(_) => None,
     }
+}
+
+pub fn switch(key: impl Into<String>, on: bool, enabled: bool, name: &str, f: impl Fn(&mut State) + 'static) -> El {
+    let key = key.into();
+    let touch = is_mobile();
+    let (w, h, knob) = if touch { (48.0, 28.0, 22.0) } else { (42.0, 24.0, 18.0) };
+    let pad = (h - knob) * 0.5;
+    let r = h * 0.5;
+    let light = th::light();
+    let (track, hov, knob_col) = if on {
+        if light { (th::rgb(0x28b863), th::rgb(0x23a658), th::rgb(0xffffff)) } else { (th::rgb(0x2bc468), th::rgb(0x34d172), th::rgb(0xffffff)) }
+    } else if light {
+        (th::rgba(0x0f172a, 0.12), th::rgba(0x0f172a, 0.17), th::rgb(0xffffff))
+    } else {
+        (th::rgba(0xe4e9ff, 0.13), th::rgba(0xe4e9ff, 0.19), th::rgba(0xf4f6fb, 0.94))
+    };
+    let x = if on { w - knob - pad } else { pad };
+    let knob_el = el()
+        .key(format!("{key}-knob"))
+        .absolute(x, pad)
+        .w(knob)
+        .h(knob)
+        .radius(knob * 0.5)
+        .fill(knob_col)
+        .shadow(0.0, 2.0, th::rgba(0x000000, if light { 0.18 } else { 0.30 }))
+        .motion(rune::Spring::new(0.24, 0.12));
+    let mut sw = el().key(key).role("switch").label(name).checked(on).w(w).h(h).radius(r).continuous_corners().fill(track).child(knob_el);
+    if enabled {
+        sw = sw.cursor(rune::Cursor::Pointer).hov(hov).glow_press(r).on_press(f);
+    } else {
+        sw = sw.opacity(0.42);
+    }
+    sw
 }

@@ -572,7 +572,7 @@ pub(super) fn downloads_view(s: &State, _w: f32) -> El {
     } else if shown_n == 0 {
         kit::empty(&p, Ill::Lens, S::Nothing.get(lang))
     } else {
-        track_list_with_header("lib-dl-rows", shown_n, ListSrc::Downloads, Some(lang))
+        track_list_with_header("lib-dl-rows", shown_n, ListSrc::Downloads, Some(lang), false)
     };
     let mut body = col().gap(if mobile { 12.0 } else { 16.0 }).child(head);
     if let Some(bar) = bar {

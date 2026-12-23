@@ -10,7 +10,6 @@ use super::icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
 use super::menu::track_link;
 use crate::app::{LightboxItem, Page, Sheet, State};
-use crate::fx;
 use crate::i18n::S;
 use crate::theme as th;
 
@@ -78,7 +77,7 @@ fn pull_handle(e: El, ch: f32, tap: Option<Tap>) -> El {
 }
 
 fn round_btn(key: &str, ic: &'static rune::Icon, name: &str) -> El {
-    let mut b = row()
+    let b = row()
         .key(key.to_owned())
         .role("button")
         .label(name)
@@ -86,16 +85,14 @@ fn round_btn(key: &str, ic: &'static rune::Icon, name: &str) -> El {
         .w(ROUND)
         .h(ROUND)
         .radius(ROUND * 0.5)
+        .continuous_corners()
         .center()
         .cursor(Cursor::Pointer)
-        .hov(th::chip_hover())
+        .fill(th::glass_fill())
+        .hov(th::glass_hover())
+        .press(th::glass_press())
         .glow_press(ROUND * 0.5)
         .hov_group();
-    if fx::glass_enabled() {
-        b = b.child(kit::glass(fx::Glass::Chip, ROUND * 0.5));
-    } else {
-        b = b.fill(th::chip_fill(1.0)).border(1.0, th::chip_border(1.0));
-    }
     b.child(rune::icon(ic, 15.0).color(th::text().alpha(0.86)).gcol(th::text()))
 }
 

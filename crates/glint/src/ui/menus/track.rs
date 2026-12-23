@@ -1,13 +1,12 @@
 use rune::{Cursor, Cx, El, Icon, PopupAnchor, TextStyle, col, el, icon, row};
 
-use super::{EDGE, Entry, PAD, RADIUS, bottom_sheet, divider, flow_menu, height, place_w};
+use super::{EDGE, Entry, PAD, RADIUS, bottom_sheet, divider, flow_menu, height, menu_level, place_w};
 use crate::app::{DownloadState, Page, Popover, Sheet, State, Station, TrackMenu};
 use crate::i18n::S;
 use crate::theme as th;
-use crate::ui::np::icons as np_icons;
 use crate::ui::{
     icons,
-    kit::{self, GlowPress as _, Hover as _, MENU_ROW, frost, label, menu_row},
+    kit::{self, GlowPress as _, Hover as _, MENU_ROW, frost_at, label, menu_row},
 };
 
 pub fn track_link(t: &ym_api::Track) -> String {
@@ -119,7 +118,7 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
     }
 
     group(&mut out);
-    if !(m.player && s.np_open && !kit::is_mobile() && !s.settings.stage.card) {
+    if !(m.player && s.np_open && !kit::is_mobile()) {
         let station = Station::Track(t.id.clone());
         let name = t.full_title();
         out.push(Entry::Row(row_of("tm-wave", &icons::SPARKLE, S::WaveByTrack.get(lang)).on_press(move |s: &mut State| {
@@ -168,8 +167,6 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
             PopupAnchor::Key(key) => key.clone(),
             _ => if s.np_open { "np-more" } else { "hm-more" }.to_owned(),
         };
-        let sleep_anchor = anchor.clone();
-        let look_anchor = anchor;
         let sleep_title = if s.sleep_end_of_track {
             format!("{} · {}", S::SleepTimer.get(lang), S::SleepEndOfTrack.get(lang))
         } else if let Some(mins) = s.sleep_remaining_mins() {
@@ -178,13 +175,8 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
             S::SleepTimer.get(lang).to_owned()
         };
         out.push(Entry::Row(row_of("tm-sleep", &icons::MOON, &sleep_title).on_press(move |s: &mut State| {
-            s.open_popover(Popover::SleepTimer { anchor: sleep_anchor.clone() });
+            s.open_popover(Popover::SleepTimer { anchor: anchor.clone() });
         })));
-        if s.np_open {
-            out.push(Entry::Row(row_of("tm-look", &np_icons::LOOK, S::StageLook.get(lang)).on_press(move |s: &mut State| {
-                s.open_popover(Popover::Stage { anchor: look_anchor.clone() });
-            })));
-        }
     }
     let link = track_link(t);
     let share_title = format!("{} — {}", t.artists_line(), t.full_title());
@@ -368,9 +360,10 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         let header = mobile_track_header(s, &m.track);
         return bottom_sheet("tmenu", s.tmenu.t, s.tmenu_open, s.tmenu_open, h, s.sheet_drag.t, Some(header), list, State::close_track_menu);
     }
+    let lv = menu_level(s);
     let flow = place_w(cx, &m.anchor, menu_w, height(&list), w, h);
     let row_off = add_at.map(|idx| PAD + list[..idx].iter().map(Entry::height).sum::<f32>());
-    let main = flow_menu("tmenu", s.tmenu.t, s.tmenu_open, false, h, s.sheet_drag.t, &flow, list, State::close_track_menu);
+    let main = flow_menu("tmenu", lv, s.tmenu.t, s.tmenu_open, false, h, s.sheet_drag.t, &flow, list, State::close_track_menu);
     let show_sub = (m.pl_hover || m.pl_panel_hover || m.pl_bridge_hover || m.pl_pinned) && s.tmenu_open;
     let mut root = el().key("tmenu-root").absolute(0.0, 0.0).w_full().h_full().transition(rune::Transition::none()).instant_changes().child(main);
     if s.tmenu_open {
@@ -395,7 +388,8 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
             Entry::Block(b, _) => b,
         });
     }
-    let shadow_col = th::rgba(0x000000, if th::light() { 0.14 } else { 0.46 });
+    let sub_lv = (lv + 2).min(7);
+    let (sy, sblur, shadow_col) = th::surface_shadow(sub_lv, 1.0);
     let panel = el()
         .key("tm-sub-card")
         .absolute(sub_x, sub_y)
@@ -403,8 +397,8 @@ pub fn overlay(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         .h(sub_h)
         .radius(RADIUS)
         .continuous_corners()
-        .shadow(14.0, 36.0, shadow_col)
-        .children(frost(RADIUS, 1.0))
+        .shadow(sy, sblur, shadow_col)
+        .children(frost_at(sub_lv, RADIUS, 1.0))
         .transition(rune::Transition::none())
         .hover_delays(std::time::Duration::ZERO, std::time::Duration::from_millis(360))
         .on_hover_change(|s: &mut State, over: bool, _tx: &mut rune::Tx| {

@@ -1,5 +1,5 @@
 use rune::{Color, TextStyle};
-use rune_kit::{ButtonMetrics, BySize, Elevation, FocusRingMetrics, IconButtonMetrics, Kit, Radius, SegmentedMetrics, SwitchLook};
+use rune_kit::{ButtonMetrics, BySize, Elevation, FocusRingMetrics, IconButtonMetrics, Kit, Radius, SegmentedLook, SegmentedMetrics, SwitchLook};
 
 use crate::app::State;
 use crate::theme as th;
@@ -9,11 +9,11 @@ pub fn kit(s: &State) -> Kit {
     let mut k = Kit::neutral(!light);
     let accent = s.pal().accent;
     let (text, text2, text3) = (th::text(), th::text2(), th::text3());
-    let edge = th::veil(if light { 0.08 } else { 0.11 });
-    let faint = th::veil(if light { 0.055 } else { 0.07 });
-    let track = th::veil(if light { 0.12 } else { 0.16 });
+    let edge = Color::TRANSPARENT;
+    let faint = th::glass_fill();
+    let track = th::veil(if light { 0.11 } else { 0.14 });
     let card = th::pop();
-    let raised = if light { th::rgb(0xffffff) } else { th::rgb(0x1f2128) };
+    let raised = th::pill_active();
     let on_solid = th::on_solid();
     let white = Color::WHITE;
 
@@ -45,11 +45,11 @@ pub fn kit(s: &State) -> Kit {
     c.icon_contrast = on_solid;
     c.icon_accent = accent;
     c.border_base = edge;
-    c.border_muted = faint;
+    c.border_muted = edge;
     c.border_strong = edge;
-    c.border_weak = faint;
+    c.border_weak = edge;
     c.border_hover = edge;
-    c.border_focus = th::veil(0.45);
+    c.border_focus = th::veil(0.32);
     c.std_border = edge;
     c.std_text = text;
     c.hover = th::glass_hover();
@@ -86,6 +86,7 @@ pub fn kit(s: &State) -> Kit {
         extra_large: ibm(42.0, 21.0, 19.5),
     });
     k.metrics.segmented = Some(SegmentedMetrics { height: input_h(), padding_x: 14.0, radius: input_h() * 0.5, inset: 3.0, gap: 2.0 });
+    k.metrics.segmented_look = Some(SegmentedLook { indicator_fill: raised, ..SegmentedLook::flat(&k) });
     k.metrics.switch_look = Some(SwitchLook::flat(&k));
     k.metrics.focus_ring = Some(FocusRingMetrics::inset(1.5));
 
@@ -137,17 +138,6 @@ pub fn row_pad_x() -> f32 {
 }
 
 #[inline]
-pub fn row_min_h() -> f32 {
-    if super::kit::is_mobile() {
-        50.0
-    } else if super::kit::is_tablet() {
-        48.0
-    } else {
-        46.0
-    }
-}
-
-#[inline]
 pub fn card_r() -> f32 {
     if super::kit::is_mobile() { 18.0 } else { 16.0 }
 }
@@ -165,11 +155,6 @@ pub fn modal_r() -> f32 {
 #[inline]
 pub fn dock_r() -> f32 {
     20.0
-}
-
-#[inline]
-pub fn cover_r_hero() -> f32 {
-    if super::kit::is_mobile() { 18.0 } else { 20.0 }
 }
 
 #[inline]
@@ -204,12 +189,7 @@ pub fn sheet_surface(el: rune::El, radius: f32, alpha: f32) -> rune::El {
 
 #[inline]
 pub fn sheet_surface_corners(el: rune::El, corners: [f32; 4], alpha: f32) -> rune::El {
-    if crate::fx::glass_enabled() {
-        return el.corners(corners).continuous_corners().child(super::kit::glass_corners(crate::fx::Glass::Sheet, corners, alpha)).child(
-            rune::el().absolute(0.0, 0.0).w_full().h_full().corners(corners).continuous_corners().border(1.0, th::sheet_border(alpha)).transition(rune::Transition::none()),
-        );
-    }
-    el.corners(corners).continuous_corners().fill(th::sheet_fill(alpha)).border(1.0, th::sheet_border(alpha))
+    el.corners(corners).continuous_corners().fill(th::sheet_fill(alpha))
 }
 
 #[inline]

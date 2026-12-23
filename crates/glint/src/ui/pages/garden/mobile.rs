@@ -158,19 +158,7 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&ym_api::Track>, wave_on: bool, 
 }
 
 #[expect(clippy::too_many_arguments, reason = "mobile home garden layout and wave aura parameters")]
-pub(super) fn mobile_garden(
-    s: &State,
-    page_w: f32,
-    stage_h: f32,
-    wave_on: bool,
-    cur: Option<&ym_api::Track>,
-    selected_wheel: Option<&ym_api::WheelItem>,
-    mood_name: String,
-    seed: u64,
-    wave_seed: f32,
-    fill: Fill,
-    look: Look,
-) -> El {
+pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool, cur: Option<&ym_api::Track>, seed: u64, wave_seed: f32, fill: Fill, look: Look) -> El {
     let lang = s.lang;
     let light = th::light();
     let has_track = cur.is_some();
@@ -501,35 +489,35 @@ pub(super) fn mobile_garden(
 
         hero = hero.child(carousel);
     } else {
-        let play_bg = if light { th::rgb(0x141418) } else { th::rgb(0xffffff) };
-        let play_fg = if light { th::rgb(0xffffff) } else { th::rgb(0x0d0e12) };
-        let halo_bg = if light { th::rgba(0x141418, 0.08) } else { th::rgba(0xffffff, 0.10) };
-        let halo_rim = if light { th::rgba(0x141418, 0.14) } else { th::rgba(0xffffff, 0.18) };
-        let mut orb_btn =
-            row().key("hero-go").role("button").label(S::Listen.get(lang)).w(98.0).h(98.0).radius(49.0).center().cursor(Cursor::Pointer).glow_press(49.0).on_press(go);
-        if fx::glass_enabled() {
-            orb_btn = orb_btn.child(kit::glass_alpha(Glass::Chip, 49.0, stay));
+        let idle_sz = 32.0;
+        let idle_ic = 39.0;
+        let idle_style = TextStyle::new(idle_sz, 740.0).family(th::SANS).tracking(-0.7).lh(idle_sz + 6.0);
+        let idle_glyph = if s.player.loading { kit::spin(icon(&icons::SPINNER, idle_ic * 0.78).color(th::text())) } else { icon(&ni::PLAY, idle_ic).color(th::text()) };
+        let wave_btn = row()
+            .key("hero-go")
+            .role("button")
+            .label(S::WaveTitle.get(lang))
+            .pl(12.0)
+            .pr(20.0)
+            .py(10.0)
+            .gap(10.0)
+            .radius(20.0)
+            .continuous_corners()
+            .items_center()
+            .justify_center()
+            .cursor(Cursor::Pointer)
+            .hov(th::veil(0.06))
+            .press(th::veil(0.11))
+            .glow_press(20.0)
+            .on_press(go)
+            .child(idle_glyph)
+            .child(label(S::WaveTitle.get(lang).to_owned(), idle_style, th::text()).truncate().max_w((page_w - 84.0).max(160.0)));
+        if s.wave_choice != "onyourwave" {
+            let (eyebrow, _) = stage_eyebrow(s, None, wave_on, page_w, 0.92, stay);
+            hero = hero.child(eyebrow).child(recede_el(wave_btn, stay, 6.0).mt(14.0));
         } else {
-            orb_btn = orb_btn.fill(halo_bg).border(1.0, halo_rim);
+            hero = hero.child(recede_el(wave_btn, stay, 6.0));
         }
-        orb_btn = orb_btn.child(
-            row()
-                .w(74.0)
-                .h(74.0)
-                .radius(37.0)
-                .center()
-                .fill(play_bg)
-                .hov(play_bg.alpha(0.92))
-                .shadow(8.0, 26.0, th::rgba(0x000000, if light { 0.18 } else { 0.44 }))
-                .child(icon(&ni::PLAY, 28.0).color(play_fg).pl(3.0)),
-        );
-        let subtitle = selected_wheel.map(|w| w.description.as_str()).filter(|d| !d.is_empty()).unwrap_or(match lang {
-            crate::i18n::Lang::Ru => "Бесконечный поток под ваш вкус",
-            crate::i18n::Lang::En => "Endless mix tuned to your taste",
-        });
-        let title_el = label(mood_name, TextStyle::new(32.0, 780.0).family(th::SANS).tracking(-0.8).lh(38.0), th::text()).align(Align::Center).max_lines(2);
-        let sub_el = label(subtitle.to_owned(), TextStyle::new(13.5, 480.0).family(th::SANS).lh(18.0), th::text2()).align(Align::Center).max_lines(2);
-        hero = hero.child(recede_el(orb_btn, stay, -8.0)).child(recede_el(title_el, stay, 6.0).mt(22.0)).child(recede_el(sub_el, stay, 10.0).mt(6.0));
     }
 
     let arc_h = if compact_h { 164.0 } else { 184.0 };

@@ -102,10 +102,6 @@ pub fn swap_glyph(key: String, g: El, box_size: f32, _glyph_size: f32, pops: boo
     row().key(key).absolute(0.0, 0.0).w(box_size).h(box_size).center().transition(trans).child(g)
 }
 
-pub fn np_play_btn(s: &State, size: f32, glyph: f32) -> El {
-    play_btn_with(s, size, glyph, &np_icons::PLAY, &np_icons::PAUSE, "np-play", false, true)
-}
-
 pub fn np_play_btn_quiet(s: &State, size: f32, glyph: f32) -> El {
     play_btn_with(s, size, glyph, &np_icons::PLAY, &np_icons::PAUSE, "np-play", true, false)
 }
@@ -118,7 +114,7 @@ pub fn bar_play_btn(s: &State, size: f32, glyph: f32) -> El {
     } else if s.player.playing {
         (icon(&np_icons::PAUSE, glyph).color(ink), glyph, "pause")
     } else {
-        (icon(&np_icons::PLAY, glyph).color(ink).ml(1.5), glyph, "play")
+        (icon(&np_icons::PLAY, glyph).color(ink), glyph, "play")
     };
     let g = swap_glyph(format!("play-{}-{state}", size as u32), g, size, glyph_side, false);
     let label_str = if s.player.playing { S::Pause.get(s.lang) } else { S::Play.get(s.lang) };
@@ -414,19 +410,21 @@ pub fn more_link(key: impl Into<String>, name: &str) -> El {
         .key(key)
         .role("link")
         .label(name)
-        .h(30.0)
-        .pl(11.0)
-        .pr(7.0)
-        .mr(-7.0)
-        .gap(2.0)
-        .radius(15.0)
+        .h(32.0)
+        .pl(12.0)
+        .pr(8.0)
+        .gap(3.0)
+        .radius(16.0)
+        .continuous_corners()
         .items_center()
+        .fill(th::glass_fill())
         .cursor(Cursor::Pointer)
         .hov(th::glass_hover())
-        .glow_press(15.0)
+        .press(th::glass_press())
+        .glow_press(16.0)
         .hov_group()
-        .child(label(name.to_owned(), th::BODY_M, th::text2()).gcol(th::text()))
-        .child(icon(&icons::CHEVRON_RIGHT, 15.0).color(th::text3()).gcol(th::text2()))
+        .child(label(name.to_owned(), th::SMALL, th::text2()).gcol(th::text()))
+        .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(th::text3()).gcol(th::text2()))
 }
 
 pub fn tab_body(key: impl Into<String>, body: El) -> El {
