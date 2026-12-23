@@ -138,3 +138,5 @@ For interface changes, verify them in the running app or with `--scene <name> --
 ## Reporting problems
 
 Open an [issue](https://github.com/orphytype/glint/issues) with your Glint version (Settings -> About), operating system and steps to reproduce. Report security issues directly to the repository owner instead of opening a public issue.
+
+For setup questions and quick support, join the [Discord community](https://discord.gg/HGjrXNT9F2).
