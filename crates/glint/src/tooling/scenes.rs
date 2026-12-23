@@ -774,7 +774,7 @@ fn mobile_toast(s: &mut State) {
 fn new_year_scene(s: &mut State) {
     home_ru(s);
     s.settings.winter_fx = true;
-    s.open_new_year_greeting(Some(2027));
+    s.open_new_year_greeting_phase(Some(2027), None);
     s.new_year_born = 0.0;
     s.new_year_pop = crate::app::Pop { t: 1.0, v: 0.0 };
 }

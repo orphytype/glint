@@ -357,10 +357,6 @@ impl State {
         }
     }
 
-    pub fn open_new_year_greeting(&mut self, year: Option<u16>) {
-        self.open_new_year_greeting_phase(year, None);
-    }
-
     pub fn open_new_year_greeting_phase(&mut self, year: Option<u16>, arrived: Option<bool>) {
         let cal = local_calendar_date();
         let target = year.unwrap_or_else(crate::core::calendar::upcoming_new_year);
