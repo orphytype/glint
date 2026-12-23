@@ -69,6 +69,10 @@ if ($Abi) {
     $argsList += @("--abi", $Abi)
 }
 if ($Dev) {
+    if (-not $env:GLINT_DEV_SHA) {
+        $sha = (git rev-parse --short=7 HEAD 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $sha) { $env:GLINT_DEV_SHA = $sha.Trim() }
+    }
     $argsList += @("--features", "dev-tools")
 }
 

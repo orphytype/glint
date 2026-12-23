@@ -13,7 +13,8 @@ param(
     [ValidateSet("all", "setup", "portable")] [string] $Only = "all",
     [ValidateSet("x64", "arm64")] [string] $Arch = "",
     [switch] $NoBuild,
-    [switch] $Dev
+    [switch] $Dev,
+    [switch] $Fast
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -21,13 +22,20 @@ Set-Location $root
 if (-not $Arch) { $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" } }
 
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-$exe = Join-Path $root "target\release\glint.exe"
+$profileDir = if ($Fast) { "fast" } else { "release" }
+$exe = Join-Path $root "target\$profileDir\glint.exe"
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
 
+if ($Dev -and -not $env:GLINT_DEV_SHA) {
+    $sha = (git rev-parse --short=7 HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $sha) { $env:GLINT_DEV_SHA = $sha.Trim() }
+}
+
 if (-not $NoBuild) {
     Get-Process glint -ErrorAction SilentlyContinue | Stop-Process -Force
-    $cargoArgs = @("build", "--release", "--locked", "-p", "glint", "--bin", "glint", "--no-default-features")
+    $cargoArgs = @("build", "--locked", "-p", "glint", "--bin", "glint", "--no-default-features")
+    if ($Fast) { $cargoArgs += @("--profile", "fast") } else { $cargoArgs += "--release" }
     if ($Dev) { $cargoArgs += @("--features", "dev-tools") }
     cargo @cargoArgs
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
