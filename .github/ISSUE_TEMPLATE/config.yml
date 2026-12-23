@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discord community
+    url: https://discord.gg/HGjrXNT9F2
+    about: Quick help with setup, installation and general questions.
+  - name: Download Glint
+    url: https://github.com/orphytype/glint/releases
+    about: Latest builds for Windows, macOS, Linux and Android.

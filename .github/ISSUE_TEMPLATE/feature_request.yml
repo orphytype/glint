@@ -1,0 +1,59 @@
+name: Feature request
+description: Suggest a new feature or an improvement to Glint.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea for Glint? Describe what you want to do and what gets in the way now.
+
+        For quick questions about Glint, the [Discord community](https://discord.gg/HGjrXNT9F2) is the fastest place to ask.
+  - type: dropdown
+    id: area
+    attributes:
+      label: What part of Glint is this about?
+      options:
+        - Now Playing
+        - Home / My Wave
+        - Search
+        - Library
+        - Album, artist or playlist
+        - Downloads
+        - Settings
+        - Android and mobile
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or inconvenient now?
+      description: Describe the current behavior and why it is a problem.
+      placeholder: "When I listen to a long playlist, I cannot..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What should it do?
+      description: Describe the feature or change you want.
+      placeholder: "Add a button that..."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or examples
+      description: Optional. Other apps, workarounds or mockups that show what you mean.
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or sketches
+      description: Optional. Drag images here if you have them.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I searched existing issues and did not find the same idea.

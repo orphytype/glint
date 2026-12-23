@@ -1,0 +1,100 @@
+name: Bug report
+description: Something in Glint works wrong, crashes or looks broken.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Fill in what you know: the version, platform and steps to reproduce are enough to get started.
+
+        Need quick help with setup? Ask in the [Discord community](https://discord.gg/HGjrXNT9F2).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version or device
+      description: The system version and, on Android, the phone or tablet model.
+      placeholder: "Example: Windows 11 23H2, macOS 14.5, Ubuntu 24.04, Pixel 8 (Android 15)"
+    validations:
+      required: true
+  - type: input
+    id: glint-version
+    attributes:
+      label: Glint version
+      description: "Shown in Settings -> About, for example v0.18.0."
+      placeholder: "0.18.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Now Playing
+        - Home / My Wave
+        - Search
+        - Library
+        - Album, artist or playlist
+        - Downloads
+        - Settings
+        - Sign in
+        - Accessibility
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem in plain words.
+      placeholder: "When I open the queue and tap a track, the app..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do right before it happened? Name the track, screen or setting if it matters.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Happened once
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+      placeholder: "The app should..."
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots, screen recording or logs
+      description: "Drag images or videos here. For logs, open Settings -> About, turn on Diagnostic logs, reproduce the problem, then press Copy or Export under Diagnostic logs."
+      placeholder: "Attach a screenshot or paste the relevant log lines."
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I checked that the problem still happens on the latest Glint release.
+        - label: I searched existing issues and did not find the same problem.

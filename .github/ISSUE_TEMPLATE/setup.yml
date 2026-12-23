@@ -1,0 +1,76 @@
+name: Setup or installation
+description: Glint does not install, launch, sign in or play sound.
+title: "[Setup]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this if Glint will not install, open, sign in or play sound. If you just need a quick answer, ask in the [Discord community](https://discord.gg/HGjrXNT9F2).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version or device
+      description: The system version and, on Android, the phone or tablet model.
+      placeholder: "Example: Windows 11 23H2, macOS 14.5, Ubuntu 24.04, Pixel 8 (Android 15)"
+    validations:
+      required: true
+  - type: input
+    id: glint-version
+    attributes:
+      label: Glint version or installer file
+      description: "Settings -> About shows the version. If Glint does not open, paste the downloaded file name."
+      placeholder: "Glint-0.18.0-windows-x64-setup.exe"
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: What is not working?
+      options:
+        - Installation
+        - First launch or window
+        - Sign in with a token
+        - No sound or wrong output device
+        - Playing a track
+        - Updates
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happens?
+      description: Describe what you see, including the exact button or track if it matters.
+      placeholder: "When I run the installer, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or logs
+      description: "Paste any error text here. If Glint opens, copy logs from Settings -> About under Diagnostic logs."
+      placeholder: "Paste the error text or logs."
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Optional. For example, reinstalling, another output device, another network or another build.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I tried the latest Glint release from the releases page.
+        - label: I searched existing issues and did not find the same problem.
