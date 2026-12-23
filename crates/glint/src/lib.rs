@@ -35,13 +35,8 @@ const INSTANCE_ID: &str = "io.github.orphytype.glint";
 
 const VERSION_BANNER: &str = concat!("Glint ", env!("CARGO_PKG_VERSION"));
 
-pub(crate) static APP_FONTS: &[&[u8]] = &[
-    include_bytes!("../assets/fonts/Onest[wght].ttf"),
-    include_bytes!("../assets/fonts/Commissioner[FLAR,VOLM,slnt,wght].ttf"),
-    include_bytes!("../assets/fonts/Cormorant[wght].ttf"),
-    include_bytes!("../assets/fonts/Cormorant-Italic[wght].ttf"),
-    include_bytes!("../assets/fonts/MusticaPro-SemiBold.otf"),
-];
+pub(crate) static APP_FONTS: &[&[u8]] =
+    &[include_bytes!("../assets/fonts/Onest[wght].ttf"), include_bytes!("../assets/fonts/Cormorant[wght].ttf"), include_bytes!("../assets/fonts/Cormorant-Italic[wght].ttf")];
 
 pub fn start() {
     rune::marks::mark("glint.main");
