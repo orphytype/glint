@@ -115,7 +115,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         tx.wake_after(Duration::from_secs_f64((at + 0.85 - s.now).max(0.05)));
     }
     let fx_step = fx::tick_step_s();
-    let lyric_step: f64 = if s.window_focused { 1.0 / 120.0 } else { 1.0 / 30.0 };
+    let uncapped = fx_step <= 0.0;
     let resizing = s.is_resizing();
     if ui::take_hscroll_dirty() {
         changed = true;
@@ -159,10 +159,29 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         s.bugs_at = s.now;
         changed = true;
     }
-    if fx_on || bugs_on || wiping_now {
-        if fx_on {
-            fx::arm_tick();
+    if wiping_now {
+        if resizing {
+            tx.wake_after(Duration::from_millis(50));
+        } else {
+            const LYRIC_STEP: f64 = 1.0 / 60.0;
+            if s.now >= s.lyric_next {
+                use std::sync::atomic::{AtomicU64, Ordering};
+                static LAST_LYRIC_SIG: AtomicU64 = AtomicU64::new(u64::MAX);
+                if let Some(sig) = ui::np::wiping_key(s)
+                    && LAST_LYRIC_SIG.swap(sig, Ordering::Relaxed) != sig
+                {
+                    changed = true;
+                }
+                s.lyric_next = if s.lyric_next > 0.0 && s.now - s.lyric_next < LYRIC_STEP { s.lyric_next + LYRIC_STEP } else { s.now + LYRIC_STEP };
+            }
+            if !s.ui_animating {
+                tx.wake_after(Duration::from_secs_f64((s.lyric_next - s.now).max(0.004)));
+            }
         }
+    } else {
+        s.lyric_next = 0.0;
+    }
+    if fx_on || bugs_on {
         if resizing {
             tx.wake_after(Duration::from_millis(50));
         } else if s.now >= s.fx_next {
@@ -174,27 +193,25 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
                 let geom = s.bug_geom.borrow();
                 bug_wait = s.swarm.step(s.now, bug_dt, &geom, scroll);
             }
-            if wiping_now {
-                use std::sync::atomic::{AtomicU32, Ordering};
-                static LAST_LYRIC_BUCKET: AtomicU32 = AtomicU32::new(u32::MAX);
-                let div = if s.window_focused { 8 } else { 33 };
-                let bucket = s.lyric_ms() / div;
-                if LAST_LYRIC_BUCKET.swap(bucket, Ordering::Relaxed) != bucket || ui::np::counting(s) {
-                    changed = true;
+            if uncapped {
+                s.fx_next = s.now;
+                if !s.ui_animating && !fx_on {
+                    let wait = bug_wait.unwrap_or(Duration::from_millis(1));
+                    tx.wake_after(wait);
+                }
+            } else {
+                let wait = if fx_on { Duration::from_secs_f64(fx_step) } else { bug_wait.map_or(Duration::from_secs_f64(fx_step), |d| d.max(Duration::from_secs_f64(fx_step))) };
+                s.fx_next = if fx_on && s.fx_next > 0.0 && s.now - s.fx_next < fx_step { s.fx_next + fx_step } else { s.now + wait.as_secs_f64() };
+                if !s.ui_animating {
+                    tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(0.001)));
+                    if fx_on && !changed {
+                        s.fx_phase = !s.fx_phase;
+                        s.fx_pulse.set([0.0, if s.fx_phase { 1.0 } else { 0.0 }]);
+                    }
                 }
             }
-            let step = if wiping_now { lyric_step.min(fx_step) } else { fx_step };
-            let wait = if fx_on || wiping_now { Duration::from_secs_f64(step) } else { bug_wait.map_or(Duration::from_secs_f64(step), |d| d.max(Duration::from_secs_f64(step))) };
-            s.fx_next = if (fx_on || wiping_now) && s.fx_next > 0.0 && s.now - s.fx_next < step { s.fx_next + step } else { s.now + wait.as_secs_f64() };
-            if !s.ui_animating {
-                tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 120.0)));
-                if fx_on && !changed {
-                    s.fx_phase = !s.fx_phase;
-                    s.fx_pulse.set([0.0, if s.fx_phase { 1.0 } else { 0.0 }]);
-                }
-            }
-        } else if !s.ui_animating {
-            tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(1.0 / 120.0)));
+        } else if !s.ui_animating && !uncapped {
+            tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(0.001)));
         }
     }
 
@@ -219,6 +236,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     }
 
     let showing = s.np_open && s.np_panel() == NpTab::Lyrics && s.current().is_some();
+    let just_opened = showing && !s.lyrics_showing;
     if showing != s.lyrics_showing {
         s.lyrics_showing = showing;
         s.lyrics.user_scroll_at = None;
@@ -244,7 +262,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             None if counted => "ly-note".to_owned(),
             None => "ly-0".to_owned(),
         };
-        if !s.settings.reduce_motion {
+        if !s.settings.reduce_motion && !just_opened && s.np.t >= 0.99 {
             tx.animated();
         }
         tx.scroll_center_in("np-lyrics", target);

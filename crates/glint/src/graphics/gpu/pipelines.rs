@@ -192,7 +192,7 @@ impl Gpu {
             }
             return;
         }
-        let max_threads = if cfg!(windows) { 1 } else { 2 };
+        let max_threads = 2;
         let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).clamp(1, max_threads).min(jobs.len());
         let mut chunks: Vec<Vec<(wgpu::TextureFormat, Pipe)>> = vec![Vec::new(); threads];
         for (i, job) in jobs.drain(..).enumerate() {
@@ -242,7 +242,7 @@ impl Gpu {
     }
 
     pub fn ensure_glass(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
-        self.ensure_pipes(device, format, &[Pipe::Glass, Pipe::Veil]);
+        self.ensure_pipes(device, format, &[Pipe::Glass]);
     }
 
     pub fn ready(&self) -> bool {
@@ -250,10 +250,7 @@ impl Gpu {
     }
 
     pub fn glass_ready(&self, format: wgpu::TextureFormat) -> bool {
-        self.pipes.contains_key(&(format, Pipe::Glass))
-            && self.pipes.contains_key(&(format, Pipe::Veil))
-            && self.pipes.contains_key(&(PYR_FMT, Pipe::Down0))
-            && self.pipes.contains_key(&(PYR_FMT, Pipe::Down))
+        self.pipes.contains_key(&(format, Pipe::Glass)) && self.pipes.contains_key(&(PYR_FMT, Pipe::Down0)) && self.pipes.contains_key(&(PYR_FMT, Pipe::Down))
     }
 
     pub fn wave_ready(&self, format: wgpu::TextureFormat) -> bool {

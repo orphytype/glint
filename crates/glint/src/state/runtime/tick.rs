@@ -69,31 +69,24 @@ impl State {
         let dt = raw_dt.min(0.25);
         let anim_dt = if raw_dt > 0.1 { 1.0 / 60.0 } else { raw_dt.min(0.05) };
         let mut changed = false;
-        if (self.settings.show_fps || crate::diag_log::is_enabled()) && raw_dt > 0.0005 && raw_dt < 0.25 {
-            if self.fps_samples.len() >= 240 {
-                self.fps_samples.pop_front();
-            }
-            self.fps_samples.push_back(raw_dt);
-            if self.now - self.fps_ui_at >= 0.25 && !self.fps_samples.is_empty() {
-                self.fps_ui_at = self.now;
-                let n = self.fps_samples.len();
-                let sum: f32 = self.fps_samples.iter().copied().sum();
-                let avg = if sum > 0.0 { n as f32 / sum } else { 0.0 };
-                let mut sorted: Vec<f32> = self.fps_samples.iter().copied().collect();
-                sorted.sort_by(|a, b| b.total_cmp(a));
-                let low_n = (n / 100).max(1);
-                let low_sum: f32 = sorted[..low_n].iter().copied().sum();
-                let low1 = if low_sum > 0.0 { low_n as f32 / low_sum } else { 0.0 };
-                let prev_disp = (self.fps_avg.round() as u32, self.fps_low1.round() as u32);
-                self.fps_avg = avg;
-                self.fps_low1 = low1;
-                if self.settings.show_fps && prev_disp != (avg.round() as u32, low1.round() as u32) {
-                    changed = true;
+        if self.settings.show_fps || crate::diag_log::is_enabled() {
+            let (avg, low1) = crate::fx::live_fps();
+            self.fps_avg = avg;
+            self.fps_low1 = low1;
+            if self.settings.show_fps {
+                let disp = (avg.round() as u32, low1.round() as u32);
+                if disp != self.fps_disp {
+                    self.fps_disp = disp;
+                    if disp.0 > 0 {
+                        self.lives.fps_hud.set(format!("{} FPS · 1% {}", disp.0, disp.1));
+                    } else {
+                        self.lives.fps_hud.set("— FPS");
+                    }
                 }
             }
-            if crate::diag_log::is_enabled() && self.now - self.fps_log_at >= 30.0 && self.fps_samples.len() >= 10 {
+            if crate::diag_log::is_enabled() && self.now - self.fps_log_at >= 30.0 && avg > 0.5 {
                 self.fps_log_at = self.now;
-                crate::diag_log::event("perf", &format!("fps={:.1} low1={:.1} samples={}", self.fps_avg, self.fps_low1, self.fps_samples.len()));
+                crate::diag_log::event("perf", &format!("fps={avg:.1} low1={low1:.1}"));
             }
         }
         if self.vol_close_at.is_some_and(|at| self.now >= at) {

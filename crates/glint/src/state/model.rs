@@ -222,6 +222,7 @@ pub struct DownloadActivity {
 pub struct Lives {
     pub clock: LiveText,
     pub remaining: LiveText,
+    pub fps_hud: LiveText,
     pub seek_dock: Live<[f32; 4]>,
     pub seek_dock_thumb: Live<[f32; 4]>,
     pub seek_np: Live<[f32; 4]>,

@@ -1,5 +1,4 @@
-fn bicubic_level(tex: texture_2d<f32>, ruv: vec2<f32>, mip: u32) -> vec3<f32> {
-    let dims0 = textureDimensions(tex, 0);
+fn bicubic_level(tex: texture_2d<f32>, dims0: vec2<u32>, ruv: vec2<f32>, mip: u32) -> vec3<f32> {
     let dims = max(vec2<f32>(dims0 >> vec2<u32>(mip)), vec2<f32>(1.0));
     let inv = 1.0 / dims;
     let tc = ruv * dims - 0.5;
@@ -39,19 +38,19 @@ fn blurred(tex: texture_2d<f32>, p: vec2<f32>, sigma: f32) -> vec3<f32> {
     let max_mip = select(max(u32(u.p3.x), 1u) - 1u, auto_max, u.p3.x < 0.5);
     let base_div = max(u.p3.w, 2.0);
     let l = clamp(log2(max(sigma / (0.79 * base_div), 1.0)), 0.0, f32(max_mip));
-    if (l <= 1.0 && base_div < 3.0) {
+    if (base_div >= 3.5 || l <= 1.0) {
         return textureSampleLevel(tex, smp, ruv, l).rgb;
     }
     let lo = u32(floor(l));
     let frac = l - f32(lo);
-    if (frac <= 0.10 || lo >= max_mip) {
-        return bicubic_level(tex, ruv, lo);
+    if (frac <= 0.15 || lo >= max_mip) {
+        return bicubic_level(tex, dims0, ruv, lo);
     }
-    if (frac >= 0.90) {
-        return bicubic_level(tex, ruv, lo + 1u);
+    if (frac >= 0.85) {
+        return bicubic_level(tex, dims0, ruv, lo + 1u);
     }
-    let c0 = bicubic_level(tex, ruv, lo);
-    let c1 = bicubic_level(tex, ruv, lo + 1u);
+    let c0 = bicubic_level(tex, dims0, ruv, lo);
+    let c1 = textureSampleLevel(tex, smp, ruv, f32(lo + 1u)).rgb;
     return mix(c0, c1, frac);
 }
 

@@ -329,6 +329,7 @@ impl State {
         let download_store = self.download_store.clone();
         let cache = self.cache.clone();
         let legacy = self.store.legacy_downloads_dir();
+        let stream_dir = self.store.cache_root().map(|r| r.join("stream"));
         let autostart = self.settings.autostart;
         let boot_gen = self.boot_gen;
         let downloads_gen = self.downloads_gen;
@@ -350,6 +351,7 @@ impl State {
                 });
             }
             if let Some(ds) = download_store {
+                ds.ensure_indexed();
                 if let Some(legacy) = legacy {
                     ds.adopt(&legacy);
                 }
@@ -358,6 +360,7 @@ impl State {
                     handle.update(move |s, _tx| s.apply_loaded_downloads(downloads_gen, items));
                 }
             }
+            crate::net::sweep_temp_streams(stream_dir);
             if let Some(c) = cache {
                 c.sweep_tmp();
             }

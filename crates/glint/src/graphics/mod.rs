@@ -6,7 +6,7 @@ mod snow_sim;
 mod stage_slots;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use rune::compose::{Compositor, Frame};
@@ -114,8 +114,10 @@ pub fn set_wave_frame(fx: f32, fy: f32, min_w_frac: f32, zoom: f32) {
 }
 
 pub(super) static WANTS_TICK: AtomicBool = AtomicBool::new(false);
-pub(super) static TICK_ARMED: AtomicBool = AtomicBool::new(false);
-pub(super) static TICK_STEP_US: AtomicU32 = AtomicU32::new(11_111);
+pub(super) static TICK_STEP_US: AtomicU32 = AtomicU32::new(16_667);
+static FPS_CAP_CODE: AtomicU8 = AtomicU8::new(0);
+static SHADER_FPS_CODE: AtomicU8 = AtomicU8::new(2);
+static SHADER_QUALITY_CODE: AtomicU8 = AtomicU8::new(if cfg!(target_os = "android") { 1 } else { 2 });
 pub(super) static STAT_PYR_COUNT: AtomicU32 = AtomicU32::new(0);
 pub(super) static STAT_PYR_BYTES: AtomicU64 = AtomicU64::new(0);
 pub(super) static STAT_UBUFS: AtomicU32 = AtomicU32::new(0);
@@ -123,6 +125,7 @@ pub(super) static SNOW_CLEAR_GEN: AtomicU32 = AtomicU32::new(0);
 pub(super) static SNOW_BLIZZARD_GEN: AtomicU32 = AtomicU32::new(0);
 pub(super) static SNOW_ADD_MINS: AtomicU32 = AtomicU32::new(0);
 
+#[cfg_attr(not(feature = "dev-tools"), allow(dead_code))]
 pub fn trigger_snow_clear() {
     SNOW_CLEAR_GEN.fetch_add(1, Ordering::Relaxed);
 }
@@ -143,20 +146,61 @@ pub fn gpu_stats() -> (usize, usize, usize) {
     (STAT_PYR_COUNT.load(Ordering::Relaxed) as usize, STAT_PYR_BYTES.load(Ordering::Relaxed) as usize, STAT_UBUFS.load(Ordering::Relaxed) as usize)
 }
 
+static LIVE_FPS_AVG: AtomicU32 = AtomicU32::new(0);
+static LIVE_FPS_LOW1: AtomicU32 = AtomicU32::new(0);
+pub(super) static FPS_RESET_GEN: AtomicU32 = AtomicU32::new(0);
+
+pub(super) fn publish_fps(avg: f32, low1: f32) {
+    LIVE_FPS_AVG.store(avg.to_bits(), Ordering::Relaxed);
+    LIVE_FPS_LOW1.store(low1.to_bits(), Ordering::Relaxed);
+}
+
+pub fn live_fps() -> (f32, f32) {
+    (f32::from_bits(LIVE_FPS_AVG.load(Ordering::Relaxed)), f32::from_bits(LIVE_FPS_LOW1.load(Ordering::Relaxed)))
+}
+
+pub fn reset_fps() {
+    LIVE_FPS_AVG.store(0, Ordering::Relaxed);
+    LIVE_FPS_LOW1.store(0, Ordering::Relaxed);
+    FPS_RESET_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
 pub fn wants_tick() -> bool {
     WANTS_TICK.load(Ordering::Relaxed)
 }
 
+fn refresh_tick_step() {
+    let app_us = crate::store::FpsCap::from_code(FPS_CAP_CODE.load(Ordering::Relaxed)).step_us();
+    let sh_us = crate::store::ShaderFps::from_code(SHADER_FPS_CODE.load(Ordering::Relaxed)).step_us();
+    TICK_STEP_US.store(app_us.max(sh_us), Ordering::Relaxed);
+}
+
+pub fn set_fps_cap(cap: crate::store::FpsCap) {
+    FPS_CAP_CODE.store(cap.code(), Ordering::Relaxed);
+    refresh_tick_step();
+}
+
+pub fn set_shader_fps(cap: crate::store::ShaderFps) {
+    SHADER_FPS_CODE.store(cap.code(), Ordering::Relaxed);
+    refresh_tick_step();
+}
+
+pub fn set_shader_quality(quality: crate::store::ShaderQuality) {
+    SHADER_QUALITY_CODE.store(quality.code(), Ordering::Relaxed);
+}
+
+#[allow(dead_code)]
+pub fn fps_cap() -> crate::store::FpsCap {
+    crate::store::FpsCap::from_code(FPS_CAP_CODE.load(Ordering::Relaxed))
+}
+
+#[allow(dead_code)]
+pub fn shader_quality() -> crate::store::ShaderQuality {
+    crate::store::ShaderQuality::from_code(SHADER_QUALITY_CODE.load(Ordering::Relaxed))
+}
+
 pub fn tick_step_s() -> f64 {
-    f64::from(TICK_STEP_US.load(Ordering::Relaxed).max(11_111)) / 1_000_000.0
-}
-
-pub fn arm_tick() {
-    TICK_ARMED.store(true, Ordering::Relaxed);
-}
-
-pub fn disarm_tick() {
-    TICK_ARMED.store(false, Ordering::Relaxed);
+    f64::from(TICK_STEP_US.load(Ordering::Relaxed)) / 1_000_000.0
 }
 
 pub fn ready() -> bool {
@@ -272,11 +316,12 @@ pub struct Gfx {
     morph_bars: [f32; 3],
     shape_t: f32,
     shape_music: f32,
-    wave_t: f32,
-    wave_block: u32,
+    wave_t: f64,
+    wave_bpm_phase: f64,
     wave_seed: u32,
     wave_energy: f32,
     wave_tempo: f32,
+    wave_active: f32,
     wave_rgb: [f32; 3],
     wave_rgb_init: bool,
     wave_fade: f32,
@@ -285,6 +330,12 @@ pub struct Gfx {
     snow_t: f32,
     snow_sim: SnowSim,
     prev_frame_at: Option<std::time::Instant>,
+    last_present_at: Option<std::time::Instant>,
+    fps_ring: std::collections::VecDeque<(std::time::Instant, f32)>,
+    fps_last_draw: Option<std::time::Instant>,
+    fps_last_pub: Option<std::time::Instant>,
+    fps_was_anim: bool,
+    fps_reset_seen: u32,
     last_pyr_key: u64,
     shapes: HashMap<u32, [f32; 4]>,
     shapes_gone: f32,
@@ -339,11 +390,12 @@ impl Gfx {
             morph_bars: [0.0; 3],
             shape_t: 0.0,
             shape_music: 0.0,
-            wave_t: 0.0,
-            wave_block: 0,
+            wave_t: if crate::app::is_headless() { 6.4 } else { f64::from(wave_seed % 61) * 0.23 },
+            wave_bpm_phase: if crate::app::is_headless() { 2.1 } else { f64::from(wave_seed % 37) * 0.17 },
             wave_seed,
             wave_energy: 0.0,
             wave_tempo: 1.0,
+            wave_active: 0.0,
             wave_rgb: [0.16, 0.16, 0.18],
             wave_rgb_init: false,
             wave_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
@@ -352,6 +404,12 @@ impl Gfx {
             snow_t: if crate::app::is_headless() { 7.3 } else { 0.0 },
             snow_sim: SnowSim::new(),
             prev_frame_at: None,
+            last_present_at: None,
+            fps_ring: std::collections::VecDeque::with_capacity(256),
+            fps_last_draw: None,
+            fps_last_pub: None,
+            fps_was_anim: false,
+            fps_reset_seen: 0,
             last_pyr_key: 0,
             shapes: HashMap::new(),
             shapes_gone: 1.0,

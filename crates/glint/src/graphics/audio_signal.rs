@@ -1,102 +1,13 @@
 use crate::app::State;
 
 pub(super) struct Song {
-    pub(super) clock: f32,
-    pub(super) spec: [f32; 32],
-    spec_hi: [f32; 32],
-    pub(super) bass: f32,
-    pub(super) voice: f32,
-    pub(super) treble: f32,
-    pub(super) kick: f32,
-    pub(super) snare: f32,
-    pub(super) loud: f32,
-    pub(super) throb: f32,
-    chroma: [f32; 12],
-    key: [f32; 2],
-    pub(super) ground_t: f32,
     pub(super) peak: [f32; 2],
     pub(super) peak_primed: bool,
 }
 
 impl Song {
     pub(super) fn new() -> Song {
-        Song {
-            clock: 0.0,
-            spec: [0.0; 32],
-            spec_hi: [0.05; 32],
-            bass: 0.0,
-            voice: 0.0,
-            treble: 0.0,
-            kick: 0.0,
-            snare: 0.0,
-            loud: 0.0,
-            throb: 0.0,
-            chroma: [0.0; 12],
-            key: [0.0, 0.0],
-            ground_t: 0.0,
-            peak: [0.5, 0.5],
-            peak_primed: false,
-        }
-    }
-
-    pub(super) fn hear(&mut self, dt: f32, tone: &ym_audio::Tone, bands: &[f32; 32], drive: &ym_audio::Drive, loud: f32, live: bool) {
-        let ease = |x: &mut f32, to: f32, tau: f32| *x += (to - *x) * (1.0 - (-dt / tau).exp());
-        for i in 0..32 {
-            let b = if live { bands[i].max(0.0) } else { 0.0 };
-            let hi = &mut self.spec_hi[i];
-            *hi = if b > *hi { b } else { (*hi + (b - *hi) * (1.0 - (-dt / 6.0).exp())).max(0.03) };
-            let to = (b / *hi).clamp(0.0, 1.0);
-            let tau = if to > self.spec[i] { 0.035 } else { 0.16 };
-            ease(&mut self.spec[i], to, tau);
-        }
-        let mean = |r: std::ops::Range<usize>| self.spec[r.clone()].iter().sum::<f32>() / r.len() as f32;
-        let d = if live { *drive } else { ym_audio::Drive::default() };
-        self.bass = mean(0..5).max(0.6 * self.kick);
-        self.voice = (d.vocal * (0.75 + 0.25 * mean(8..20)) + 0.45 * d.syllable).min(1.0);
-        self.treble = (0.6 * mean(19..32)).max(d.hats);
-        let (kick, snare) = (d.kick * 0.8, d.snare * 0.7);
-        let (kick_tau, snare_tau) = (if kick > self.kick { 0.06 } else { 0.34 }, if snare > self.snare { 0.06 } else { 0.30 });
-        ease(&mut self.kick, kick, kick_tau);
-        ease(&mut self.snare, snare, snare_tau);
-        for (c, t) in self.chroma.iter_mut().zip(tone.chroma) {
-            let to = if live { t } else { 0.0 };
-            let tau = if to > *c { 0.12 } else { 0.6 };
-            ease(c, to, tau);
-        }
-        let heard = live && tone.pitch > 0.0;
-        ease(&mut self.loud, if live { loud } else { 0.0 }, 0.15);
-        if heard {
-            let h = self.harmony();
-            for j in 0..2 {
-                ease(&mut self.key[j], h[j] * h[2], 6.0);
-            }
-        }
-    }
-
-    pub(super) fn key_dir(&self) -> [f32; 2] {
-        let l = (self.key[0] * self.key[0] + self.key[1] * self.key[1]).sqrt();
-        if l < 1e-4 { [1.0, 0.0] } else { [self.key[0] / l, self.key[1] / l] }
-    }
-
-    pub(super) fn follow_beat(&mut self, dt: f32, beat: f32) {
-        let tau = if beat > self.throb { 0.045 } else { 0.26 };
-        self.throb += (beat.clamp(0.0, 1.0) - self.throb) * (1.0 - (-dt / tau).exp());
-    }
-
-    pub(super) fn advance(&mut self, dt: f32) {
-        self.clock += dt;
-    }
-
-    pub(super) fn harmony(&self) -> [f32; 3] {
-        let (mut x, mut y, mut tot) = (0.0, 0.0, 0.0);
-        for (i, c) in self.chroma.iter().enumerate() {
-            let a = ((i * 7) % 12) as f32 * std::f32::consts::TAU / 12.0;
-            x += c * a.cos();
-            y += c * a.sin();
-            tot += c;
-        }
-        let len = (x * x + y * y).sqrt();
-        if len < 1e-4 { [1.0, 0.0, 0.0] } else { [x / len, y / len, (len / tot.max(1e-4)).min(1.0)] }
+        Song { peak: [0.5, 0.5], peak_primed: false }
     }
 }
 
@@ -111,6 +22,10 @@ pub(super) struct Smooth {
     since_onset: f32,
     pulse: f32,
     pub(super) tempo: f32,
+    pub(super) octave: f32,
+    pub(super) wave_bass: f32,
+    pub(super) wave_mids: f32,
+    pub(super) wave_highs: f32,
 }
 
 impl Smooth {
@@ -128,6 +43,10 @@ impl Smooth {
             since_onset: 1.0,
             pulse: 0.0,
             tempo: 120.0,
+            octave: 0.45,
+            wave_bass: 0.0,
+            wave_mids: 0.0,
+            wave_highs: 0.0,
         }
     }
 
@@ -147,6 +66,22 @@ impl Smooth {
             let k = 1.0 - (-dt * if n > self.norm[j] { 10.0 } else { 4.0 }).exp();
             self.norm[j] += (n - self.norm[j]) * k;
         }
+        let smooth_band = |cur: &mut f32, tgt: f32, atk: f32, rel: f32| {
+            let rate = if tgt > *cur { atk } else { rel };
+            *cur += (tgt - *cur) * (1.0 - (-dt * rate).exp());
+        };
+        smooth_band(&mut self.wave_bass, self.norm[0], 5.5, 2.2);
+        smooth_band(&mut self.wave_mids, self.norm[1], 4.2, 2.0);
+        smooth_band(&mut self.wave_highs, self.norm[2], 7.5, 3.2);
+        let mut w_sum = 0.0f32;
+        let mut s_sum = 0.0f32;
+        for (i, &val) in b.iter().enumerate() {
+            let v = val.max(0.0);
+            w_sum += (i as f32 / 31.0) * v;
+            s_sum += v;
+        }
+        let oct_target = if on && s_sum > 0.02 { (w_sum / s_sum).clamp(0.0, 1.0) } else { 0.45 };
+        self.octave += (oct_target - self.octave) * (1.0 - (-dt * 1.8).exp());
         let hit = st.drive.onset;
         self.since_onset += dt;
         if on && self.since_onset > Self::ONSET_GAP_S && hit > 0.45 {

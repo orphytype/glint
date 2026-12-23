@@ -56,6 +56,8 @@ pub fn start() {
     if !headless && std::env::var_os("GLINT_DATA_DIR").is_none() && !rune::single_instance(INSTANCE_ID) {
         return;
     }
+    rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
+    rune::prewarm_gpu();
     #[cfg(not(target_os = "android"))]
     if !headless {
         #[cfg(windows)]
@@ -63,17 +65,17 @@ pub fn start() {
         platform::set_window_icon();
     }
     let settings = store.load();
+    fx::set_fps_cap(settings.fps_cap);
+    fx::set_shader_fps(settings.shader_fps);
+    fx::set_shader_quality(settings.shader_quality);
     if !headless {
         store.apply_cache_override(settings.custom_cache_dir.as_deref());
     }
-    rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
-    rune::prewarm_gpu();
     if !headless {
         let stream_dir = store.cache_root().map(|r| r.join("stream"));
         if let Some(dir) = &stream_dir {
             ym_audio::set_stream_dir(dir.clone());
         }
-        net::sweep_temp_streams(stream_dir);
         diag_log::init(store.logs_dir(), settings.logging);
     }
     let initial_size = if cfg!(target_os = "android") { (390.0, 844.0) } else { (1320.0, 820.0) };
@@ -89,8 +91,12 @@ pub fn start() {
     };
     let saved = (!headless).then(|| store.load_window()).flatten();
     let hidden = !headless && autostart::started_at_login() && settings.autostart && settings.autostart_hidden && settings.show_tray;
-    let mut app =
-        rune::App::new(spec).app_id("glint").ambient_fps(120.0).unfocused_fps(30.0).trim_heap_at_rest(true).window_options(rune::WindowOptions::default().visible(!hidden));
+    let mut app = rune::App::new(spec)
+        .app_id("glint")
+        .ambient_fps(settings.fps_cap.hz())
+        .unfocused_fps(30.0)
+        .trim_heap_at_rest(true)
+        .window_options(rune::WindowOptions::default().visible(!hidden));
     if let Some(w) = saved {
         app = app.window_placement(rune::WindowPlacement { position: w.position, content_size: w.size, scale: w.scale, maximized: w.maximized, ..Default::default() });
     } else if !headless {
@@ -104,7 +110,7 @@ pub fn start() {
         on_key: Some(ui::mini::on_key),
         ..rune::AppSpec::new("Glint Mini", mini_size, ui::mini::MiniState::default, ui::mini::view)
     };
-    let mini_sub = rune::App::new(mini_spec).windowless().release_gpu_when_closed().ambient_fps(120.0).unfocused_fps(30.0).srgb_blend(true);
+    let mini_sub = rune::App::new(mini_spec).windowless().release_gpu_when_closed().ambient_fps(0.0).unfocused_fps(0.0).srgb_blend(true);
     let (mini_handle, mini_win) = if !headless && !cfg!(target_os = "android") {
         let mut mini_opts =
             rune::WindowOptions::default().transparent(true).borderless(true).always_on_top(settings.mini_always_on_top).visible(false).resizable(false).min_size((0.0, 0.0));

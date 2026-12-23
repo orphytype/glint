@@ -91,16 +91,13 @@ pub struct Gpu {
     art_from: Vec<u8>,
     art_to: Vec<u8>,
     art_t: f32,
-    live: Option<(wgpu::Texture, wgpu::TextureView)>,
-    live_data: [u16; 44],
-    live_valid: bool,
+    art_last_w: u32,
     wave: Option<(wgpu::Texture, wgpu::TextureView)>,
     snow_tex: Option<(wgpu::Texture, wgpu::TextureView)>,
+    snow_valid: bool,
     shadow: Vec<U>,
     shadow_bytes: Vec<u8>,
     art_id: usize,
-    backdrop: Option<(u64, wgpu::TextureView)>,
-    backdrop_on: bool,
     ubuf: wgpu::Buffer,
     ubind: wgpu::BindGroup,
     ustride: u32,
@@ -192,16 +189,13 @@ impl Gpu {
             art_from: Vec::new(),
             art_to: Vec::new(),
             art_t: 1.0,
-            live: None,
-            live_data: [0; 44],
-            live_valid: false,
+            art_last_w: u32::MAX,
             wave: None,
             snow_tex: None,
+            snow_valid: false,
             shadow: Vec::new(),
             shadow_bytes: Vec::new(),
             art_id: 0,
-            backdrop: None,
-            backdrop_on: false,
             ubuf,
             ubind,
             ustride,
@@ -242,7 +236,7 @@ impl Gpu {
         queue.on_submitted_work_done(move || {
             done.fetch_add(1, Ordering::Release);
         });
-        let limit = 1;
+        let limit = 2;
         if self.submitted.saturating_sub(self.completed.load(Ordering::Acquire)) > limit {
             let _ = device.poll(wgpu::PollType::Poll);
             for _ in 0..20 {
@@ -396,11 +390,7 @@ impl Gpu {
     pub fn draw(&mut self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, pipe: Pipe, u: usize, b: Binds<'_>) {
         let Some(pipeline) = self.pipes.get(&(format, pipe)) else { return };
         let (bd, pyr): (&wgpu::TextureView, &wgpu::TextureView) = match pipe {
-            Pipe::Stage => {
-                let cur = if self.backdrop_on { self.backdrop.as_ref().map(|x| &x.1) } else { None }.or(self.art.as_ref()).unwrap_or(&self.dummy);
-                let live = self.live.as_ref().map_or(&self.dummy, |h| &h.1);
-                (cur, live)
-            }
+            Pipe::Stage => (self.art.as_ref().unwrap_or(&self.dummy), &self.dummy),
             Pipe::Bars => (&self.dummy, self.wave.as_ref().map_or(&self.dummy, |h| &h.1)),
             Pipe::Snow => (&self.dummy, self.snow_tex.as_ref().map_or(&self.dummy, |h| &h.1)),
             Pipe::Glass | Pipe::Veil => {

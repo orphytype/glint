@@ -10,8 +10,8 @@ use super::gpu::{Binds, Gpu, Pipe, SharedPyr};
 use super::slots::{APPEAR_S, BarMem, FrameCtx};
 use super::stage_slots::find_cover_rect;
 use super::{
-    BARS, BARS_READY, BUTTERFLY, FLOW_EASE_S, FLOW_S, GLASS_READY, GPU_UP, Gfx, MOOD_READY, MORPH, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAGE_READY, STAT_PYR_BYTES,
-    STAT_PYR_COUNT, STAT_UBUFS, TICK_ARMED, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask,
+    BARS, BARS_READY, BUTTERFLY, FLOW_EASE_S, FLOW_S, FPS_RESET_GEN, GLASS_READY, GPU_UP, Gfx, MOOD_READY, MORPH, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAGE_READY,
+    STAT_PYR_BYTES, STAT_PYR_COUNT, STAT_UBUFS, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask, publish_fps,
 };
 use crate::app::{Page, Session, State};
 use crate::theme;
@@ -66,12 +66,38 @@ impl Gfx {
         let (device, queue, size) = (f.device, f.queue, f.size);
         let pass_size = [size.0, size.1];
         let st = &f.rt.state;
+        if !st.headless
+            && let Some(cap_hz) = st.settings.fps_cap.max_hz()
+        {
+            let monitor_hz = crate::platform::sys::display_refresh_hz();
+            let need_pace = monitor_hz.is_none_or(|hz| hz > cap_hz + 2);
+            if need_pace {
+                let target_us = u64::from(st.settings.fps_cap.step_us()).saturating_sub(1_100);
+                let target = std::time::Duration::from_micros(target_us);
+                if let Some(prev) = self.last_present_at {
+                    let elapsed = prev.elapsed();
+                    if elapsed < target {
+                        let rem = target - elapsed;
+                        if rem > std::time::Duration::from_millis(2) {
+                            std::thread::sleep(rem - std::time::Duration::from_micros(1_500));
+                        }
+                        while prev.elapsed() < target {
+                            std::hint::spin_loop();
+                        }
+                    }
+                }
+            }
+            self.last_present_at = Some(std::time::Instant::now());
+        } else {
+            self.last_present_at = None;
+        }
         let reduced = st.settings.reduce_motion;
         let accent = theme::accent_srgb(st.settings.accent, self.smooth.accent);
         let dt = if st.headless {
             f.dt.clamp(0.0, 0.1) as f32
         } else {
             let now = std::time::Instant::now();
+            self.record_live_fps(now, st.settings.show_fps || crate::diag_log::is_enabled());
             self.prev_frame_at.replace(now).map_or(f.dt.clamp(0.0, 0.1) as f32, |prev| prev.elapsed().as_secs_f32().clamp(0.0, 0.1))
         };
         self.smooth.update(dt, st);
@@ -105,28 +131,16 @@ impl Gfx {
             self.shape_music += (want - self.shape_music) * (1.0 - (-dt * 3.0).exp());
             self.shape_t += dt * flow * (1.0 + 0.5 * self.shape_music);
             let playing = st.player.playing;
-            let tempo_want = if playing { (self.smooth.tempo / 115.0).clamp(0.58, 1.75) } else { 0.85 };
-            self.wave_tempo += (tempo_want - self.wave_tempo) * (1.0 - (-dt * 1.1).exp());
-            let e_want = if playing { (0.48 * self.smooth.level + 0.32 * self.smooth.norm[3] + 0.20 * self.smooth.beat).clamp(0.0, 1.0) } else { 0.0 };
-            self.wave_energy += (e_want - self.wave_energy) * (1.0 - (-dt * 2.2).exp());
-            let wave_speed = if playing { (0.36 + 0.92 * self.wave_energy) * self.wave_tempo } else { (0.28 + 0.40 * self.wave_energy) * flow };
-            self.wave_t += dt * wave_speed;
-            while self.wave_t >= 4.0 {
-                self.wave_t -= 4.0;
-                self.wave_block = self.wave_block.wrapping_add(1);
-            }
-        }
-        let stage_fx = st.settings.stage.effects;
-        let heard = st.player.playing && self.smooth.level > 0.002;
-        let song_live = heard && !reduced && stage_fx > 0;
-        if stage_fx > 0 {
-            self.song.hear(dt, &st.tone, &st.spectrum, &st.drive, self.smooth.norm[3], heard);
-        }
-        if song_live {
-            self.song.advance(dt * (self.smooth.tempo / 120.0).clamp(0.75, 1.5));
-        }
-        if !reduced && stage_fx > 0 {
-            self.song.ground_t += dt * flow;
+            let tempo_want = if playing { (self.smooth.tempo / 115.0).clamp(0.55, 1.65) } else { 0.72 };
+            self.wave_tempo += (tempo_want - self.wave_tempo) * (1.0 - (-dt * 0.45).exp());
+            let act_want = if playing { 1.0 } else { 0.0 };
+            self.wave_active += (act_want - self.wave_active) * (1.0 - (-dt * 2.4).exp());
+            let e_want = if playing { (0.62 * self.smooth.level + 0.38 * self.smooth.norm[3]).clamp(0.0, 1.0) } else { 0.0 };
+            self.wave_energy += (e_want - self.wave_energy) * (1.0 - (-dt * 0.65).exp());
+            let wave_speed = if playing { (0.30 + 0.80 * self.wave_energy) * self.wave_tempo } else { (0.24 + 0.16 * self.wave_energy) * flow };
+            self.wave_t += f64::from(dt * wave_speed);
+            let bpm_hz = if playing { (f64::from(self.smooth.tempo.clamp(60.0, 180.0)) / 60.0) * std::f64::consts::PI * 0.5 } else { 0.55 * f64::from(flow) };
+            self.wave_bpm_phase += f64::from(dt) * bpm_hz;
         }
         let bars_want = if st.player.playing && !reduced { 1.0 } else { 0.0 };
         let rate = if bars_want > self.bars_live { 9.0 } else { 6.0 };
@@ -159,6 +173,7 @@ impl Gfx {
         } else {
             let on_home = st.page == Page::Home && !st.np_open && st.np.t <= 0.001;
             let overlay = st.settings_open
+                || st.np_settings_open
                 || st.menu_open
                 || st.vol_open
                 || st.popover.is_some()
@@ -174,27 +189,20 @@ impl Gfx {
                 || st.new_year_pop.t > 0.002
                 || st.blizzard_active();
             let wave_up = gpu.wave_ready(f.format);
-            let want_bars = st.settings.stage.waveform;
+            let launching = st.launch.is_some();
             if st.page == Page::Home {
-                if !wave_up {
-                    gpu.ensure_pipe(device, f.format, Pipe::Wave);
-                } else if st.settings.butterflies {
-                    gpu.ensure_pipes(device, f.format, &[Pipe::Field, Pipe::Butterfly]);
-                } else {
-                    gpu.ensure_pipe(device, f.format, Pipe::Field);
+                gpu.ensure_pipes(device, f.format, &[Pipe::Wave, Pipe::Glass]);
+                if !launching && st.settings.butterflies {
+                    gpu.ensure_pipe(device, f.format, Pipe::Butterfly);
                 }
             }
-            let np_wanted = st.np_open || st.np.t > 0.001 || (st.current().is_some() && (st.page != Page::Home || wave_up));
+            let np_wanted = st.np_open || st.np.t > 0.001 || (!launching && st.current().is_some() && (st.page != Page::Home || wave_up));
             if np_wanted {
-                if want_bars {
-                    gpu.ensure_pipes(device, f.format, &[Pipe::Stage, Pipe::Bars, Pipe::Ribbon, Pipe::Morph]);
-                } else {
-                    gpu.ensure_pipes(device, f.format, &[Pipe::Stage, Pipe::Ribbon, Pipe::Morph]);
-                }
+                gpu.ensure_pipes(device, f.format, &[Pipe::Stage, Pipe::Bars, Pipe::Ribbon, Pipe::Morph]);
             }
-            if !on_home || overlay || wave_up {
+            if !on_home || overlay {
                 gpu.ensure_glass(device, f.format);
-                if want_bars && st.current().is_some() && !st.np_open && st.np.t <= 0.001 && st.page != Page::Home {
+                if !launching && st.current().is_some() && !st.np_open && st.np.t <= 0.001 && st.page != Page::Home {
                     gpu.ensure_pipe(device, f.format, Pipe::Bars);
                 }
             }
@@ -254,7 +262,6 @@ impl Gfx {
             ptr_pt,
             reduced,
             playing_level,
-            song_live,
             flow,
             cover_mix,
             canvas,
@@ -286,7 +293,6 @@ impl Gfx {
             .unwrap_or(0);
         let pyramid_key = if snap_limit > 0 {
             let look = look_of(f, snap_limit) ^ ((pass_size[0] as u64) << 32) ^ (pass_size[1] as u64);
-            let stage_live = st.settings.stage.effects > 0 || (st.settings.backdrop.on && st.settings.backdrop.effect == 2);
             let ui_dynamic = !reduced
                 && (summary.ribbon_moving || summary.moving)
                 && self
@@ -294,14 +300,28 @@ impl Gfx {
                     .iter()
                     .take_while(|(n, _)| (*n as usize) < snap_limit)
                     .any(|(_, job)| matches!(job.pipe, Pipe::Bars | Pipe::Mood | Pipe::Butterfly) || (summary.ribbon_moving && job.pipe == Pipe::Ribbon));
-            let ambient_dynamic = !reduced
-                && (summary.moving || (stage_live && (self.smooth.level > 0.002 || self.song.loud > 0.002)))
-                && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| job.pipe == Pipe::Wave || (stage_live && job.pipe == Pipe::Stage));
+            let ambient_dynamic = !reduced && summary.moving && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| job.pipe == Pipe::Wave);
+            let qual_cap = st.settings.shader_quality.max_pyr_hz();
+            let sh_hz = f64::from(st.settings.shader_fps.hz());
+            let app_hz = st.settings.fps_cap.max_hz().map_or(120.0, f64::from);
+            let max_hz = qual_cap.min(sh_hz).min(app_hz);
             let key = if ui_dynamic {
-                let pyr_hz = if st.window_focused { 60.0 } else { 30.0 };
+                let pyr_hz = if !st.window_focused {
+                    max_hz.min(12.0)
+                } else if cfg!(target_os = "android") {
+                    max_hz.min(24.0)
+                } else {
+                    max_hz.min(30.0)
+                };
                 look ^ ((f.rt.clock * pyr_hz) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             } else if ambient_dynamic {
-                let pyr_hz = if st.window_focused { 30.0 } else { 15.0 };
+                let pyr_hz = if !st.window_focused {
+                    max_hz.min(6.0)
+                } else if cfg!(target_os = "android") {
+                    max_hz.min(12.0)
+                } else {
+                    max_hz.min(15.0)
+                };
                 look ^ ((f.rt.clock * pyr_hz) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             } else {
                 look
@@ -329,13 +349,13 @@ impl Gfx {
         let active_screen = st.active_screen();
         let audio_live = active_screen && !reduced && summary.audio_reactive && (self.smooth.level > 0.002 || self.smooth.beat > 0.01 || self.smooth.stirring());
         let want_tick = active_screen && (summary.moving || summary.ribbon_moving || summary.morph_moving || audio_live || art_fading);
-        let tick_us = if st.window_focused { 16_667 } else { 33_333 };
+        let tick_us = st.settings.fps_cap.step_us().max(st.settings.shader_fps.step_us());
         TICK_STEP_US.store(tick_us, Ordering::Relaxed);
-        let armed = TICK_ARMED.swap(false, Ordering::Relaxed);
         WANTS_TICK.store(want_tick, Ordering::Relaxed);
-        let need_kick = want_tick && !armed;
+        let need_kick = want_tick && tick_us == 0;
         let ui_moving = active_screen && (st.ui_animating || st.menu_moving() || st.scroll_restore.is_some());
         self.animating = active_screen && (building || came_up || ui_moving || need_kick);
+        self.fps_was_anim = self.animating;
         self.drew_own = !self.jobs.is_empty() || !self.layers.is_empty();
         if fps_on {
             self.log_fps(f.rt.clock);
@@ -508,14 +528,80 @@ impl Gfx {
         }
     }
 
+    fn record_live_fps(&mut self, now: std::time::Instant, enabled: bool) {
+        let reset_gen = FPS_RESET_GEN.load(Ordering::Relaxed);
+        if reset_gen != self.fps_reset_seen {
+            self.fps_reset_seen = reset_gen;
+            self.fps_ring.clear();
+            self.fps_last_draw = None;
+            self.fps_last_pub = None;
+        }
+        if !enabled {
+            self.fps_last_draw = None;
+            if !self.fps_ring.is_empty() {
+                self.fps_ring.clear();
+            }
+            return;
+        }
+        if let Some(prev) = self.fps_last_draw.replace(now) {
+            let dt = now.duration_since(prev).as_secs_f32();
+            let max_dt = if self.fps_was_anim { 2.0 } else { 0.12 };
+            if dt > 0.0005 && dt <= max_dt {
+                if self.fps_ring.len() >= 360 {
+                    self.fps_ring.pop_front();
+                }
+                self.fps_ring.push_back((now, dt));
+            }
+        }
+        let low_win = std::time::Duration::from_millis(1_500);
+        while let Some(&(ts, _)) = self.fps_ring.front() {
+            if now.duration_since(ts) > low_win {
+                self.fps_ring.pop_front();
+            } else {
+                break;
+            }
+        }
+        let pub_due = self.fps_last_pub.is_none_or(|p| now.duration_since(p) >= std::time::Duration::from_millis(120));
+        if !pub_due || self.fps_ring.is_empty() {
+            return;
+        }
+        self.fps_last_pub = Some(now);
+        let avg_win = std::time::Duration::from_millis(1_000);
+        let mut avg_sum = 0.0f32;
+        let mut avg_n = 0usize;
+        let mut buf = [0.0f32; 360];
+        let mut low_count = 0usize;
+        for &(ts, dt) in &self.fps_ring {
+            if low_count < buf.len() {
+                buf[low_count] = dt;
+                low_count += 1;
+            }
+            if now.duration_since(ts) <= avg_win {
+                avg_sum += dt;
+                avg_n += 1;
+            }
+        }
+        if avg_n == 0 {
+            for &dt in &buf[..low_count] {
+                avg_sum += dt;
+            }
+            avg_n = low_count;
+        }
+        let avg = if avg_sum > 0.0 { avg_n as f32 / avg_sum } else { 0.0 };
+        let low_n = ((low_count as f32 * 0.01).ceil() as usize).max(1).min(low_count);
+        let slice = &mut buf[..low_count];
+        slice.select_nth_unstable_by(low_n - 1, |a, b| b.total_cmp(a));
+        let low_sum: f32 = slice[..low_n].iter().copied().sum();
+        let low1 = if low_sum > 0.0 { (low_n as f32 / low_sum).min(avg) } else { 0.0 };
+        publish_fps(avg, low1);
+    }
+
     fn log_fps(&mut self, clock: f64) {
         self.frames += 1;
         if clock - self.fps_at >= 1.0 {
             let gpu_ms = self.prof.as_ref().map_or(String::new(), |p| format!(" gpu {:.2} ms avg, {:.2} max over {} frames", p.sum_ms / f64::from(p.n.max(1)), p.max_ms, p.n));
             let n = f64::from(self.frames.max(1));
             eprintln!("fps {:.1} (drawn {}) runtime {:.2} ms, ours {:.2} ms per frame{gpu_ms}", n / (clock - self.fps_at), self.frames, self.upd_ms / n, self.cpu_ms / n);
-            let h = self.song.harmony();
-            eprintln!("stage: loud {:.2} harmony {:.0} deg x{:.2}", self.song.loud, h[1].atan2(h[0]).to_degrees(), h[2]);
             if let Some(p) = self.prof.as_mut() {
                 (p.sum_ms, p.n, p.max_ms) = (0.0, 0, 0.0);
             }

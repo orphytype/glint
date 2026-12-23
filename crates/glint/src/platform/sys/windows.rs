@@ -1,7 +1,7 @@
 use std::os::windows::io::IntoRawHandle;
 
 use windows::Win32::Foundation::RECT;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
+use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 use windows_sys::Win32::Foundation::LocalFree;
 use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
@@ -78,6 +78,12 @@ pub fn monitor_work_area(position: (i32, i32), size: (f32, f32)) -> (i32, i32) {
         return (x.clamp(wa.left, max_x), y.clamp(wa.top, max_y));
     }
     position
+}
+
+pub fn display_refresh_hz() -> Option<u32> {
+    let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+    let ok = unsafe { EnumDisplaySettingsW(None, ENUM_CURRENT_SETTINGS, &mut mode) }.as_bool();
+    if ok && (24..=1000).contains(&mode.dmDisplayFrequency) { Some(mode.dmDisplayFrequency) } else { None }
 }
 
 pub fn system_info() -> (String, String, u64, String) {

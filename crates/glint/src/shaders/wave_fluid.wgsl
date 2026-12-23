@@ -1,5 +1,55 @@
 const WAVE_REF_ASPECT: f32 = 752.0 / 700.0;
 
+fn fluted_field(
+    p: vec2<f32>,
+    t0: f32,
+    t1: f32,
+    t2: f32,
+    bpm_ph: f32,
+    seed: f32,
+    bass: f32,
+    mids: f32,
+    octave: f32,
+    active: f32,
+) -> vec4<f32> {
+    let oct_y = (0.48 - octave) * 0.28;
+    let bass_inv = 1.0 / (1.0 + 0.18 * bass);
+    let q = vec2<f32>(p.x, p.y - oct_y) * bass_inv;
+    let r2 = dot(q, q);
+
+    let tilt_a = 0.62 + 0.16 * mids + 0.08 * sin(t1 * 0.42 + seed);
+    let curve_a = 0.30 * sin(q.x * 1.45 - t0 * 0.46 + bpm_ph * 0.24 + seed);
+    let drift_a = 0.22 * sin(t0 * 0.34 - seed * 0.7);
+    let d_a = q.y - q.x * tilt_a + curve_a + drift_a;
+    let w_a = 0.25 + 0.12 * bass;
+    let beam_a = 1.0 / (1.0 + (d_a * d_a) / (w_a * w_a));
+
+    let tilt_b = -0.52 - 0.14 * mids;
+    let curve_b = 0.24 * cos(q.x * 1.25 + t1 * 0.52 - bpm_ph * 0.30 - seed * 1.1);
+    let drift_b = 0.24 * cos(t2 * 0.48 + seed * 0.5);
+    let d_b = q.y - q.x * tilt_b + curve_b + drift_b;
+    let w_b = 0.20 + 0.09 * mids;
+    let beam_b = 1.0 / (1.0 + (d_b * d_b) / (w_b * w_b));
+
+    let tide_a = 0.52 + 0.48 * sin(q.x * 1.65 - bpm_ph * 0.46 - t0 * 0.32 + seed);
+    let tide_b = 0.48 + 0.52 * cos(q.x * 1.30 + q.y * 0.90 + bpm_ph * 0.34 + t1 * 0.40 - seed * 0.8);
+
+    let eq = q * vec2<f32>(0.88, 1.16);
+    let env_wide = exp2(-dot(eq, eq) * 1.52);
+    let env_core = exp2(-r2 * (2.20 - 0.48 * bass));
+
+    let a_lit = beam_a * tide_a;
+    let b_lit = beam_b * tide_b;
+    let cross_glow = a_lit * b_lit;
+
+    let pulse = (0.5 + 0.5 * sin(sqrt(r2 + 0.02) * 2.1 - bpm_ph * 0.48)) * (0.10 + 0.20 * bass) * active;
+    let body = (0.10 + 0.68 * a_lit + 0.44 * b_lit + pulse) * env_wide;
+    let mid = (a_lit * a_lit * 0.64 + b_lit * b_lit * 0.52) * env_wide;
+    let crest = (cross_glow * 0.95 + a_lit * a_lit * 0.30 + env_core * (0.42 + 0.26 * bass)) * env_wide;
+    let tone = clamp(0.18 + 0.62 * b_lit + 0.20 * octave - q.y * 0.14, 0.0, 1.0);
+    return vec4<f32>(body, mid, crest, tone);
+}
+
 fn asym_ridge(val: f32, grad_len: f32, w_core: f32, w_in: f32, w_out: f32) -> vec2<f32> {
     let sd = val / max(grad_len, 0.30);
     let dc = sd / max(w_core, 1e-4);
@@ -19,71 +69,60 @@ fn wave_warp(p: vec2<f32>, wrp: vec3<f32>) -> vec2<f32> {
     return p + w * s;
 }
 
-fn petal_field(
-    p: vec2<f32>,
+fn petal_field_w(
+    w: vec2<f32>,
     rot_cs: vec2<f32>,
     r_base: f32,
     amps: vec4<f32>,
     bias: vec2<f32>,
-    wrp: vec3<f32>,
 ) -> f32 {
-    let w = wave_warp(p, wrp);
     let r = vec2<f32>(
         rot_cs.x * w.x - rot_cs.y * w.y + bias.x,
         rot_cs.y * w.x + rot_cs.x * w.y + bias.y,
     );
-    let rl = sqrt(dot(r, r) + 0.11);
-    let u = r / rl;
+    let r2 = dot(r, r);
+    let u = r * inverseSqrt(r2 + 0.11);
     let d2 = vec2<f32>(u.x * u.x - u.y * u.y, 2.0 * u.x * u.y);
     let d3 = vec2<f32>(d2.x * u.x - d2.y * u.y, d2.x * u.y + d2.y * u.x);
     let d4 = vec2<f32>(d2.x * d2.x - d2.y * d2.y, 2.0 * d2.x * d2.y);
     let d5 = vec2<f32>(d2.x * d3.x - d2.y * d3.y, d2.x * d3.y + d2.y * d3.x);
     let lobe = amps.x * d2.x + amps.y * d3.y + amps.z * d4.x + amps.w * d5.y;
-    return sqrt(dot(r, r) + 0.035) - (r_base + lobe);
+    return sqrt(r2 + 0.035) - (r_base + lobe);
 }
 
-fn wave_outer_f(p: vec2<f32>, r0: vec2<f32>, m: vec3<f32>, wrp: vec3<f32>) -> f32 {
-    return petal_field(
-        p,
-        r0,
-        0.76 + 0.04 * m.x,
-        vec4<f32>(0.04 + 0.025 * m.y, 0.095 + 0.035 * m.z, 0.10 + 0.03 * m.x, 0.035 + 0.02 * m.y),
-        vec2<f32>(0.025 * m.z, 0.025 * m.x),
-        wrp,
+fn classic_wave_material(
+    uv: vec2<f32>,
+    dp_inv: vec2<f32>,
+    t0: f32,
+    t1: f32,
+    t2: f32,
+    bpm_ph: f32,
+    bass: f32,
+    mids: f32,
+    highs: f32,
+    energy: f32,
+    seed: f32,
+) -> vec2<f32> {
+    let a0 = t0 * 0.42 + seed * 1.1;
+    let a1 = -t1 * 0.56 + seed * 2.3;
+    let a2 = t2 * 0.74 - seed * 1.7;
+    let r0 = vec2<f32>(cos(a0), sin(a0));
+    let r1 = vec2<f32>(cos(a1), sin(a1));
+    let r2_cs = vec2<f32>(cos(a2), sin(a2));
+
+    let wrp = vec3<f32>(
+        t0 * 0.65 + bpm_ph * 0.18 + seed,
+        t1 * 0.58 - bpm_ph * 0.14 - seed * 0.7,
+        t2 * 0.72 + seed * 1.3,
     );
-}
-
-fn wave_mid_f(p: vec2<f32>, r1: vec2<f32>, m: vec3<f32>, wrp: vec3<f32>) -> f32 {
-    return petal_field(
-        p,
-        r1,
-        0.56 + 0.04 * m.y,
-        vec4<f32>(0.055 + 0.03 * m.x, 0.105 + 0.03 * m.y, 0.085 + 0.03 * m.z, -0.025 - 0.02 * m.x),
-        vec2<f32>(-0.04 * m.x, 0.04 * m.z),
-        wrp,
+    let m = vec3<f32>(
+        sin(t0 * 0.70 + seed) * (0.55 + 0.45 * bass),
+        cos(t1 * 0.62 - seed * 0.8) * (0.55 + 0.45 * mids),
+        sin(t2 * 0.85 + seed * 1.2) * (0.55 + 0.45 * highs),
     );
-}
-
-fn wave_inner_f(p: vec2<f32>, r2: vec2<f32>, m: vec3<f32>, wrp: vec3<f32>) -> f32 {
-    return petal_field(
-        p,
-        r2,
-        0.36 + 0.04 * m.z,
-        vec4<f32>(0.065 + 0.03 * m.z, 0.085 + 0.03 * m.x, 0.055 + 0.025 * m.y, 0.015 * m.z),
-        vec2<f32>(0.08 * m.y, -0.07 * m.x),
-        wrp,
-    );
-}
-
-fn wave_material(uv: vec2<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, ink_v: vec4<f32>) -> vec2<f32> {
-    let r0 = p0.xy;
-    let r1 = p0.zw;
-    let r2_cs = p1.xy;
-    let wrp = vec3<f32>(p1.z, p1.w, p2.x);
-    let m = p2.yzw;
-    let l1 = ink_v.xy;
-    let lz = ink_v.z;
-    let energy = clamp(ink_v.w, 0.0, 1.0);
+    let la = t1 * 0.36 + seed * 0.5;
+    let l1 = vec2<f32>(cos(la), sin(la));
+    let lz = sin(t2 * 0.44 + seed);
 
     let zoom = 2.48 - 0.08 * energy;
     let p = (uv - vec2<f32>(0.50, 0.48)) * zoom;
@@ -92,28 +131,39 @@ fn wave_material(uv: vec2<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, ink
     let dir = p / max(rad, 0.04);
     let ang = atan2(p.y, p.x);
 
-    let eps = 0.008;
-    let d1 = wave_outer_f(p, r0, m, wrp);
-    let g1_v = vec2<f32>(
-        (wave_outer_f(p + vec2<f32>(eps, 0.0), r0, m, wrp) - d1) / eps,
-        (wave_outer_f(p + vec2<f32>(0.0, eps), r0, m, wrp) - d1) / eps,
+    let w = wave_warp(p, wrp);
+    let inv_scale = dp_inv / zoom;
+
+    let d1 = petal_field_w(
+        w,
+        r0,
+        0.76 + 0.04 * m.x,
+        vec4<f32>(0.04 + 0.025 * m.y, 0.095 + 0.035 * m.z, 0.10 + 0.03 * m.x, 0.035 + 0.02 * m.y),
+        vec2<f32>(0.025 * m.z, 0.025 * m.x),
     );
+    let g1_v = vec2<f32>(dpdx(d1) * inv_scale.x, dpdy(d1) * inv_scale.y);
     let g1 = sqrt(dot(g1_v, g1_v) + 1e-6);
     let n1 = g1_v / g1;
 
-    let d2 = wave_mid_f(p, r1, m, wrp);
-    let g2_v = vec2<f32>(
-        (wave_mid_f(p + vec2<f32>(eps, 0.0), r1, m, wrp) - d2) / eps,
-        (wave_mid_f(p + vec2<f32>(0.0, eps), r1, m, wrp) - d2) / eps,
+    let d2 = petal_field_w(
+        w,
+        r1,
+        0.56 + 0.04 * m.y,
+        vec4<f32>(0.055 + 0.03 * m.x, 0.105 + 0.03 * m.y, 0.085 + 0.03 * m.z, -0.025 - 0.02 * m.x),
+        vec2<f32>(-0.04 * m.x, 0.04 * m.z),
     );
+    let g2_v = vec2<f32>(dpdx(d2) * inv_scale.x, dpdy(d2) * inv_scale.y);
     let g2 = sqrt(dot(g2_v, g2_v) + 1e-6);
     let n2 = g2_v / g2;
 
-    let d3 = wave_inner_f(p, r2_cs, m, wrp);
-    let g3_v = vec2<f32>(
-        (wave_inner_f(p + vec2<f32>(eps, 0.0), r2_cs, m, wrp) - d3) / eps,
-        (wave_inner_f(p + vec2<f32>(0.0, eps), r2_cs, m, wrp) - d3) / eps,
+    let d3 = petal_field_w(
+        w,
+        r2_cs,
+        0.36 + 0.04 * m.z,
+        vec4<f32>(0.065 + 0.03 * m.z, 0.085 + 0.03 * m.x, 0.055 + 0.025 * m.y, 0.015 * m.z),
+        vec2<f32>(0.08 * m.y, -0.07 * m.x),
     );
+    let g3_v = vec2<f32>(dpdx(d3) * inv_scale.x, dpdy(d3) * inv_scale.y);
     let g3 = sqrt(dot(g3_v, g3_v) + 1e-6);
     let n3 = g3_v / g3;
 
@@ -121,7 +171,7 @@ fn wave_material(uv: vec2<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, ink
     let outer_core = smoothstep(0.18, -0.32, d1);
     let mid_body = smoothstep(0.26, -0.26, d2);
     let inner_body = smoothstep(0.20, -0.24, d3);
-    let core_halo = exp(-rad2 * 1.48);
+    let core_halo = exp2(-rad2 * 2.135);
 
     let l2 = vec2<f32>(-0.5 * l1.x - 0.8660254 * l1.y, 0.8660254 * l1.x - 0.5 * l1.y);
     let l3 = vec2<f32>(-0.5 * l1.x + 0.8660254 * l1.y, -0.8660254 * l1.x - 0.5 * l1.y);
@@ -137,8 +187,11 @@ fn wave_material(uv: vec2<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, ink
     let ray_src = 0.52 * cos(ang * 4.0 + wrp.x)
         + 0.38 * cos(ang * 7.0 - wrp.y)
         + 0.28 * sin(ang * 11.0 + wrp.z);
-    let shaft_sharp = pow(clamp(ray_src * 0.66 + 0.38, 0.0, 1.0), 4.6);
-    let shaft_wide = pow(clamp(ray_src * 0.54 + 0.46, 0.0, 1.0), 2.2);
+    let s_base = clamp(ray_src * 0.66 + 0.38, 0.0, 1.0);
+    let s2 = s_base * s_base;
+    let shaft_sharp = s2 * s2 * sqrt(s_base);
+    let w_base = clamp(ray_src * 0.54 + 0.46, 0.0, 1.0);
+    let shaft_wide = w_base * w_base;
 
     let lobe_rad = 0.76 + 0.10 * sin(ang * 3.0 + wrp.x) + 0.08 * cos(ang * 4.0 - wrp.y);
     let ray_env = smoothstep(0.20, 0.66, rad) * (1.0 - smoothstep(lobe_rad - 0.10, lobe_rad + 0.58 * shaft_wide + 0.24, rad));
@@ -160,7 +213,7 @@ fn wave_material(uv: vec2<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, ink
         + rb3.y * vis3 * 0.20 * inner_mask;
 
     let sheen_raw = (creases + blooms + inner_glow * 0.40 + rays * 0.52) * (0.94 + 0.16 * energy);
-    let sheen = clamp((1.0 - exp(-sheen_raw * 1.15)) * 0.90, 0.0, max(density, 0.0));
+    let sheen = clamp((1.0 - exp2(-sheen_raw * 1.66)) * 0.90, 0.0, max(density, 0.0));
     return vec2<f32>(density, sheen);
 }
 
@@ -192,33 +245,27 @@ fn wave_print(print: i32, col: vec3<f32>, p: vec2<f32>, k: f32, size: f32, seed:
 
 @fragment
 fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let p = frag.xy;
+    let p_px = frag.xy;
     let size = max(u.rect.zw, vec2<f32>(1.0));
-    let suv = (p - u.rect.xy) / size;
+    let suv = (p_px - u.rect.xy) / size;
     let portrait = size.y > size.x;
-    if (!portrait && suv.x >= 0.80) {
-        discard;
-    }
 
     let appear = clamp(u.p3.w, 0.0, 1.0);
-    let clip = rect_clip(p) * appear;
-    if (clip <= 0.001) {
-        discard;
-    }
-
+    let clip = rect_clip(p_px) * appear;
     let focal = u.rect.xy + u.region.xy * size;
+
     var edge_fade: f32;
+    var outside = clip <= 0.001 || (!portrait && suv.x >= 0.84);
     if (portrait) {
-        let dp = (p - focal) / max(vec2<f32>(size.x * 0.56, size.y * 0.38), vec2<f32>(1.0));
+        let dp = (p_px - focal) / max(vec2<f32>(size.x * 0.62, size.y * 0.44), vec2<f32>(1.0));
         let d2 = dot(dp, dp);
-        if (d2 >= 1.12) {
-            discard;
-        }
-        edge_fade = 1.0 - smoothstep(0.30, 1.04, sqrt(d2));
+        outside = outside || d2 >= 1.20;
+        edge_fade = 1.0 - smoothstep(0.22, 1.08, sqrt(min(d2, 2.0)));
     } else {
-        let left_fade = 0.18 + 0.82 * smoothstep(0.0, 0.26, suv.x);
-        let right_fade = 1.0 - smoothstep(0.48, 0.80, suv.x);
-        edge_fade = left_fade * right_fade;
+        let left_fade = 0.24 + 0.76 * smoothstep(0.0, 0.22, suv.x);
+        let right_fade = 1.0 - smoothstep(0.46, 0.84, suv.x);
+        let vert_fade = 1.0 - 0.18 * smoothstep(0.36, 0.52, abs(suv.y - 0.5));
+        edge_fade = left_fade * right_fade * vert_fade;
     }
 
     let k = max(u.misc.w, 1.0);
@@ -226,24 +273,123 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let ref_h = max(min(size.y, max(size.x * 0.85, 420.0)), 1.0);
     let ref_size = vec2<f32>(ref_h * WAVE_REF_ASPECT, ref_h);
     let zoom = max(u.region.w, 0.35);
-    let uv = (p - focal) / (ref_size * zoom) + vec2<f32>(0.50, 0.48);
+    let uv = (p_px - focal) / (ref_size * zoom) + vec2<f32>(0.50, 0.48);
 
-    let m = wave_material(uv, u.p0, u.p1, u.p2, u.ink) * edge_fade;
+    let t0 = u.p0.x;
+    let t1 = u.p0.y;
+    let t2 = u.p0.z;
+    let bpm_ph = u.p0.w;
+
+    let bass = u.p1.x;
+    let mids = u.p1.y;
+    let highs = u.p1.z;
+    let octave = u.p1.w;
+
+    let tempo_n = u.p2.x;
+    let energy = clamp(u.p2.y, 0.0, 1.0);
+    let seed = u.p2.z;
+    let active = u.p2.w;
+
     let shadow = u.p3.rgb;
     let wash = u.tint.rgb;
-    let crest = u.p4.rgb;
-    var rgb = shadow * (1.0 - m.x) + wash * (m.x - m.y) + crest * m.y;
+    let hi_col = u.p4.rgb;
+    let deep_col = u.ink.rgb;
 
-    let print = i32(round(u.tint.w));
-    if (print > 0) {
-        rgb = wave_print(print, rgb, p, k, min(size.x, size.y), u.p4.w, light);
+    let packed_mode = i32(round(u.tint.w));
+    let wave_form = packed_mode / 8;
+    let print = packed_mode % 8;
+
+    var rgb: vec3<f32>;
+    var alpha: f32;
+
+    if (wave_form == 1) {
+        let m = classic_wave_material(uv, ref_size * zoom, t0, t1, t2, bpm_ph, bass, mids, highs, energy, seed) * edge_fade;
+        if (outside) {
+            discard;
+        }
+        rgb = shadow * (1.0 - m.x) + wash * (m.x - m.y) + hi_col * m.y;
+        alpha = clip * smoothstep(0.0, 0.08, m.x + m.y * 0.8);
     } else {
-        rgb = clamp(rgb + (ign(p) - 0.5) * (1.0 / 255.0), vec3<f32>(0.0), vec3<f32>(1.0));
+        let p_norm = ((p_px - focal) / (ref_size * zoom)) * 2.18;
+        let flute_px = 32.0 * k;
+        let rel_x = (p_px.x - focal.x) / max(flute_px, 8.0);
+        let flute_id = floor(rel_x);
+        let f = fract(rel_x) * 2.0 - 1.0;
+
+        let nx = f * 0.86;
+        let nz = sqrt(max(1.0 - nx * nx, 0.10));
+        let flute_cx = ((flute_id + 0.5) * flute_px / (ref_size.x * zoom)) * 2.18;
+        let x_stepped = mix(p_norm.x, flute_cx, 0.38);
+        let refr_x = -nx * (0.21 + 0.07 * mids + 0.04 * bass);
+        let rib_wave = sin(flute_id * 0.44 - bpm_ph * 0.62 + t0 * 0.45 + seed);
+        let rib_step = (nx * nx - 0.35) * 0.13 + sin(flute_id * 1.618 + seed * 2.1) * 0.055;
+        let p_sample = vec2<f32>(
+            x_stepped + refr_x,
+            p_norm.y + rib_step * (0.58 + 0.42 * mids) - rib_wave * (0.03 + 0.04 * bass) * active,
+        );
+
+        let fld = fluted_field(p_sample, t0, t1, t2, bpm_ph, seed, bass, mids, octave, active);
+        let d_body_x = dpdx(fld.x);
+        let d_crest_x = dpdx(fld.z);
+        if (outside) {
+            discard;
+        }
+
+        let disp_px = (2.2 + 5.5 * highs) * k * nx;
+        let disp_b = clamp(d_body_x * disp_px, -0.22, 0.22);
+        let disp_c = clamp(d_crest_x * disp_px, -0.26, 0.26);
+
+        let lens_curve = 0.80 + 0.26 * nz;
+        let edge_groove = 1.0 - 0.28 * smoothstep(0.70, 1.0, abs(f));
+        let lit_side = smoothstep(0.56, 0.93, f) * (1.0 - smoothstep(0.93, 1.0, f));
+        let opp_glint = smoothstep(0.70, 0.96, -f) * (1.0 - smoothstep(0.96, 1.0, -f)) * 0.32;
+        let rib_shimmer = 0.56 + 0.44 * rib_wave;
+        let glass_spec = (lit_side + opp_glint) * (0.32 + 0.78 * highs + 0.14 * tempo_n) * rib_shimmer;
+
+        let lum_base = (fld.x * 0.58 + fld.y * 0.48 + fld.z * 0.62) * lens_curve * edge_groove;
+        let lum_r = max(lum_base + (disp_b * 0.58 + disp_c * 0.62) * lens_curve, 0.0);
+        let lum_g = max(lum_base, 0.0);
+        let lum_b = max(lum_base - (disp_b * 0.58 + disp_c * 0.62) * lens_curve, 0.0);
+
+        let lift = (0.98 + 0.22 * energy) * edge_fade;
+        let r_s = (lum_r * lift) / (1.0 + 0.48 * lum_r * lift);
+        let g_s = (lum_g * lift) / (1.0 + 0.48 * lum_g * lift);
+        let b_s = (lum_b * lift) / (1.0 + 0.48 * lum_b * lift);
+        let avg_s = (r_s + g_s + b_s) * (1.0 / 3.0);
+
+        let base_col = mix(deep_col, wash, 0.36 + 0.46 * fld.w);
+        let crest_col = mix(wash, hi_col, 0.48 + 0.42 * fld.w);
+        let pearl = vec3<f32>(0.97, 0.98, 1.0);
+
+        let c_r = clamp((fld.z + disp_c) * 1.18, 0.0, 1.0);
+        let c_g = clamp(fld.z * 1.18, 0.0, 1.0);
+        let c_b = clamp((fld.z - disp_c) * 1.18, 0.0, 1.0);
+        let refr_rgb = vec3<f32>(
+            mix(base_col.r, crest_col.r, c_r) * r_s,
+            mix(base_col.g, crest_col.g, c_g) * g_s,
+            mix(base_col.b, crest_col.b, c_b) * b_s,
+        );
+        let spec_amt = glass_spec * smoothstep(0.06, 0.55, avg_s) * edge_fade;
+
+        rgb = mix(shadow, base_col * select(0.72, 0.86, light), clamp(avg_s * select(0.92, 0.58, light), 0.0, 1.0));
+        if (light) {
+            rgb = mix(rgb, crest_col, clamp(fld.z * edge_fade * 0.58, 0.0, 1.0));
+            rgb = mix(rgb, pearl, spec_amt * 0.55);
+        } else {
+            rgb = mix(rgb, clamp(refr_rgb * 1.28, vec3<f32>(0.0), vec3<f32>(1.0)), clamp(avg_s * 0.94, 0.0, 1.0));
+            rgb = mix(rgb, mix(crest_col, pearl, 0.44 + 0.24 * highs), clamp(spec_amt * 0.78, 0.0, 0.72));
+        }
+        alpha = clip * smoothstep(0.0, 0.055, avg_s * 0.96 + spec_amt * 0.45);
     }
 
-    let alpha = clip * smoothstep(0.0, 0.08, m.x + m.y * 0.8);
     if (alpha <= 0.001) {
         discard;
+    }
+
+    if (print > 0) {
+        rgb = wave_print(print, rgb, p_px, k, min(size.x, size.y), u.p4.w, light);
+    } else {
+        rgb = clamp(rgb + (ign(p_px) - 0.5) * (1.0 / 255.0), vec3<f32>(0.0), vec3<f32>(1.0));
     }
     return out_px(work(rgb), alpha);
 }

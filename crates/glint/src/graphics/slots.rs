@@ -92,7 +92,6 @@ pub(super) struct FrameCtx<'a> {
     pub(super) ptr_pt: Option<[f32; 2]>,
     pub(super) reduced: bool,
     pub(super) playing_level: bool,
-    pub(super) song_live: bool,
     pub(super) flow: f32,
     pub(super) cover_mix: f32,
     pub(super) canvas: [f32; 3],
@@ -213,7 +212,8 @@ impl Gfx {
                     let prev_pyr = if has_snap { None } else { gpu.pyr_covering(want) };
                     let has_backdrop = has_snap || prev_pyr.is_some();
                     let is_light = theme::light();
-                    let (refr, chroma, blur) = if has_backdrop { (s.refr, s.chroma, s.blur) } else { (0.0, 0.0, 0.0) };
+                    let low_q = ctx.st.settings.shader_quality == crate::store::ShaderQuality::Low;
+                    let (refr, chroma, blur) = if has_backdrop { if low_q { (s.refr * 0.65, 0.0, s.blur * 0.75) } else { (s.refr, s.chroma, s.blur) } } else { (0.0, 0.0, 0.0) };
                     let base_tint = if is_light {
                         match variant {
                             0 => 0.68,
@@ -276,7 +276,6 @@ impl Gfx {
                     let ord_idx = (variant as usize).min(glass_ord.len() - 1);
                     let ord = glass_ord[ord_idx];
                     glass_ord[ord_idx] += 1;
-                    // Key caps and frost seeds by variant and draw ordinal so moving or resizing glass never re-randomizes its ice.
                     let cap_id = (u64::from(variant) << 32) | ord;
                     let (cap_pt, elem_seed, brush_flash) = self.snow_sim.control_cap(
                         cap_id,
@@ -305,13 +304,14 @@ impl Gfx {
                     let [x, y, w, h] = i.rect;
                     let bounds = [x, y, x + w, y + h];
                     let sigma = d[2] * k;
-                    let region = Region::plan(bounds, ctx.pass_size, sigma);
+                    let veil_div = ctx.st.settings.shader_quality.veil_div();
+                    let region = Region::plan_scaled(bounds, ctx.pass_size, sigma, veil_div);
                     if let Some(r) = &region {
                         u.region = r.rect;
                     }
                     u.p0 = [if d[0] < 0.0 { d[0] } else { d[0] * k }, d[1] * k, sigma, d[3]];
                     u.p3[0] = region.map_or(0.0, |r| r.levels as f32);
-                    u.p3[3] = 2.0;
+                    u.p3[3] = veil_div as f32;
                     u.tint = rgb4(ctx.canvas, 1.0);
                     let u = gpu.stage(ctx.device, &u);
                     let tag = pyramid_tag(n as u32, region.is_some());
@@ -387,12 +387,14 @@ impl Gfx {
                     let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.snow_t, 0.0, true);
                     let blizzard = ctx.st.blizzard_active();
                     let bp = if blizzard { ((ctx.st.now - ctx.st.blizzard_at) as f32 / 2.70).clamp(0.0, 1.0) } else { 0.0 };
-                    let texels = self.snow_sim.pack_texture(k);
-                    gpu.set_snow_sim(ctx.device, ctx.queue, &texels);
-                    let active_puffs = self.snow_sim.active_puffs() as f32;
+                    let active_puffs = self.snow_sim.active_puffs();
+                    if active_puffs > 0 || !gpu.has_snow_tex() {
+                        let texels = self.snow_sim.pack_texture(k);
+                        gpu.set_snow_sim(ctx.device, ctx.queue, &texels, active_puffs);
+                    }
                     u.p0 = [festive * snow_alpha, strength * snow_alpha, mode, density];
                     u.p1 = [bp, if blizzard { 1.0 } else { 0.0 }, 0.0, 0.0];
-                    u.p2 = [0.0, 0.0, 0.0, active_puffs];
+                    u.p2 = [0.0, 0.0, 0.0, active_puffs as f32];
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Snow, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
                     summary.moving |= !ctx.reduced;
@@ -451,11 +453,12 @@ impl Gfx {
                 self.snap_plans.push(None);
                 continue;
             }
-            let base_div = if !has_veil && min_glass_sigma >= 12.0 { 4 } else { 2 };
+            let base_div = ctx.st.settings.shader_quality.blur_div(has_veil, min_glass_sigma);
             let pad = (max_sigma * 1.5).clamp(24.0, 96.0);
             let padded = [min_x - pad, min_y - pad, max_x + pad, max_y + pad];
-            if let Some(r) = Region::plan_scaled(padded, ctx.pass_size, max_sigma, base_div) {
-                let snap_tag = 1 + (snap_pos % 8) as u8;
+            let snap_tag = 1 + (snap_pos % 8) as u8;
+            let region_opt = Region::plan_scaled(padded, ctx.pass_size, max_sigma, base_div);
+            if let Some(r) = region_opt {
                 let down_u = gpu.stage(
                     ctx.device,
                     &U {
@@ -512,7 +515,7 @@ impl Gfx {
         } else {
             summary.moving = true;
         }
-        summary.moving |= m.swap < 1.0 || m.age < APPEAR_S || self.bars_live > 0.0;
+        summary.moving |= m.swap < 1.0 || m.age < APPEAR_S || self.bars_live > 0.001;
         let appear = if still { 1.0 } else { ease_out((m.age / APPEAR_S).clamp(0.0, 1.0)) };
         let alpha = appear * (1.0 - d[3].clamp(0.0, 1.0));
         let wave = ctx.st.current().and_then(|t| ctx.st.waveforms.get(&t.id).map(|w| (t.id.as_str(), w)));

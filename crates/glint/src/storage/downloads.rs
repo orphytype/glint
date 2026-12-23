@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ const AUDIO_EXTS: [&str; 5] = ["mp3", "flac", "m4a", "wav", "bin"];
 pub struct DownloadStore {
     dir: PathBuf,
     write: Arc<Mutex<()>>,
+    indexed: Arc<AtomicBool>,
     audio_files: Arc<RwLock<HashSet<String>>>,
     art_files: Arc<RwLock<HashSet<String>>>,
 }
@@ -30,9 +32,26 @@ impl DownloadStore {
     pub fn open(dir: impl Into<PathBuf>) -> std::io::Result<Self> {
         let dir = dir.into();
         std::fs::create_dir_all(&dir)?;
+        Ok(Self {
+            dir,
+            write: Arc::new(Mutex::new(())),
+            indexed: Arc::new(AtomicBool::new(false)),
+            audio_files: Arc::new(RwLock::new(HashSet::new())),
+            art_files: Arc::new(RwLock::new(HashSet::new())),
+        })
+    }
+
+    pub fn ensure_indexed(&self) {
+        if self.indexed.load(Ordering::Acquire) {
+            return;
+        }
+        let _guard = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.indexed.load(Ordering::Acquire) {
+            return;
+        }
         let mut files = HashSet::new();
         let mut arts = HashSet::new();
-        if let Ok(entries) = std::fs::read_dir(&dir) {
+        if let Ok(entries) = std::fs::read_dir(&self.dir) {
             for entry in entries.flatten() {
                 if let Some(name) = entry.file_name().to_str() {
                     if name.starts_with("audio-") {
@@ -45,7 +64,9 @@ impl DownloadStore {
                 }
             }
         }
-        Ok(Self { dir, write: Arc::new(Mutex::new(())), audio_files: Arc::new(RwLock::new(files)), art_files: Arc::new(RwLock::new(arts)) })
+        self.audio_files.write().unwrap_or_else(PoisonError::into_inner).extend(files);
+        self.art_files.write().unwrap_or_else(PoisonError::into_inner).extend(arts);
+        self.indexed.store(true, Ordering::Release);
     }
 
     pub fn temp_path(&self, tag: &str) -> PathBuf {
@@ -74,6 +95,7 @@ impl DownloadStore {
     }
 
     pub fn get_audio_path(&self, key: &str) -> Option<(PathBuf, u64)> {
+        self.ensure_indexed();
         let hashed = Self::key(key);
         let name = {
             let index = self.audio_files.read().unwrap_or_else(PoisonError::into_inner);
@@ -90,6 +112,7 @@ impl DownloadStore {
     }
 
     pub fn find_audio_path(&self, id: &str, preferred: &str, variant: &str) -> Option<(PathBuf, u64)> {
+        self.ensure_indexed();
         if self.audio_files.read().unwrap_or_else(PoisonError::into_inner).is_empty() {
             return None;
         }
@@ -97,6 +120,7 @@ impl DownloadStore {
     }
 
     pub fn get_audio(&self, key: &str) -> Option<Arc<[u8]>> {
+        self.ensure_indexed();
         let hashed = Self::key(key);
         let name = {
             let index = self.audio_files.read().unwrap_or_else(PoisonError::into_inner);
@@ -112,6 +136,7 @@ impl DownloadStore {
     }
 
     pub fn find_audio(&self, id: &str, preferred: &str, variant: &str) -> Option<Arc<[u8]>> {
+        self.ensure_indexed();
         if self.audio_files.read().unwrap_or_else(PoisonError::into_inner).is_empty() {
             return None;
         }
@@ -226,6 +251,7 @@ impl DownloadStore {
     }
 
     pub fn remove(&self, id: &str) -> std::io::Result<()> {
+        self.ensure_indexed();
         let _guard = self.write.lock().unwrap_or_else(PoisonError::into_inner);
         let mut paths = vec![self.metadata_path(id)];
         let mut index = self.audio_files.write().unwrap_or_else(PoisonError::into_inner);
@@ -315,11 +341,13 @@ impl DownloadStore {
     }
 
     pub fn has_art(&self, key: &str) -> bool {
+        self.ensure_indexed();
         let name = Self::art_file_name(key);
         self.art_files.read().unwrap_or_else(PoisonError::into_inner).contains(&name)
     }
 
     pub fn get_art(&self, key: &str) -> Option<Arc<[u8]>> {
+        self.ensure_indexed();
         let name = Self::art_file_name(key);
         if !self.art_files.read().unwrap_or_else(PoisonError::into_inner).contains(&name) {
             return None;

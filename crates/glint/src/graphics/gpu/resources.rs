@@ -13,10 +13,6 @@ pub struct Region {
 }
 
 impl Region {
-    pub fn plan(want: [f32; 4], pass: [u32; 2], sigma: f32) -> Option<Region> {
-        Self::plan_scaled(want, pass, sigma, 2)
-    }
-
     pub fn plan_scaled(want: [f32; 4], pass: [u32; 2], sigma: f32, base_div: u32) -> Option<Region> {
         let x0 = want[0].floor().clamp(0.0, pass[0] as f32);
         let y0 = want[1].floor().clamp(0.0, pass[1] as f32);
@@ -86,9 +82,9 @@ impl Gpu {
         let frame = self.frame;
         if let Some(p) = self.pyrs.get_mut(&key)
             && p.mips.len() == region.levels as usize
+            && p.base_div == region.base_div
             && p.source_key == source_key
             && p.rect == region.rect
-            && p.base_div == region.base_div
         {
             p.used = frame;
             return;
@@ -124,7 +120,11 @@ impl Gpu {
                     view: &p.mips[k],
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        #[allow(clippy::undocumented_unsafe_blocks)]
+                        load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
@@ -136,41 +136,6 @@ impl Gpu {
             pass.set_bind_group(1, bind, &[]);
             pass.draw(0..4, 0..1);
         }
-    }
-
-    pub fn set_live(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, texels: &[[f32; 4]; 11]) {
-        let mut data = [0u16; 44];
-        for (i, t) in texels.iter().enumerate() {
-            for c in 0..4 {
-                data[i * 4 + c] = half(t[c]);
-            }
-        }
-        if self.live_valid && self.live_data == data && self.live.is_some() {
-            return;
-        }
-        let n = texels.len() as u32;
-        let (tex, _) = self.live.get_or_insert_with(|| {
-            let tex = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("stage readings"),
-                size: wgpu::Extent3d { width: n, height: 1, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: HDR,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-            (tex, view)
-        });
-        self.live_data = data;
-        self.live_valid = true;
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            bytemuck::cast_slice(&data),
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(8 * n), rows_per_image: Some(1) },
-            wgpu::Extent3d { width: n, height: 1, depth_or_array_layers: 1 },
-        );
     }
 
     pub fn set_wave(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, now: &[f32], from: &[f32]) {
@@ -202,7 +167,14 @@ impl Gpu {
         );
     }
 
-    pub fn set_snow_sim(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, texels: &[[f32; 4]; crate::fx::snow_sim::PUFF_MAX]) {
+    pub fn has_snow_tex(&self) -> bool {
+        self.snow_tex.is_some() && self.snow_valid
+    }
+
+    pub fn set_snow_sim(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, texels: &[[f32; 4]; crate::fx::snow_sim::PUFF_MAX], active_puffs: usize) {
+        if active_puffs == 0 && self.snow_tex.is_some() && self.snow_valid {
+            return;
+        }
         let w = crate::fx::snow_sim::PUFF_MAX as u32;
         let (tex, _) = self.snow_tex.get_or_insert_with(|| {
             let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -219,49 +191,18 @@ impl Gpu {
             (tex, view)
         });
         let mut data = [0u16; crate::fx::snow_sim::PUFF_MAX * 4];
-        for (i, t) in texels.iter().enumerate() {
+        for (i, t) in texels.iter().take(active_puffs).enumerate() {
             for c in 0..4 {
                 data[i * 4 + c] = half(t[c]);
             }
         }
+        self.snow_valid = true;
         queue.write_texture(
             wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             bytemuck::cast_slice(&data),
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(8 * w), rows_per_image: Some(1) },
             wgpu::Extent3d { width: w, height: 1, depth_or_array_layers: 1 },
         );
-    }
-
-    pub fn set_backdrop(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, img: &crate::backdrop::Image) {
-        if self.backdrop.as_ref().is_some_and(|(id, _)| *id == img.id) || img.levels.is_empty() {
-            return;
-        }
-        let tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("player backdrop"),
-            size: wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 },
-            mip_level_count: img.levels.len() as u32,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        for (m, (w, h, px)) in img.levels.iter().enumerate() {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: m as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                px,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(*h) },
-                wgpu::Extent3d { width: *w, height: *h, depth_or_array_layers: 1 },
-            );
-        }
-        self.backdrop = Some((img.id, tex.create_view(&wgpu::TextureViewDescriptor::default())));
-    }
-
-    pub fn use_backdrop(&mut self, on: bool) {
-        self.backdrop_on = on && self.backdrop.is_some();
-        if !on {
-            self.backdrop = None;
-        }
     }
 
     pub fn has_art(&self) -> bool {
@@ -281,12 +222,14 @@ impl Gpu {
             self.art_to.clear();
             self.art_to.extend_from_slice(&thumb.rgba);
             self.art_t = 0.0;
+            self.art_last_w = u32::MAX;
         } else {
             let (tex, view) = Self::art_texture(device, queue, thumb.width, thumb.height, &thumb.rgba);
             self.art_tex = Some((tex, thumb.width, thumb.height));
             self.art_now.clear();
             self.art_now.extend_from_slice(&thumb.rgba);
             self.art_t = 1.0;
+            self.art_last_w = 256;
             self.art = Some(view);
         }
         self.art_id = id;
@@ -301,15 +244,20 @@ impl Gpu {
         let Some((tex, w, h)) = &self.art_tex else { return false };
         self.art_t = if reduced { 1.0 } else { (self.art_t + dt / ART_FADE).min(1.0) };
         let m = self.art_t * self.art_t * (3.0 - 2.0 * self.art_t);
-        for ((now, &from), &to) in self.art_now.iter_mut().zip(&self.art_from).zip(&self.art_to) {
-            *now = (f32::from(from) + (f32::from(to) - f32::from(from)) * m).round() as u8;
+        let weight = (m * 256.0).round() as u32;
+        if weight != self.art_last_w {
+            self.art_last_w = weight;
+            let inv = 256 - weight;
+            for ((now, &from), &to) in self.art_now.iter_mut().zip(&self.art_from).zip(&self.art_to) {
+                *now = ((u32::from(from) * inv + u32::from(to) * weight + 128) >> 8) as u8;
+            }
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                &self.art_now,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(*h) },
+                wgpu::Extent3d { width: *w, height: *h, depth_or_array_layers: 1 },
+            );
         }
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            &self.art_now,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * w), rows_per_image: Some(*h) },
-            wgpu::Extent3d { width: *w, height: *h, depth_or_array_layers: 1 },
-        );
         self.art_t < 1.0
     }
 
