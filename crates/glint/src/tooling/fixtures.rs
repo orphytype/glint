@@ -494,7 +494,18 @@ impl Catalog {
             .collect();
         let bandlink_scanner_link =
             Some(ym_api::OutLink { title: "Плейлисты, где встречается".into(), subtitle: Some(artist.name.clone()), url: "https://band.link/".into() });
-        Some(ArtistPage { artist, popular_tracks: popular, albums, similar_artists: similar, stats, all_covers, bandlink_scanner_link, donation })
+        Some(ArtistPage {
+            artist,
+            popular_tracks: popular,
+            albums,
+            upcoming_albums: Vec::new(),
+            also_albums: Vec::new(),
+            similar_artists: similar,
+            stats,
+            all_covers,
+            bandlink_scanner_link,
+            donation,
+        })
     }
 
     pub fn search(&self, text: &str) -> SearchResult {

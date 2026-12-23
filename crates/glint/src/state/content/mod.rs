@@ -474,12 +474,78 @@ impl State {
                 }
             }
         });
+        let b6 = b.clone();
+        if !matches!(self.library.presaves, Load::Ready(_)) {
+            self.library.presaves = Load::Loading;
+        }
+        self.job(async move { b6.presaves(uid).await }, |s, _, res| match res {
+            Ok(v) => {
+                s.presaved_ids = v.iter().map(|a| a.id.clone()).collect();
+                s.library.presaves = Load::Ready(v);
+            }
+            Err(_) => {
+                if !matches!(s.library.presaves, Load::Ready(_)) {
+                    s.library.presaves = Load::Ready(Vec::new());
+                }
+            }
+        });
         self.job(async move { b.liked_cover(uid).await }, |s, _, res| {
             if let Ok(Some(tpl)) = res
                 && s.library.liked_cover.as_deref() != Some(tpl.as_str())
             {
                 s.library.liked_cover = Some(tpl);
                 s.save_library_snapshot();
+            }
+        });
+    }
+
+    pub fn is_presaved(&self, album_id: &str) -> bool {
+        self.presaved_ids.contains(album_id)
+    }
+
+    pub fn toggle_presave(&mut self, album_id: &str, preview: Option<ym_api::Album>) {
+        let id = album_id.to_owned();
+        if id.is_empty() {
+            return;
+        }
+        let add = !self.presaved_ids.contains(&id);
+        if add {
+            self.presaved_ids.insert(id.clone());
+            if let Load::Ready(v) = &mut self.library.presaves
+                && !v.iter().any(|a| a.id == id)
+                && let Some(mut al) = preview.clone()
+            {
+                al.upcoming = true;
+                v.insert(0, al);
+            }
+        } else {
+            self.presaved_ids.remove(&id);
+            if let Load::Ready(v) = &mut self.library.presaves {
+                v.retain(|a| a.id != id);
+            }
+        }
+        let text = self.tr(if add { S::PresaveAdded } else { S::PresaveRemoved });
+        self.toast(text);
+        let (b, uid) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid));
+        let id_job = id.clone();
+        self.job(async move { b.set_presave(uid, &id_job, add).await }, move |s, _, res| {
+            if let Err(e) = res {
+                if add {
+                    s.presaved_ids.remove(&id);
+                    if let Load::Ready(v) = &mut s.library.presaves {
+                        v.retain(|a| a.id != id);
+                    }
+                } else {
+                    s.presaved_ids.insert(id.clone());
+                    if let Load::Ready(v) = &mut s.library.presaves
+                        && !v.iter().any(|a| a.id == id)
+                        && let Some(mut al) = preview
+                    {
+                        al.upcoming = true;
+                        v.insert(0, al);
+                    }
+                }
+                s.error_toast(&e);
             }
         });
     }

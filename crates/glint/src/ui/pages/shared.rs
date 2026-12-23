@@ -145,15 +145,21 @@ pub(super) fn row_arrows(s: &State, key: &str, n: usize, card: f32, w: f32) -> O
         let on = if dir < 0.0 { off > 1.0 } else { off < max - 1.0 };
         let (ic, name) = if dir < 0.0 { (&icons::CHEVRON_LEFT, S::ScrollPrev) } else { (&icons::CHEVRON_RIGHT, S::ScrollNext) };
         let row_key = key.to_owned();
-        let mut b = rune_kit::IconButton::new(ic)
-            .variant(rune_kit::IconButtonVariant::GhostMuted)
-            .control_size(rune_kit::ControlSize::Small)
-            .side(30.0)
+        let mut b = row()
+            .key(format!("{key}-arrow-{}", if dir < 0.0 { "prev" } else { "next" }))
+            .role("button")
             .label(name.get(s.lang))
             .help(name.get(s.lang))
-            .disabled(!on);
+            .disabled(!on)
+            .w(32.0)
+            .h(32.0)
+            .radius(16.0)
+            .continuous_corners()
+            .center()
+            .fill(if on { th::glass_fill() } else { th::veil(0.03) })
+            .child(icon(ic, 15.0).color(if on { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()));
         if on {
-            b = b.on_press(move |_s: &mut State, tx: &mut Tx| {
+            b = b.cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).hov_group().glow_press(16.0).on_press(move |_s: &mut State, tx: &mut Tx| {
                 let [off, max, view] = row_at(&row_key).unwrap_or([0.0, f32::MAX, pitch]);
                 let k = ((view + CARD_GAP) / pitch).floor().max(1.0);
                 let to = (((off / pitch).round() + dir * k) * pitch).clamp(0.0, max);
@@ -166,16 +172,17 @@ pub(super) fn row_arrows(s: &State, key: &str, n: usize, card: f32, w: f32) -> O
                 }
             });
         }
-        b.build(&k).key(format!("{key}-arrow-{}", if dir < 0.0 { "prev" } else { "next" }))
+        b
     };
-    Some(row().gap(4.0).items_center().child(arrow(-1.0)).child(arrow(1.0)))
+    let _ = k;
+    Some(row().gap(6.0).items_center().child(arrow(-1.0)).child(arrow(1.0)))
 }
 
 pub(super) fn heading_side(arrows: Option<El>, more: Option<El>) -> Option<El> {
     match (arrows, more) {
         (None, m) => m,
         (a, None) => a,
-        (Some(a), Some(m)) => Some(row().gap(16.0).items_center().child(m).child(a)),
+        (Some(a), Some(m)) => Some(row().gap(6.0).items_center().child(m).child(a)),
     }
 }
 
@@ -462,7 +469,13 @@ pub(super) fn album_card_lazy(s: &State, a: &Album, size: f32, load_art: bool) -
     let real_artists: Vec<Artist> = a.artists.iter().filter(|ar| !ar.is_various()).cloned().collect();
     let effective_kind = a.kind.as_deref().or(had_various.then_some("compilation"));
     let kind = crate::app::release_kind_name(effective_kind).get(s.lang).to_owned();
-    let facts = facts_line([a.year.map(|y| y.to_string()).unwrap_or_default(), kind]);
+    let upcoming = a.upcoming || s.is_presaved(&a.id);
+    let date_or_year = if upcoming {
+        a.release_date.as_deref().filter(|d| !d.is_empty()).map(|d| crate::i18n::release_date(d, s.lang)).unwrap_or_else(|| S::Upcoming.get(s.lang).to_owned())
+    } else {
+        a.year.map(|y| y.to_string()).unwrap_or_default()
+    };
+    let facts = facts_line([date_or_year, kind]);
     let play: OnPlay = Some(Box::new(move |s: &mut State| s.play_album(&play_id, &name)));
     let page = Page::Album(id.clone());
     let overlay = Some(CardOverlay {
@@ -636,10 +649,10 @@ impl State {
 }
 
 pub(super) fn track_list(key: &'static str, n: usize, src: ListSrc) -> El {
-    track_list_with_header(key, n, src, None)
+    track_list_with_header(key, n, src, None, false)
 }
 
-pub(super) fn track_list_with_header(key: &'static str, n: usize, src: ListSrc, lang: Option<crate::i18n::Lang>) -> El {
+pub(super) fn track_list_with_header(key: &'static str, n: usize, src: ListSrc, lang: Option<crate::i18n::Lang>, numbered: bool) -> El {
     let under = kit::under();
     let vlist = col()
         .key(key)
@@ -655,7 +668,8 @@ pub(super) fn track_list_with_header(key: &'static str, n: usize, src: ListSrc, 
             },
         )
         .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range));
-    let body = if let Some(l) = lang.filter(|_| !kit::is_mobile() && src != ListSrc::Queue) { col().w_full().child(kit::track_list_header(l)).child(vlist) } else { vlist };
+    let body =
+        if let Some(l) = lang.filter(|_| !kit::is_mobile() && src != ListSrc::Queue) { col().w_full().child(kit::track_list_header(l, numbered)).child(vlist) } else { vlist };
     kit::bleed(body)
 }
 

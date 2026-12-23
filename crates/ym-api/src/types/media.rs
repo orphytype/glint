@@ -280,6 +280,8 @@ pub struct Album {
     pub labels: Vec<String>,
     pub likes_count: Option<u64>,
     pub content_warning: Option<String>,
+    pub available: Option<bool>,
+    pub upcoming: bool,
 }
 
 impl Album {
@@ -436,6 +438,10 @@ pub struct ArtistPage {
     pub popular_tracks: Vec<Track>,
     #[serde(deserialize_with = "de_albums")]
     pub albums: Vec<Album>,
+    #[serde(deserialize_with = "de_albums")]
+    pub upcoming_albums: Vec<Album>,
+    #[serde(skip)]
+    pub also_albums: Vec<Album>,
     #[serde(deserialize_with = "de_artists")]
     pub similar_artists: Vec<Artist>,
     pub stats: Option<ArtistStats>,

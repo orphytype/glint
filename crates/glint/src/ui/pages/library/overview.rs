@@ -511,6 +511,17 @@ pub(super) fn overview(s: &State, w: f32) -> El {
         2,
     ));
 
+    if let Some(presaves) = s.library.presaves.get().filter(|v| !v.is_empty()) {
+        let row_key = "lib-ov-presaves".to_owned();
+        let vis = hscroll_range(&row_key, presaves.len(), card, w);
+        let arrows = row_arrows(s, &row_key, presaves.len(), card, w);
+        let cards: Vec<El> = presaves.iter().enumerate().map(|(i, a)| album_card_lazy(s, a, card, vis.contains(&i))).collect();
+        body = body.child(kit::rise(
+            col().key("lib-ov-presaves-sec").w_full().gap(10.0).child(kit::heading("lib-ov-presaves-h", S::Presaves.get(lang), arrows)).child(hscroll(s, row_key, card, cards)),
+            2,
+        ));
+    }
+
     if let Some(albums) = s.library.albums.get().filter(|v| !v.is_empty()) {
         let row_key = "lib-ov-albums".to_owned();
         let vis = hscroll_range(&row_key, albums.len(), card, w);

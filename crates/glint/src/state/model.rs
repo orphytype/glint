@@ -99,6 +99,7 @@ pub struct Library {
     pub playlists: Load<Vec<Playlist>>,
     pub liked_playlists: Load<Vec<Playlist>>,
     pub albums: Load<Vec<Album>>,
+    pub presaves: Load<Vec<Album>>,
     pub artists: Load<Vec<Artist>>,
     pub top_artists: Load<Vec<ym_api::TopArtist>>,
     pub disliked_tracks: Load<Vec<Track>>,

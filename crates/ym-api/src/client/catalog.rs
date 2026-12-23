@@ -149,10 +149,108 @@ impl Client {
         Ok(avatar_url(&v))
     }
 
+    pub async fn artist_albums_all(&self, id: &str) -> Result<Vec<Album>> {
+        let sid = seg(id)?.to_owned();
+        let mut out: Vec<Album> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for page in 0..15u32 {
+            let p = page.to_string();
+            let mut v = self.get(&format!("/artists/{sid}/direct-albums"), &[("page", p.as_str()), ("page-size", "100"), ("sort-by", "year"), ("sort-order", "desc")]).await?;
+            let total = v.pointer("/pager/total").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let raw = v.get_mut("albums").map(Value::take).unwrap_or(Value::Null);
+            let batch: Vec<Album> = lossy_vec(raw);
+            let batch_len = batch.len();
+            for al in batch {
+                if !al.id.is_empty() && seen.insert(al.id.clone()) {
+                    out.push(al);
+                }
+            }
+            if batch_len < 100 || (total > 0 && (page as usize + 1) * 100 >= total) {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn artist_also_albums(&self, id: &str) -> Result<Vec<Album>> {
+        let sid = seg(id)?.to_owned();
+        let mut out: Vec<Album> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for page in 0..5u32 {
+            let p = page.to_string();
+            let mut v = self.get(&format!("/artists/{sid}/also-albums"), &[("page", p.as_str()), ("page-size", "100"), ("sort-by", "year"), ("sort-order", "desc")]).await?;
+            let total = v.pointer("/pager/total").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let raw = v.get_mut("albums").map(Value::take).unwrap_or(Value::Null);
+            let batch: Vec<Album> = lossy_vec(raw);
+            let batch_len = batch.len();
+            for al in batch {
+                if !al.id.is_empty() && seen.insert(al.id.clone()) {
+                    out.push(al);
+                }
+            }
+            if batch_len < 100 || (total > 0 && (page as usize + 1) * 100 >= total) {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn presaves(&self, uid: i64) -> Result<Vec<Album>> {
+        let v = self.get(&format!("/users/{uid}/presaves"), &[]).await?;
+        let mut out: Vec<Album> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for key in ["upcomingAlbums", "presaves", "albums"] {
+            let Some(arr) = v.get(key).and_then(Value::as_array) else { continue };
+            for item in arr {
+                let raw = item.get("album").unwrap_or(item);
+                let Ok(mut al) = Album::deserialize(raw) else { continue };
+                if al.id.is_empty() {
+                    continue;
+                }
+                al.upcoming = true;
+                if seen.insert(al.id.clone()) {
+                    out.push(al);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn set_presave(&self, uid: i64, album_id: &str, add: bool) -> Result<()> {
+        let aid = seg(album_id)?;
+        if add {
+            self.post_form(&format!("/users/{uid}/presaves/add"), &[("album-id", aid), ("like-after-release", "true")]).await.map(drop)
+        } else {
+            self.post_form(&format!("/users/{uid}/presaves/remove"), &[("album-id", aid)]).await.map(drop)
+        }
+    }
+
     pub async fn artist(&self, id: &str) -> Result<ArtistPage> {
-        let v = self.get(&format!("/artists/{}/brief-info", seg(id)?), &[]).await?;
+        let sid = seg(id)?;
+        let brief_path = format!("/artists/{sid}/brief-info");
+        let (brief_res, direct_res, also_res) = tokio::join!(self.get(&brief_path, &[]), self.artist_albums_all(sid), self.artist_also_albums(sid),);
+        let v = brief_res?;
         let mut page = ArtistPage::deserialize(&v).map_err(|e| Error::Parse(format!("artist page: {e}")))?;
         page.donation = donation_url(&v, &page.artist);
+        for al in &mut page.upcoming_albums {
+            al.upcoming = true;
+        }
+        if let Ok(all) = direct_res
+            && !all.is_empty()
+        {
+            let mut merged = all;
+            let mut seen: std::collections::HashSet<String> = merged.iter().map(|a| a.id.clone()).collect();
+            for al in page.albums.drain(..) {
+                if !al.id.is_empty() && seen.insert(al.id.clone()) {
+                    merged.push(al);
+                }
+            }
+            page.albums = merged;
+        }
+        if let Ok(also) = also_res {
+            let direct_ids: std::collections::HashSet<&str> = page.albums.iter().map(|a| a.id.as_str()).collect();
+            page.also_albums = also.into_iter().filter(|a| !direct_ids.contains(a.id.as_str())).collect();
+        }
         Ok(page)
     }
 

@@ -1,9 +1,11 @@
 mod mobile_hero;
+mod spotlight;
 
 use rune::{Cursor, El, FileDialogOptions, Transition, Tx, col, el, icon, row, text_input};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use self::mobile_hero::{mobile_artist_bio_card, mobile_artist_hero, mobile_artist_hero_bone, mobile_artist_wave_banner, mobile_collection_hero, mobile_collection_hero_bone};
+use self::spotlight::{SPOTLIGHT_W, artist_spotlight};
 use crate::app::{DiscKind, DiscSort, LightboxItem, Load, Page, Popover, Sheet, State, Station, TrackSort};
 use crate::i18n::{Lang, S};
 use crate::theme::{self as th, Pal};
@@ -71,20 +73,39 @@ pub(super) fn head_picture(s: &State, side: f32) -> El {
         .child(el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::rgba(0xffffff, 0.06)).gop(0.0, 1.0))
 }
 
+fn playlist_summary(s: &State) -> String {
+    let lang = s.lang;
+    let d = &s.detail;
+    let mut parts = Vec::new();
+    for (name, value) in &d.facts {
+        match name {
+            S::Tracks => parts.push(value.parse::<usize>().map_or_else(|_| value.clone(), |n| lang.tracks(n))),
+            S::Duration => parts.push(value.clone()),
+            _ => {}
+        }
+    }
+    facts_line(parts)
+}
+
 fn detail_facts(s: &State) -> Option<El> {
     let lang = s.lang;
     let d = &s.detail;
     if d.is_artist {
         return None;
     }
+    let is_playlist = matches!(d.page, Some(Page::Playlist(..)));
+    let summary = if is_playlist { playlist_summary(s) } else { String::new() };
     let release_date = d.facts.iter().find(|(n, _)| *n == S::ReleaseDate).map(|(_, v)| v.as_str());
     let version = d.facts.iter().find(|(n, _)| *n == S::Version).map(|(_, v)| v.as_str());
-    let has_colophon = release_date.is_some() || version.is_some() || !d.labels.is_empty();
+    let has_colophon = !summary.is_empty() || release_date.is_some() || version.is_some() || !d.labels.is_empty();
     if !has_colophon {
         return None;
     }
 
     let mut lines = col().grow(1.0).min_w(0.0).gap(3.0);
+    if !summary.is_empty() {
+        lines = lines.child(label(summary, th::SMALL, th::text3()).truncate().min_w(0.0));
+    }
     let top = facts_line([release_date.unwrap_or_default().to_owned(), version.unwrap_or_default().to_owned()]);
     if !top.is_empty() {
         lines = lines.child(label(top, th::SMALL, th::text3()).truncate().min_w(0.0));
@@ -92,8 +113,11 @@ fn detail_facts(s: &State) -> Option<El> {
     if !d.labels.is_empty() {
         lines = lines.child(label(format!("℗ {}", d.labels.join(", ")), th::SMALL, th::text3()).truncate().min_w(0.0));
     }
-    let more = kit::more_link("d-details-link", S::Details.get(lang)).on_press(|s: &mut State| s.open_sheet(Sheet::Page));
-    Some(row().key("d-about").w_full().pt(14.0).gap(16.0).items_center().transition(Transition::none()).child(lines).child(more))
+    let mut foot = row().key("d-about").w_full().pt(14.0).gap(16.0).items_center().transition(Transition::none()).child(lines);
+    if !is_playlist || release_date.is_some() || version.is_some() || !d.labels.is_empty() {
+        foot = foot.child(kit::more_link("d-details-link", S::Details.get(lang)).on_press(|s: &mut State| s.open_sheet(Sheet::Page)));
+    }
+    Some(foot)
 }
 
 fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
@@ -118,24 +142,6 @@ fn head_backdrop(s: &State, w: f32, side: f32) -> Option<El> {
     )
 }
 
-pub(super) fn head_facts(s: &State, kind: S) -> String {
-    let lang = s.lang;
-    let d = &s.detail;
-    let one = d.facts.iter().any(|(n, v)| *n == S::Tracks && v.trim() == "1");
-    let mut parts = vec![kind.get(lang).to_owned()];
-    if let Some(y) = d.year {
-        parts.push(y.to_string());
-    }
-    for (name, value) in &d.facts {
-        match name {
-            S::Tracks if !one => parts.push(value.parse::<usize>().map_or_else(|_| value.clone(), |n| lang.tracks(n))),
-            S::Duration if !one => parts.push(value.clone()),
-            _ => {}
-        }
-    }
-    facts_line(parts)
-}
-
 pub(super) fn artist_listeners_row(n: u64, lang: Lang) -> El {
     row()
         .key("d-listeners")
@@ -146,12 +152,26 @@ pub(super) fn artist_listeners_row(n: u64, lang: Lang) -> El {
         .child(label(S::ListenersPerMonth.get(lang), th::BODY, th::text2()).truncate().min_w(0.0))
 }
 
-pub(super) fn hero_icon_btn(k: &rune_kit::Kit, key: &'static str, ic: &'static rune::Icon, color: Option<rune::Color>, tip: &str, active: bool) -> IconButton {
-    let mut b = IconButton::new(ic).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).side(38.0).label(tip).help(tip).pressed(active);
-    if let Some(c) = color {
-        b = b.skin_with(move |skin| skin.icon(c));
-    }
-    let _ = (k, key);
+fn header_surface_btn(key: &'static str, ic: &'static rune::Icon, color: Option<rune::Color>, tip: &str, active: bool) -> El {
+    let mut b = row()
+        .key(key)
+        .role("button")
+        .label(tip)
+        .help(tip)
+        .checked(active)
+        .w(40.0)
+        .h(40.0)
+        .radius(20.0)
+        .continuous_corners()
+        .center()
+        .cursor(Cursor::Pointer)
+        .fill(if active { th::glass_hover() } else { th::glass_fill() })
+        .hov(th::glass_hover())
+        .press(th::glass_press())
+        .hov_group()
+        .glow_press(20.0);
+    let glyph = icon(ic, 18.0).color(color.unwrap_or_else(th::text2));
+    b = b.child(if color.is_some() { glyph } else { glyph.gcol(th::text()) });
     b
 }
 
@@ -159,7 +179,7 @@ fn head_buttons(s: &State) -> El {
     let k = ds::kit(s);
     let lang = s.lang;
     let d = &s.detail;
-    let mut bar = row().key("d-buttons").w_full().gap(6.0).items_center().flex_wrap();
+    let mut bar = row().key("d-buttons").w_full().gap(8.0).items_center().flex_wrap();
 
     if !d.tracks.is_empty() {
         let own = d.page.as_ref().is_some_and(|p| s.queue_from(p));
@@ -180,47 +200,70 @@ fn head_buttons(s: &State) -> El {
                 }
             })
             .build(&k)
-            .key("d-play")
-            .mr(4.0);
+            .key("d-play");
         bar = bar.child(play_btn);
 
-        bar = bar.child(
-            hero_icon_btn(&k, "d-shuffle", &icons::SHUFFLE, None, S::Shuffle.get(lang), false)
-                .on_press(|s: &mut State| {
-                    let list = s.detail.tracks.clone();
-                    s.play_all(list, true);
-                })
-                .build(&k)
-                .key("d-shuffle"),
-        );
+        bar = bar.child(header_surface_btn("d-shuffle", &icons::SHUFFLE, None, S::Shuffle.get(lang), false).on_press(|s: &mut State| {
+            let list = s.detail.tracks.clone();
+            s.play_all(list, true);
+        }));
     }
     if let Some(key) = &d.like_key {
         let liked = s.is_item_liked(key);
         let tip = if liked { S::RemoveFromCollection } else { S::AddToCollection }.get(lang);
         let ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
         let col = liked.then(th::like_red);
-        bar = bar.child(hero_icon_btn(&k, "d-like", ic, col, tip, false).on_press(|s: &mut State| s.toggle_detail_like()).build(&k).key("d-like"));
+        bar = bar.child(header_surface_btn("d-like", ic, col, tip, false).on_press(|s: &mut State| s.toggle_detail_like()));
+    }
+    if d.is_upcoming
+        && let Some(aid) = d.album_id.clone()
+    {
+        let saved = s.is_presaved(&aid);
+        let lbl = if saved { S::Presaved } else { S::Presave }.get(lang);
+        let ic = if saved { &icons::CHECK } else { &icons::HEART };
+        let preview = ym_api::Album {
+            id: aid.clone(),
+            title: d.title.clone(),
+            cover_uri: d.cover.clone(),
+            artists: d.artists.clone(),
+            year: d.year,
+            kind: d.release_kind.clone(),
+            upcoming: true,
+            ..Default::default()
+        };
+        let presave_btn = Button::new(lbl)
+            .variant(if saved { ButtonVariant::Neutral } else { ButtonVariant::Contrast })
+            .control_size(ControlSize::Large)
+            .icon(ic)
+            .on_press(move |s: &mut State| s.toggle_presave(&aid, Some(preview.clone())))
+            .build(&k)
+            .key("d-presave");
+        bar = bar.child(presave_btn);
     }
     if !d.tracks.is_empty() && !d.is_artist {
         let (dl_done, dl_active, dl_total) = s.download_progress_of(&d.tracks);
         let all_done = dl_total > 0 && dl_done >= dl_total && dl_active == 0;
         let dl_btn = if dl_active > 0 {
-            IconButton::from_el(kit::spin(icon(&icons::SPINNER, 18.0).color(th::rgb(0x3dd27f))))
-                .variant(IconButtonVariant::GhostMuted)
-                .control_size(ControlSize::Large)
-                .side(38.0)
+            row()
+                .key("d-dl")
+                .role("button")
                 .label(S::Cancel.get(lang))
                 .help(S::Cancel.get(lang))
+                .w(40.0)
+                .h(40.0)
+                .radius(20.0)
+                .continuous_corners()
+                .center()
+                .cursor(Cursor::Pointer)
+                .fill(th::glass_fill())
+                .hov(th::glass_hover())
+                .press(th::glass_press())
                 .on_press(|s: &mut State| s.cancel_active_downloads())
-                .build(&k)
-                .key("d-dl")
+                .child(kit::spin(icon(&icons::SPINNER, 18.0).color(th::rgb(0x3dd27f))))
         } else if all_done {
-            hero_icon_btn(&k, "d-dl", &icons::CHECK, Some(th::rgb(0x3dd27f)), S::DownloadDone.get(lang), false)
-                .on_press(|s: &mut State| s.delete_detail_downloads())
-                .build(&k)
-                .key("d-dl")
+            header_surface_btn("d-dl", &icons::CHECK, Some(th::rgb(0x3dd27f)), S::DownloadDone.get(lang), false).on_press(|s: &mut State| s.delete_detail_downloads())
         } else {
-            hero_icon_btn(&k, "d-dl", &icons::DOWNLOAD, None, S::Download.get(lang), false).on_press(|s: &mut State| s.download_detail()).build(&k).key("d-dl")
+            header_surface_btn("d-dl", &icons::DOWNLOAD, None, S::Download.get(lang), false).on_press(|s: &mut State| s.download_detail())
         };
         bar = bar.child(dl_btn);
     }
@@ -229,35 +272,23 @@ fn head_buttons(s: &State) -> El {
             let aid = id.clone();
             let title = d.title.clone();
             bar = bar.child(
-                hero_icon_btn(&k, "d-wave", &icons::SPARKLE, None, S::WaveByArtist.get(lang), false)
-                    .on_press(move |s: &mut State| s.start_station(&Station::Artist(aid.clone()), &title))
-                    .build(&k)
-                    .key("d-wave"),
+                header_surface_btn("d-wave", &icons::SPARKLE, None, S::WaveByArtist.get(lang), false)
+                    .on_press(move |s: &mut State| s.start_station(&Station::Artist(aid.clone()), &title)),
             );
         }
         Some(Page::Album(id)) => {
             let aid = id.clone();
             let title = d.title.clone();
             bar = bar.child(
-                hero_icon_btn(&k, "d-wave", &icons::SPARKLE, None, S::WaveByRelease.get(lang), false)
-                    .on_press(move |s: &mut State| s.start_station(&Station::Album(aid.clone()), &title))
-                    .build(&k)
-                    .key("d-wave"),
+                header_surface_btn("d-wave", &icons::SPARKLE, None, S::WaveByRelease.get(lang), false)
+                    .on_press(move |s: &mut State| s.start_station(&Station::Album(aid.clone()), &title)),
             );
         }
         _ => {}
     }
     let on = s.popover_open && matches!(s.popover, Some(Popover::Actions { .. }));
-    let more = IconButton::new(&icons::MORE)
-        .variant(IconButtonVariant::GhostMuted)
-        .control_size(ControlSize::Large)
-        .side(38.0)
-        .label(S::More.get(lang))
-        .help(S::More.get(lang))
-        .expanded(on)
-        .on_press(|s: &mut State| s.open_popover(Popover::Actions { anchor: "d-more".into() }))
-        .build(&k)
-        .key("d-more");
+    let more =
+        header_surface_btn("d-more", &icons::MORE, on.then(th::text), S::More.get(lang), on).on_press(|s: &mut State| s.open_popover(Popover::Actions { anchor: "d-more".into() }));
     bar = bar.child(more);
 
     let mut right = row().gap(8.0).items_center();
@@ -306,11 +337,6 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
     let p: Pal = s.pal();
     let lang = s.lang;
     let d = &s.detail;
-    let kind = match s.page {
-        Page::Album(_) => crate::app::release_kind_name(d.release_kind.as_deref()),
-        Page::Playlist(..) => S::Playlist,
-        _ => S::Artist,
-    };
     let all_mode = d.is_artist && d.showing_all;
     let key = if all_mode { format!("{}-all", s.page.key()) } else { s.page.key() };
     let mobile = kit::is_mobile();
@@ -344,7 +370,6 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
         };
         let mut meta = col().key("d-meta").min_w(0.0).child(name);
         let by_w = if wide { (cw - side - HEAD_GAP).max(180.0) } else { cw.max(180.0) };
-        let has_by = !d.artists.is_empty() || !d.subtitle.is_empty();
         if is_album {
             let extra = if coming {
                 String::new()
@@ -398,15 +423,10 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
             meta = meta.child(label(d.subtitle.clone(), th::BYLINE_M, th::text2()).truncate().min_w(0.0).mt(HEAD_STEP_BY));
         }
         if !coming {
-            if d.is_artist {
-                if let Some(n) = d.monthly_listeners {
-                    meta = meta.child(artist_listeners_row(n, lang).mt(6.0));
-                }
-            } else if !is_album && !d.yandex_playlist {
-                let facts = head_facts(s, kind);
-                if !facts.is_empty() {
-                    meta = meta.child(label(facts, th::SMALL, th::text3()).truncate().min_w(0.0).mt(if has_by { 4.0 } else { 6.0 }));
-                }
+            if d.is_artist
+                && let Some(n) = d.monthly_listeners
+            {
+                meta = meta.child(artist_listeners_row(n, lang).mt(6.0));
             }
             if !d.is_artist
                 && let Some(desc) = d.facts.iter().find(|(n, _)| *n == S::Description).map(|(_, v)| v.trim()).filter(|v| !v.is_empty())
@@ -453,15 +473,16 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
 
     match &d.state {
         Load::Ready(()) => {
-            let (_, card) = fit(w, 144.0, GRID_GAP, 8);
+            let (cols, card) = fit(w, 144.0, GRID_GAP, 8);
             let card = card.min(196.0);
             let is_playlist = matches!(d.page, Some(Page::Playlist(..)));
             if !d.tracks.is_empty() {
                 let shown_count = s.detail_shown().map_or(d.tracks.len(), |v| v.len());
+                let is_album_list = matches!(d.page, Some(Page::Album(_)));
                 let list = if shown_count == 0 {
                     kit::empty(&p, Ill::Lens, S::NoResults.get(lang))
                 } else {
-                    track_list_with_header("detail-rows", shown_count, ListSrc::Detail, (!d.is_artist || all_mode).then_some(lang))
+                    track_list_with_header("detail-rows", shown_count, ListSrc::Detail, (!d.is_artist || all_mode).then_some(lang), is_album_list)
                 };
                 let section = if all_mode {
                     let count = match &d.all_tracks {
@@ -504,7 +525,7 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                         .h(ico_sz)
                         .radius(ico_sz * 0.5)
                         .center()
-                        .fill(if mobile { th::glass_fill() } else { rune::Color::TRANSPARENT })
+                        .fill(th::glass_fill())
                         .hov(th::glass_hover())
                         .press(th::glass_press())
                         .cursor(Cursor::Pointer)
@@ -526,13 +547,7 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                         .h(ico_sz)
                         .radius(ico_sz * 0.5)
                         .center()
-                        .fill(if sort_open || sort_active {
-                            th::veil(0.14)
-                        } else if mobile {
-                            th::glass_fill()
-                        } else {
-                            rune::Color::TRANSPARENT
-                        })
+                        .fill(if sort_open || sort_active { th::glass_hover() } else { th::glass_fill() })
                         .hov(th::glass_hover())
                         .press(th::glass_press())
                         .cursor(Cursor::Pointer)
@@ -578,7 +593,21 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                         m
                     });
                     let more = heading_side(None, all);
-                    col().key("d-tracks").gap(10.0).child(kit::list_heading("d-tracks-h", S::PopularTracks.get(lang), more)).child(list)
+                    let spot_side = (!mobile && w >= 920.0).then(|| artist_spotlight(s, SPOTLIGHT_W)).flatten();
+                    if let Some(spot) = spot_side {
+                        let top_n = shown_count.min(5);
+                        let top_list = track_list_with_header("detail-rows", top_n, ListSrc::Detail, None, false);
+                        let left_col =
+                            col().key("d-tracks").grow(1.0).min_w(0.0).gap(10.0).child(kit::list_heading("d-tracks-h", S::PopularTracks.get(lang), more)).child(top_list);
+                        row().key("d-artist-top").w_full().gap(28.0).items_start().child(left_col).child(spot)
+                    } else {
+                        let tracks_col = col().key("d-tracks").gap(10.0).child(kit::list_heading("d-tracks-h", S::PopularTracks.get(lang), more)).child(list);
+                        if let Some(spot) = artist_spotlight(s, SPOTLIGHT_W.min(card)) {
+                            col().key("d-artist-top").w_full().gap(22.0).child(tracks_col).child(spot)
+                        } else {
+                            tracks_col
+                        }
+                    }
                 };
                 body = body.child(if all_mode { section } else { kit::rise(section, 2) });
             }
@@ -598,21 +627,79 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                 let changed = d.disc_sort != DiscSort::default() || d.disc_kind != DiscKind::default();
                 let now = changed.then(|| if d.disc_kind != DiscKind::default() { d.disc_kind.name() } else { d.disc_sort.name() }.get(lang));
                 let sort = kit::sort_button_sm("d-disc-sort", s, now, open).on_press(|s: &mut State| s.open_popover(Popover::DiscSort { anchor: "d-disc-sort".into() }));
+                let expanded = d.disc_expanded;
+                let can_expand = shown.len() > 6 || expanded;
+                let expand_btn = can_expand.then(|| {
+                    kit::more_link("d-disc-expand", if expanded { S::ShowLess } else { S::ShowAll }.get(lang))
+                        .on_press(|s: &mut State| s.detail.disc_expanded = !s.detail.disc_expanded)
+                });
                 let row_key = format!("detail-albums-{:?}-{:?}", d.disc_sort, d.disc_kind);
-                let arrows = row_arrows(s, &row_key, shown.len(), card, w);
+                let arrows = (!expanded).then(|| row_arrows(s, &row_key, shown.len(), card, w)).flatten();
+                let mut kind_pills = None;
+                if d.is_artist && d.albums.len() > 6 {
+                    let available: Vec<DiscKind> = DiscKind::ALL.into_iter().filter(|k| *k == DiscKind::All || d.albums.iter().any(|a| k.holds(a.kind.as_deref()))).collect();
+                    if available.len() > 2 {
+                        let pills = row().key("d-disc-kinds").gap(6.0).flex_wrap().children(available.into_iter().map(|kind| {
+                            let active = d.disc_kind == kind;
+                            let count = if kind == DiscKind::All { d.albums.len() } else { d.albums.iter().filter(|a| kind.holds(a.kind.as_deref())).count() };
+                            let txt = format!("{} · {count}", kind.name().get(lang));
+                            row()
+                                .key(format!("d-dk-{kind:?}"))
+                                .role("tab")
+                                .label(kind.name().get(lang))
+                                .checked(active)
+                                .h(28.0)
+                                .px(11.0)
+                                .radius(14.0)
+                                .center()
+                                .cursor(Cursor::Pointer)
+                                .fill(if active { th::solid() } else { th::glass_fill() })
+                                .hov(if active { th::solid() } else { th::glass_hover() })
+                                .glow_press(14.0)
+                                .on_press(move |s: &mut State| {
+                                    s.detail.disc_kind = kind;
+                                })
+                                .child(label(txt, th::SMALL, if active { th::on_solid() } else { th::text2() }))
+                        }));
+                        kind_pills = Some(pills);
+                    }
+                }
                 let releases = if shown.is_empty() {
                     row().key("d-albums-none").h(card * 0.5).items_center().child(label(S::NoneOfKind.get(lang), th::BODY, th::text3()))
+                } else if expanded {
+                    let list = shown.into_iter().cloned().collect::<Vec<_>>();
+                    let grid_cols = cols.max(1);
+                    let row_h = crate::ui::pages::shared::card_row_h(card, false);
+                    crate::ui::pages::shared::virtual_grid(format!("{row_key}-grid"), list.len(), grid_cols, row_h, move |s, i, load| album_card_lazy(s, &list[i], card, load))
                 } else {
                     let vis = hscroll_range(&row_key, shown.len(), card, w);
                     hscroll(s, row_key, card, shown.iter().enumerate().map(|(idx, a)| album_card_lazy(s, a, card, vis.contains(&idx))).collect())
                 };
+                let head_controls = match expand_btn {
+                    Some(eb) => row().gap(6.0).items_center().child(eb).child(sort),
+                    None => row().items_center().child(sort),
+                };
+                let mut disc_col = col().key("d-albums").gap(12.0).transition(Transition::none()).child(kit::heading(
+                    "d-albums-h",
+                    S::Discography.get(lang),
+                    heading_side(arrows, Some(head_controls)),
+                ));
+                if let Some(pills) = kind_pills {
+                    disc_col = disc_col.child(pills);
+                }
+                body = body.child(disc_col.child(releases));
+            }
+            if !all_mode && !d.also_albums.is_empty() {
+                let row_key = "detail-also-albums".to_owned();
+                let vis = hscroll_range(&row_key, d.also_albums.len(), card, w);
+                let arrows = row_arrows(s, &row_key, d.also_albums.len(), card, w);
                 body = body.child(
-                    col()
-                        .key("d-albums")
-                        .gap(14.0)
-                        .transition(Transition::none())
-                        .child(kit::heading("d-albums-h", S::Discography.get(lang), heading_side(arrows, Some(sort))))
-                        .child(releases),
+                    col().key("d-also-albums").gap(14.0).transition(Transition::none()).child(kit::heading("d-also-albums-h", S::AlsoOn.get(lang), arrows)).child(hscroll(
+                        s,
+                        row_key,
+                        card,
+                        d.also_albums.iter().enumerate().map(|(idx, a)| album_card_lazy(s, a, card, vis.contains(&idx))).collect(),
+                    )),
                 );
             }
             if !all_mode

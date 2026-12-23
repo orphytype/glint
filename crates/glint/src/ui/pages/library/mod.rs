@@ -349,15 +349,17 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                         .label(tip)
                         .help(tip)
                         .checked(active)
-                        .w(36.0)
-                        .h(36.0)
-                        .radius(18.0)
+                        .w(40.0)
+                        .h(40.0)
+                        .radius(20.0)
+                        .continuous_corners()
                         .center()
                         .cursor(Cursor::Pointer)
-                        .hov(th::veil(0.08))
-                        .press(th::veil(0.14))
-                        .glow_press(18.0)
-                        .child(icon(ic, 19.0).color(col))
+                        .fill(if active { th::glass_hover() } else { th::glass_fill() })
+                        .hov(th::glass_hover())
+                        .press(th::glass_press())
+                        .glow_press(20.0)
+                        .child(icon(ic, 18.0).color(col))
                 };
                 let shuf_btn = sp_btn("lib-shuffle", &icons::SHUFFLE, th::text2(), S::Shuffle.get(lang), false).on_press(|s: &mut State| {
                     let list = s.list(ListSrc::Liked);
@@ -393,12 +395,9 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                     let cover = s.library.liked_cover.clone();
                     s.toggle_pin_item(PinnedItem { page: Page::Library, title, cover, artist: false });
                 });
-                let mut more_btn = sp_btn("lib-more", &icons::MORE, if more_on { th::text() } else { th::text2() }, S::More.get(lang), more_on)
+                let more_btn = sp_btn("lib-more", &icons::MORE, if more_on { th::text() } else { th::text2() }, S::More.get(lang), more_on)
                     .on_press(|s: &mut State| s.open_popover(Popover::Liked { anchor: "lib-more".into() }));
-                if more_on {
-                    more_btn = more_btn.fill(th::veil(0.11));
-                }
-                let buttons = row().key("lib-buttons").w_full().mt(14.0).gap(6.0).items_center().child(play_circle).child(shuf_btn).child(dl_btn).child(pin_btn).child(more_btn);
+                let buttons = row().key("lib-buttons").w_full().mt(14.0).gap(8.0).items_center().child(play_circle).child(shuf_btn).child(dl_btn).child(pin_btn).child(more_btn);
                 meta = meta.child(buttons);
             }
             if cw < 640.0 {
@@ -502,6 +501,26 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
         body = body.child(kit::wave_banner_mobile(s, "lib-m-wave-banner", wave_cap, S::Liked.get(lang), Station::Collection, [6.0, 0.56, 0.50]));
     }
 
+    if tab == LibTab::Albums
+        && q.is_empty()
+        && let Some(presaves) = s.library.presaves.get().filter(|v| !v.is_empty())
+    {
+        let p_card = if mobile { 132.0 } else { fit(w, 152.0, GRID_GAP, 7).1.min(184.0) };
+        let row_key = "lib-sub-presaves".to_owned();
+        let vis = hscroll_range(&row_key, presaves.len(), p_card, w);
+        let arrows = row_arrows(s, &row_key, presaves.len(), p_card, w);
+        let cards: Vec<El> = presaves.iter().enumerate().map(|(i, a)| album_card_lazy(s, a, p_card, vis.contains(&i))).collect();
+        body = body.child(
+            col()
+                .key("lib-sub-presaves-sec")
+                .w_full()
+                .gap(if mobile { 8.0 } else { 12.0 })
+                .transition(Transition::none())
+                .child(kit::heading("lib-sub-presaves-h", S::Presaves.get(lang), arrows))
+                .child(hscroll(s, row_key, p_card, cards)),
+        );
+    }
+
     if tab == LibTab::Artists
         && q.is_empty()
         && let Some(top) = s.library.top_artists.get().filter(|v| !v.is_empty())
@@ -548,7 +567,7 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                     }
                     shown.len()
                 };
-                if n == 0 { nothing(Ill::Lens) } else { track_list_with_header("lib-rows", n, ListSrc::Liked, Some(lang)) }
+                if n == 0 { nothing(Ill::Lens) } else { track_list_with_header("lib-rows", n, ListSrc::Liked, Some(lang), false) }
             }
             other => kit::list_state(other, s).unwrap_or_else(el),
         },

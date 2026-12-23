@@ -108,6 +108,22 @@ impl Backend {
         }
     }
 
+    pub async fn presaves(&self, uid: i64) -> Result<Vec<Album>> {
+        match self {
+            #[cfg(feature = "tooling")]
+            Backend::Fixture(_) => Ok(Vec::new()),
+            Backend::Live(c) => c.presaves(uid).await,
+            Backend::None => Err(no_session()),
+        }
+    }
+
+    pub async fn set_presave(&self, uid: i64, album_id: &str, add: bool) -> Result<()> {
+        match self {
+            Backend::Live(c) => c.set_presave(uid, album_id, add).await,
+            _ => Ok(()),
+        }
+    }
+
     pub async fn liked_albums(&self, uid: i64) -> Result<Vec<Album>> {
         match self {
             #[cfg(feature = "tooling")]

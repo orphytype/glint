@@ -17,6 +17,8 @@ impl State {
         self.detail.tracks = a.tracks().cloned().collect();
         let real_artists: Vec<ym_api::Artist> = a.artists.into_iter().filter(|r| !r.is_various()).collect();
         self.detail.like_key = Some(format!("album:{}", a.id));
+        self.detail.album_id = Some(a.id.clone());
+        self.detail.is_upcoming = a.upcoming || self.presaved_ids.contains(&a.id) || (a.available == Some(false) && self.detail.tracks.is_empty());
         self.detail.link = Some(format!("https://music.yandex.ru/album/{}", a.id));
         self.detail.artist = real_artists.first().map(|r| r.id.clone()).filter(|id| !id.is_empty());
         self.detail.subtitle = real_artists.iter().map(|r| r.name.as_str()).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", ");
@@ -101,6 +103,9 @@ impl State {
         self.detail.popular = a.popular_tracks.clone();
         self.detail.tracks = a.popular_tracks;
         self.detail.albums = a.albums;
+        self.detail.upcoming_albums = a.upcoming_albums;
+        self.detail.also_albums = a.also_albums;
+        self.detail.disc_expanded = false;
         self.detail.similar = a.similar_artists;
         self.detail.state = Load::Ready(());
     }
