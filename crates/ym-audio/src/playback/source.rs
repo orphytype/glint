@@ -26,6 +26,7 @@ pub(crate) struct Shared {
     pub pos_us: AtomicU64,
     pub dur_us: AtomicU64,
     pub token: AtomicU64,
+    pub callbacks: AtomicU64,
     pub eq: EqShared,
     pub tap: TapShared,
 }
@@ -42,6 +43,7 @@ impl Default for Shared {
             pos_us: AtomicU64::new(0),
             dur_us: AtomicU64::new(0),
             token: AtomicU64::new(0),
+            callbacks: AtomicU64::new(0),
             eq: EqShared::default(),
             tap: TapShared::default(),
         }
@@ -181,6 +183,7 @@ impl Playback {
     }
 
     fn poll(&mut self) {
+        self.shared.callbacks.fetch_add(1, Ordering::Relaxed);
         self.cur.eq.refresh(&self.shared.eq);
         if let Some(cf) = &mut self.crossfade {
             cf.outgoing.eq.refresh(&self.shared.eq);
@@ -305,6 +308,9 @@ impl Playback {
 
         if self.fade < self.fade_target {
             self.fade = (self.fade + self.fade_step).min(self.fade_target);
+            if self.fade >= 1.0 && !self.stopping {
+                self.fade_step = 1.0 / (FADE_SECS * self.cur.rate.max(1) as f32);
+            }
         } else if self.fade > self.fade_target {
             self.fade = (self.fade - self.fade_step).max(self.fade_target);
         }

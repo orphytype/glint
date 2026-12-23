@@ -127,7 +127,19 @@ impl State {
     pub fn on_desktop(&mut self, command: Command) {
         let loaded = self.current().is_some();
         match command {
-            Command::Play if !self.player.playing => self.toggle_pause(),
+            Command::Play => {
+                if !self.player.playing {
+                    self.toggle_pause();
+                } else if loaded && let Some(e) = &self.player.engine {
+                    e.ensure_output();
+                    if !self.player.loading && e.state().token.is_none() {
+                        if self.player.pos_ms > 0 {
+                            self.player.resume_ms = Some(self.player.pos_ms);
+                        }
+                        self.load_current();
+                    }
+                }
+            }
             Command::Pause if self.player.playing => self.toggle_pause(),
             Command::Toggle => self.toggle_pause(),
             Command::Next if loaded => self.next(),

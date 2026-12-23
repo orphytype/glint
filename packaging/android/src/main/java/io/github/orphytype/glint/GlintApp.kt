@@ -33,6 +33,10 @@ class GlintApp : Application() {
             }
             override fun onActivityResumed(activity: Activity) {
                 deliverIntentUrl(activity.intent)
+                if (GlintMediaService.cachedPlaying) {
+                    syncMediaService(startIfStopped = GlintMediaService.cachedTitle.isNotEmpty())
+                    GlintMediaService.nativeOnCommand(GlintMediaService.CMD_ENSURE_OUTPUT, 0L)
+                }
             }
             override fun onActivityStarted(activity: Activity) {}
             override fun onActivityPaused(activity: Activity) {}

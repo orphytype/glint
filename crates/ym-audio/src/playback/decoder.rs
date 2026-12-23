@@ -190,12 +190,11 @@ pub(crate) struct Track {
     pub rate: u32,
     pub duration: Option<Duration>,
     pub(super) eq: EqFilter,
-    audio: AudioData,
 }
 
 impl Track {
     pub fn open(token: u64, audio: AudioData, hint: &LoadHint, start: Duration) -> Result<Track, AudioError> {
-        let (dec, channels, rate, duration) = open_decoder(audio.clone(), hint)?;
+        let (dec, channels, rate, duration) = open_decoder(audio, hint)?;
         let start = if start.is_zero() {
             None
         } else {
@@ -203,7 +202,7 @@ impl Track {
             Some(clamped)
         };
         let ahead = DecodeAhead::spawn(dec, channels, start)?;
-        Ok(Track { token, ahead, channels, rate, duration, eq: EqFilter::new(channels, rate), audio })
+        Ok(Track { token, ahead, channels, rate, duration, eq: EqFilter::new(channels, rate) })
     }
 
     pub fn open_sync(_token: u64, audio: AudioData, hint: &LoadHint) -> Result<SyncTrack, AudioError> {
@@ -233,11 +232,5 @@ impl Track {
             }
         }
         FrameRead::Ready
-    }
-}
-
-impl Drop for Track {
-    fn drop(&mut self) {
-        self.audio.cancel();
     }
 }

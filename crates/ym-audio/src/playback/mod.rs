@@ -18,6 +18,9 @@ use crate::analyzer::Analyzer;
 use crate::eq::EqSettings;
 use crate::{AudioError, Event, LoadHint, PlaybackState};
 
+const IDLE_RELEASE: Duration = Duration::from_secs(2);
+const WATCHDOG_POLL: Duration = Duration::from_millis(600);
+
 enum Cmd {
     Load {
         token: u64,
@@ -38,9 +41,7 @@ enum Cmd {
     SetOutputDevice(Option<String>),
     #[cfg(target_os = "android")]
     RefreshOutput,
-    #[cfg(target_os = "android")]
     SinkDied(u64),
-    #[cfg(target_os = "android")]
     EnsureOutput,
     Shutdown,
 }
@@ -109,8 +110,7 @@ impl Engine {
                 prev_next.cancel();
             }
         }
-        #[cfg(target_os = "android")]
-        self.set_paused(!play);
+        self.shared.paused.store(!play, Ordering::Relaxed);
         self.send(Cmd::Load { token, audio, hint, play, start });
     }
 
@@ -158,12 +158,13 @@ impl Engine {
         self.send(Cmd::RefreshOutput);
     }
 
+    pub fn ensure_output(&self) {
+        self.send(Cmd::EnsureOutput);
+    }
+
     pub fn set_paused(&self, paused: bool) {
         self.shared.paused.store(paused, Ordering::Relaxed);
-        #[cfg(target_os = "android")]
-        if !paused {
-            self.send(Cmd::EnsureOutput);
-        }
+        self.send(if paused { Cmd::Wake } else { Cmd::EnsureOutput });
     }
 
     pub fn play(&self) {
@@ -252,6 +253,15 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        {
+            let mut st = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((_, prev, _)) = st.current.take() {
+                prev.cancel();
+            }
+            if let Some((_, prev, _)) = st.next.take() {
+                prev.cancel();
+            }
+        }
         self.send(Cmd::Shutdown);
         if let Some(t) = self.thread.lock().unwrap_or_else(PoisonError::into_inner).take() {
             let _ = t.join();
@@ -300,18 +310,17 @@ fn open_sink(device_name: Option<&str>, callback: impl FnMut(rodio::CpalError) +
         Some(dev) => DeviceSinkBuilder::from_device(dev).or_else(|_| DeviceSinkBuilder::from_default_device()),
         None => DeviceSinkBuilder::from_default_device(),
     }
-    .map_err(|e| device_err(&e))?
-    .with_error_callback(callback);
+    .map_err(|e| device_err(&e))?;
+    #[cfg(target_os = "android")]
+    let builder = builder.with_buffer_size(rodio::cpal::BufferSize::Default);
+    let builder = builder.with_error_callback(callback);
     let mut sink = builder.open_sink_or_fallback().map_err(|e| device_err(&e))?;
     sink.log_on_drop(false);
     Ok(sink)
 }
 
-fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, shared: &Arc<Shared>, live: &mut Option<Live>, track: Track, start: Duration, play: bool) {
+fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, shared: &Arc<Shared>, live: &mut Option<Live>, track: Track, start: Duration, _play: bool) {
     let old = live.take();
-    if !cfg!(target_os = "android") {
-        shared.paused.store(!play, Ordering::Relaxed);
-    }
     shared.seek_us.store(NO_SEEK, Ordering::Relaxed);
     shared.tap.clear();
     shared.token.store(track.token, Ordering::Release);
@@ -334,6 +343,90 @@ fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, sh
     });
 }
 
+fn restore_live(
+    sink: &MixerDeviceSink,
+    wake: &Arc<dyn Fn() + Send + Sync>,
+    shared: &Arc<Shared>,
+    streams: &Arc<Mutex<ActiveStreams>>,
+    live: &mut Option<Live>,
+    play: bool,
+    emit: &impl Fn(Event),
+) -> bool {
+    let pos = Duration::from_micros(shared.pos_us.load(Ordering::Relaxed));
+    let (cur, next) = {
+        let st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+        (st.current.clone(), st.next.clone())
+    };
+    let Some((tok, audio, hint)) = cur else {
+        shared.token.store(0, Ordering::Release);
+        return false;
+    };
+    if audio.is_cancelled() {
+        shared.token.store(0, Ordering::Release);
+        return false;
+    }
+    let check = audio.clone();
+    match Track::open(tok, audio, &hint, pos) {
+        Ok(track) => {
+            start_playback(sink, wake, shared, live, track, pos, play);
+            if let Some((ntok, naudio, nhint)) = next
+                && !naudio.is_cancelled()
+                && let Some(l) = live.as_ref()
+                && let Ok(ntrack) = Track::open(ntok, naudio, &nhint, Duration::ZERO)
+            {
+                *l.ctl.lock_next() = Some(ntrack);
+            }
+            true
+        }
+        Err(_) if check.is_cancelled() => {
+            shared.token.store(0, Ordering::Release);
+            false
+        }
+        Err(e) => {
+            shared.token.store(0, Ordering::Release);
+            emit(Event::Error { token: tok, message: e.to_string() });
+            false
+        }
+    }
+}
+
+fn load_paused_metadata(token: u64, audio: AudioData, hint: &LoadHint, start: Duration, shared: &Arc<Shared>, live: &mut Option<Live>, emit: &impl Fn(Event)) {
+    if let Some(old) = live.take() {
+        old.ctl.stop_with_fade(0.0);
+    }
+    shared.paused.store(true, Ordering::Relaxed);
+    shared.seek_us.store(NO_SEEK, Ordering::Relaxed);
+    shared.tap.clear();
+    shared.token.store(token, Ordering::Release);
+    shared.pos_us.store(start.as_micros() as u64, Ordering::Relaxed);
+    let check = audio.clone();
+    match Track::open_sync(token, audio, hint) {
+        Ok(track) => {
+            shared.dur_us.store(track.duration.map_or(0, |d| d.as_micros() as u64), Ordering::Relaxed);
+        }
+        Err(_) if check.is_cancelled() => {}
+        Err(e) => {
+            shared.token.store(0, Ordering::Release);
+            shared.pos_us.store(0, Ordering::Relaxed);
+            emit(Event::Error { token, message: e.to_string() });
+        }
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn open_desktop(dev: Option<&str>, tx: Sender<Cmd>, generation: u64) -> Result<MixerDeviceSink, AudioError> {
+    use std::sync::atomic::AtomicBool;
+    let reported = Arc::new(AtomicBool::new(false));
+    open_sink(dev, move |err: rodio::CpalError| {
+        if matches!(err.kind(), rodio::CpalErrorKind::Xrun | rodio::CpalErrorKind::RealtimeDenied | rodio::CpalErrorKind::DeviceChanged) {
+            return;
+        }
+        if !reported.swap(true, Ordering::Relaxed) {
+            let _ = tx.send(Cmd::SinkDied(generation));
+        }
+    })
+}
+
 fn run(
     device_name: Option<String>,
     rx: mpsc::Receiver<Cmd>,
@@ -345,15 +438,24 @@ fn run(
 ) {
     #[cfg(target_os = "android")]
     let _ = device_name;
-    #[cfg(target_os = "android")]
-    let initial = android::Output::new(wake_tx.clone());
     #[cfg(not(target_os = "android"))]
-    let initial = open_sink(device_name.as_deref(), {
-        let on_event = on_event.clone();
-        move |err| on_event(Event::DeviceError(err.to_string()))
-    });
-    let mut output = match initial {
+    let mut current_device = device_name;
+    #[cfg(target_os = "android")]
+    let mut output = match android::Output::new(wake_tx.clone()) {
         Ok(sink) => sink,
+        Err(e) => {
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+    #[cfg(not(target_os = "android"))]
+    let mut generation: u64 = 1;
+    #[cfg(not(target_os = "android"))]
+    let mut output: Option<MixerDeviceSink> = match open_desktop(current_device.as_deref(), wake_tx.clone(), 0) {
+        Ok(sink) => {
+            drop(sink);
+            None
+        }
         Err(e) => {
             let _ = ready.send(Err(e));
             return;
@@ -363,69 +465,251 @@ fn run(
         return;
     }
     let emit = |e: Event| on_event(e);
+    let wake_cmd_tx = wake_tx.clone();
     let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-        let _ = wake_tx.send(Cmd::Wake);
+        let _ = wake_cmd_tx.send(Cmd::Wake);
     });
     let mut live: Option<Live> = None;
+    #[cfg(not(target_os = "android"))]
+    let mut paused_since: Option<std::time::Instant> = None;
+    #[cfg(not(target_os = "android"))]
+    let mut reopen_deadline: Option<std::time::Instant> = None;
+    #[cfg(not(target_os = "android"))]
+    let mut reopen_failures: usize = 0;
+    #[cfg(not(target_os = "android"))]
+    let mut last_callbacks: u64 = 0;
+    #[cfg(not(target_os = "android"))]
+    let mut stall_ticks: u8 = 0;
+    #[cfg(not(target_os = "android"))]
+    const REOPEN_DELAYS_MS: [u64; 4] = [200, 500, 1000, 2000];
 
     loop {
         #[cfg(target_os = "android")]
-        let Some(cmd) = output.receive(&rx, &mut live, &emit) else { break };
+        let Some(cmd) = output.receive(&rx, &mut live, &shared, &streams, &wake, &emit) else { break };
         #[cfg(not(target_os = "android"))]
-        let Ok(cmd) = rx.recv() else { break };
-        #[cfg(not(target_os = "android"))]
-        if let Cmd::SetOutputDevice(name) = cmd {
-            match open_sink(name.as_deref(), {
-                let on_event = on_event.clone();
-                move |err| on_event(Event::DeviceError(err.to_string()))
-            }) {
-                Ok(new_sink) => {
-                    let was_paused = shared.paused.load(Ordering::Relaxed);
-                    let pos = Duration::from_micros(shared.pos_us.load(Ordering::Relaxed));
-                    if let Some(old) = live.take() {
-                        old.ctl.stop_with_fade(0.012);
-                    }
-                    output = new_sink;
-                    let (cur, next) = {
-                        let st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                        (st.current.clone(), st.next.clone())
-                    };
-                    if let Some((tok, audio, hint)) = cur
-                        && !audio.is_cancelled()
-                        && let Ok(track) = Track::open(tok, audio, &hint, pos)
-                    {
-                        start_playback(&output, &wake, &shared, &mut live, track, pos, !was_paused);
-                        if let Some((ntok, naudio, nhint)) = next
-                            && !naudio.is_cancelled()
-                            && let Some(l) = &live
-                            && let Ok(ntrack) = Track::open(ntok, naudio, &nhint, Duration::ZERO)
-                        {
-                            *l.ctl.lock_next() = Some(ntrack);
+        let cmd = if let Some(deadline) = reopen_deadline {
+            let wait = deadline.saturating_duration_since(std::time::Instant::now());
+            match rx.recv_timeout(wait) {
+                Ok(c) => c,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    reopen_deadline = None;
+                    if !shared.paused.load(Ordering::Relaxed) {
+                        generation = generation.wrapping_add(1);
+                        if let Some(old) = live.take() {
+                            old.ctl.stop_with_fade(0.0);
+                        }
+                        output = None;
+                        match open_desktop(current_device.as_deref(), wake_tx.clone(), generation) {
+                            Ok(new_sink) => {
+                                reopen_failures = 0;
+                                last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                                stall_ticks = 0;
+                                restore_live(&new_sink, &wake, &shared, &streams, &mut live, true, &emit);
+                                output = Some(new_sink);
+                            }
+                            Err(e) => {
+                                if let Some(&delay) = REOPEN_DELAYS_MS.get(reopen_failures) {
+                                    reopen_deadline = Some(std::time::Instant::now() + Duration::from_millis(delay));
+                                    reopen_failures += 1;
+                                } else {
+                                    emit(Event::DeviceError(e.to_string()));
+                                }
+                            }
                         }
                     }
+                    continue;
                 }
-                Err(e) => emit(Event::DeviceError(e.to_string())),
             }
-            continue;
-        }
-        #[cfg(target_os = "android")]
-        let sink = &output.sink;
+        } else if output.is_some() && (live.is_none() || shared.paused.load(Ordering::Relaxed)) {
+            let since = *paused_since.get_or_insert_with(std::time::Instant::now);
+            let wait = IDLE_RELEASE.saturating_sub(since.elapsed());
+            if wait.is_zero() {
+                generation = generation.wrapping_add(1);
+                if let Some(old) = live.take() {
+                    old.ctl.stop_with_fade(0.0);
+                }
+                output = None;
+                paused_since = None;
+                stall_ticks = 0;
+                continue;
+            }
+            match rx.recv_timeout(wait) {
+                Ok(c) => c,
+                Err(RecvTimeoutError::Timeout) => {
+                    if output.is_some() && (live.is_none() || shared.paused.load(Ordering::Relaxed)) {
+                        generation = generation.wrapping_add(1);
+                        if let Some(old) = live.take() {
+                            old.ctl.stop_with_fade(0.0);
+                        }
+                        output = None;
+                        paused_since = None;
+                        stall_ticks = 0;
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        } else if output.is_some() && live.is_some() && !shared.paused.load(Ordering::Relaxed) {
+            paused_since = None;
+            match rx.recv_timeout(WATCHDOG_POLL) {
+                Ok(c) => c,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    if output.is_some() && live.is_some() && !shared.paused.load(Ordering::Relaxed) {
+                        let cb = shared.callbacks.load(Ordering::Relaxed);
+                        if cb != last_callbacks {
+                            last_callbacks = cb;
+                            stall_ticks = 0;
+                        } else {
+                            stall_ticks = stall_ticks.saturating_add(1);
+                            if stall_ticks >= 2 {
+                                stall_ticks = 0;
+                                reopen_failures = 0;
+                                generation = generation.wrapping_add(1);
+                                if let Some(old) = live.take() {
+                                    old.ctl.stop_with_fade(0.0);
+                                }
+                                output = None;
+                                reopen_deadline = Some(std::time::Instant::now());
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
+        } else {
+            paused_since = None;
+            stall_ticks = 0;
+            let Ok(c) = rx.recv() else { break };
+            c
+        };
+
         #[cfg(not(target_os = "android"))]
-        let sink = &output;
         match cmd {
-            #[cfg(not(target_os = "android"))]
-            Cmd::SetOutputDevice(_) => continue,
-            #[cfg(target_os = "android")]
-            Cmd::RefreshOutput | Cmd::EnsureOutput | Cmd::SinkDied(_) => continue,
-            Cmd::Shutdown => break,
-            Cmd::Wake => {}
+            Cmd::SinkDied(id) if id != generation => continue,
+            Cmd::SinkDied(_) => {
+                generation = generation.wrapping_add(1);
+                if let Some(old) = live.take() {
+                    old.ctl.stop_with_fade(0.0);
+                }
+                output = None;
+                paused_since = None;
+                stall_ticks = 0;
+                if !shared.paused.load(Ordering::Relaxed) {
+                    reopen_failures = 0;
+                    reopen_deadline = Some(std::time::Instant::now() + Duration::from_millis(200));
+                }
+                continue;
+            }
+            Cmd::SetOutputDevice(name) => {
+                current_device = name;
+                let was_paused = shared.paused.load(Ordering::Relaxed);
+                generation = generation.wrapping_add(1);
+                reopen_deadline = None;
+                reopen_failures = 0;
+                paused_since = None;
+                stall_ticks = 0;
+                if let Some(old) = live.take() {
+                    old.ctl.stop_with_fade(0.012);
+                }
+                output = None;
+                if was_paused {
+                    if let Err(e) = open_desktop(current_device.as_deref(), wake_tx.clone(), generation) {
+                        emit(Event::DeviceError(e.to_string()));
+                    } else {
+                        generation = generation.wrapping_add(1);
+                    }
+                } else {
+                    match open_desktop(current_device.as_deref(), wake_tx.clone(), generation) {
+                        Ok(new_sink) => {
+                            last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                            restore_live(&new_sink, &wake, &shared, &streams, &mut live, true, &emit);
+                            output = Some(new_sink);
+                        }
+                        Err(e) => emit(Event::DeviceError(e.to_string())),
+                    }
+                }
+                continue;
+            }
+            Cmd::EnsureOutput => {
+                let want_play = !shared.paused.load(Ordering::Relaxed);
+                if want_play {
+                    paused_since = None;
+                    if output.is_none() || reopen_deadline.is_some() || reopen_failures > 0 {
+                        reopen_deadline = None;
+                        reopen_failures = 0;
+                        generation = generation.wrapping_add(1);
+                        if let Some(old) = live.take() {
+                            old.ctl.stop_with_fade(0.0);
+                        }
+                        output = None;
+                        match open_desktop(current_device.as_deref(), wake_tx.clone(), generation) {
+                            Ok(new_sink) => {
+                                last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                                stall_ticks = 0;
+                                restore_live(&new_sink, &wake, &shared, &streams, &mut live, true, &emit);
+                                output = Some(new_sink);
+                            }
+                            Err(e) => {
+                                emit(Event::DeviceError(e.to_string()));
+                            }
+                        }
+                    } else if live.is_none() {
+                        if let Some(sink) = output.as_ref() {
+                            last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                            stall_ticks = 0;
+                            restore_live(sink, &wake, &shared, &streams, &mut live, true, &emit);
+                        }
+                    } else {
+                        last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                        stall_ticks = 1;
+                    }
+                }
+                continue;
+            }
             Cmd::Load { token, audio, hint, play, start } => {
                 if audio.is_cancelled() {
                     continue;
                 }
+                let want_play = play && !shared.paused.load(Ordering::Relaxed);
+                if !want_play {
+                    generation = generation.wrapping_add(1);
+                    reopen_deadline = None;
+                    reopen_failures = 0;
+                    paused_since = None;
+                    stall_ticks = 0;
+                    load_paused_metadata(token, audio, &hint, start, &shared, &mut live, &emit);
+                    output = None;
+                    continue;
+                }
+                reopen_deadline = None;
+                reopen_failures = 0;
+                paused_since = None;
+                if output.is_none() {
+                    generation = generation.wrapping_add(1);
+                    match open_desktop(current_device.as_deref(), wake_tx.clone(), generation) {
+                        Ok(new_sink) => {
+                            last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                            stall_ticks = 0;
+                            output = Some(new_sink);
+                        }
+                        Err(e) => {
+                            emit(Event::DeviceError(e.to_string()));
+                            emit(Event::Error { token, message: e.to_string() });
+                            continue;
+                        }
+                    }
+                }
                 let check = audio.clone();
                 match Track::open(token, audio, &hint, start) {
-                    Ok(track) => start_playback(sink, &wake, &shared, &mut live, track, start, play),
+                    Ok(track) => {
+                        if let Some(sink) = output.as_ref() {
+                            last_callbacks = shared.callbacks.load(Ordering::Relaxed);
+                            stall_ticks = 0;
+                            start_playback(sink, &wake, &shared, &mut live, track, start, true);
+                        }
+                    }
                     Err(_) if check.is_cancelled() => {}
                     Err(e) => {
                         if let Some(old) = live.take() {
@@ -436,75 +720,226 @@ fn run(
                         emit(Event::Error { token, message: e.to_string() });
                     }
                 }
+                continue;
             }
-            Cmd::Enqueue { token, audio, hint } => {
-                if audio.is_cancelled() {
-                    continue;
+            other => {
+                let mut drop_output = false;
+                match other {
+                    Cmd::Shutdown => break,
+                    Cmd::Wake => {}
+                    Cmd::Enqueue { token, audio, hint } => {
+                        if audio.is_cancelled() {
+                            continue;
+                        }
+                        let check = audio.clone();
+                        match &live {
+                            None => {
+                                let has_current = streams.lock().unwrap_or_else(PoisonError::into_inner).current.is_some();
+                                if !has_current {
+                                    emit(Event::Error { token, message: "nothing is playing to queue a track after".into() });
+                                }
+                            }
+                            Some(l) => match Track::open(token, audio, &hint, Duration::ZERO) {
+                                Ok(track) => *l.ctl.lock_next() = Some(track),
+                                Err(_) if check.is_cancelled() => {}
+                                Err(e) => emit(Event::Error { token, message: e.to_string() }),
+                            },
+                        }
+                    }
+                    Cmd::Unqueue => {
+                        if let Some(l) = &live {
+                            l.ctl.lock_next().take();
+                        }
+                    }
+                    Cmd::Stop => {
+                        if let Some(old) = live.take() {
+                            old.ctl.stop_with_fade(0.012);
+                            thread::sleep(Duration::from_millis(20));
+                        }
+                        shared.token.store(0, Ordering::Release);
+                        shared.pos_us.store(0, Ordering::Relaxed);
+                        drop_output = true;
+                    }
+                    Cmd::SetOutputDevice(_) | Cmd::EnsureOutput | Cmd::SinkDied(_) | Cmd::Load { .. } => unreachable!(),
                 }
-                let check = audio.clone();
-                match &live {
-                    None => emit(Event::Error { token, message: "nothing is playing to queue a track after".into() }),
-                    Some(l) => match Track::open(token, audio, &hint, Duration::ZERO) {
-                        Ok(track) => *l.ctl.lock_next() = Some(track),
-                        Err(_) if check.is_cancelled() => {}
-                        Err(e) => emit(Event::Error { token, message: e.to_string() }),
-                    },
+                if let Some(l) = live.as_mut() {
+                    let joins = l.ctl.joins.load(Ordering::Acquire);
+                    if joins != l.seen_joins {
+                        l.seen_joins = joins;
+                        l.token = shared.token.load(Ordering::Acquire);
+                        {
+                            let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+                            if st.next.as_ref().is_some_and(|(t, _, _)| *t == l.token) {
+                                st.current = st.next.take();
+                            }
+                        }
+                        emit(Event::Advanced { token: l.token });
+                    }
+                    if l.ctl.finished.load(Ordering::Acquire) {
+                        let ended = l.token;
+                        let leftover = l.ctl.lock_next().take();
+                        live = None;
+                        match leftover {
+                            Some(track) => {
+                                let token = track.token;
+                                let play = !shared.paused.load(Ordering::Relaxed);
+                                {
+                                    let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+                                    if st.next.as_ref().is_some_and(|(t, _, _)| *t == token) {
+                                        st.current = st.next.take();
+                                    }
+                                }
+                                if let Some(sink) = output.as_ref() {
+                                    start_playback(sink, &wake, &shared, &mut live, track, Duration::ZERO, play);
+                                }
+                                emit(Event::Advanced { token });
+                            }
+                            None => {
+                                {
+                                    let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+                                    if st.current.as_ref().is_some_and(|(t, _, _)| *t == ended) {
+                                        st.current = None;
+                                    }
+                                }
+                                shared.token.store(0, Ordering::Release);
+                                drop_output = true;
+                                emit(Event::Ended { token: ended });
+                            }
+                        }
+                    }
                 }
-            }
-            Cmd::Unqueue => {
-                if let Some(l) = &live {
-                    l.ctl.lock_next().take();
+                if drop_output {
+                    generation = generation.wrapping_add(1);
+                    reopen_deadline = None;
+                    reopen_failures = 0;
+                    output = None;
+                    paused_since = None;
+                    stall_ticks = 0;
                 }
-            }
-            Cmd::Stop => {
-                if let Some(old) = live.take() {
-                    old.ctl.stop_with_fade(0.012);
-                }
-                shared.token.store(0, Ordering::Release);
-                shared.pos_us.store(0, Ordering::Relaxed);
             }
         }
 
-        let Some(l) = live.as_mut() else { continue };
-        let joins = l.ctl.joins.load(Ordering::Acquire);
-        if joins != l.seen_joins {
-            l.seen_joins = joins;
-            l.token = shared.token.load(Ordering::Acquire);
-            {
-                let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                if st.next.as_ref().is_some_and(|(t, _, _)| *t == l.token) {
-                    st.current = st.next.take();
+        #[cfg(target_os = "android")]
+        {
+            let mut park_output = false;
+            match cmd {
+                Cmd::RefreshOutput | Cmd::EnsureOutput | Cmd::SinkDied(_) => continue,
+                Cmd::Shutdown => break,
+                Cmd::Wake => {}
+                Cmd::Load { token, audio, hint, play, start } => {
+                    if audio.is_cancelled() {
+                        continue;
+                    }
+                    let want_play = play && !shared.paused.load(Ordering::Relaxed);
+                    if !want_play {
+                        load_paused_metadata(token, audio, &hint, start, &shared, &mut live, &emit);
+                        output.park();
+                        continue;
+                    }
+                    if !output.ensure_open_for_load(&shared, &emit) {
+                        emit(Event::Error { token, message: "failed to open audio output".into() });
+                        continue;
+                    }
+                    let check = audio.clone();
+                    match Track::open(token, audio, &hint, start) {
+                        Ok(track) => {
+                            if let Some(sink) = output.sink.as_ref() {
+                                start_playback(sink, &wake, &shared, &mut live, track, start, true);
+                            }
+                        }
+                        Err(_) if check.is_cancelled() => {}
+                        Err(e) => {
+                            if let Some(old) = live.take() {
+                                old.ctl.stop_with_fade(0.012);
+                            }
+                            shared.token.store(0, Ordering::Release);
+                            shared.pos_us.store(0, Ordering::Relaxed);
+                            emit(Event::Error { token, message: e.to_string() });
+                        }
+                    }
+                }
+                Cmd::Enqueue { token, audio, hint } => {
+                    if audio.is_cancelled() {
+                        continue;
+                    }
+                    let check = audio.clone();
+                    match &live {
+                        None => {
+                            let has_current = streams.lock().unwrap_or_else(PoisonError::into_inner).current.is_some();
+                            if !has_current {
+                                emit(Event::Error { token, message: "nothing is playing to queue a track after".into() });
+                            }
+                        }
+                        Some(l) => match Track::open(token, audio, &hint, Duration::ZERO) {
+                            Ok(track) => *l.ctl.lock_next() = Some(track),
+                            Err(_) if check.is_cancelled() => {}
+                            Err(e) => emit(Event::Error { token, message: e.to_string() }),
+                        },
+                    }
+                }
+                Cmd::Unqueue => {
+                    if let Some(l) = &live {
+                        l.ctl.lock_next().take();
+                    }
+                }
+                Cmd::Stop => {
+                    if let Some(old) = live.take() {
+                        old.ctl.stop_with_fade(0.012);
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                    shared.token.store(0, Ordering::Release);
+                    shared.pos_us.store(0, Ordering::Relaxed);
+                    park_output = true;
                 }
             }
-            emit(Event::Advanced { token: l.token });
-        }
-        if l.ctl.finished.load(Ordering::Acquire) {
-            let ended = l.token;
-            let leftover = l.ctl.lock_next().take();
-            live = None;
-            match leftover {
-                Some(track) => {
-                    let token = track.token;
-                    let play = !shared.paused.load(Ordering::Relaxed);
+            if let Some(l) = live.as_mut() {
+                let joins = l.ctl.joins.load(Ordering::Acquire);
+                if joins != l.seen_joins {
+                    l.seen_joins = joins;
+                    l.token = shared.token.load(Ordering::Acquire);
                     {
                         let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                        if st.next.as_ref().is_some_and(|(t, _, _)| *t == token) {
+                        if st.next.as_ref().is_some_and(|(t, _, _)| *t == l.token) {
                             st.current = st.next.take();
                         }
                     }
-                    start_playback(sink, &wake, &shared, &mut live, track, Duration::ZERO, play);
-                    emit(Event::Advanced { token });
+                    emit(Event::Advanced { token: l.token });
                 }
-                None => {
-                    {
-                        let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
-                        if st.current.as_ref().is_some_and(|(t, _, _)| *t == ended) {
-                            st.current = None;
+                if l.ctl.finished.load(Ordering::Acquire) {
+                    let ended = l.token;
+                    let leftover = l.ctl.lock_next().take();
+                    live = None;
+                    match leftover {
+                        Some(track) => {
+                            let token = track.token;
+                            let play = !shared.paused.load(Ordering::Relaxed);
+                            {
+                                let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+                                if st.next.as_ref().is_some_and(|(t, _, _)| *t == token) {
+                                    st.current = st.next.take();
+                                }
+                            }
+                            if let Some(sink) = output.sink.as_ref() {
+                                start_playback(sink, &wake, &shared, &mut live, track, Duration::ZERO, play);
+                            }
+                            emit(Event::Advanced { token });
+                        }
+                        None => {
+                            {
+                                let mut st = streams.lock().unwrap_or_else(PoisonError::into_inner);
+                                if st.current.as_ref().is_some_and(|(t, _, _)| *t == ended) {
+                                    st.current = None;
+                                }
+                            }
+                            shared.token.store(0, Ordering::Release);
+                            park_output = true;
+                            emit(Event::Ended { token: ended });
                         }
                     }
-                    shared.token.store(0, Ordering::Release);
-                    emit(Event::Ended { token: ended });
                 }
+            }
+            if park_output {
+                output.park();
             }
         }
     }

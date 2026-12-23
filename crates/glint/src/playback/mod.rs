@@ -330,9 +330,7 @@ impl State {
                 } else if self.player.engine_init {
                     self.player.pending_load = Some(crate::app::PendingLoad { token, data: a.data.clone(), hint: hint(a.ext, dur), start: Duration::from_millis(start_ms) });
                 }
-                if self.settings.stage.waveform {
-                    self.measure_waveform(a.data, a.ext, dur);
-                }
+                self.measure_waveform(a.data, a.ext, dur);
                 self.player.sim_started = true;
                 self.wave_event(WaveEvent::TrackStarted, 0.0);
                 self.top_up_queue();

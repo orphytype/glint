@@ -248,7 +248,10 @@ impl State {
         if let Some(e) = &self.player.engine {
             e.set_paused(!self.player.playing);
         }
-        if self.player.playing && !self.player.loading && self.player.pos_ms == 0 && self.player.engine.as_ref().is_some_and(|e| e.state().token.is_none()) {
+        if self.player.playing && !self.player.loading && self.player.engine.as_ref().is_some_and(|e| e.state().token.is_none()) {
+            if self.player.pos_ms > 0 {
+                self.player.resume_ms = Some(self.player.pos_ms);
+            }
             self.load_current();
         }
     }

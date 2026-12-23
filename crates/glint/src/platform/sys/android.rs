@@ -71,6 +71,7 @@ pub extern "system" fn Java_io_github_orphytype_glint_GlintMediaService_nativeOn
             1 => engine.play(),
             2 | 6 => engine.pause(),
             8 => engine.refresh_output(),
+            9 => engine.ensure_output(),
             _ => {}
         }
     }

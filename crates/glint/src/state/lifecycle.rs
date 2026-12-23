@@ -265,22 +265,26 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if !focused {
         return;
     }
-    fx::disarm_tick();
     s.fx_next = 0.0;
+    s.lyric_next = 0.0;
     s.sync_lives();
     if s.session == Session::Live && !s.player.playing && !s.player.loading && s.now - s.ynison_pulled_at >= 15.0 {
         s.pull_ynison(false);
     }
-    tx.wake_after(Duration::from_millis(16));
+    tx.wake_after(Duration::from_millis(1));
 }
 
 pub fn on_visibility(s: &mut State, visible: bool, tx: &mut Tx) {
     s.window_visible = visible;
     if visible {
-        fx::disarm_tick();
+        if s.player.playing
+            && let Some(e) = &s.player.engine
+        {
+            e.ensure_output();
+        }
         s.fx_next = 0.0;
         s.sync_lives();
-        tx.wake_after(Duration::from_millis(16));
+        tx.wake_after(Duration::from_millis(1));
     }
 }
 
@@ -291,10 +295,14 @@ pub fn on_power(s: &mut State, event: rune::PowerEvent, tx: &mut Tx) {
         }
         rune::PowerEvent::DidWake { .. } | rune::PowerEvent::ScreenUnlocked | rune::PowerEvent::SessionActive => {
             s.system_sleeping = false;
-            fx::disarm_tick();
+            if s.player.playing
+                && let Some(e) = &s.player.engine
+            {
+                e.ensure_output();
+            }
             s.fx_next = 0.0;
             s.sync_lives();
-            tx.wake_after(Duration::from_millis(16));
+            tx.wake_after(Duration::from_millis(1));
         }
         _ => {}
     }
