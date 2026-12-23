@@ -1,6 +1,6 @@
 use ym_api::Track;
 
-use super::super::{APP_URL, DownloadState, Load, Page, PinnedItem, Session, Source, State, ToastKind};
+use super::super::{DownloadState, Load, Page, PinnedItem, Session, Source, State, ToastKind};
 use crate::i18n::{Lang, S};
 use crate::net::{self, Backend};
 
@@ -13,9 +13,6 @@ impl State {
         let keep = self.current().and_then(|t| State::cover_key(t.cover_template()));
         self.art.trim_hidden(keep.as_deref());
         crate::ui::blobs::clear_cache();
-        if !self.settings.backdrop.on {
-            self.backdrop = None;
-        }
         crate::diag_log::trim_working_set();
     }
 }
@@ -101,19 +98,6 @@ impl State {
         self.store.save_settings_async(self.settings.clone());
         self.settings_dirty_at = None;
         self.save_playback_async();
-    }
-
-    pub fn apply_lrc(&mut self) {
-        let contact = self.settings.word_lyrics.then_some(APP_URL);
-        if let Backend::Live(c) = &self.backend {
-            c.set_lrcred_contact(contact);
-        }
-        let usable = contact.is_some();
-        if usable != self.lrc_usable {
-            self.lrc_usable = usable;
-            self.lyrics.for_track = None;
-            self.load_lyrics_for_current();
-        }
     }
 
     pub fn set_quality(&mut self, quality: crate::store::QualityPref) {
@@ -233,12 +217,6 @@ impl State {
             }
             _ => false,
         }
-    }
-
-    pub fn set_word_lyrics(&mut self, on: bool) {
-        self.settings.word_lyrics = on;
-        self.apply_lrc();
-        self.mark_settings_dirty();
     }
 
     pub fn set_fkcensor(&mut self, on: bool) {

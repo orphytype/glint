@@ -312,6 +312,27 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(act) = s.rebind {
         return s.record_key(act, ev, tx);
     }
+    #[cfg(not(target_os = "android"))]
+    if (ev.mods.ctrl || ev.mods.cmd) && !ev.mods.alt {
+        let key_ch = match &ev.key {
+            Key::Command(c) => Some(*c),
+            Key::Text(t) => t.chars().next().filter(|_| t.chars().count() == 1),
+            _ => None,
+        };
+        let next = match key_ch {
+            Some('=' | '+') => Some(s.settings.ui_scale.step(1)),
+            Some('-' | '_') => Some(s.settings.ui_scale.step(-1)),
+            Some('0') => Some(crate::store::UiScale::S100),
+            _ => None,
+        };
+        if let Some(scale) = next {
+            if s.settings.ui_scale != scale {
+                s.settings.ui_scale = scale;
+                s.mark_settings_dirty();
+            }
+            return true;
+        }
+    }
     let typing = tx.text_focused();
     if s.lightbox_open {
         match ev.key {

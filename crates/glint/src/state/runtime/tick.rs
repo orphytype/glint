@@ -11,7 +11,7 @@ impl State {
         if !self.active_screen() || !self.player.playing || self.player.loading || self.settings.reduce_motion {
             return false;
         }
-        self.np_open || self.np.t > 0.001 || self.page == Page::Home || self.page == Page::Explore || self.settings.stage.waveform
+        self.np_open || self.np.t > 0.001 || self.page == Page::Home || self.page == Page::Explore
     }
 
     pub fn bugs_alive(&self) -> bool {

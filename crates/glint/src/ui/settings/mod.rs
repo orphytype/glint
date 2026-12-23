@@ -7,7 +7,7 @@ mod storage;
 use std::sync::{Mutex, OnceLock};
 
 use rune::{Align, Color, Cursor, El, Transition, Tx, col, el, row, text_input};
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, SegmentedControl, Switch};
+use rune_kit::SegmentedControl;
 
 use super::design as ds;
 use super::icons;
@@ -18,7 +18,6 @@ use crate::i18n::S;
 use crate::keys;
 use crate::theme::{self as th, veil};
 
-pub(super) use playback::level_w;
 pub(crate) use playback::preset_label;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,7 +104,6 @@ impl State {
 }
 
 pub(super) const PANE_PAD: f32 = 28.0;
-pub(super) const ROW_PAD: f32 = 16.0;
 pub(super) const GROUP_R: f32 = 14.0;
 const MODAL_R: f32 = 20.0;
 
@@ -114,10 +112,6 @@ const PAPER: u32 = 0xf4f2ee;
 
 pub(super) fn surface_shell() -> Color {
     if kit::is_mobile() { th::bg() } else { th::sheet_fill(1.0) }
-}
-
-fn surface_rail() -> Color {
-    if th::light() { th::rgba(0x000000, 0.03) } else { th::rgba(0xffffff, 0.03) }
 }
 
 pub fn modal(s: &State, w: f32, h: f32) -> El {
@@ -148,7 +142,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         *f = s.settings_found.as_ref().map(|(key, _)| (key.clone(), s.pal().accent));
     }
 
-    let active_pill_bg = if light { th::rgb(0xffffff) } else { th::block_raised() };
+    let active_pill_bg = th::glass_hover();
     let groups: Vec<El> = match tab {
         SetTab::General => general::general(s, &k),
         SetTab::Sound => playback::sound(s, &k),
@@ -172,7 +166,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
 
     let t = if s.headless && s.settings_open && s.settings_pop.t == 0.0 { 1.0 } else { s.settings_pop.t.clamp(0.0, 1.0) };
     let e = t * t * (3.0 - 2.0 * t);
-    let shell_shadow = th::rgba(0x000000, (if light { 0.16 } else { 0.62 }) * e);
+    let (sh_y, sh_blur, shell_shadow) = th::surface_shadow(3, e);
 
     let head_pl = if mobile {
         16.0 + kit::chrome_leading()
@@ -204,9 +198,8 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                     .h(ds::btn_sm_h())
                     .radius(ds::btn_sm_h() * 0.5)
                     .center()
-                    .fill(th::chip_fill(1.0))
-                    .border(1.0, th::chip_border(1.0))
-                    .hov(th::chip_hover())
+                    .fill(th::glass_fill())
+                    .hov(th::glass_hover())
                     .cursor(Cursor::Pointer)
                     .glow_press(ds::btn_sm_h() * 0.5)
                     .on_press(|s: &mut State| s.close_settings())
@@ -216,9 +209,8 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         let mut pills = row().key("set-m-pills").px(16.0).py(6.0).gap(8.0).items_center();
         for mt in MOBILE_TABS {
             let on = mt == tab;
-            let text_col = if on { if light { th::rgb(0xffffff) } else { th::rgb(0x111216) } } else { th::text2() };
-            let bg = if on { if light { th::rgb(0x14161c) } else { th::rgb(0xf4f2ee) } } else { th::chip_fill(1.0) };
-            let border_c = if on { Color::TRANSPARENT } else { th::chip_border(1.0) };
+            let text_col = if on { th::on_solid() } else { th::text2() };
+            let bg = if on { th::solid() } else { th::glass_fill() };
             let pill = row()
                 .key(format!("set-mtab-{mt:?}"))
                 .role("tab")
@@ -228,9 +220,9 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                 .px(14.0)
                 .gap(7.0)
                 .radius(18.0)
+                .continuous_corners()
                 .items_center()
                 .fill(bg)
-                .border(1.0, border_c)
                 .cursor(Cursor::Pointer)
                 .glow_press(18.0)
                 .on_press(move |s: &mut State| {
@@ -266,18 +258,15 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         let mut nav = col()
             .key("set-nav")
             .w(if narrow {
-                60.0
+                64.0
             } else if tablet {
-                188.0
+                192.0
             } else {
-                222.0
+                224.0
             })
             .h_full()
-            .corners([MODAL_R, 0.0, 0.0, MODAL_R])
-            .continuous_corners()
-            .padding(14.0)
+            .padding(16.0)
             .gap(4.0)
-            .fill(surface_rail())
             .focusable(true)
             .tab_index(-1);
         nav = nav.pt(if narrow { 56.0 } else { 16.0 });
@@ -334,32 +323,44 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                     item.child(label(t_item.name().get(lang).to_owned(), if on { th::BODY_M } else { th::BODY }, if on { th::text() } else { th::text2() }).truncate().min_w(0.0));
             }
             if t_item.starts_set() {
-                nav = nav.child(row().w_full().h(14.0).px(8.0).items_center().child(el().w_full().h(1.0).fill(th::block_sep())));
+                nav = nav.child(el().w_full().h(12.0));
             }
             nav = nav.child(item);
         }
         if !narrow && !finding {
-            nav = nav.child(el().grow(1.0)).child(row().w_full().px(10.0).pb(2.0).items_center().child(label(
-                format!("Glint {}{}", env!("CARGO_PKG_VERSION"), if cfg!(feature = "dev-tools") { "-dev" } else { "" }),
-                th::MONO,
-                th::fade(th::text3(), 0.80),
-            )));
+            let ver_text = if cfg!(feature = "dev-tools") {
+                match option_env!("GLINT_DEV_SHA").filter(|s| !s.is_empty()) {
+                    Some(sha) => format!("Glint {}-dev ({sha})", env!("CARGO_PKG_VERSION")),
+                    None => format!("Glint {}-dev", env!("CARGO_PKG_VERSION")),
+                }
+            } else {
+                format!("Glint {}", env!("CARGO_PKG_VERSION"))
+            };
+            nav = nav.child(el().grow(1.0)).child(row().w_full().px(10.0).pb(2.0).items_center().child(label(ver_text, th::MONO, th::fade(th::text3(), 0.80))));
         }
 
-        let list = col().key(format!("set-groups-{tab:?}")).w_full().gap(20.0).animated_changes().transition(Transition::none()).children(groups);
-        let close = IconButton::new(&icons::CLOSE)
-            .variant(IconButtonVariant::GhostMuted)
-            .control_size(ControlSize::Regular)
+        let list = col().key(format!("set-groups-{tab:?}")).w_full().gap(26.0).animated_changes().transition(Transition::none()).children(groups);
+        let close = row()
+            .key("set-close")
+            .role("button")
             .label(S::Close.get(lang))
             .help(S::Close.get(lang))
+            .w(34.0)
+            .h(34.0)
+            .radius(17.0)
+            .continuous_corners()
+            .center()
+            .fill(th::glass_fill())
+            .hov(th::glass_hover())
+            .press(th::glass_press())
+            .cursor(Cursor::Pointer)
             .on_press(|s: &mut State| s.close_settings())
-            .build(&k)
-            .key("set-close");
-        let pane_px = if tablet { 20.0 } else { PANE_PAD };
+            .child(rune::icon(&icons::CLOSE, 15.0).color(th::text2()));
+        let pane_px = if tablet { 22.0 } else { PANE_PAD };
         let head = row()
             .key("set-head")
             .w_full()
-            .h(58.0)
+            .h(60.0)
             .pl(head_pl)
             .pr(head_pr)
             .gap(10.0)
@@ -373,26 +374,15 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(rune::ScrollSpec { stick_bottom: false })
-            .child(col().w_full().px(pane_px).pt(16.0).pb(28.0).child(list));
+            .child(col().w_full().px(pane_px).pt(6.0).pb(32.0).child(list));
 
-        let pane = col()
-            .key("set-pane")
-            .grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .focusable(true)
-            .tab_index(-1)
-            .autofocus()
-            .child(head)
-            .child(el().w_full().h(1.0).fill(th::block_sep()))
-            .child(scroll);
+        let pane = col().key("set-pane").grow(1.0).min_w(0.0).h_full().focusable(true).tab_index(-1).autofocus().child(head).child(scroll);
         ds::sheet_surface(row().key("set-card").role("dialog").label(S::Settings.get(lang)).w(cw).h(ch).offset(0.0, (1.0 - e) * 14.0), MODAL_R, 1.0)
-            .shadow(20.0, 56.0, shell_shadow)
+            .shadow(sh_y, sh_blur, shell_shadow)
             .transition(Transition::none())
             .animated_changes()
             .on_press(|_s: &mut State| {})
-            .child(nav.instant_changes())
-            .child(el().w(1.0).h_full().fill(th::block_sep()))
+            .child(nav.corners([MODAL_R, 0.0, 0.0, MODAL_R]).continuous_corners().fill(veil(if light { 0.025 } else { 0.028 })).instant_changes())
             .child(pane.instant_changes())
     };
     if e < 0.999 {
@@ -408,8 +398,23 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     backdrop.child(card)
 }
 
-fn reset_icon(k: &rune_kit::Kit, key: &str, text: &str, f: fn(&mut State)) -> El {
-    IconButton::new(&icons::RESET).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Regular).label(text).help(text).on_press(f).build(k).key(key.to_owned())
+fn reset_icon(_k: &rune_kit::Kit, key: &str, text: &str, f: fn(&mut State)) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .label(text)
+        .help(text)
+        .w(34.0)
+        .h(34.0)
+        .radius(17.0)
+        .continuous_corners()
+        .center()
+        .fill(th::glass_fill())
+        .hov(th::glass_hover())
+        .press(th::glass_press())
+        .cursor(Cursor::Pointer)
+        .on_press(f)
+        .child(rune::icon(&icons::RESET, 15.0).color(th::text2()))
 }
 
 static FOUND: Mutex<Option<(String, Color)>> = Mutex::new(None);
@@ -454,13 +459,14 @@ fn entries(s: &State) -> Vec<Entry> {
         at(SetTab::General, S::WinterFx, "set-holiday"),
         set(SetTab::General, S::Theme, Some(S::SetAppearance)),
         set(SetTab::General, S::Language, Some(S::SetAppearance)),
-        set(SetTab::General, S::Butterflies, Some(S::SetAppearance)),
+        set(SetTab::General, S::UiScale, Some(S::SetAppearance)),
+        set(SetTab::General, S::WaveStyle, Some(S::SetAppearance)),
         set(SetTab::General, S::ReduceMotion, Some(S::SetAppearance)),
+        set(SetTab::General, S::FpsLimit, Some(S::SetPerformance)),
+        set(SetTab::General, S::ShaderFps, Some(S::SetPerformance)),
+        set(SetTab::General, S::ShaderQuality, Some(S::SetPerformance)),
         set(SetTab::General, S::OfflineMode, Some(S::SetSystemAndSync)),
     ];
-    if s.settings.butterflies && !s.settings.reduce_motion {
-        v.push(set(SetTab::General, S::ButterflyCount, Some(S::SetAppearance)));
-    }
     if desktop {
         v.push(set(SetTab::General, S::DiscordRpc, Some(S::SetSystemAndSync)));
         v.push(set(SetTab::General, S::Autostart, Some(S::SetSystemAndSync)));
@@ -478,8 +484,8 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::Sound, S::Quality, Some(S::SetAudio)),
         set(SetTab::Sound, S::NormalizeVolume, Some(S::SetAudio)),
         set(SetTab::Sound, S::Crossfade, Some(S::SetAudio)),
-        set(SetTab::Sound, S::FckCensor, Some(S::SetBehavior)),
-        set(SetTab::Sound, S::PlayOnLaunch, Some(S::SetBehavior)),
+        set(SetTab::Sound, S::FckCensor, Some(S::SetAudio)),
+        set(SetTab::Sound, S::PlayOnLaunch, Some(S::SetAudio)),
         set(SetTab::Sound, S::EqEnabled, Some(S::Equalizer)),
     ]);
     if desktop {
@@ -489,19 +495,11 @@ fn entries(s: &State) -> Vec<Entry> {
         v.push(set(SetTab::Sound, S::EqPreset, Some(S::Equalizer)));
     }
 
-    v.extend([page(SetTab::Player), set(SetTab::Player, S::Effects, Some(S::SetPlayerScreen)), set(SetTab::Player, S::Backdrop, Some(S::SetPlayerScreen))]);
+    v.push(page(SetTab::Player));
     if desktop {
         v.push(set(SetTab::Player, S::PlayerLayout, Some(S::SetPlayerScreen)));
     }
-    if s.settings.backdrop.on {
-        v.extend([
-            set(SetTab::Player, S::BdBlur, Some(S::SetPlayerScreen)),
-            set(SetTab::Player, S::BdDim, Some(S::SetPlayerScreen)),
-            set(SetTab::Player, S::BdEffect, Some(S::SetPlayerScreen)),
-        ]);
-    }
     v.extend([
-        set(SetTab::Player, S::WordLyrics, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricsFont, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricSize, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricAlign, Some(S::SetLyrics)),
@@ -535,6 +533,17 @@ fn entries(s: &State) -> Vec<Entry> {
         at(SetTab::About, S::SourceCode, "set-source"),
         at(SetTab::About, S::ReportIssue, "set-issues"),
         at(SetTab::About, S::License, "set-license"),
+    ]);
+    #[cfg(feature = "dev-tools")]
+    v.extend([
+        page(SetTab::Dev),
+        set(SetTab::Dev, S::DevRuntime, Some(S::SetDev)),
+        set(SetTab::Dev, S::DevSnowActions, Some(S::SetDev)),
+        set(SetTab::Dev, S::DevForceHoliday, Some(S::SetDev)),
+        set(SetTab::Dev, S::DevNewYearCard, Some(S::SetDev)),
+        set(SetTab::Dev, S::DevSplash, Some(S::SetDev)),
+        set(SetTab::Dev, S::DevToasts, Some(S::SetDev)),
+        set(SetTab::Dev, S::DevUpdateMock, Some(S::SetDev)),
     ]);
     v
 }
@@ -624,23 +633,17 @@ fn tab_tile(t: SetTab, active: bool) -> El {
 }
 
 pub(super) fn group(key: &str, title: Option<&str>, rows: Vec<El>, foot: Option<&str>) -> El {
-    let mobile = kit::is_mobile();
-    let rad = ds::card_r();
-    let row_pad = ds::row_pad_x();
-    let mut plate = ds::block_surface(col().key(format!("{key}-plate")).w_full().instant_changes(), rad);
-    for (i, r) in rows.into_iter().enumerate() {
-        if i > 0 {
-            plate = plate.child(row().w_full().h(1.0).px(row_pad).child(el().grow(1.0).h(1.0).fill(th::block_sep())));
-        }
+    let mut plate = col().key(format!("{key}-plate")).w_full().gap(4.0).instant_changes();
+    for r in rows {
         plate = plate.child(r);
     }
     let mut g = col().key(key.to_owned()).w_full();
     if let Some(t) = title {
-        g = g.child(label(t.to_owned(), ds::section_cap(), th::text3()).pl(if mobile { 12.0 } else { 6.0 }).pb(8.0));
+        g = g.child(label(t.to_owned(), ds::section_cap(), th::text3()).pl(2.0).pb(10.0));
     }
     g = g.child(plate);
     if let Some(f) = foot {
-        g = g.child(label(f.to_owned(), ds::row_sub(), th::text3()).wrap().align(Align::Start).px(if mobile { 12.0 } else { 6.0 }).pt(8.0));
+        g = g.child(label(f.to_owned(), ds::row_sub(), th::text3()).wrap().align(Align::Start).px(2.0).pt(10.0));
     }
     g
 }
@@ -668,10 +671,10 @@ pub(super) fn item_enabled(name: &str, note: Option<&str>, control: El, enabled:
     row()
         .key(key.clone())
         .w_full()
-        .min_h(ds::row_min_h())
-        .px(ds::row_pad_x())
-        .py(if ds::is_touch() { 13.0 } else { 10.0 })
-        .gap(14.0)
+        .min_h(if ds::is_touch() { 54.0 } else { 48.0 })
+        .px(2.0)
+        .py(if ds::is_touch() { 11.0 } else { 8.0 })
+        .gap(16.0)
         .items_center()
         .children(found_mark(&key))
         .child(words_dim(name, note, !enabled))
@@ -683,8 +686,8 @@ pub(super) fn item_below(name: &str, note: Option<&str>, control: El) -> El {
     col()
         .key(key.clone())
         .w_full()
-        .px(ds::row_pad_x())
-        .py(if ds::is_touch() { 14.0 } else { 11.0 })
+        .px(2.0)
+        .py(if ds::is_touch() { 12.0 } else { 9.0 })
         .gap(if ds::is_touch() { 11.0 } else { 9.0 })
         .children(found_mark(&key))
         .child(words_dim(name, note, false))
@@ -701,14 +704,8 @@ pub(super) fn segmented(k: &rune_kit::Kit, names: &[&str], current: usize, pick:
     ctrl.build(k)
 }
 
-pub(super) fn toggle(k: &rune_kit::Kit, on: bool, name: &str, f: impl Fn(&mut State) + 'static) -> El {
-    let sz = if kit::is_mobile() { ControlSize::Regular } else { ControlSize::Small };
-    Switch::new(on).label(name).hide_label().control_size(sz).on_toggle(f).build(k)
-}
-
-pub(super) fn toggle_enabled(k: &rune_kit::Kit, on: bool, enabled: bool, name: &str, f: impl Fn(&mut State) + 'static) -> El {
-    let sz = if kit::is_mobile() { ControlSize::Regular } else { ControlSize::Small };
-    Switch::new(on).label(name).hide_label().control_size(sz).disabled(!enabled).on_toggle(f).build(k)
+pub(super) fn toggle(_k: &rune_kit::Kit, on: bool, name: &str, f: impl Fn(&mut State) + 'static) -> El {
+    kit::switch(item_key(name) + "-sw", on, true, name, f)
 }
 
 pub(super) fn danger_btn(key: &str, name: &str) -> El {
@@ -745,7 +742,7 @@ pub(crate) fn app_mark(size: f32) -> El {
     let at = size * 0.11;
     let place = |pts: &[[f32; 2]]| pts.iter().map(|&[x, y]| [at + x * k, at + y * k]).collect::<Vec<_>>();
     let shape = rune::Shape::new().fill(place(pebble), paper).fill(place(glint), tile);
-    el().w(size).h(size).radius(size * 0.27).fill(tile).border(1.0, Color::WHITE.alpha(0.08)).child(rune::canvas(shape).absolute(0.0, 0.0).w(size).h(size))
+    el().w(size).h(size).radius(size * 0.27).fill(tile).child(rune::canvas(shape).absolute(0.0, 0.0).w(size).h(size))
 }
 
 fn general_changed(s: &State) -> bool {
@@ -753,9 +750,12 @@ fn general_changed(s: &State) -> bool {
     let st = &s.settings;
     st.theme != d.theme
         || st.accent != d.accent
-        || st.butterflies != d.butterflies
-        || st.butterfly_count != d.butterfly_count
+        || st.ui_scale != d.ui_scale
+        || st.wave_look.form != d.wave_look.form
         || st.reduce_motion != d.reduce_motion
+        || st.fps_cap != d.fps_cap
+        || st.shader_fps != d.shader_fps
+        || st.shader_quality != d.shader_quality
         || st.winter_fx != d.winter_fx
         || st.snow_style != d.snow_style
         || st.snow_density != d.snow_density
@@ -771,9 +771,16 @@ fn reset_general(s: &mut State) {
     let d = crate::store::Settings::default();
     s.settings.theme = d.theme;
     s.settings.accent = d.accent;
-    s.settings.butterflies = d.butterflies;
-    s.settings.butterfly_count = d.butterfly_count;
+    s.settings.ui_scale = d.ui_scale;
+    s.settings.wave_look.form = d.wave_look.form;
     s.settings.reduce_motion = d.reduce_motion;
+    s.settings.fps_cap = d.fps_cap;
+    s.settings.shader_fps = d.shader_fps;
+    s.settings.shader_quality = d.shader_quality;
+    crate::fx::set_fps_cap(d.fps_cap);
+    crate::fx::set_shader_fps(d.shader_fps);
+    crate::fx::set_shader_quality(d.shader_quality);
+    s.fx_next = 0.0;
     s.settings.winter_fx = d.winter_fx;
     s.settings.snow_style = d.snow_style;
     s.settings.snow_density = d.snow_density;
@@ -825,7 +832,6 @@ fn player_changed(s: &State) -> bool {
         || st.home_look != d.home_look
         || st.wave_look != d.wave_look
         || st.player_layout != d.player_layout
-        || st.word_lyrics != d.word_lyrics
         || st.mini_style != d.mini_style
         || st.mini_always_on_top != d.mini_always_on_top
         || (st.mini_opacity - d.mini_opacity).abs() > 0.001
@@ -839,7 +845,6 @@ fn reset_player(s: &mut State) {
     s.settings.home_look = d.home_look;
     s.settings.wave_look = d.wave_look;
     s.settings.player_layout = d.player_layout;
-    s.settings.word_lyrics = d.word_lyrics;
     s.settings.mini_style = d.mini_style;
     s.settings.mini_always_on_top = d.mini_always_on_top;
     s.settings.mini_opacity = d.mini_opacity;

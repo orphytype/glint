@@ -15,8 +15,8 @@ impl State {
         };
         client.set_token(Some(token.clone()));
         client.set_language(self.lang.code());
-        client.set_lrcred_contact(self.settings.word_lyrics.then_some(APP_URL));
-        self.lrc_usable = self.settings.word_lyrics;
+        client.set_lrcred_contact(Some(APP_URL));
+        self.lrc_usable = true;
         self.login.busy = true;
         self.login.error = None;
         let client_for_fkcensor = client.clone();
@@ -67,8 +67,8 @@ impl State {
     fn attach_boot_client(&mut self, token: String, client: ym_api::Client) {
         client.set_token(Some(token));
         client.set_language(self.lang.code());
-        client.set_lrcred_contact(self.settings.word_lyrics.then_some(APP_URL));
-        self.lrc_usable = self.settings.word_lyrics;
+        client.set_lrcred_contact(Some(APP_URL));
+        self.lrc_usable = true;
         self.login.error = None;
         let fkcensor_client = client.clone();
         self.backend = Backend::Live(client);
@@ -309,7 +309,7 @@ impl State {
         let has_token = self.store.has_token();
         if has_token {
             self.session = Session::Live;
-            self.lrc_usable = self.settings.word_lyrics;
+            self.lrc_usable = true;
             let snap = self.store.load_home_snapshot().unwrap_or_default();
             self.account = snap.account;
             self.avatar = snap.avatar;

@@ -101,7 +101,14 @@ pub(super) fn storage(s: &State) -> Vec<El> {
     } else {
         figure(S::HistoryEmpty.get(lang).to_owned())
     };
-    let used = crate::ui::design::block_surface(col().key("store-used").w_full().padding(crate::ui::design::row_pad_x()).gap(14.0), crate::ui::design::card_r())
+    let used = col()
+        .key("store-used")
+        .w_full()
+        .padding(16.0)
+        .gap(14.0)
+        .radius(crate::ui::design::card_r())
+        .continuous_corners()
+        .fill(th::glass_fill())
         .children(found_mark("store-used"))
         .child(
             row()
@@ -203,29 +210,11 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
     if let Some(n) = note {
         says = says.child(label(n.to_owned(), crate::ui::design::row_sub(), th::text2()).wrap().align(Align::Start));
     }
-    let pad_y = if crate::ui::design::is_touch() { 13.0 } else { 10.0 };
+    let pad_y = if crate::ui::design::is_touch() { 11.0 } else { 8.0 };
     let now = if mobile {
-        col()
-            .key("set-version")
-            .w_full()
-            .px(crate::ui::design::row_pad_x())
-            .py(pad_y)
-            .gap(10.0)
-            .children(found_mark("set-version"))
-            .child(says)
-            .child(row().w_full().min_w(0.0).child(control))
+        col().key("set-version").w_full().px(2.0).py(pad_y).gap(10.0).children(found_mark("set-version")).child(says).child(row().w_full().min_w(0.0).child(control))
     } else {
-        row()
-            .key("set-version")
-            .w_full()
-            .min_h(crate::ui::design::row_min_h())
-            .px(crate::ui::design::row_pad_x())
-            .py(pad_y)
-            .gap(14.0)
-            .items_center()
-            .children(found_mark("set-version"))
-            .child(says)
-            .child(control)
+        row().key("set-version").w_full().min_h(48.0).px(2.0).py(pad_y).gap(16.0).items_center().children(found_mark("set-version")).child(says).child(control)
     };
     let auto = toggle(k, s.settings.auto_update, S::AutoUpdate.get(lang), |s| {
         s.set_auto_update(!s.settings.auto_update);
@@ -239,13 +228,16 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
         .role("link")
         .label(name)
         .w_full()
-        .min_h(crate::ui::design::row_min_h())
-        .px(crate::ui::design::row_pad_x())
+        .min_h(46.0)
+        .px(10.0)
+        .ml(-8.0)
         .gap(12.0)
+        .radius(12.0)
+        .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
-        .hov(veil(0.04))
-        .press(veil(0.07))
+        .hov(th::glass_fill())
+        .press(th::glass_hover())
         .hov_group()
         .on_press(move |_s: &mut State, tx: &mut Tx| {
             let _ = tx.open_url(url);
@@ -259,7 +251,16 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
 pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let version = row().h(20.0).px(8.0).radius(10.0).center().fill(veil(0.07)).child(label(format!("v{}", env!("CARGO_PKG_VERSION")), th::MONO, th::text2()));
-    let hero = crate::ui::design::block_surface(row().key("set-about").w_full().px(crate::ui::design::row_pad_x()).py(16.0).gap(14.0).items_center(), crate::ui::design::card_r())
+    let hero = row()
+        .key("set-about")
+        .w_full()
+        .px(16.0)
+        .py(16.0)
+        .gap(14.0)
+        .radius(crate::ui::design::card_r())
+        .continuous_corners()
+        .fill(th::glass_fill())
+        .items_center()
         .child(app_mark(48.0))
         .child(
             col()
@@ -272,9 +273,11 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let fps_toggle = toggle(k, s.settings.show_fps, S::ShowFps.get(lang), |s| {
         s.settings.show_fps = !s.settings.show_fps;
         if s.settings.show_fps {
-            s.fps_samples.clear();
+            crate::fx::reset_fps();
             s.fps_avg = 0.0;
             s.fps_low1 = 0.0;
+            s.fps_disp = (0, 0);
+            s.lives.fps_hud.set("— FPS");
         }
         s.mark_settings_dirty();
     });
@@ -333,22 +336,9 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 .px(crate::ui::design::row_pad_x())
                 .pb(12.0)
                 .gap(8.0)
-                .child(
-                    col()
-                        .key("logs-viewer-scroll")
-                        .w_full()
-                        .max_h(220.0)
-                        .padding(10.0)
-                        .radius(10.0)
-                        .fill(veil(0.05))
-                        .border(1.0, veil(0.07))
-                        .scroll(rune::ScrollSpec { stick_bottom: true })
-                        .child(
-                            label(preview_text, rune::TextStyle::new(11.0, 450.0).family(th::SANS).tracking(0.2).lh(15.0).features("'tnum' 1"), th::text2())
-                                .wrap()
-                                .align(Align::Start),
-                        ),
-                )
+                .child(col().key("logs-viewer-scroll").w_full().max_h(220.0).padding(10.0).radius(10.0).fill(veil(0.05)).scroll(rune::ScrollSpec { stick_bottom: true }).child(
+                    label(preview_text, rune::TextStyle::new(11.0, 450.0).family(th::SANS).tracking(0.2).lh(15.0).features("'tnum' 1"), th::text2()).wrap().align(Align::Start),
+                ))
                 .child(row().w_full().justify_end().child(refresh_btn));
             diag_rows.push(viewer);
         }

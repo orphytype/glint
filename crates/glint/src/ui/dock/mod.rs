@@ -429,7 +429,7 @@ fn desktop_bar_skeleton(s: &State, width: f32, vis: f32) -> El {
     let queue_on = take(rbtn);
     let lyrics_on = queue_on && take(rbtn);
     let mini_on = lyrics_on && take(rbtn);
-    let inline_vol = mini_on && take(VOL_SLIDER_W);
+    let inline_vol = s.settings.volume_style == crate::store::VolumeStyle::Inline && mini_on && take(VOL_SLIDER_W);
 
     let mut right = row().w(side_w).h_full().gap(RIGHT_GAP).justify_end().items_center();
     if lyrics_on {
@@ -515,7 +515,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .child(kit::np_like_button(s, t, t_btn, t_glyph))
         .child(shuffle_btn_sized(s, t_btn, t_glyph))
         .child(kit::skip_btn(s, false, "prev", &ni::PREV, t_glyph + 1.0, t_skip, th::text()))
-        .child(kit::bar_play_btn(s, t_play, if narrow { 16.0 } else { 17.5 }))
+        .child(kit::bar_play_btn(s, t_play, if narrow { 17.5 } else { 19.0 }))
         .child(kit::skip_btn(s, true, "next", &ni::NEXT, t_glyph + 1.0, t_skip, th::text()))
         .child(repeat_btn_sized(s, t_btn, t_glyph))
         .child({
@@ -553,7 +553,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
     let queue_on = take(rbtn);
     let lyrics_on = queue_on && take(rbtn);
     let mini_on = lyrics_on && take(rbtn);
-    let inline_vol = mini_on && take(VOL_SLIDER_W);
+    let inline_vol = s.settings.volume_style == crate::store::VolumeStyle::Inline && mini_on && take(VOL_SLIDER_W);
 
     let mut right = row().key("bar-right").w(side_w).h_full().gap(RIGHT_GAP).justify_end().items_center();
     if lyrics_on {
@@ -672,7 +672,7 @@ fn volume_inline(s: &State) -> El {
     } else {
         &ni::VOLUME
     };
-    let speaker = kit::quiet_btn("vol-mute", ic, 18.0, RIGHT_BTN, th::text2(), S::Volume.get(s.lang)).on_wheel(volume_wheel).on_press(State::toggle_mute);
+    let speaker = kit::quiet_btn("vol-mute", ic, 19.0, RIGHT_BTN, th::text2(), S::Volume.get(s.lang)).on_wheel(volume_wheel).on_press(State::toggle_mute);
     row().key("vol-inline-row").gap(2.0).pr(4.0).items_center().child(speaker).child(volume_slider(s, "vol-inline", 60.0))
 }
 
@@ -742,11 +742,15 @@ pub(crate) fn quality_rate_text(quality: QualityPref, max: Option<crate::net::St
 }
 
 pub(super) fn quality_btn_at(s: &State, key: &'static str, size: f32, rest: rune::Color) -> El {
+    quality_btn_sized(s, key, size, 19.0, rest)
+}
+
+pub(super) fn quality_btn_sized(s: &State, key: &'static str, size: f32, glyph: f32, rest: rune::Color) -> El {
     let q = s.settings.quality;
     let tip = quality_tip(s);
     let open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == key);
     let ic = ni::quality_icon(q);
-    let b = if open { kit::quiet_toggle(key, ic, 18.0, size, true, &tip) } else { kit::quiet_btn(key, ic, 18.0, size, rest, &tip) };
+    let b = if open { kit::quiet_toggle(key, ic, glyph, size, true, &tip) } else { kit::quiet_btn(key, ic, glyph, size, rest, &tip) };
     b.on_press(move |s: &mut State| s.open_popover(Popover::Quality { anchor: key.into() }))
 }
 

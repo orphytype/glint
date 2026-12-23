@@ -1,18 +1,16 @@
-use rune::{Cursor, Drag, El, Tx, col, el, icon, row};
+use rune::{Cursor, Drag, El, Tx, col, el, row};
 use ym_audio::{BANDS, MAX_GAIN_DB};
 
-use super::{ROW_PAD, figure, group, is_desktop_ui, item, item_below, item_responsive, segmented, toggle};
+use super::{figure, group, is_desktop_ui, item, item_responsive, segmented, toggle};
 use crate::app::{Popover, State};
 use crate::i18n::{Lang, S};
-use crate::store::{MiniStyle, PlayerLayout, QualityPref};
+use crate::store::{MiniStyle, PlayerLayout, QualityPref, VolumeStyle};
 use crate::theme::{self as th, veil};
 use crate::ui::{
-    icons,
-    kit::{self, GlowPress as _, Hover as _, label},
+    kit::{self, label},
     menu,
 };
 
-const LEVEL_W: f32 = 160.0;
 const EQ_H: f32 = 122.0;
 const EQ_PAD: f32 = 10.0;
 const EQ_W: f32 = 34.0;
@@ -47,88 +45,53 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     }
     audio_rows.push(item(S::NormalizeVolume.get(lang), Some(S::NormalizeVolumeNote.get(lang)), norm));
     audio_rows.push(item_responsive(S::Crossfade.get(lang), None, crossfade));
+    audio_rows.push(item(
+        S::FckCensor.get(lang),
+        Some(S::FckCensorNote.get(lang)),
+        toggle(k, s.settings.fkcensor, S::FckCensor.get(lang), |s| s.set_fkcensor(!s.settings.fkcensor)),
+    ));
+    audio_rows.push(item(
+        S::PlayOnLaunch.get(lang),
+        Some(S::PlayOnLaunchNote.get(lang)),
+        toggle(k, s.settings.play_on_launch, S::PlayOnLaunch.get(lang), |s| {
+            s.settings.play_on_launch = !s.settings.play_on_launch;
+            s.mark_settings_dirty();
+        }),
+    ));
 
-    let censor = toggle(k, s.settings.fkcensor, S::FckCensor.get(lang), |s| s.set_fkcensor(!s.settings.fkcensor));
-    let launch = toggle(k, s.settings.play_on_launch, S::PlayOnLaunch.get(lang), |s| {
-        s.settings.play_on_launch = !s.settings.play_on_launch;
-        s.mark_settings_dirty();
-    });
-    let behavior_rows = vec![item(S::FckCensor.get(lang), Some(S::FckCensorNote.get(lang)), censor), item(S::PlayOnLaunch.get(lang), None, launch)];
-
-    vec![group("set-sound", Some(S::SetAudio.get(lang)), audio_rows, None), group("set-behavior", Some(S::SetBehavior.get(lang)), behavior_rows, None), equalizer(s, k)]
-}
-
-fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
-    let ru = s.lang == Lang::Ru;
-    let mobile = kit::is_mobile();
-    let sizes: [&str; 3] = if ru { ["Малая", "Средняя", "Крупная"] } else { ["Small", "Medium", "Large"] };
-    let styles: [&str; 3] = if ru { ["Стекло", "Минимал", "Плотный"] } else { ["Glass", "Minimal", "Solid"] };
-
-    let size_ctl = segmented(k, &sizes, usize::from(s.settings.home_look.cover_size.min(2)), |s, i| {
-        s.settings.home_look.cover_size = i as u8;
-        s.mark_settings_dirty();
-    });
-    let style_ctl = segmented(k, &styles, usize::from(s.settings.home_look.bar_style.min(2)), |s, i| {
-        s.settings.home_look.bar_style = i as u8;
-        s.mark_settings_dirty();
-    });
-
-    let mut rows = vec![item_responsive(if ru { "Размер обложки" } else { "Cover size" }, None, size_ctl)];
-    if mobile {
-        rows.push(item_responsive(if ru { "Стиль кнопок" } else { "Controls style" }, None, style_ctl));
-        rows.push(item(
-            if ru { "Соседние обложки" } else { "Side cover peek" },
-            None,
-            toggle(k, s.settings.home_look.show_peek, if ru { "Соседние обложки" } else { "Side cover peek" }, |s| {
-                s.settings.home_look.show_peek = !s.settings.home_look.show_peek;
-                s.mark_settings_dirty();
-            }),
-        ));
-        rows.push(item(
-            if ru { "Прогресс трека" } else { "Track progress" },
-            None,
-            toggle(k, s.settings.home_look.show_progress, if ru { "Прогресс трека" } else { "Track progress" }, |s| {
-                s.settings.home_look.show_progress = !s.settings.home_look.show_progress;
-                s.mark_settings_dirty();
-            }),
-        ));
-        rows.push(item(
-            if ru { "Лента Моих волн" } else { "My Waves strip" },
-            None,
-            toggle(k, s.settings.home_look.show_waves, if ru { "Лента Моих волн" } else { "My Waves strip" }, |s| {
-                s.settings.home_look.show_waves = !s.settings.home_look.show_waves;
-                s.mark_settings_dirty();
-            }),
-        ));
-    }
-    group("set-home-player", Some(if ru { "Главная и Моя волна" } else { "Home & My Wave" }), rows, None)
+    vec![group("set-sound", Some(S::SetAudio.get(lang)), audio_rows, None), equalizer(s, k)]
 }
 
 pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let desktop = is_desktop_ui();
-    let mut screen = Vec::new();
+    let mut out = Vec::new();
     if desktop {
-        let layouts = [PlayerLayout::Auto, PlayerLayout::Comfortable, PlayerLayout::Compact, PlayerLayout::Cover];
+        let layouts = [PlayerLayout::Standard, PlayerLayout::Focus];
         let layout = segmented(
             k,
-            &[S::PlayerLayoutAuto.get(lang), S::PlayerLayoutComfortable.get(lang), S::PlayerLayoutCompact.get(lang), S::PlayerLayoutCover.get(lang)],
+            &[S::PlayerLayoutStandard.get(lang), S::PlayerLayoutFocus.get(lang)],
             layouts.iter().position(|l| *l == s.settings.player_layout).unwrap_or(0),
             move |s, i| {
                 s.settings.player_layout = layouts[i];
                 s.mark_settings_dirty();
             },
         );
-        screen.push(item_responsive(S::PlayerLayout.get(lang), None, layout));
+        let vol_styles = [VolumeStyle::VerticalHover, VolumeStyle::Inline];
+        let vol_style =
+            segmented(k, &[S::VolumeVertical.get(lang), S::VolumeInline.get(lang)], vol_styles.iter().position(|v| *v == s.settings.volume_style).unwrap_or(0), move |s, i| {
+                s.settings.volume_style = vol_styles[i];
+                s.close_volume();
+                s.mark_settings_dirty();
+            });
+        out.push(group(
+            "set-screen",
+            Some(S::SetPlayerScreen.get(lang)),
+            vec![item_responsive(S::PlayerLayout.get(lang), None, layout), item_responsive(S::VolumeControl.get(lang), None, vol_style)],
+            None,
+        ));
     }
-    let stage_fx = toggle(k, s.settings.stage.effects > 0, S::Effects.get(lang), |s| {
-        s.settings.stage.effects = u8::from(s.settings.stage.effects == 0);
-        s.mark_settings_dirty();
-    });
-    screen.push(item(S::Effects.get(lang), None, stage_fx));
-    screen.extend(backdrop_rows(s, k));
-
-    let mut out = vec![home_player_group(s, k), group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None), lyrics(s, k)];
+    out.push(lyrics(s, k));
     if desktop {
         out.push(mini_section(s, k));
     }
@@ -138,60 +101,6 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
 fn look_choice(s: &State, k: &rune_kit::Kit, i: usize, opts: [S; 3]) -> El {
     let names = opts.map(|o| o.get(s.lang));
     segmented(k, &names, usize::from(menu::stage_value(s, i)), move |s, v| menu::set_stage_value(s, i, v as u8))
-}
-
-fn backdrop_rows(s: &State, k: &rune_kit::Kit) -> Vec<El> {
-    let lang = s.lang;
-    let look = s.settings.backdrop;
-    let pick = |key: &str, name: &str| kit::btn_small(key.to_owned(), name, None).on_press(|s: &mut State, tx: &mut Tx| s.pick_backdrop(tx));
-    if !look.on {
-        return vec![item(S::Backdrop.get(lang), None, pick("bd-pick", S::BdPick.get(lang)))];
-    }
-    let remove = row()
-        .key("bd-remove")
-        .role("button")
-        .label(S::BdRemove.get(lang))
-        .help(S::BdRemove.get(lang))
-        .w(30.0)
-        .h(30.0)
-        .radius(15.0)
-        .center()
-        .fill(th::chip_fill(1.0))
-        .border(1.0, th::chip_border(1.0))
-        .cursor(Cursor::Pointer)
-        .hov(th::chip_hover())
-        .glow_press(15.0)
-        .on_press(|s: &mut State| s.drop_backdrop())
-        .child(icon(&icons::CLOSE, 13.0).color(th::text2()));
-    let buttons = row().gap(6.0).items_center().child(pick("bd-change", S::BdChange.get(lang))).child(remove);
-    let effect = segmented(k, &crate::backdrop::EFFECTS.map(|e| e.get(lang)), usize::from(look.effect), |s, i| {
-        s.settings.backdrop.effect = i as u8;
-        s.mark_settings_dirty();
-    });
-    vec![
-        item(S::Backdrop.get(lang), None, buttons),
-        item(
-            S::BdBlur.get(lang),
-            None,
-            level("bd-blur", look.blur, |s, f| {
-                s.settings.backdrop.blur = f;
-                s.mark_settings_dirty();
-            }),
-        ),
-        item(
-            S::BdDim.get(lang),
-            None,
-            level("bd-dim", look.dim, |s, f| {
-                s.settings.backdrop.dim = f;
-                s.mark_settings_dirty();
-            }),
-        ),
-        item_below(S::BdEffect.get(lang), None, effect),
-    ]
-}
-
-fn level(key: &str, value: f32, set: impl Fn(&mut State, f32) + 'static) -> El {
-    level_w(key, value, LEVEL_W, set)
 }
 
 pub(in crate::ui) fn level_w(key: &str, value: f32, lw: f32, set: impl Fn(&mut State, f32) + 'static) -> El {
@@ -213,15 +122,14 @@ pub(in crate::ui) fn level_w(key: &str, value: f32, lw: f32, set: impl Fn(&mut S
 
 pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> El {
     let lang = s.lang;
-    let word_lyrics = toggle(k, s.settings.word_lyrics, S::WordLyrics.get(lang), |s| s.set_word_lyrics(!s.settings.word_lyrics));
-    let font = s.settings.lyric_look.font;
-    let faces = segmented(k, &["Commissioner", "Onest", "Cormorant"], usize::from(font), |s, i| {
+    let font = s.settings.lyric_look.font.min(1);
+    let faces = segmented(k, &["Onest", "Cormorant"], usize::from(font), |s, i| {
         s.settings.lyric_look.font = i as u8;
         s.mark_settings_dirty();
     });
-    let mut rows = vec![item(S::WordLyrics.get(lang), None, word_lyrics), item_responsive(S::LyricsFont.get(lang), None, faces)];
+    let mut rows = vec![item_responsive(S::LyricsFont.get(lang), None, faces)];
     for (j, (name, opts)) in menu::lyric_rows().into_iter().enumerate() {
-        rows.push(item_responsive(name.get(lang), None, look_choice(s, k, 1 + j, opts)));
+        rows.push(item_responsive(name.get(lang), None, look_choice(s, k, j, opts)));
     }
     group("set-lyrics", Some(S::SetLyrics.get(lang)), rows, None)
 }
@@ -352,9 +260,9 @@ fn equalizer(s: &State, k: &rune_kit::Kit) -> El {
         });
         let mobile = kit::is_mobile();
         let bands = if mobile {
-            row().w_full().px(8.0).pt(12.0).pb(12.0).children((0..BANDS).map(|i| eq_band(s, i, true)))
+            row().w_full().px(4.0).pt(12.0).pb(12.0).children((0..BANDS).map(|i| eq_band(s, i, true)))
         } else {
-            row().w_full().px(ROW_PAD - 4.0).pt(12.0).pb(10.0).justify_between().children((0..BANDS).map(|i| eq_band(s, i, false)))
+            row().w_full().px(4.0).pt(12.0).pb(10.0).justify_between().children((0..BANDS).map(|i| eq_band(s, i, false)))
         };
         rows.push(item_responsive(S::EqPreset.get(lang), None, row().gap(8.0).items_center().child(presets).child(reset)));
         rows.push(bands);

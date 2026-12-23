@@ -48,10 +48,10 @@ impl QualityPref {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PlayerLayout {
     #[default]
-    Auto,
-    Comfortable,
-    Compact,
-    Cover,
+    #[serde(alias = "Auto", alias = "Comfortable", alias = "Card")]
+    Standard,
+    #[serde(alias = "Cover", alias = "Compact")]
+    Focus,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -80,27 +80,20 @@ impl MiniStyle {
     }
 }
 
-const STAGE_V: u8 = 6;
+const STAGE_V: u8 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StageLook {
-    pub effects: u8,
-    #[serde(default)]
-    pub waveform: bool,
     #[serde(default)]
     pub card: bool,
-    #[serde(alias = "rays", default, skip_serializing)]
-    flash: u8,
-    #[serde(default, skip_serializing)]
-    react: u8,
     #[serde(default)]
     pub v: u8,
 }
 
 impl Default for StageLook {
     fn default() -> Self {
-        StageLook { effects: 0, waveform: false, card: false, flash: 0, react: 0, v: STAGE_V }
+        StageLook { card: false, v: STAGE_V }
     }
 }
 
@@ -109,14 +102,13 @@ impl StageLook {
         if self.v < 2 {
             return StageLook::default();
         }
-        let effects = if self.v < STAGE_V { 0 } else { u8::from(self.effects > 0) };
-        StageLook { effects, waveform: self.waveform, card: self.card, flash: 0, react: 0, v: STAGE_V }
+        StageLook { card: self.card, v: STAGE_V }
     }
 }
 
-const LYRIC_FONTS: u8 = 3;
+const LYRIC_FONTS: u8 = 2;
 
-const LYRIC_V: u8 = 2;
+const LYRIC_V: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -132,41 +124,205 @@ pub struct LyricLook {
 
 impl Default for LyricLook {
     fn default() -> Self {
-        LyricLook { size: 2, align: 1, font: 1, v: LYRIC_V }
+        LyricLook { size: 2, align: 1, font: 0, v: LYRIC_V }
     }
 }
 
 impl LyricLook {
     pub fn sanitized(self) -> LyricLook {
-        if self.v < LYRIC_V && (self.size, self.align, self.font) == (1, 0, 1) {
+        if self.v < 2 && (self.size, self.align, self.font) == (1, 0, 1) {
             return LyricLook::default();
         }
         let size = if self.v == 0 { [1, 1, 2][usize::from(self.size.min(2))] } else { self.size.min(2) };
-        LyricLook { size, align: self.align.min(2), font: self.font.min(LYRIC_FONTS - 1), v: LYRIC_V }
+        let font = if self.v < LYRIC_V { u8::from(self.font >= 2) } else { self.font.min(LYRIC_FONTS - 1) };
+        LyricLook { size, align: self.align.min(2), font, v: LYRIC_V }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct BackdropLook {
-    pub on: bool,
-    pub rev: u32,
-    pub blur: f32,
-    pub dim: f32,
-    pub effect: u8,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UiScale {
+    S80,
+    S90,
+    #[default]
+    S100,
+    S110,
+    S125,
 }
 
-impl Default for BackdropLook {
+impl UiScale {
+    pub const ALL: [UiScale; 5] = [UiScale::S80, UiScale::S90, UiScale::S100, UiScale::S110, UiScale::S125];
+    pub const LABELS: [&'static str; 5] = ["80%", "90%", "100%", "110%", "125%"];
+
+    pub fn factor(self) -> f32 {
+        match self {
+            UiScale::S80 => 0.80,
+            UiScale::S90 => 0.90,
+            UiScale::S100 => 1.0,
+            UiScale::S110 => 1.10,
+            UiScale::S125 => 1.25,
+        }
+    }
+
+    pub fn step(self, dir: i8) -> UiScale {
+        let idx = Self::ALL.iter().position(|&s| s == self).unwrap_or(2) as i8;
+        Self::ALL[(idx + dir).clamp(0, (Self::ALL.len() - 1) as i8) as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FpsCap {
+    #[default]
+    Refresh,
+    Fps120,
+    Fps60,
+}
+
+impl FpsCap {
+    pub fn step_us(self) -> u32 {
+        match self {
+            FpsCap::Refresh => 0,
+            FpsCap::Fps120 => 8_333,
+            FpsCap::Fps60 => 16_667,
+        }
+    }
+
+    pub fn hz(self) -> f32 {
+        match self {
+            FpsCap::Refresh => 0.0,
+            FpsCap::Fps120 => 120.0,
+            FpsCap::Fps60 => 60.0,
+        }
+    }
+
+    pub fn max_hz(self) -> Option<u32> {
+        match self {
+            FpsCap::Refresh => None,
+            FpsCap::Fps120 => Some(120),
+            FpsCap::Fps60 => Some(60),
+        }
+    }
+
+    pub fn code(self) -> u8 {
+        match self {
+            FpsCap::Refresh => 0,
+            FpsCap::Fps120 => 1,
+            FpsCap::Fps60 => 2,
+        }
+    }
+
+    pub fn from_code(code: u8) -> FpsCap {
+        match code {
+            1 => FpsCap::Fps120,
+            2 => FpsCap::Fps60,
+            _ => FpsCap::Refresh,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShaderFps {
+    Fps30,
+    #[default]
+    #[serde(alias = "Fps120", alias = "Refresh")]
+    Fps60,
+}
+
+impl ShaderFps {
+    pub fn step_us(self) -> u32 {
+        match self {
+            ShaderFps::Fps60 => 16_667,
+            ShaderFps::Fps30 => 33_333,
+        }
+    }
+
+    pub fn hz(self) -> f32 {
+        match self {
+            ShaderFps::Fps60 => 60.0,
+            ShaderFps::Fps30 => 30.0,
+        }
+    }
+
+    pub fn code(self) -> u8 {
+        match self {
+            ShaderFps::Fps60 => 2,
+            ShaderFps::Fps30 => 3,
+        }
+    }
+
+    pub fn from_code(code: u8) -> ShaderFps {
+        match code {
+            3 => ShaderFps::Fps30,
+            _ => ShaderFps::Fps60,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShaderQuality {
+    Low,
+    Medium,
+    High,
+}
+
+impl Default for ShaderQuality {
     fn default() -> Self {
-        BackdropLook { on: false, rev: 0, blur: 0.3, dim: 0.35, effect: 0 }
+        if cfg!(target_os = "android") { ShaderQuality::Medium } else { ShaderQuality::High }
     }
 }
 
-impl BackdropLook {
-    pub fn sanitized(self) -> BackdropLook {
-        let unit = |x: f32, or: f32| if x.is_finite() { x.clamp(0.0, 1.0) } else { or };
-        BackdropLook { blur: unit(self.blur, 0.3), dim: unit(self.dim, 0.35), effect: self.effect.min(crate::backdrop::EFFECTS.len() as u8 - 1), ..self }
+impl ShaderQuality {
+    pub fn blur_div(self, has_veil: bool, min_glass_sigma: f32) -> u32 {
+        match self {
+            ShaderQuality::Low => 8,
+            ShaderQuality::Medium => 4,
+            ShaderQuality::High => {
+                if !has_veil && min_glass_sigma >= 12.0 {
+                    4
+                } else {
+                    2
+                }
+            }
+        }
     }
+
+    pub fn veil_div(self) -> u32 {
+        match self {
+            ShaderQuality::Low => 8,
+            ShaderQuality::Medium => 4,
+            ShaderQuality::High => 2,
+        }
+    }
+
+    pub fn max_pyr_hz(self) -> f64 {
+        match self {
+            ShaderQuality::Low => 20.0,
+            ShaderQuality::Medium => 30.0,
+            ShaderQuality::High => 120.0,
+        }
+    }
+
+    pub fn code(self) -> u8 {
+        match self {
+            ShaderQuality::Low => 0,
+            ShaderQuality::Medium => 1,
+            ShaderQuality::High => 2,
+        }
+    }
+
+    pub fn from_code(code: u8) -> ShaderQuality {
+        match code {
+            0 => ShaderQuality::Low,
+            1 => ShaderQuality::Medium,
+            _ => ShaderQuality::High,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VolumeStyle {
+    #[default]
+    VerticalHover,
+    Inline,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,7 +331,12 @@ pub struct Settings {
     pub lang: Option<String>,
     pub accent: usize,
     pub theme: ThemeMode,
+    pub ui_scale: UiScale,
     pub reduce_motion: bool,
+    pub fps_cap: FpsCap,
+    pub shader_fps: ShaderFps,
+    pub shader_quality: ShaderQuality,
+    pub volume_style: VolumeStyle,
     pub quality: QualityPref,
     pub player_layout: PlayerLayout,
     pub volume: f32,
@@ -197,12 +358,10 @@ pub struct Settings {
     pub autostart_hidden: bool,
     pub butterflies: bool,
     pub butterfly_count: u8,
-    pub word_lyrics: bool,
     pub fkcensor: bool,
     pub play_on_launch: bool,
     pub search_history: Vec<String>,
     pub stage: StageLook,
-    pub backdrop: BackdropLook,
     pub lyric_look: LyricLook,
     pub pinned: Vec<PinnedSetting>,
     pub keys: std::collections::BTreeMap<String, String>,
@@ -241,9 +400,14 @@ impl Default for Settings {
             lang: None,
             accent: 0,
             theme: ThemeMode::Dark,
+            ui_scale: UiScale::S100,
             reduce_motion: false,
+            fps_cap: FpsCap::Refresh,
+            shader_fps: ShaderFps::default(),
+            shader_quality: ShaderQuality::default(),
+            volume_style: VolumeStyle::VerticalHover,
             quality: QualityPref::Balanced,
-            player_layout: PlayerLayout::Auto,
+            player_layout: PlayerLayout::Standard,
             volume: 0.8,
             shuffle: false,
             repeat: Repeat::Off,
@@ -263,12 +427,10 @@ impl Default for Settings {
             autostart_hidden: true,
             butterflies: false,
             butterfly_count: 3,
-            word_lyrics: true,
             fkcensor: true,
             play_on_launch: false,
             search_history: Vec::new(),
             stage: StageLook::default(),
-            backdrop: BackdropLook::default(),
             lyric_look: LyricLook::default(),
             pinned: Vec::new(),
             keys: std::collections::BTreeMap::new(),
@@ -316,7 +478,6 @@ impl Settings {
         }
         self.search_history.truncate(crate::app::SEARCH_HISTORY);
         self.stage = self.stage.sanitized();
-        self.backdrop = self.backdrop.sanitized();
         self.lyric_look = self.lyric_look.sanitized();
         self.pinned.retain(|p| !p.kind.is_empty() && !p.id.is_empty() && !p.title.trim().is_empty());
         self.pinned.truncate(24);
