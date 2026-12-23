@@ -12,13 +12,13 @@ repository = "https://github.com/orphytype/glint"
 
 [workspace.dependencies]
 # RUNE is pre-release: pin a rev of `dev` (it is never rewritten). Same rev for every RUNE crate.
-rune = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382", default-features = false, features = ["full-runtime", "desktop-shell", "native-file-dialog", "retained-paint", "partial-damage", "layer-effects", "uber-shaders", "wgsl-compiler", "virtual-list", "text-selection", "icons", "jpeg", "png", "webp", "svg", "svg-raster", "text-edit", "text-full", "json", "metal-backend", "metal-wgsl-compiler", "wayland-csd-frame", "wayland-csd-title", "x11", "dbus"] }
-rune-fx = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382" }
-rune-motion = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382" }
-rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382" }
-procwatch = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382" }
-rune-update = { git = "https://github.com/anomalyco/rune", rev = "215b9d60a1faf1cef9bcad95dd07430d36c35382", default-features = false, features = ["in-app", "net", "tar-zst", "delta"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f", default-features = false, features = ["full-runtime", "desktop-shell", "native-file-dialog", "retained-paint", "partial-damage", "layer-effects", "uber-shaders", "wgsl-compiler", "virtual-list", "text-selection", "icons", "jpeg", "png", "webp", "svg", "svg-raster", "text-edit", "text-full", "json", "metal-backend", "metal-wgsl-compiler", "wayland-csd-frame", "wayland-csd-title", "x11", "dbus"] }
+rune-fx = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
+procwatch = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f" }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "60692252b953373ac66b1322550544fcb3999d4f", default-features = false, features = ["in-app", "net", "tar-zst", "delta"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 reqwest = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }
