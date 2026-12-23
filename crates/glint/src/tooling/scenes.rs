@@ -16,6 +16,8 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("launch", launch),
     ("launch-holiday", launch_holiday),
     ("home", home),
+    ("home-classic", home_classic),
+    ("home-idle", home_idle),
     ("explore", explore),
     ("home-ru", home_ru),
     ("home-wheel", home_wheel),
@@ -42,6 +44,7 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("sheet-open-np", sheet_open_np),
     ("nowplaying-closed", nowplaying_closed),
     ("nowplaying-ru", nowplaying_ru),
+    ("nowplaying-settings", nowplaying_settings),
     ("nowplaying-paused", nowplaying_paused),
     ("menu", menu),
     ("volume", volume),
@@ -66,11 +69,7 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("settings-find", settings_find),
     ("library-find", library_find),
     ("settings-playback", settings_playback),
-    ("nowplaying-backdrop", nowplaying_backdrop),
-    ("nowplaying-backdrop-dither", nowplaying_backdrop_dither),
-    ("nowplaying-backdrop-halftone", nowplaying_backdrop_halftone),
     ("nowplaying-cover", nowplaying_cover),
-    ("nowplaying-compact", nowplaying_compact),
     ("settings-desktop", settings_desktop),
     ("settings-about", settings_about),
     ("settings-keys", settings_keys),
@@ -102,6 +101,7 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("mobile-toast", mobile_toast),
     ("new-year", new_year_scene),
     ("new-year-still", new_year_still_scene),
+    ("blizzard", blizzard_scene),
     ("np-swipe-mobile", np_swipe_mobile),
     ("np-single-mobile", np_single_mobile),
     #[cfg(feature = "dev-tools")]
@@ -194,6 +194,16 @@ fn launch_holiday(s: &mut State) {
 fn home(s: &mut State) {
     let c = signed_in(s);
     play(s, &c, 2, 41_000);
+}
+
+fn home_classic(s: &mut State) {
+    home(s);
+    s.settings.wave_look.form = 1;
+}
+
+fn home_idle(s: &mut State) {
+    let _c = signed_in(s);
+    s.lang = Lang::Ru;
 }
 
 fn explore(s: &mut State) {
@@ -388,46 +398,9 @@ fn nowplaying_wave(s: &mut State) {
     }
 }
 
-fn backdrop_scene(s: &mut State, effect: u8) {
-    nowplaying(s);
-    let (w, h) = (640u32, 400u32);
-    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
-            let sun = (-((u - 0.68).powi(2) + (v - 0.55).powi(2)) / 0.01).exp();
-            let hill = if v > 0.72 + 0.06 * (u * 9.0).sin() { 0.25 } else { 1.0 };
-            let r = ((0.20 + 0.75 * v + sun) * hill).min(1.0);
-            let g = ((0.18 + 0.35 * v + 0.8 * sun) * hill).min(1.0);
-            let b = ((0.55 - 0.3 * v + 0.3 * sun) * hill).min(1.0);
-            rgba.extend_from_slice(&[(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, 255]);
-        }
-    }
-    s.settings.backdrop = crate::store::BackdropLook { on: true, rev: 1, blur: 0.25, dim: 0.3, effect };
-    s.backdrop_rev = Some(1);
-    s.backdrop = crate::backdrop::build_rgba(w, h, rgba).map(Arc::new);
-}
-
-fn nowplaying_backdrop(s: &mut State) {
-    backdrop_scene(s, 0);
-}
-
-fn nowplaying_backdrop_dither(s: &mut State) {
-    backdrop_scene(s, 1);
-}
-
-fn nowplaying_backdrop_halftone(s: &mut State) {
-    backdrop_scene(s, 4);
-}
-
 fn nowplaying_cover(s: &mut State) {
     nowplaying(s);
-    s.settings.player_layout = crate::store::PlayerLayout::Cover;
-}
-
-fn nowplaying_compact(s: &mut State) {
-    nowplaying(s);
-    s.settings.player_layout = crate::store::PlayerLayout::Compact;
+    s.settings.player_layout = crate::store::PlayerLayout::Focus;
 }
 
 fn nowplaying_closed(s: &mut State) {
@@ -474,6 +447,12 @@ fn nowplaying_ru(s: &mut State) {
     s.np_open = true;
     s.np.t = 1.0;
     s.np_tab = NpTab::Lyrics;
+}
+
+fn nowplaying_settings(s: &mut State) {
+    nowplaying_ru(s);
+    s.np_settings_open = true;
+    s.np_settings_pop.t = 1.0;
 }
 
 fn track_menu(s: &mut State) {
@@ -616,9 +595,8 @@ fn np_waves(s: &mut State) {
 
 fn np_look(s: &mut State) {
     nowplaying(s);
-    s.settings.stage.effects = 1;
-    s.open_popover(crate::app::Popover::Stage { anchor: "np-more".into() });
-    s.pop.t = 1.0;
+    s.np_settings_open = true;
+    s.np_settings_pop.t = 1.0;
 }
 
 fn player_menu(s: &mut State) {
@@ -671,7 +649,6 @@ fn artist_all(s: &mut State) {
 fn settings_lyrics(s: &mut State) {
     settings(s);
     s.settings_tab = crate::ui::settings::SetTab::Player;
-    s.settings.word_lyrics = true;
 }
 
 fn settings_playback(s: &mut State) {
@@ -805,6 +782,12 @@ fn new_year_scene(s: &mut State) {
 fn new_year_still_scene(s: &mut State) {
     new_year_scene(s);
     s.new_year_born = -3.0;
+}
+
+fn blizzard_scene(s: &mut State) {
+    home_ru(s);
+    s.settings.winter_fx = true;
+    s.blizzard_at = 0.0;
 }
 
 #[cfg(feature = "dev-tools")]

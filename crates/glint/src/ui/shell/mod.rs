@@ -1,6 +1,7 @@
 mod chrome;
 mod holiday;
 mod island;
+pub(crate) mod pine;
 use holiday as new_year;
 
 use rune::{Cx, El, Transition, col, el};
@@ -16,6 +17,10 @@ use crate::ui::{dock, login, np, pages};
 const PAINT_PAGE: i16 = -1;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let zoom = s.settings.ui_scale.factor();
+    cx.zoom(zoom);
+    #[cfg(not(target_os = "android"))]
+    cx.titlebar_height(kit::CAPTION_H * zoom.max(1.0));
     s.sys_light.set(!cx.system_dark());
     th::set_light(s.is_light());
     cx.reduced_motion(s.settings.reduce_motion);
@@ -54,7 +59,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let logged_in = s.session != Session::LoggedOut;
     let np_open = s.np_open && s.current().is_some();
     let np_t = s.np.t.clamp(0.0, 1.0);
-    let np_full = np_open && np_t >= 0.999;
+    let np_full = np_open && np_t >= 0.95;
     let np_moving = (np_t > 0.001 || s.np.v != 0.0 || s.np_dragging) && s.current().is_some();
     if np_full {
         s.art.clear_watched();
@@ -79,7 +84,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(el().key("fx-pulse").absolute(0.0, 0.0).size(0.0, 0.0).live_offset(&s.fx_pulse).transition(Transition::none()));
     if logged_in {
         if !np_full {
-            let page_tr = if stage_home || np_open || s.headless || s.settings.reduce_motion {
+            let page_tr = if stage_home || np_open || np_moving || s.headless || s.settings.reduce_motion {
                 Transition::none()
             } else {
                 let enter = if s.page_dir > 0.1 {
@@ -122,23 +127,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }
                 st.child(page)
             };
-            let any_overlay = bar_vis
-                || s.menu_visible()
-                || s.vol_visible()
-                || s.track_menu_visible()
-                || s.popover_visible()
-                || s.sheet_visible()
-                || s.lightbox_visible()
-                || s.settings_visible()
-                || s.name_dialog.is_some()
-                || s.download_confirm.is_some()
-                || s.delete_playlist_confirm.is_some()
-                || s.delete_download_confirm.is_some()
-                || !s.toasts.is_empty()
-                || s.island_pop.t > 0.002
-                || s.new_year_open
-                || s.new_year_pop.t > 0.002;
-            let need_snap = mobile || !stage_home || any_overlay;
+            let any_glass_overlay = bar_vis || s.lightbox_visible() || !s.toasts.is_empty() || s.island_pop.t > 0.002;
+            let need_snap = mobile || !stage_home || any_glass_overlay;
             app = app.child(stage);
             if need_snap {
                 app = app.child(kit::snapshot());
@@ -167,28 +157,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
             app = app.child(np::page(s, w, h, if np_full { 1.0 } else { np_t }, np_open, np_full));
         }
-        let np_top_overlay = s.menu_visible()
-            || s.track_menu_visible()
-            || s.popover_visible()
-            || s.sheet_visible()
-            || s.lightbox_visible()
-            || s.settings_visible()
-            || s.download_confirm.is_some()
-            || s.delete_download_confirm.is_some()
-            || s.name_dialog.is_some()
-            || s.delete_playlist_confirm.is_some()
-            || !s.toasts.is_empty()
-            || s.island_pop.t > 0.002
-            || s.new_year_open
-            || s.new_year_pop.t > 0.002
-            || (!np_open && np_moving && bar_vis);
-        if (np_open || np_moving) && np_top_overlay && fx::glass_enabled() {
-            app = app.child(kit::snapshot().key("np-top-snap"));
-        }
         if bar_vis && !mobile && !np_open && !stage_home {
             kit::set_under(on_card);
             app = app.child(dock::bar(s, w, false, np_t));
             kit::set_under(on_surface);
+        }
+        let np_top_overlay = s.lightbox_visible() || !s.toasts.is_empty() || s.island_pop.t > 0.002;
+        if (np_open || np_moving) && np_top_overlay && fx::glass_enabled() {
+            app = app.child(kit::snapshot().key("np-top-snap"));
         }
     } else {
         app = app.child(login::page(s));
@@ -218,14 +194,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         } else {
             smooth((np_t - 0.30) / 0.60)
         };
-        if chrome_a > 0.005 && !mobile && !np::compact_close(s, w, h) {
+        if chrome_a > 0.005 && !mobile {
             app = app.child(np_close(s, ins.leading, chrome_a, np_open));
+            if let Some(src) = np::source_header_pill(s, ins.leading, chrome_a, np_open, w) {
+                app = app.child(src);
+            }
+            if s.np_settings_visible() {
+                app = app.child(np::droplet_menu(s, ins.leading, w, h));
+            }
+            app = app.child(np::look_button(s, ins.leading, chrome_a, np_open));
         }
     }
     if logged_in && s.menu_visible() {
         app = app.child(super::menu::profile(s, cx, w, h));
     }
-    if logged_in && !np_open && s.vol_visible() {
+    if logged_in && s.vol_visible() {
         app = app.child(super::menu::volume(s, cx, w, h));
     }
     if logged_in && s.track_menu_visible() {
@@ -295,41 +278,30 @@ fn measure_bugs(s: &State, cx: &mut Cx<State>, h: f32) {
 
 pub(in crate::ui) fn chip_surface(_s: &State, radius: f32, alpha: f32) -> El {
     let a = alpha.clamp(0.0, 1.0);
-    if fx::glass_enabled() {
-        return kit::glass_alpha(fx::Glass::Chip, radius, a);
-    }
-    el().key("chip-bg")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .radius(radius)
-        .continuous_corners()
-        .fill(th::chip_fill(a))
-        .border(1.0, th::chip_border(a))
-        .transition(Transition::none())
-        .motion(rune::Spring::NONE)
+    el().key("chip-bg").absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::chip_fill(a)).transition(Transition::none()).motion(rune::Spring::NONE)
 }
 
 fn fps_hud(s: &State, w: f32, mobile: bool) -> El {
-    let text = if s.fps_avg > 0.5 { format!("{} FPS · 1% {}", s.fps_avg.round() as u32, s.fps_low1.round() as u32) } else { "— FPS".to_owned() };
     let light = s.is_light();
-    let bg = if light { th::rgba(0xffffff, 0.72) } else { th::rgba(0x0b0b0e, 0.58) };
-    let border = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.10) };
-    let fg = if light { th::rgba(0x18181b, 0.78) } else { th::rgba(0xf4f4f5, 0.78) };
+    let bg = if light { th::rgba(0xffffff, 0.78) } else { th::rgba(0x0b0b0e, 0.64) };
+    let fg = if light { th::rgba(0x18181b, 0.80) } else { th::rgba(0xf4f4f5, 0.80) };
     let st = rune::TextStyle::new(if mobile { 10.0 } else { 10.5 }, 540.0).family(th::SANS).tracking(0.2).lh(13.0).features("'tnum' 1");
+    let label_w = if mobile { 106.0 } else { 118.0 };
+    let pill_w = label_w + if mobile { 14.0 } else { 16.0 };
     let pill = rune::row()
         .key("fps-hud")
+        .w(pill_w)
         .h(if mobile { 18.0 } else { 21.0 })
         .px(if mobile { 7.0 } else { 8.0 })
         .radius(10.5)
+        .continuous_corners()
         .center()
         .fill(bg)
-        .border(1.0, border)
         .transition(Transition::none())
         .motion(rune::Spring::NONE)
-        .child(kit::label(text, st, fg));
+        .child(kit::label("— FPS", st, fg).w(label_w).align(rune::Align::Center).live_text(&s.lives.fps_hud));
     if mobile {
-        let x = ((w - 108.0) * 0.5).max(8.0).round();
+        let x = ((w - pill_w) * 0.5).max(8.0).round();
         pill.absolute(x, kit::safe_top() + 2.0)
     } else if cfg!(target_os = "macos") {
         pill.pin(None, Some(8.0), Some(14.0), None)

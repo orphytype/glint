@@ -119,6 +119,9 @@ impl State {
         let open = open && self.current().is_some();
         self.menu_open = false;
         self.tmenu_open = false;
+        if !open {
+            self.np_settings_open = false;
+        }
         self.close_volume();
         self.blur_edits();
         let was_open = self.np_open;
@@ -150,7 +153,7 @@ impl State {
             self.restore_current_scroll();
         }
         if !open {
-            self.art_trim_at = Some(self.now + 0.25);
+            self.art_trim_at = Some(self.now + 1.5);
         }
         if self.settings.reduce_motion {
             self.np = super::Pop { t: if open { 1.0 } else { 0.0 }, v: 0.0 };

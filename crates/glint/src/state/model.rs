@@ -73,53 +73,6 @@ impl PlayingFrom {
         }
         self.line(lang)
     }
-
-    pub fn title_only(&self, lang: Lang, track: Option<&Track>) -> Option<String> {
-        let kind_lbl = self.kind.get(lang).trim();
-        let name = match &self.name {
-            FromName::Text(t) => t.trim(),
-            FromName::Word(w) => w.get(lang).trim(),
-        };
-        if self.wave {
-            if self.kind == S::WaveTitle {
-                let title = S::WaveTitle.get(lang);
-                if name.is_empty() || name.eq_ignore_ascii_case(title) || name == S::WaveOnYour.get(lang) {
-                    return None;
-                }
-                return Some(name.to_owned());
-            }
-            if self.kind == S::WaveByCollection {
-                let col = S::Collection.get(lang);
-                return (!col.eq_ignore_ascii_case(kind_lbl)).then(|| col.to_owned());
-            }
-            if !name.is_empty() && !name.eq_ignore_ascii_case(kind_lbl) {
-                return Some(name.to_owned());
-            }
-            return None;
-        }
-        if self.kind == S::Liked {
-            return None;
-        }
-        if matches!(self.name, FromName::Word(S::ListeningHistory)) {
-            let hist = S::HistoryShort.get(lang);
-            return (!hist.eq_ignore_ascii_case(kind_lbl)).then(|| hist.to_owned());
-        }
-        if self.kind == S::Single {
-            if name.is_empty() || name.eq_ignore_ascii_case(kind_lbl) {
-                return None;
-            }
-            if let Some(t) = track
-                && (name.eq_ignore_ascii_case(t.title.trim()) || name.eq_ignore_ascii_case(t.full_title().trim()))
-            {
-                return None;
-            }
-            return Some(name.to_owned());
-        }
-        if !name.is_empty() && !name.eq_ignore_ascii_case(kind_lbl) {
-            return Some(name.to_owned());
-        }
-        None
-    }
 }
 
 #[derive(Default)]
@@ -293,7 +246,6 @@ pub enum Popover {
     Card { item: CardMenu, anchor: String },
     Waves { choices: Vec<WaveChoice>, anchor: String },
     Quality { anchor: String },
-    Stage { anchor: String },
     Pinned { item: PinnedItem, anchor: String },
     Liked { anchor: String },
     EqPreset { anchor: String },
@@ -319,7 +271,6 @@ impl Popover {
             | Popover::Card { anchor, .. }
             | Popover::Waves { anchor, .. }
             | Popover::Quality { anchor }
-            | Popover::Stage { anchor }
             | Popover::Pinned { anchor, .. }
             | Popover::Liked { anchor }
             | Popover::EqPreset { anchor }

@@ -380,6 +380,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.menu_open = false;
             return true;
         }
+        if s.np_settings_open {
+            s.np_settings_open = false;
+            return true;
+        }
         if s.np_open {
             if s.np_panel() != NpTab::Closed {
                 s.set_np_tab(NpTab::Closed);

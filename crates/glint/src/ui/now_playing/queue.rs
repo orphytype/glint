@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, ScrollSpec, col, el, row};
+use rune::{Cursor, El, GrowthSpec, ScrollSpec, TextStyle, col, el, row};
 
 use super::notice;
 use crate::app::State;
@@ -9,10 +9,8 @@ use crate::theme::{self as th, Pal};
 use crate::ui::kit::{self, GlowPress as _, Hover as _, TITLE_H, label};
 use crate::ui::shapes::Ill;
 
-pub const QUEUE_TOP: f32 = 24.0;
-
 pub fn queue_offset(cur: usize) -> f32 {
-    cur.saturating_sub(1) as f32 * kit::row_h()
+    cur.saturating_sub(1) as f32 * kit::queue_row_h()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,7 +44,7 @@ pub(super) fn queue_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
     let after = n - cur - 1;
     let total = cur + 2 + if after > 0 { 1 + after } else { 0 };
     let under = kit::under();
-    let rh = kit::row_h();
+    let rh = kit::queue_row_h();
     let rows = col().key("np-queue-rows").w_full().growth(GrowthSpec::default()).virtual_rows(
         total,
         rh,
@@ -74,8 +72,16 @@ pub(super) fn queue_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
     let top_y = if mobile { kit::safe_top() + 58.0 } else { TITLE_H };
     let bot_res = if mobile { kit::MOBILE_BAR_H + kit::safe_bottom() + 14.0 } else { 0.0 };
     let vp_h = (h - top_y - bot_res).max(140.0);
-    let top_pad = if mobile { 10.0 } else { QUEUE_TOP };
-    let bot_pad = if mobile { 36.0 } else { (h * 0.48).max(72.0) };
+    let visible_rows = total.saturating_sub(cur);
+    let content_h = visible_rows as f32 * rh;
+    let (top_pad, bot_pad) = if mobile {
+        (10.0, 36.0)
+    } else if cur == 0 && content_h < vp_h - 48.0 {
+        let center_pad = ((vp_h - content_h) * 0.44 - 18.0).max(8.0).round();
+        (center_pad, 28.0)
+    } else {
+        (8.0, 36.0)
+    };
     col()
         .key("np-queue")
         .absolute(x, top_y)
@@ -102,25 +108,28 @@ fn passing(s: &State, head: El) -> El {
 }
 
 fn now_heading(s: &State) -> El {
+    let pad_x = if kit::is_mobile() { kit::ROW_PAD } else { 14.0 };
     col()
         .key("q-now-h")
         .w_full()
-        .h(kit::row_h())
-        .px(kit::ROW_PAD)
+        .h(kit::queue_row_h())
+        .px(pad_x)
         .justify_end()
-        .pb(6.0)
-        .child(passing(s, row().w_full().h(26.0).pr(HEAD_END).items_center().child(label(S::NowPlaying.get(s.lang), th::H2, th::text2()))))
+        .pb(10.0)
+        .child(passing(s, row().w_full().h(28.0).pr(HEAD_END).items_center().child(label(S::NowPlaying.get(s.lang), th::H2, th::text().alpha(0.84)))))
 }
 
 fn next_heading(s: &State, after: usize) -> El {
     let lang = s.lang;
     let count_text = lang.tracks(after);
     let clear_text = S::ClearQueue.get(lang);
-    let count_w = rune::text::measure(&count_text, &[], th::SMALL, None).0.ceil();
-    let clear_w = rune::text::measure(clear_text, &[], th::SMALL, None).0.ceil();
+    let count_style = TextStyle::new(13.5, 480.0).family(th::SANS).lh(18.0);
+    let count_w = rune::text::measure(&count_text, &[], count_style, None).0.ceil();
+    let clear_w = rune::text::measure(clear_text, &[], count_style, None).0.ceil();
     let morph_w = count_w.max(clear_w) + 2.0;
+    let pad_x = if kit::is_mobile() { kit::ROW_PAD } else { 14.0 };
     let morph_clear = if kit::is_mobile() {
-        row().gap(8.0).items_center().child(label(count_text, th::SMALL, th::text3())).child(
+        row().gap(8.0).items_center().child(label(count_text, count_style, th::text2())).child(
             row()
                 .key("q-clear")
                 .role("button")
@@ -141,25 +150,25 @@ fn next_heading(s: &State, after: usize) -> El {
             .key("q-clear")
             .role("button")
             .label(clear_text)
-            .h(26.0)
-            .px(8.0)
-            .mr(-8.0)
-            .radius(8.0)
+            .h(28.0)
+            .px(10.0)
+            .mr(-10.0)
+            .radius(9.0)
             .items_center()
             .cursor(Cursor::Pointer)
             .hov(th::glass_hover())
-            .glow_press(8.0)
+            .glow_press(9.0)
             .hov_group()
             .on_press(State::clear_up_next)
             .child(
                 el().w(morph_w)
                     .h(20.0)
-                    .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(count_text, th::SMALL, th::text3()).gop(1.0, 0.0)))
-                    .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(clear_text, th::SMALL, th::text()).gop(0.0, 1.0))),
+                    .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(count_text, count_style, th::text2()).gop(1.0, 0.0)))
+                    .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(clear_text, count_style, th::text()).gop(0.0, 1.0))),
             )
     };
-    col().key("q-next-h").w_full().h(kit::row_h()).px(kit::ROW_PAD).justify_end().pb(6.0).child(passing(
+    col().key("q-next-h").w_full().h(kit::queue_row_h()).px(pad_x).justify_end().pb(10.0).child(passing(
         s,
-        row().w_full().h(26.0).pr(HEAD_END).gap(8.0).items_center().child(label(S::UpNext.get(lang), th::H2, th::text2())).child(el().grow(1.0)).child(morph_clear),
+        row().w_full().h(28.0).pr(HEAD_END).gap(8.0).items_center().child(label(S::UpNext.get(lang), th::H2, th::text().alpha(0.84))).child(el().grow(1.0)).child(morph_clear),
     ))
 }

@@ -1,31 +1,33 @@
-mod card;
 mod classic;
 mod count_in;
 use count_in as count;
+mod focus;
 pub(crate) mod icons;
 mod layout;
 mod lyrics;
 mod queue;
+mod settings_drop;
 
-use crate::fx::{self, Slot as _};
-use rune::{Cursor, Drag, El, Phase, TextStyle, Transition, Tx, col, el, icon, row};
+use crate::fx;
+use rune::{Cursor, Drag, El, Phase, TextStyle, Transition, Tx, el, icon, row};
 
-use self::card::card_stage;
 use self::classic::classic_stage;
+use self::focus::focus_stage;
 use self::icons as np_icons;
-use self::layout::{CARD_LOWER, CARD_LOWER_TIGHT, LYRICS_MAX, MOBILE_UTIL_H, StageCtx, classic_rest, ease_out, notice, smooth};
+use self::layout::{FOCUS_BAR_RESERVE, MOBILE_DOCK_GAP, MOBILE_DOCK_H, QUEUE_MAX, StageCtx, active_layout, dock_cell_btn, ease_out, notice, smooth, trigger_wave_action};
 use super::dock;
 use super::icons as ui_icons;
-use super::kit::{self, GlowPress as _, Hover as _, TITLE_H, label};
-use crate::app::{NpTab, State};
+use super::kit::{self, GlowPress as _, Hover as _, label};
+use crate::app::{NpTab, Popover, Source, State};
 use crate::i18n::S;
-use crate::store::Repeat;
+use crate::store::{PlayerLayout, Repeat};
 use crate::theme as th;
 
 pub use count::{count_start, counting};
-pub use layout::{columns, compact_close, cover_side, cover_span, seed_of};
-pub use lyrics::wiping;
+pub use layout::{columns, cover_side, seed_of};
+pub use lyrics::{wiping, wiping_key};
 pub use queue::queue_offset;
+pub use settings_drop::{droplet_menu, look_button, source_header_pill};
 
 pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) -> El {
     let Some(t) = s.current() else { return el() };
@@ -35,52 +37,25 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     let tab = s.np_panel();
     let panel = tab != NpTab::Closed;
 
-    let card_style = s.settings.stage.card;
+    let mode = active_layout(s);
     let (x, side, panel_x, panel_w) = columns(s, w, h, panel);
     let tight_h = h < 660.0;
-    let tight_w = side < 292.0;
     let safe_t = kit::safe_top();
     let safe_b = kit::safe_bottom();
-    let (cover_h, top) = if card_style {
-        let inner_close = x < 72.0 || tight_h;
-        let lower_h = if tight_h { CARD_LOWER_TIGHT } else { CARD_LOWER };
-        let min_top = safe_t
-            + if kit::is_mobile() {
-                22.0
-            } else if inner_close {
-                18.0
-            } else {
-                TITLE_H * 0.65
-            };
-        let min_bot = safe_b + if tight_h { 18.0 } else { 28.0 };
-        let max_card_h = (h - min_top - min_bot).max(lower_h + 148.0);
-        let ch = (max_card_h - lower_h).clamp(148.0, side).round();
-        let card_h = (ch + lower_h).round();
-        let bias = if kit::is_mobile() { 0.30 } else { 0.50 };
-        let t_y = (min_top + ((h - min_top - min_bot - card_h) * bias).max(0.0)).round();
-        (ch, t_y)
-    } else {
-        let ch = cover_side(s, w, h).min(side).round();
-        let rest = classic_rest(s, (h - safe_t - safe_b).max(320.0));
-        let total_h = ch + rest;
-        let min_top = safe_t + if kit::is_mobile() { 22.0 } else { TITLE_H * 0.65 };
-        let bias = if kit::is_mobile() { 0.30 } else { 0.50 };
-        let t_y = (safe_t + ((h - safe_t - safe_b - total_h) * bias)).max(min_top).round();
-        (ch, t_y)
-    };
+    let cover_h = cover_side(s, w, h).min(side).round();
     let full_title = t.full_title();
     let seed = seed_of(&t.id);
 
     let come = come.clamp(0.0, 1.0);
     let mobile = kit::is_mobile();
-    let curtain = if mobile { 1.0 } else { ease_out(come) };
-    let show_controls = mobile || front || come > 0.12;
+    let curtain = if mobile { 1.0 } else { ease_out((come / 0.90).min(1.0)) };
+    let show_controls = mobile || front || come > 0.55;
     let (c_body, p_anim) = if settled || mobile {
         (1.0, 1.0)
     } else if front {
-        (smooth((come - 0.16) / 0.58), smooth((come - 0.18) / 0.64))
+        (smooth((come - 0.16) / 0.54), smooth((come - 0.22) / 0.58))
     } else {
-        (smooth((come - 0.34) / 0.58), smooth((come - 0.32) / 0.60))
+        (smooth((come - 0.55) / 0.45), 0.0)
     };
 
     let mut root = el().key("np").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
@@ -89,40 +64,13 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let corners = [sheet_r, sheet_r, 0.0, 0.0];
         root = root.offset(0.0, ((1.0 - come) * h).round()).corners(corners).continuous_corners().clip_corners(corners).shadow(0.0, -10.0, th::rgba(0x000000, 0.42 * come));
     }
-    let stage_shader = fx::ready() && (s.settings.stage.effects > 0 || s.settings.backdrop.on);
-    if stage_shader {
-        root = root.child(el().key("np-canvas").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::bg().alpha(curtain)).motion(rune::Spring::NONE));
-        if !fx::stage_ready()
-            && let Some(stage_px) = State::cover_key(t.cover_template()).and_then(|k| s.art.soft_stage(&k, th::canvas(), light))
-        {
-            root = root.child(
-                el().key("np-stage-bridge").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(curtain).pixels_fit(&stage_px, rune::SurfaceFit::Fill),
-            );
-        }
-        if curtain > 0.01 {
-            let (focus_x, focus_y) = if mobile { (0.5, 0.36) } else { ((x + side * 0.5) / w.max(1.0), (top + cover_h * 0.5) / h.max(1.0)) };
-            let stage = el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fx(fx::STAGE).fx_data([
-                curtain,
-                17.3 + 100.0 * side.round(),
-                focus_x,
-                focus_y,
-            ]);
-            root = root.child(stage);
-        }
-    } else if s.settings.backdrop.on
-        && let Some(bd) = &s.backdrop
-    {
-        let dim = s.settings.backdrop.dim.clamp(0.0, 1.0);
-        root = root
-            .child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(curtain).pixels_fit(&bd.pixels, rune::SurfaceFit::Fill))
-            .child(el().key("np-stage-dim").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::rgba(0x000000, dim * 0.85 * curtain)));
-    } else if let Some(stage_px) = State::cover_key(t.cover_template()).and_then(|k| s.art.soft_stage(&k, th::canvas(), light)) {
+    let stage_px = State::cover_key_px(t.cover_template(), crate::art::COVER_LG)
+        .and_then(|k| s.art.soft_stage(&k, th::canvas(), light))
+        .or_else(|| State::cover_key_px(t.cover_template(), crate::art::COVER_CARD).and_then(|k| s.art.soft_stage(&k, th::canvas(), light)));
+    if let Some(stage_px) = stage_px {
         root = root.child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(curtain).pixels_fit(&stage_px, rune::SurfaceFit::Fill));
     } else {
         root = root.child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::bg().alpha(curtain)));
-    }
-    if fx::glass_enabled() && curtain > 0.01 {
-        root = root.child(kit::snapshot().key("np-card-snap"));
     }
     if !show_controls {
         return root;
@@ -141,18 +89,17 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     let stage_ctx = StageCtx {
         s,
         t,
-        full_title,
+        full_title: full_title.clone(),
         lang,
         light,
         tab,
         mobile,
         tight_h,
-        tight_w,
+        w,
         h,
         x,
         side,
         cover_h,
-        top,
         safe_t,
         safe_b,
         seed,
@@ -164,7 +111,10 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         repeat_icon,
         vol_icon,
     };
-    let left_col = if !card_style { classic_stage(stage_ctx) } else { card_stage(stage_ctx) };
+    let left_col = match mode {
+        PlayerLayout::Standard => classic_stage(stage_ctx),
+        PlayerLayout::Focus => focus_stage(stage_ctx),
+    };
     let mobile_panel = kit::is_mobile() && panel;
     if kit::is_mobile() && front && !mobile_panel {
         root = root.on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
@@ -205,91 +155,109 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     }
     if !mobile_panel {
         root = root.child(left_col);
-        if mobile && !card_style {
-            let util_h = MOBILE_UTIL_H + safe_b;
-            let tab_style = TextStyle::new(14.5, 620.0).family(th::SANS).tracking(-0.15).lh(19.0);
-            let q_len = s.player.queue.len();
-            let mut q_tab = row()
-                .key("np-arch-queue")
-                .role("button")
-                .label(S::Queue.get(lang))
-                .grow(1.0)
-                .h(MOBILE_UTIL_H)
-                .gap(7.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .hov(th::veil(0.06))
-                .on_press(|s: &mut State, tx: &mut Tx| {
-                    s.set_np_tab(NpTab::Queue);
-                    if !s.player.queue.is_empty() {
-                        let cur = s.player.index.unwrap_or(0);
-                        tx.scroll_to_y("np-queue", queue_offset(cur));
-                        s.queue_placed = Some(cur);
-                    }
-                })
-                .child(label(S::Queue.get(lang).to_owned(), tab_style, th::text().alpha(0.92 * c_body)));
-            if q_len > 0 {
-                q_tab = q_tab.child(row().h(20.0).px(7.0).radius(10.0).center().fill(th::veil(if light { 0.09 } else { 0.13 })).child(label(
-                    q_len.to_string(),
-                    TextStyle::new(11.5, 580.0).family(th::SANS).lh(14.0).features("'tnum' 1"),
-                    th::text2().alpha(0.92 * c_body),
-                )));
-            }
+        if mobile {
+            let dock_w = cover_h.max(248.0).min(side);
+            let util_glyph = 19.5;
+            let q_open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == "np-quality");
+            let quality_cell = dock_cell_btn("np-quality", np_icons::quality_icon(s.settings.quality), util_glyph, q_open, false, S::Quality.get(lang))
+                .on_press(|s: &mut State| s.open_popover(Popover::Quality { anchor: "np-quality".into() }));
 
-            let lyrics_missing = s.lyrics_missing();
-            let mut l_tab = row()
-                .key("np-arch-lyrics")
-                .role("button")
-                .label(if lyrics_missing { S::NoLyricsShort.get(lang) } else { S::Lyrics.get(lang) })
-                .grow(1.0)
-                .h(MOBILE_UTIL_H)
-                .center()
-                .child(label(S::Lyrics.get(lang).to_owned(), tab_style, if lyrics_missing { th::fade(th::text3(), 0.45 * c_body) } else { th::text().alpha(0.92 * c_body) }));
-            if !lyrics_missing {
-                l_tab = l_tab.cursor(Cursor::Pointer).hov(th::veil(0.06)).on_press(|s: &mut State| {
+            let wave_active = matches!(s.player.source, Source::Wave { .. }) || (s.popover_open && matches!(s.popover, Some(Popover::Waves { .. })));
+            let wave_track = t.clone();
+            let wave_title = full_title;
+            let wave_cell = dock_cell_btn("np-wave-btn", &ui_icons::SPARKLE, util_glyph, wave_active, false, S::WaveByTrack.get(lang))
+                .on_press(move |s: &mut State| trigger_wave_action(s, &wave_track, &wave_title, "np-wave-btn"));
+
+            let l_missing = s.lyrics_missing();
+            let mut lyrics_cell = dock_cell_btn(
+                "np-lyrics-btn",
+                &np_icons::LYRICS,
+                util_glyph,
+                tab == NpTab::Lyrics,
+                l_missing,
+                if l_missing { S::NoLyricsShort.get(lang) } else { S::Lyrics.get(lang) },
+            );
+            if !l_missing {
+                lyrics_cell = lyrics_cell.on_press(|s: &mut State| {
                     s.set_np_tab(NpTab::Lyrics);
                 });
             }
+            let queue_cell = dock_cell_btn("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State, tx: &mut Tx| {
+                s.set_np_tab(NpTab::Queue);
+                if !s.player.queue.is_empty() {
+                    let cur = s.player.index.unwrap_or(0);
+                    tx.scroll_to_y("np-queue", queue_offset(cur));
+                    s.queue_placed = Some(cur);
+                }
+            });
 
-            let arch_r = [24.0, 24.0, 0.0, 0.0];
-            let arch_bg = th::veil((if light { 0.07 } else { 0.11 }) * c_body);
-            let util_bar = col()
+            let mut dock_pill = row()
                 .key("np-mobile-arch")
-                .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(util_h)
-                .pb(safe_b)
-                .corners(arch_r)
+                .w(dock_w)
+                .h(MOBILE_DOCK_H)
+                .px(3.0)
+                .py(3.0)
+                .gap(3.0)
+                .radius(14.0)
                 .continuous_corners()
-                .clip_corners(arch_r)
-                .fill(arch_bg)
+                .fill(th::veil((if light { 0.065 } else { 0.085 }) * c_body))
                 .items_center()
                 .transition(Transition::none())
-                .child(row().key("np-mobile-util").w_full().h(MOBILE_UTIL_H).items_center().child(q_tab).child(l_tab));
-            root = root.child(util_bar);
+                .child(quality_cell)
+                .child(wave_cell)
+                .child(lyrics_cell)
+                .child(queue_cell);
+            if c_body < 0.999 {
+                dock_pill = dock_pill.opacity(c_body);
+            }
+            let dock_wrap =
+                row().key("np-mobile-dock-wrap").pin(Some(0.0), None, Some(0.0), Some(safe_b + MOBILE_DOCK_GAP)).justify_center().transition(Transition::none()).child(dock_pill);
+            root = root.child(dock_wrap);
         }
     }
 
-    let body_w = panel_w.min(LYRICS_MAX);
-    let body = if front || p_anim > 0.02 {
+    let (pane_x, pane_w) = if !mobile && mode == PlayerLayout::Focus {
+        let cap = if tab == NpTab::Lyrics { 760.0 } else { 720.0 };
+        let pw = (w - 96.0).clamp(320.0, cap).round();
+        (((w - pw) * 0.5).round(), pw)
+    } else if !mobile && tab == NpTab::Lyrics {
+        let right_edge = (w - x).max(panel_x + 200.0);
+        (panel_x, (right_edge - panel_x).max(200.0))
+    } else if !mobile && tab == NpTab::Queue {
+        let right_edge = (w - x).max(panel_x + 240.0);
+        let qw = (right_edge - panel_x).clamp(240.0, QUEUE_MAX);
+        (panel_x, qw)
+    } else {
+        (panel_x, panel_w.min(QUEUE_MAX))
+    };
+    let pane_h = if mobile {
+        h
+    } else {
+        match mode {
+            PlayerLayout::Focus => (h - safe_b - FOCUS_BAR_RESERVE).max(240.0),
+            PlayerLayout::Standard => h,
+        }
+    };
+    let body = if front && p_anim > 0.02 {
         match tab {
             NpTab::Closed => None,
-            NpTab::Lyrics => Some(lyrics::lyrics_view(s, &p, 0.0, body_w, h)),
-            NpTab::Queue => Some(queue::queue_view(s, &p, 0.0, body_w, h)),
+            NpTab::Lyrics => Some(lyrics::lyrics_view(s, &p, 0.0, pane_w, pane_h, mode == PlayerLayout::Focus)),
+            NpTab::Queue => Some(queue::queue_view(s, &p, 0.0, pane_w, pane_h)),
         }
     } else {
         None
     };
     if let Some(body) = body {
         let switching = s.np_tab_prev != NpTab::Closed && s.np_tab_prev != tab;
-        let springs = rune::SpringPair { enter: rune::Spring::new(if switching { 0.26 } else { 0.28 }, 0.0), exit: rune::Spring::new(0.16, 0.0) };
-        let enter = if switching { Transition::scale(0.985).combined(Transition::offset(0.0, 12.0)) } else { Transition::opacity().combined(Transition::offset(22.0, 0.0)) };
-        let exit = Transition::scale(0.985).combined(Transition::offset(0.0, -6.0));
+        let springs = rune::SpringPair { enter: rune::Spring::new(if switching { 0.24 } else { 0.26 }, 0.0), exit: rune::Spring::new(0.16, 0.0) };
+        let enter = if switching { Transition::scale(0.99).combined(Transition::offset(0.0, 8.0)) } else { Transition::opacity().combined(Transition::offset(12.0, 0.0)) };
+        let exit = Transition::opacity();
         let mut pane = el()
             .key(format!("np-body-{tab:?}"))
-            .absolute(panel_x, 0.0)
-            .w(body_w)
-            .h(h)
-            .offset((1.0 - p_anim) * if front { 28.0 } else { 20.0 }, 0.0)
+            .absolute(pane_x, 0.0)
+            .w(pane_w)
+            .h(pane_h)
+            .offset((1.0 - p_anim) * if front { 12.0 } else { 8.0 }, 0.0)
             .animated_changes()
             .motion(slide)
             .transition(if settled { Transition::asymmetric(enter, exit).springs(springs) } else { Transition::none() });
@@ -368,18 +336,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                     s.set_np_tab(NpTab::Lyrics);
                 });
             }
-            let seg_pill = row()
-                .key("np-panel-seg")
-                .h(36.0)
-                .px(3.0)
-                .py(3.0)
-                .gap(2.0)
-                .radius(18.0)
-                .items_center()
-                .fill(th::veil(if light { 0.08 } else { 0.12 }))
-                .border(1.0, th::veil(if light { 0.08 } else { 0.12 }))
-                .child(q_seg)
-                .child(l_seg);
+            let seg_pill =
+                row().key("np-panel-seg").h(36.0).px(3.0).py(3.0).gap(2.0).radius(18.0).items_center().fill(th::veil(if light { 0.08 } else { 0.12 })).child(q_seg).child(l_seg);
             let share_slot = if let Some(track) = s.current() {
                 let track_link = match track.albums.first() {
                     Some(a) => format!("https://music.yandex.ru/album/{}/track/{}", a.id, track.id),

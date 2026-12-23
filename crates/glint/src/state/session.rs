@@ -225,6 +225,8 @@ impl State {
     fn reset_session(&mut self) {
         self.menu_open = false;
         self.settings_open = false;
+        self.np_settings_open = false;
+        self.np_settings_pop = super::Pop::default();
         self.close_volume();
         self.close_track_menu();
         self.track_menu = None;

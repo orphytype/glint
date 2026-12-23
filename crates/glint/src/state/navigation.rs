@@ -81,6 +81,7 @@ impl State {
         self.menu_open = false;
         self.tmenu_open = false;
         self.popover_open = false;
+        self.np_settings_open = false;
         self.close_volume();
         self.blur_edits();
         self.sheet_open = false;
@@ -185,6 +186,7 @@ impl State {
         self.menu_open = false;
         self.tmenu_open = false;
         self.popover_open = false;
+        self.np_settings_open = false;
         self.close_volume();
         self.blur_edits();
         let was_np = self.np_open;

@@ -1,11 +1,7 @@
-use std::borrow::Cow;
-use std::hash::{Hash, Hasher};
-use std::sync::Mutex;
-
 use rune::{Cursor, El, ScrollSpec, Span, Tx, col, el, icon, row};
 use ym_api::{LyricLine, LyricWord, LyricsSource, join_words};
 
-use super::count::{COUNT_W, TargetLine, count_note, count_start};
+use super::count::{count_note, count_start, counting};
 use super::notice;
 use crate::app::{Load, State};
 use crate::i18n::{Lang, S};
@@ -14,44 +10,79 @@ use crate::ui::icons;
 use crate::ui::kit::{self, GlowPress as _, label};
 use crate::ui::shapes::Ill;
 
-pub const REST: f32 = 0.42;
+pub const REST: f32 = 0.46;
+const FOCUS_REST: f32 = 0.495;
 
-const UNSUNG: f32 = 0.46;
+const UNSUNG: f32 = 0.44;
+const WORD_STEPS: f32 = 8.0;
+
+#[inline]
+fn word_step(w: &LyricWord, pos_ms: u32) -> u8 {
+    let p = w.progress(pos_ms);
+    if p <= 0.0 {
+        return 0;
+    }
+    if p >= 1.0 {
+        return WORD_STEPS as u8;
+    }
+    let e = p * p * (3.0 - 2.0 * p);
+    (e * WORD_STEPS).round() as u8
+}
 
 pub fn sung_spans(words: &[LyricWord], pos_ms: u32) -> Vec<Span> {
-    let mut spans: Vec<Span> = Vec::new();
+    let mut spans: Vec<Span> = Vec::with_capacity(4);
     let mut at = 0usize;
     let mut last: Option<(u8, usize)> = None;
+    let last_idx = words.len().saturating_sub(1);
     for (i, w) in words.iter().enumerate() {
-        let p = w.progress(pos_ms);
-        let n = w.text.chars().count().max(1) as f32;
-        for (k, (off, ch)) in w.text.char_indices().enumerate() {
-            let lit = (p * n - k as f32).clamp(0.0, 1.0);
-            let e = lit * lit * (3.0 - 2.0 * lit);
-            let step = (e * 8.0).round() as u8;
-            let (from, to) = (at + off, at + off + ch.len_utf8());
-            match last {
-                Some((prev_step, idx)) if prev_step == step && spans[idx].end as usize == from => spans[idx].end = to as u32,
-                _ => {
-                    let q = f32::from(step) / 8.0;
-                    spans.push(Span::new(from, to).color(th::veil(UNSUNG + (1.0 - UNSUNG) * q)));
-                    last = Some((step, spans.len() - 1));
-                }
+        let step = word_step(w, pos_ms);
+        let end = at + w.text.len() + usize::from(w.space_after && i < last_idx);
+        match last {
+            Some((prev_step, idx)) if prev_step == step && spans[idx].end as usize == at => spans[idx].end = end as u32,
+            _ => {
+                let q = f32::from(step) / WORD_STEPS;
+                spans.push(Span::new(at, end).color(th::veil(UNSUNG + (1.0 - UNSUNG) * q)));
+                last = Some((step, spans.len() - 1));
             }
         }
-        at += w.text.len();
-        if w.space_after && i + 1 < words.len() {
-            at += 1;
-        }
+        at = end;
     }
     spans
+}
+
+fn words_hash(words: &[LyricWord], pos_ms: u32) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for w in words {
+        h = (h ^ u64::from(word_step(w, pos_ms))).wrapping_mul(0x100_0000_01b3);
+    }
+    h
 }
 
 pub fn wiping(s: &State) -> bool {
     let (Load::Ready(l), Some(i)) = (&s.lyrics.lyrics, s.lyrics.active) else { return false };
     let Some(line) = l.lines.get(i) else { return false };
     let Some(end) = line.words.last().map(|w| w.end_ms).max(line.backing.last().map(|w| w.end_ms)) else { return false };
-    s.player.playing && s.lyric_ms() <= end + 400
+    s.player.playing && s.lyric_ms() <= end + 200
+}
+
+pub fn wiping_key(s: &State) -> Option<u64> {
+    let Load::Ready(l) = &s.lyrics.lyrics else { return None };
+    let pos = s.lyric_ms();
+    if counting(s) {
+        return Some(0x8000_0000_0000_0000u64 ^ u64::from(pos / 16));
+    }
+    let i = s.lyrics.active?;
+    let line = l.lines.get(i)?;
+    let end = line.words.last().map(|w| w.end_ms).max(line.backing.last().map(|w| w.end_ms))?;
+    if !s.player.playing || pos > end + 200 {
+        return None;
+    }
+    let mut h = (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    h ^= words_hash(&line.words, pos);
+    if !line.backing.is_empty() {
+        h = h.rotate_left(17) ^ words_hash(&line.backing, pos);
+    }
+    Some(h)
 }
 
 fn credit(s: &State) -> Option<El> {
@@ -157,11 +188,11 @@ fn stepped_opacity(delta: isize, hover: bool, user_scrolling: bool) -> f32 {
             }
         } else {
             match delta {
-                1 => 0.48,
-                2 => 0.32,
-                3 => 0.20,
-                4 => 0.12,
-                _ => 0.07,
+                1 => 0.46,
+                2 => 0.30,
+                3 => 0.18,
+                4 => 0.11,
+                _ => 0.06,
             }
         }
     } else if hover {
@@ -184,26 +215,33 @@ fn stepped_opacity(delta: isize, hover: bool, user_scrolling: bool) -> f32 {
 }
 
 fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool, ctx: &LineCtx) -> El {
-    let (side, ox) = match ctx.align {
-        1 => (rune::Align::Center, 0.5),
-        2 => (rune::Align::End, 1.0),
-        _ => (rune::Align::Start, 0.0),
+    let side = match ctx.align {
+        1 => rune::Align::Center,
+        2 => rune::Align::End,
+        _ => rune::Align::Start,
     };
     let timed = !line.words.is_empty();
     let main = if timed { join_words(&line.words) } else { line.text.clone() };
     let target_opacity = if !ctx.synced { 0.95 } else { stepped_opacity(delta, ctx.hover, ctx.user_scrolling) };
-    let anim: rune::Anim = if ctx.reduce || ctx.resizing || !near { rune::Anim::INSTANT } else { rune::Spring::new(0.28, 0.0).into() };
+    let animate = near && !ctx.reduce && !ctx.resizing;
+    let anim: rune::Anim = if animate { rune::Spring::new(0.22, 0.0).into() } else { rune::Anim::INSTANT };
     let quote_line = main.trim().to_owned();
-    let mut text = label(main, ctx.style, th::veil(1.0)).key(format!("ly-{i}")).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE);
+
+    let mut text = if animate || active {
+        label(main, ctx.style, th::veil(1.0)).key(format!("ly-{i}")).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE)
+    } else {
+        label(main, ctx.style, th::veil(target_opacity)).key(format!("ly-{i}")).w_full().wrap().align(side).motion(rune::Spring::NONE)
+    };
     if timed && active && !ctx.reduce {
         text = text.spans(sung_spans(&line.words, ctx.pos_ms));
     }
     let mut block = col().key(format!("ly-row-{i}")).w_full().gap(6.0).transition(rune::Transition::none()).motion(rune::Spring::NONE).child(text);
-    let target_scale = if !ctx.synced || active { 1.0 } else { 0.92 };
-    block = block.animated_changes().origin(ox, 0.5).scale(target_scale).scale_motion(anim);
     if !line.backing.is_empty() {
-        let mut back =
-            label(line.backing_text(), ctx.aside_style, th::veil(0.64)).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE);
+        let mut back = if animate || active {
+            label(line.backing_text(), ctx.aside_style, th::veil(0.64)).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE)
+        } else {
+            label(line.backing_text(), ctx.aside_style, th::veil(0.64 * target_opacity)).w_full().wrap().align(side).motion(rune::Spring::NONE)
+        };
         if active && !ctx.reduce {
             back = back.spans(sung_spans(&line.backing, ctx.pos_ms));
         }
@@ -235,48 +273,7 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     block
 }
 
-fn lyrics_block_width(lyrics_gen: u64, l: &ym_api::Lyrics, style: rune::TextStyle, font: u8, max_w: f32, has_credit: bool, lang: Lang) -> f32 {
-    static CACHE: Mutex<Option<(u64, f32)>> = Mutex::new(None);
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    lyrics_gen.hash(&mut hasher);
-    (l.lines.as_ptr() as usize).hash(&mut hasher);
-    l.lines.len().hash(&mut hasher);
-    l.synced.hash(&mut hasher);
-    style.size.to_bits().hash(&mut hasher);
-    font.hash(&mut hasher);
-    has_credit.hash(&mut hasher);
-    (lang as u8).hash(&mut hasher);
-    let key = hasher.finish();
-    if let Some(w) = CACHE.lock().ok().and_then(|c| c.and_then(|(k, w)| (k == key).then_some(w))) {
-        return w.clamp(COUNT_W.min(max_w), max_w);
-    }
-    let mut widest = if count_start(l).is_some() { COUNT_W } else { 0.0 };
-    if has_credit {
-        widest = widest.max(rune::text::measure(S::LyricsBy.get(lang), &[], th::LABEL, None).0 + 22.0);
-    }
-    let aside_style = th::lyric_face(th::ASIDE, font);
-    for line in &l.lines {
-        let text: Cow<'_, str> = if !line.words.is_empty() { Cow::Owned(join_words(&line.words)) } else { Cow::Borrowed(&line.text) };
-        if !text.trim().is_empty() {
-            widest = widest.max(rune::text::measure(&text, &[], style, None).0);
-        }
-        if !line.backing.is_empty() {
-            widest = widest.max(rune::text::measure(&line.backing_text(), &[], aside_style, None).0);
-        }
-        if l.synced
-            && let Some(part) = line.part.as_deref()
-        {
-            widest = widest.max(rune::text::measure(&part_name(part, lang), &[], th::LABEL, None).0);
-        }
-    }
-    let raw = widest.ceil() + 2.0;
-    if let Ok(mut c) = CACHE.lock() {
-        *c = Some((key, raw));
-    }
-    raw.clamp(COUNT_W.min(max_w), max_w)
-}
-
-pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
+pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: bool) -> El {
     let lang = s.lang;
     match &s.lyrics.lyrics {
         Load::Idle | Load::Loading => el(),
@@ -294,8 +291,9 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 let vh = vis_h * (2.0 * (1.0 - MOBILE_REST));
                 (top, vis_h, vis_h * MOBILE_REST - vh * 0.5, vh)
             } else {
-                let vh = h * (2.0 * (1.0 - REST));
-                (0.0, h, h * REST - vh * 0.5, vh)
+                let rest = if focus { FOCUS_REST } else { REST };
+                let vh = h * (2.0 * (1.0 - rest));
+                (0.0, h, h * rest - vh * 0.5, vh)
             };
             let pos = s.lyric_ms();
             let look = s.settings.lyric_look;
@@ -322,41 +320,12 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
             let aside_style = scale_text(th::lyric_face(th::ASIDE, look.font));
             let line_gap = (20.0 * win_scale).round().max(12.0);
             let credit_el = credit(s);
-            let block_w = lyrics_block_width(s.lyrics_gen, l, style, look.font, w, credit_el.is_some(), lang);
-            let mut lines = col().w(block_w).gap(line_gap).pt(vp_h * 0.5).pb(vp_h * 0.5).motion(rune::Spring::NONE);
+            let hpad = if mobile { 12.0 } else { 0.0 };
+            let inner_w = (w - 2.0 * hpad).max(60.0);
+            let mut lines = col().w_full().px(hpad).gap(line_gap).pt(vp_h * 0.5).pb(vp_h * 0.5).motion(rune::Spring::NONE);
             if let Some(first) = count_start(l) {
-                let mut empty_before = 0usize;
-                let mut first_line_idx = None;
-                for (i, line) in l.lines.iter().enumerate() {
-                    if line.text.trim().is_empty() && line.words.is_empty() {
-                        empty_before += 1;
-                    } else {
-                        first_line_idx = Some(i);
-                        break;
-                    }
-                }
-                let top_y = 38.0 + line_gap + empty_before as f32 * (20.0 + line_gap);
-                let (target_text, target_style): (Cow<'_, str>, rune::TextStyle) = match first_line_idx.and_then(|i| l.lines.get(i)) {
-                    Some(line) if l.synced && line.part.is_some() => {
-                        let name = part_name(line.part.as_deref().unwrap_or_default(), lang);
-                        (Cow::Owned(name), th::LABEL)
-                    }
-                    Some(line) => {
-                        let main = if !line.words.is_empty() { Cow::Owned(join_words(&line.words)) } else { Cow::Borrowed(line.text.as_str()) };
-                        (main, style)
-                    }
-                    None => (Cow::Borrowed(""), style),
-                };
-                lines = lines.child(count_note(
-                    first,
-                    pos,
-                    block_w,
-                    look.align,
-                    s.settings.reduce_motion,
-                    TargetLine { text: &target_text, style: target_style, font: look.font, top_y },
-                ));
+                lines = lines.child(count_note(first, pos, inner_w, look.align, s.settings.reduce_motion));
             }
-            let pos_bucket = pos / 55;
             let hover = s.lyrics.hover;
             let user_scrolling = s.lyrics.user_scroll_at.is_some_and(|at| s.now - at < 5.0);
             let ctx = LineCtx {
@@ -384,7 +353,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 {
                     let name = part_name(part, lang);
                     let part_op = stepped_opacity(delta, hover, user_scrolling);
-                    let caps = kit::caps(name.as_str(), th::text3()).w_full().opacity(part_op).align(match look.align {
+                    let caps = kit::caps(name.as_str(), th::text3().alpha(part_op)).w_full().align(match look.align {
                         1 => rune::Align::Center,
                         2 => rune::Align::End,
                         _ => rune::Align::Start,
@@ -392,9 +361,10 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                     lines = lines.child(caps.mt(if i == 0 { 0.0 } else { 18.0 }));
                 }
                 let is_active = l.synced && active == Some(i);
-                let near = active.is_none_or(|a| i.abs_diff(a) <= 6);
+                let near = active.is_none_or(|a| i.abs_diff(a) <= 3);
                 let row_el = if is_active && !ctx.reduce && (!line.words.is_empty() || !line.backing.is_empty()) {
-                    let version = (s.lyrics_gen, pos_bucket, look.size, look.align, look.font, scale_key, ctx.resizing, th::light());
+                    let word_hash = words_hash(&line.words, pos) ^ words_hash(&line.backing, pos).rotate_left(13);
+                    let version = (s.lyrics_gen, word_hash, look.size, look.align, look.font, scale_key, ctx.resizing, th::light());
                     rune::memo(format!("ly-memo-{i}"), version, || lyric_line(i, line, true, 0, true, &ctx))
                 } else {
                     let delta_bucket = delta.clamp(-5, 5);

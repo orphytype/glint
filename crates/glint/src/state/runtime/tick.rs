@@ -29,9 +29,7 @@ impl State {
             if let Some(card) = State::cover_key(Some(tpl)) {
                 keep.push(card);
             }
-            if self.np_open
-                && let Some(lg) = State::cover_key_px(Some(tpl), crate::art::COVER_LG)
-            {
+            if let Some(lg) = State::cover_key_px(Some(tpl), crate::art::COVER_LG) {
                 keep.push(lg);
             }
         }
