@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "glint"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "block2",
  "bytemuck",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "glint-update"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "reqwest",
  "rune-update",
@@ -3631,7 +3631,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "ym-api"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64",
  "hmac",
@@ -3649,7 +3649,7 @@ dependencies = [
 
 [[package]]
 name = "ym-audio"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "rodio",
  "rustfft",
