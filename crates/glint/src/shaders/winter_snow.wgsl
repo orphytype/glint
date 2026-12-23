@@ -41,10 +41,11 @@ fn snowflake_crystal(q_in: vec2<f32>, r2: f32, h1: vec2<f32>, h2: vec2<f32>, siz
     }
     let spin_dir = select(-1.0, 1.0, h2.y > 0.5);
     let flutter_t = t * (0.68 + 0.54 * h2.x) + h1.y * 6.2831853;
+    let cos_fl = abs(cos(flutter_t));
     let rot = h1.x * 6.2831853 + t * (0.18 + 0.36 * h2.x) * spin_dir + sin(flutter_t) * 0.24;
     let c = cos(rot);
     let s = sin(rot);
-    let bank = 0.48 + 0.52 * abs(cos(flutter_t));
+    let bank = 0.48 + 0.52 * cos_fl;
     let q = vec2<f32>(q_in.x * c - q_in.y * s, (q_in.x * s + q_in.y * c) / bank);
 
     let r = length(q);
@@ -52,11 +53,10 @@ fn snowflake_crystal(q_in: vec2<f32>, r2: f32, h1: vec2<f32>, h2: vec2<f32>, siz
         return 0.0;
     }
 
-    let pi3 = 1.04719755;
-    let pi6 = 0.52359878;
-    let a0 = atan2(q.y, q.x);
-    let folded = abs(a0 - pi3 * floor((a0 + pi6) / pi3));
-    let wp = vec2<f32>(r * cos(folded), r * sin(folded));
+    var wp = abs(q);
+    if (wp.y * 1.7320508 > wp.x) {
+        wp = vec2<f32>(0.5 * wp.x + 0.8660254 * wp.y, abs(-0.8660254 * wp.x + 0.5 * wp.y));
+    }
     let dir60 = vec2<f32>(0.5, 0.8660254);
 
     let kind = fract(h1.x * 3.17 + h2.y * 5.41);
@@ -104,9 +104,12 @@ fn snowflake_crystal(q_in: vec2<f32>, r2: f32, h1: vec2<f32>, h2: vec2<f32>, siz
 
     let edge_aa = aa * (1.0 + softness * 1.85);
     let crystal = smoothstep(edge_aa, -aa * 0.5, d);
-    let ridge = exp(-abs(d) / max(thick * 0.85, 0.008)) * 0.25;
-    let halo = exp(-r / max(size * 0.62, 0.01)) * 0.14;
-    let bank_glint = pow(max(1.0 - abs(cos(flutter_t)), 0.0), 8.0) * 0.42;
+    let ridge = exp2(-abs(d) / max(thick * 0.59, 0.006)) * 0.25;
+    let halo = exp2(-r / max(size * 0.43, 0.01)) * 0.14;
+    let bg = max(1.0 - cos_fl, 0.0);
+    let bg2 = bg * bg;
+    let bg4 = bg2 * bg2;
+    let bank_glint = bg4 * bg4 * 0.42;
     let glint = 0.78 + bank_glint + 0.12 * sin(t * (2.6 + h2.x * 2.2) + h1.y * 12.0);
     return clamp((crystal * 0.96 + ridge + halo * (0.45 + 0.55 * softness)) * glint, 0.0, 1.0);
 }
@@ -144,13 +147,18 @@ fn snow_layer(
         return 0.0;
     }
 
-    let sway_t = t * (0.72 + h1.x * 0.95) + h1.y * 6.2831853;
-    let q = f - (h1 - 0.5) * 0.54 - vec2<f32>(sin(sway_t) * 0.16, cos(sway_t * 2.0) * 0.025);
     let r = radius * (0.64 + 0.50 * h1.y);
-    let r2 = dot(q, q);
     let flake_r = r * 1.50;
     let is_tuft = mode > 1.5 || (mode > 0.5 && h2.y > 0.44);
     let bound_r = select(flake_r * 1.24, r * 1.18, is_tuft);
+    let q0 = f - (h1 - 0.5) * 0.54;
+    if (abs(q0.x) > bound_r + 0.165 || abs(q0.y) > bound_r + 0.03) {
+        return 0.0;
+    }
+
+    let sway_t = t * (0.72 + h1.x * 0.95) + h1.y * 6.2831853;
+    let q = q0 - vec2<f32>(sin(sway_t) * 0.16, cos(sway_t * 2.0) * 0.025);
+    let r2 = dot(q, q);
     if (r2 > bound_r * bound_r) {
         return 0.0;
     }
@@ -162,39 +170,85 @@ fn snow_layer(
     return snowflake_crystal(q, r2, h1, h2, flake_r, t, aa, softness) * bright;
 }
 
-fn firework_burst(uv: vec2<f32>, center: vec2<f32>, phase: f32, rays: f32, radius_scale: f32) -> vec2<f32> {
-    let life = fract(phase);
-    let d_vec = uv - center;
-    let dist = length(d_vec);
-    let ang = atan2(d_vec.y, d_vec.x);
-    let expand = pow(life, 0.55) * 0.34 * radius_scale;
-    let band_w = max(0.022 * radius_scale, 0.012);
-    let rr = (dist - expand) / band_w;
-    let ring = exp(-rr * rr);
-    let spoke = pow(0.5 + 0.5 * cos(ang * rays + life * 0.8), 6.0);
-    let fade = smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.45, 1.0, life));
-    let core = exp(-dist * (16.0 / max(radius_scale, 0.45))) * (1.0 - smoothstep(0.0, 0.35, life)) * 0.7;
-    return vec2<f32>(ring * (0.28 + 0.72 * spoke) * fade, core * fade);
+fn squall_layer(
+    uv: vec2<f32>,
+    t: f32,
+    scale: f32,
+    speed: f32,
+    seed: f32,
+    occ: f32,
+    streak_len: f32,
+    width: f32,
+    glint_boost: f32,
+) -> f32 {
+    let ca = 0.9455186;
+    let sa = -0.3255682;
+    let ruv = vec2<f32>(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+    let gust_arc = sin(ruv.x * 1.45 - t * 2.1 + seed) * 0.068 + cos(ruv.y * 2.5 + t * 1.5 + seed * 0.7) * 0.032;
+    let p = vec2<f32>(ruv.x * scale + t * speed, (ruv.y + gust_arc) * scale * 1.38);
+    let base_cell = floor(p);
+
+    var acc = 0.0;
+    for (var ox = -1; ox <= 1; ox = ox + 1) {
+        let cell = base_cell + vec2<f32>(f32(ox), 0.0);
+        let h1 = snow_hash(cell + vec2<f32>(seed * 23.1, seed * 11.7));
+        let h2 = snow_hash(cell + vec2<f32>(seed * 53.3 + 4.1, seed * 17.9 + 2.3));
+        if (h2.x > occ) {
+            continue;
+        }
+        let head = cell + vec2<f32>(0.5) + (h1 - 0.5) * vec2<f32>(0.70, 0.76);
+        let q = p - head;
+        let len = streak_len * (0.55 + 0.65 * h2.y);
+        if (q.x < -width * 2.2 || q.x > len + width * 1.5 || abs(q.y) > width * 3.2) {
+            continue;
+        }
+
+        let u_seg = clamp(q.x / max(len, 0.01), 0.0, 1.0);
+        let rad_y = width * (1.0 - 0.62 * u_seg);
+        let dy = q.y / max(rad_y, 0.002);
+        let front_cap = smoothstep(-width * 1.35, width * 0.15, q.x);
+        let tail_taper = pow(1.0 - u_seg, 1.55);
+        let needle = exp(-dy * dy * 2.9) * front_cap * tail_taper;
+
+        let head_r2 = (q.x * q.x + q.y * q.y * 1.5) / max(width * width * 1.35, 1e-4);
+        let core = exp(-head_r2);
+        let twinkle = 0.64 + 0.36 * h1.x + glint_boost * pow(max(sin(t * (7.5 + 6.0 * h2.y) + h1.y * 19.0), 0.0), 6.0);
+        acc = acc + (needle * 0.80 + core * 0.62) * twinkle;
+    }
+    return clamp(acc, 0.0, 1.25);
 }
 
-fn flurry_layer(uv: vec2<f32>, t: f32, scale: f32, speed: f32, seed: f32, streak_len: f32, soft: f32) -> f32 {
-    let ca = 0.9396926;
-    let sa = -0.3420201;
+fn squall_hero_flakes(uv: vec2<f32>, t: f32, seed: f32) -> f32 {
+    let ca = 0.9335804;
+    let sa = -0.3583679;
     let ruv = vec2<f32>(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
-    let swirl = sin(ruv.x * 1.9 + t * 4.1 + seed) * 0.12 + cos(ruv.y * 3.1 - t * 2.8) * 0.06;
-    let p = vec2<f32>(ruv.x * scale * 0.45 + t * speed, (ruv.y + swirl) * scale);
-    let cell = floor(p);
-    let f = fract(p) - 0.5;
-    let h1 = snow_hash(cell + vec2<f32>(seed * 23.1, seed * 11.7));
-    let h2 = snow_hash(cell + vec2<f32>(seed * 53.3 + 4.1, seed * 17.9 + 2.3));
-    if (h2.x > 0.76) {
-        return 0.0;
+    let arc = sin(ruv.x * 1.2 - t * 2.6 + seed) * 0.09;
+    let p = vec2<f32>(ruv.x * 5.8 + t * 14.5, (ruv.y + arc) * 6.8);
+    let base_cell = floor(p);
+
+    var acc = 0.0;
+    for (var ox = -1; ox <= 1; ox = ox + 1) {
+        let cell = base_cell + vec2<f32>(f32(ox), 0.0);
+        let h1 = snow_hash(cell + vec2<f32>(seed * 31.7, seed * 19.3));
+        let h2 = snow_hash(cell + vec2<f32>(seed * 67.1, seed * 13.1));
+        if (h2.x > 0.34) {
+            continue;
+        }
+        let pos = cell + vec2<f32>(0.5) + (h1 - 0.5) * vec2<f32>(0.62, 0.66);
+        let q = p - pos;
+        let sz = 0.058 + 0.048 * h1.y;
+        if (q.x < -sz * 2.5 || q.x > sz * 6.5 || abs(q.y) > sz * 2.5) {
+            continue;
+        }
+        let r2 = dot(q, q);
+        let body = smoothstep(sz * 1.05, sz * 0.16, sqrt(r2));
+        let u_tail = clamp(q.x / (sz * 5.2), 0.0, 1.0);
+        let tail_y = q.y / max(sz * (0.72 - 0.48 * u_tail), 0.002);
+        let tail = exp(-tail_y * tail_y * 2.6) * smoothstep(-sz * 0.4, sz * 0.4, q.x) * pow(1.0 - u_tail, 1.9) * 0.62;
+        let glint = 0.72 + 0.48 * pow(max(sin(t * (9.0 + 5.0 * h2.y) + h1.x * 23.0), 0.0), 5.0);
+        acc = acc + (body * 0.92 + tail) * glint;
     }
-    let q = f - (h1 - 0.5) * 0.48;
-    let d_s = length(vec2<f32>(q.x / streak_len, q.y * (1.85 - 0.65 * soft)));
-    let tail = smoothstep(0.32, 0.02, d_s) * smoothstep(-0.30, 0.12, -q.x / streak_len);
-    let head = exp(-dot(q, q) * (42.0 - 18.0 * soft)) * 0.65;
-    return clamp((tail * 0.72 + head) * (0.50 + 0.50 * h1.x), 0.0, 1.0);
+    return clamp(acc, 0.0, 1.2);
 }
 
 @fragment
@@ -210,7 +264,6 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let local = (frag.xy - u.rect.xy) / res;
     let uv = vec2<f32>(local.x * aspect, local.y);
     let t = u.misc.z;
-    let festive = u.p0.x;
     let strength = u.p0.y;
     let mode = u.p0.z;
     let density = select(1.0, u.p0.w, u.p0.w > 0.05);
@@ -226,13 +279,19 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let blizz_on = u.p1.y;
     let active_puffs = i32(round(u.p2.w));
 
-    let s1 = snow_layer(snow_uv, 13.5, 0.42, 0.24, 0.058 * r_mul, t, 1.0, mode, clamp(0.62 * density, 0.16, 1.0), 0.72) * 0.36;
-    let s2 = snow_layer(snow_uv, 9.4, 0.62, 0.34, 0.072 * r_mul, t, 2.7, mode, clamp(0.56 * density, 0.14, 1.0), 0.28) * 0.56;
-    let s3 = snow_layer(snow_uv, 6.8, 0.86, 0.44, 0.076 * r_mul, t, 5.1, mode, clamp(0.46 * density, 0.10, 0.94), 0.08) * 0.62;
-    let s4 = snow_layer(snow_uv, 4.9, 1.12, 0.56, 0.088 * r_mul, t, 8.3, mode, clamp(0.24 * density, 0.05, 0.58), 0.0) * 0.64;
-
     let calm_reveal = select(1.0, smoothstep(0.18, 0.88, bp), blizz_on > 0.5);
-    let snow = clamp(s1 + s2 + s3 + s4, 0.0, 1.0) * strength * calm_reveal;
+    let snow_weight = strength * calm_reveal;
+    if (snow_weight <= 0.001 && active_puffs <= 0 && blizz_on <= 0.5) {
+        discard;
+    }
+    var snow = 0.0;
+    if (snow_weight > 0.001) {
+        let s1 = snow_layer(snow_uv, 13.5, 0.42, 0.24, 0.058 * r_mul, t, 1.0, 2.0, clamp(0.62 * density, 0.16, 1.0), 0.72) * 0.36;
+        let s2 = snow_layer(snow_uv, 9.4, 0.62, 0.34, 0.072 * r_mul, t, 2.7, mode, clamp(0.56 * density, 0.14, 1.0), 0.28) * 0.56;
+        let s3 = snow_layer(snow_uv, 6.8, 0.86, 0.44, 0.076 * r_mul, t, 5.1, mode, clamp(0.46 * density, 0.10, 0.94), 0.08) * 0.62;
+        let s4 = snow_layer(snow_uv, 4.9, 1.12, 0.56, 0.088 * r_mul, t, 8.3, mode, clamp(0.24 * density, 0.05, 0.58), 0.0) * 0.64;
+        snow = clamp(s1 + s2 + s3 + s4, 0.0, 1.0) * snow_weight;
+    }
 
     let snow_rgb = select(work(vec3<f32>(0.93, 0.97, 1.0)), work(vec3<f32>(0.42, 0.58, 0.80)), is_light);
     var alpha = snow * select(0.72, 0.44, is_light);
@@ -264,56 +323,43 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     if (blizz_on > 0.5) {
-        let surge_in = smoothstep(0.0, 0.26, bp);
-        let decay_out = 1.0 - smoothstep(0.42, 1.0, bp);
+        let surge_in = smoothstep(0.0, 0.18, bp);
+        let decay_out = 1.0 - smoothstep(0.46, 1.0, bp);
         let env = surge_in * decay_out;
-        let wind_p = vec2<f32>(uv.x * 2.0 + bp * 6.8, uv.y * 2.9 - bp * 2.1);
-        let warp = vec2<f32>(
-            blizz_fbm(wind_p + vec2<f32>(1.4, 3.2)),
-            blizz_fbm(wind_p * 1.32 + vec2<f32>(5.7 + bp * 2.8, 2.1 - bp * 1.3)),
-        );
-        let mist = blizz_fbm(wind_p * 1.48 + (warp - 0.5) * 2.4);
-        let front = (1.0 - local.x) * 0.65 + local.y * 0.35 + (mist - 0.5) * 0.52;
-        let sweep = bp * 1.72 - 0.28;
-        let wf = (front - sweep) / 0.42;
+
+        let ca = 0.9455186;
+        let sa = -0.3255682;
+        let ruv = vec2<f32>(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+        let drift_p = vec2<f32>(ruv.x * 0.95 + bp * 6.4, ruv.y * 3.4 - bp * 0.9);
+        let warp = blizz_fbm(drift_p + vec2<f32>(2.1, 4.7));
+        let spindrift_raw = blizz_fbm(vec2<f32>(drift_p.x * 1.15 + warp * 1.35, drift_p.y * 1.55 + (warp - 0.5) * 1.1));
+
+        let front = (1.0 - local.x) * 0.72 + local.y * 0.28 + (spindrift_raw - 0.5) * 0.22;
+        let sweep = bp * 1.78 - 0.24;
+        let wf = (front - sweep) / 0.36;
         let bank = exp(-wf * wf) * env;
-        let cloud = pow(smoothstep(0.28, 0.88, mist), 1.4) * (bank * 0.78 + env * 0.36);
+        let gust_strength = clamp(bank * 0.88 + env * 0.42, 0.0, 1.0);
 
-        let f_t = bp * 3.4;
-        let flurries = clamp(
-            flurry_layer(uv, f_t, 14.0, 5.4, 1.7, 2.8, 0.65) * 0.55
-                + flurry_layer(uv, f_t, 10.5, 4.3, 4.3, 2.4, 0.30) * 0.80
-                + flurry_layer(uv, f_t, 7.2, 3.2, 8.9, 1.9, 0.12) * 0.85,
-            0.0,
-            1.35,
-        ) * (bank * 0.85 + env * 0.55);
+        let f_t = bp * 2.70;
+        let far_dust = squall_layer(uv, f_t, 26.0, 9.5, 1.3, 0.72, 0.55, 0.055, 0.12) * 0.36;
+        let mid_fine = squall_layer(uv, f_t, 17.5, 12.8, 4.1, 0.68, 0.78, 0.052, 0.22) * 0.62;
+        let near_fast = squall_layer(uv, f_t, 11.2, 16.5, 7.9, 0.58, 0.92, 0.048, 0.38) * 0.84;
+        let hero_flakes = squall_hero_flakes(uv, f_t, 12.7) * 0.88;
+        let driven_snow = clamp(far_dust + mid_fine + near_fast + hero_flakes, 0.0, 1.35) * gust_strength;
 
-        let edge_d = length((local - 0.5) * vec2<f32>(1.6, 1.55));
-        let breath = pow(smoothstep(0.45, 1.25, edge_d), 1.8) * smoothstep(0.25, 0.85, mist) * env * 0.52;
+        let wisps = pow(smoothstep(0.46, 0.90, spindrift_raw), 1.65) * (bank * 0.28 + env * 0.10);
 
-        let ice_white = work(vec3<f32>(0.95, 0.98, 1.0));
-        let ice_mist = work(vec3<f32>(0.68, 0.84, 0.96));
-        let b_alpha = clamp(cloud * 0.58 + flurries * 0.68 + breath * 0.38, 0.0, 0.92);
-        let b_col = mix(ice_mist, ice_white, clamp(warp.x * 0.65 + 0.30, 0.0, 1.0)) * (cloud * 0.58)
-            + ice_white * (flurries * 0.68)
-            + ice_mist * (breath * 0.38);
+        let edge_d = length((local - 0.5) * vec2<f32>(1.68, 1.62));
+        let rim = pow(smoothstep(0.58, 1.28, edge_d), 2.1) * (0.45 + 0.55 * spindrift_raw) * env * 0.26;
+
+        let ice_white = select(work(vec3<f32>(0.96, 0.99, 1.0)), work(vec3<f32>(0.36, 0.52, 0.76)), is_light);
+        let ice_wisp = select(work(vec3<f32>(0.76, 0.89, 1.0)), work(vec3<f32>(0.56, 0.72, 0.90)), is_light);
+        let b_snow_a = clamp(driven_snow * select(0.86, 0.62, is_light), 0.0, 0.92);
+        let b_wisp_a = clamp(wisps * select(0.75, 0.45, is_light) + rim * select(0.65, 0.35, is_light), 0.0, 0.34);
+        let b_alpha = clamp(b_snow_a + b_wisp_a * (1.0 - b_snow_a), 0.0, 0.94);
+        let b_col = ice_white * b_snow_a + ice_wisp * (b_wisp_a * (1.0 - b_snow_a * 0.55));
         col = col + b_col;
-        alpha = clamp(alpha + b_alpha, 0.0, 0.96);
-    }
-
-    if (festive > 0.01) {
-        let fw_scale = clamp(aspect, 0.45, 1.0);
-        let b1 = firework_burst(uv, vec2<f32>(aspect * 0.24, 0.28), t * 0.28 + 0.12, 16.0, fw_scale);
-        let b2 = firework_burst(uv, vec2<f32>(aspect * 0.78, 0.24), t * 0.25 + 0.56, 14.0, fw_scale);
-        let b3 = firework_burst(uv, vec2<f32>(aspect * 0.52, 0.19), t * 0.22 + 0.84, 18.0, fw_scale);
-        let f_alpha = clamp((b1.x + b1.y + b2.x + b2.y + b3.x + b3.y) * 0.72, 0.0, 0.85) * festive;
-        let f_col = (
-            work(vec3<f32>(0.86, 0.95, 1.0)) * (b1.x + b1.y)
-                + work(vec3<f32>(0.54, 0.86, 1.0)) * (b2.x + b2.y)
-                + work(vec3<f32>(0.72, 0.66, 1.0)) * (b3.x + b3.y)
-        ) * (festive * 0.72);
-        col = col + f_col;
-        alpha = clamp(alpha + f_alpha, 0.0, 0.92);
+        alpha = clamp(alpha + b_alpha * (1.0 - alpha * 0.35), 0.0, 0.96);
     }
 
     let out_a = clamp(alpha * clipped, 0.0, 1.0);

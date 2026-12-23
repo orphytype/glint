@@ -1,14 +1,11 @@
-use std::f32::consts::TAU;
-
 use rune::{Align, Color, Cursor, El, LineCap, Shape, TextStyle, Transition, canvas, col, el, row};
 
+use super::pine::{self, Pt, circle_pts};
 use crate::app::State;
 use crate::fx::{self, Glass, Slot as _};
 use crate::i18n::{Lang, S};
 use crate::theme as th;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, label};
-
-type Pt = [f32; 2];
 
 fn smooth_curve(ctrl: &[Pt], steps_per_seg: usize) -> Vec<Pt> {
     if ctrl.len() < 2 {
@@ -29,7 +26,7 @@ fn smooth_curve(ctrl: &[Pt], steps_per_seg: usize) -> Vec<Pt> {
         let p1 = ctrl[i];
         let p2 = ctrl[i + 1];
         let p3 = if i + 2 < n { ctrl[i + 2] } else { ctrl[n - 1] };
-        let steps = steps_per_seg.max(4);
+        let steps = steps_per_seg.max(3);
         for s in 0..steps {
             let t = s as f32 / steps as f32;
             let t2 = t * t;
@@ -43,21 +40,12 @@ fn smooth_curve(ctrl: &[Pt], steps_per_seg: usize) -> Vec<Pt> {
     out
 }
 
-fn circle_pts(c: Pt, r: f32, segs: usize) -> Vec<Pt> {
-    (0..segs)
-        .map(|i| {
-            let a = TAU * i as f32 / segs as f32;
-            [c[0] + r * a.cos(), c[1] + r * a.sin()]
-        })
-        .collect()
-}
-
 fn shift_strokes(raw: &[&[Pt]], dx: f32, dy: f32) -> Vec<Vec<Pt>> {
     transform_strokes(raw, dx, dy, 1.0)
 }
 
 fn transform_strokes(raw: &[&[Pt]], dx: f32, dy: f32, s: f32) -> Vec<Vec<Pt>> {
-    raw.iter().map(|c| smooth_curve(&c.iter().map(|p| [p[0] * s + dx, p[1] * s + dy]).collect::<Vec<_>>(), 8)).collect()
+    raw.iter().map(|c| smooth_curve(&c.iter().map(|p| [p[0] * s + dx, p[1] * s + dy]).collect::<Vec<_>>(), 4)).collect()
 }
 
 fn digit_strokes(ch: char, ox: f32, oy: f32, s: f32) -> Vec<Vec<Pt>> {
@@ -249,56 +237,6 @@ fn handwritten_shape(lang: Lang, year: u16, arrived: bool, w: f32, h: f32, prog:
     shape
 }
 
-fn draw_pine_bough(mut shape: Shape, origin: Pt, angle: f32, length: f32, flip: f32, ornament: Option<(f32, Color)>) -> Shape {
-    let dir = [angle.cos(), angle.sin()];
-    let perp = [-dir[1], dir[0]];
-    let end = [origin[0] + dir[0] * length, origin[1] + dir[1] * length];
-
-    let dark_pine = th::rgb(0x143b28);
-    let mid_pine = th::rgb(0x1f5c3e);
-    let tip_pine = th::rgb(0x3a845d);
-    let frost_tip = th::rgba(0xc8ecff, 0.52);
-
-    shape = shape.line(origin, end, 2.6, LineCap::Round, th::rgb(0x3d2b1f));
-
-    let pairs = 13;
-    for i in 1..=pairs {
-        let f = i as f32 / pairs as f32;
-        let base = [origin[0] + dir[0] * (length * f), origin[1] + dir[1] * (length * f)];
-        let taper = (1.0 - (f - 0.35).abs() * 0.9).clamp(0.35, 1.0);
-        let nlen = length * 0.34 * taper;
-        for &side in &[-1.0f32, 1.0f32] {
-            let s = side * flip;
-            let spread = 0.58 + 0.14 * ((i as f32 * 1.7).sin());
-            let tip = [base[0] + (dir[0] * 0.68 + perp[0] * s * spread) * nlen, base[1] + (dir[1] * 0.68 + perp[1] * s * spread) * nlen];
-            let col = if i % 3 == 0 {
-                tip_pine
-            } else if i % 2 == 0 {
-                mid_pine
-            } else {
-                dark_pine
-            };
-            shape = shape.line(base, tip, 1.75, LineCap::Round, col);
-            if i % 4 == 0 {
-                let frost_start = [base[0] + (tip[0] - base[0]) * 0.62, base[1] + (tip[1] - base[1]) * 0.62];
-                shape = shape.line(frost_start, tip, 1.15, LineCap::Round, frost_tip);
-            }
-        }
-    }
-
-    if let Some((at_frac, ball_col)) = ornament {
-        let c = [origin[0] + dir[0] * (length * at_frac) + perp[0] * flip * 7.0, origin[1] + dir[1] * (length * at_frac) + perp[1] * flip * 7.0];
-        let r = 7.2;
-        shape = shape
-            .fill(circle_pts([c[0], c[1] + 1.5], r + 1.2, 18), th::rgba(0x000000, 0.32))
-            .fill(circle_pts(c, r, 20), ball_col)
-            .fill(circle_pts([c[0] - r * 0.30, c[1] - r * 0.32], r * 0.32, 12), th::rgba(0xffffff, 0.62))
-            .fill(circle_pts([c[0], c[1] - r - 0.8], 2.0, 10), th::rgb(0xd4eafc));
-    }
-
-    shape
-}
-
 fn festive_decor_shape(w: f32, h: f32, pad_x: f32, pad_y: f32, t: f32, scale: f32) -> Shape {
     let mut shape = Shape::new();
     let card_l = pad_x;
@@ -309,9 +247,9 @@ fn festive_decor_shape(w: f32, h: f32, pad_x: f32, pad_y: f32, t: f32, scale: f3
 
     let wire_col = th::rgba(0x1f3629, 0.85);
     let mid_x = card_l + card_w * 0.5;
-    let left_arc = smooth_curve(&[[card_l + 18.0, card_t + 6.0], [card_l + card_w * 0.25, card_t + 26.0], [mid_x, card_t + 7.0]], 12);
-    let right_arc = smooth_curve(&[[mid_x, card_t + 7.0], [card_l + card_w * 0.75, card_t + 26.0], [card_r - 18.0, card_t + 6.0]], 12);
-    shape = shape.stroke_with(left_arc.clone(), false, 1.5, LineCap::Round, wire_col).stroke_with(right_arc.clone(), false, 1.5, LineCap::Round, wire_col);
+    let left_arc = smooth_curve(&[[card_l + 18.0, card_t + 6.0], [card_l + card_w * 0.25, card_t + 26.0], [mid_x, card_t + 7.0]], 8);
+    let right_arc = smooth_curve(&[[mid_x, card_t + 7.0], [card_l + card_w * 0.75, card_t + 26.0], [card_r - 18.0, card_t + 6.0]], 8);
+    shape = shape.stroke_with(left_arc.clone(), false, 1.4, LineCap::Round, wire_col).stroke_with(right_arc.clone(), false, 1.4, LineCap::Round, wire_col);
 
     let bulb_colors = [th::rgb(0xeaf6ff), th::rgb(0x7cd4ff), th::rgb(0x66eee8), th::rgb(0xb8a0ff), th::rgb(0xc8e4ff)];
 
@@ -326,25 +264,23 @@ fn festive_decor_shape(w: f32, h: f32, pad_x: f32, pad_y: f32, t: f32, scale: f3
         let twinkle = 0.62 + 0.38 * (t * 2.6 + b as f32 * 1.15).sin();
         let bulb_c = [p[0], p[1] + 4.5];
         shape = shape
-            .line(p, [p[0], p[1] + 2.5], 1.6, LineCap::Round, th::rgb(0x2d4a3a))
-            .fill(circle_pts(bulb_c, 11.5 * twinkle, 16), th::fade(bc, 0.16 * twinkle))
-            .fill(circle_pts(bulb_c, 6.2 * twinkle, 14), th::fade(bc, 0.38 * twinkle))
-            .fill(circle_pts(bulb_c, 3.3, 12), bc)
-            .fill(circle_pts([bulb_c[0] - 0.8, bulb_c[1] - 0.9], 1.2, 8), th::rgba(0xffffff, 0.82 * twinkle));
+            .line(p, [p[0], p[1] + 2.5], 1.5, LineCap::Round, th::rgb(0x2d4a3a))
+            .fill(circle_pts(bulb_c, 10.5 * twinkle, 12), th::fade(bc, 0.16 * twinkle))
+            .fill(circle_pts(bulb_c, 5.8 * twinkle, 10), th::fade(bc, 0.36 * twinkle))
+            .fill(circle_pts(bulb_c, 3.1, 10), bc)
+            .fill(circle_pts([bulb_c[0] - 0.7, bulb_c[1] - 0.8], 1.1, 6), th::rgba(0xffffff, 0.82 * twinkle));
     }
 
-    shape = draw_pine_bough(shape, [card_l + 6.0 * scale, card_t + 8.0 * scale], 0.36, 62.0 * scale, 1.0, Some((0.52, th::rgb(0xe04856))));
-    shape = draw_pine_bough(shape, [card_l + 2.0 * scale, card_t + 16.0 * scale], 1.18, 52.0 * scale, -1.0, None);
-    shape = draw_pine_bough(shape, [card_r - 6.0 * scale, card_t + 8.0 * scale], std::f32::consts::PI - 0.38, 60.0 * scale, -1.0, Some((0.50, th::rgb(0xd8f0ff))));
-    shape = draw_pine_bough(shape, [card_r - 2.0 * scale, card_t + 18.0 * scale], std::f32::consts::PI - 1.20, 48.0 * scale, 1.0, None);
-    shape = draw_pine_bough(shape, [card_r - 4.0 * scale, card_b - 10.0 * scale], -std::f32::consts::PI + 0.42, 62.0 * scale, 1.0, Some((0.46, th::rgb(0x63c2ff))));
-    shape = draw_pine_bough(shape, [card_r - 12.0 * scale, card_b - 4.0 * scale], -std::f32::consts::FRAC_PI_2 - 0.35, 44.0 * scale, -1.0, None);
-    shape = draw_pine_bough(shape, [card_l + 6.0 * scale, card_b - 8.0 * scale], -0.42, 48.0 * scale, -1.0, None);
-    let berry_col = th::rgb(0xe64855);
-    shape = shape
-        .fill(circle_pts([card_l + 18.0, card_b - 12.0], 3.1, 10), berry_col)
-        .fill(circle_pts([card_l + 24.0, card_b - 9.0], 2.8, 10), berry_col)
-        .fill(circle_pts([card_l + 21.0, card_b - 16.0], 2.7, 10), berry_col);
+    shape = pine::draw_card_sprig(shape, [card_l + 4.0 * scale, card_t + 6.0 * scale], 0.32, 66.0 * scale, 0.08, scale, 301, Some((0.52, th::rgb(0xe04856))));
+    shape = pine::draw_card_sprig(shape, [card_l + 2.0 * scale, card_t + 16.0 * scale], 1.16, 54.0 * scale, -0.07, scale * 0.92, 311, None);
+    shape =
+        pine::draw_card_sprig(shape, [card_r - 4.0 * scale, card_t + 6.0 * scale], std::f32::consts::PI - 0.32, 64.0 * scale, -0.08, scale, 321, Some((0.50, th::rgb(0xd8f0ff))));
+    shape = pine::draw_card_sprig(shape, [card_r - 2.0 * scale, card_t + 18.0 * scale], std::f32::consts::PI - 1.18, 50.0 * scale, 0.07, scale * 0.92, 331, None);
+    shape =
+        pine::draw_card_sprig(shape, [card_r - 4.0 * scale, card_b - 8.0 * scale], -std::f32::consts::PI + 0.38, 64.0 * scale, 0.08, scale, 341, Some((0.46, th::rgb(0x63c2ff))));
+    shape = pine::draw_card_sprig(shape, [card_r - 12.0 * scale, card_b - 4.0 * scale], -std::f32::consts::FRAC_PI_2 - 0.34, 46.0 * scale, -0.07, scale * 0.88, 351, None);
+    shape = pine::draw_card_sprig(shape, [card_l + 4.0 * scale, card_b - 6.0 * scale], -0.38, 54.0 * scale, -0.08, scale * 0.94, 361, None);
+    shape = pine::draw_berries(shape, [card_l + 20.0 * scale, card_b - 13.0 * scale], scale * 0.95);
 
     shape
 }
@@ -432,12 +368,11 @@ pub(super) fn view(s: &State, w: f32, h: f32) -> El {
             if light {
                 [(0.0, th::rgba(0x2467a8, 0.90)), (0.5, th::rgba(0x174d82, 0.94)), (1.0, th::rgba(0x1f5c96, 0.90))]
             } else {
-                [(0.0, th::rgba(0xdcf3ff, 0.30)), (0.48, th::rgba(0x9bd6ff, 0.19)), (1.0, th::rgba(0x78c2ff, 0.28))]
+                [(0.0, th::rgba(0xdcf3ff, 0.24)), (0.48, th::rgba(0x9bd6ff, 0.16)), (1.0, th::rgba(0x78c2ff, 0.22))]
             },
         )
-        .border(1.2, th::rgba(if light { 0x9cd4ff } else { 0xe4f5ff }, if light { 0.48 } else { 0.58 }))
-        .shadow(0.0, 10.0, th::rgba(0x020a18, if light { 0.22 } else { 0.46 }))
-        .hov(th::rgba(0xdaf2ff, if light { 0.20 } else { 0.36 }))
+        .shadow(0.0, 10.0, th::rgba(0x020a18, if light { 0.20 } else { 0.42 }))
+        .hov(th::rgba(0xdaf2ff, if light { 0.20 } else { 0.32 }))
         .glow_press(22.0)
         .on_press(|s: &mut State| s.enter_new_year())
         .child(ice_btn_sheen)
@@ -482,13 +417,16 @@ pub(super) fn view(s: &State, w: f32, h: f32) -> El {
     let blur_scrim = fx::veil_slot(el().key("ny-blur").absolute(0.0, 0.0).w(w).h(h).transition(Transition::none()).motion(rune::Spring::NONE), [-alpha, 0.0, 72.0, 0.50]);
     let scrim = el().key("ny-scrim").absolute(0.0, 0.0).w(w).h(h).fill(th::rgba(0x03060f, 0.44 * alpha)).on_press(|s: &mut State| s.dismiss_new_year_greeting());
 
-    let fireworks = kit::snow_overlay(s, alpha, if s.winter_active() { 1.0 } else { 0.85 });
+    let snow = kit::snow_overlay(s, 0.0, if s.winter_active() { 1.0 } else { 0.85 });
+    let frame_scale = if mobile { 0.72 } else { 1.0 };
+    let pine_frame = canvas(pine::viewport_pine_frame(Shape::new(), w, h, twinkle_t, frame_scale, true)).key("ny-pine-frame").absolute(0.0, 0.0).w(w).h(h).opacity(alpha);
 
     el().key("ny-host")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .child(snap)
         .child(blur_scrim)
         .child(scrim)
-        .child(fireworks)
+        .child(snow)
+        .child(pine_frame)
         .child(row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(stage))
 }

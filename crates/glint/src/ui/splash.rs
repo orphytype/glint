@@ -1,5 +1,3 @@
-use std::f32::consts::TAU;
-
 use rune::{Color, El, LineCap, Shape, Transition, el};
 
 use crate::app::{Load, Page, Session, State};
@@ -15,15 +13,13 @@ const MARK_H: f32 = 1.5;
 const GAP: f32 = 0.6;
 const BASELINE: f32 = 0.5;
 
-const APPEAR: f64 = 0.10;
-const MOVE_AT: f64 = 0.02;
-const MOVE: f64 = 0.20;
-const HOLD: f64 = 0.20;
-const SETTLE: f64 = 0.02;
+const APPEAR: f64 = 0.08;
+const MOVE_AT: f64 = 0.01;
+const MOVE: f64 = 0.16;
+const HOLD: f64 = 0.12;
+const SETTLE: f64 = 0.01;
 const GIVE_UP: f64 = 10.0;
-const FADE: f64 = 0.16;
-
-type Pt = [f32; 2];
+const FADE: f64 = 0.13;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Launch {
@@ -107,64 +103,7 @@ pub fn step(s: &mut State) -> bool {
     true
 }
 
-fn circle_pts(c: Pt, r: f32, segs: usize) -> Vec<Pt> {
-    (0..segs)
-        .map(|i| {
-            let a = TAU * i as f32 / segs as f32;
-            [c[0] + r * a.cos(), c[1] + r * a.sin()]
-        })
-        .collect()
-}
-
-fn star_pts(c: Pt, outer_r: f32, inner_r: f32) -> Vec<Pt> {
-    (0..10)
-        .map(|i| {
-            let a = -std::f32::consts::FRAC_PI_2 + TAU * i as f32 / 10.0;
-            let r = if i % 2 == 0 { outer_r } else { inner_r };
-            [c[0] + r * a.cos(), c[1] + r * a.sin()]
-        })
-        .collect()
-}
-
-fn draw_pine_bough(mut shape: Shape, origin: Pt, angle_deg: f32, length: f32, scale: f32) -> Shape {
-    let rad = angle_deg.to_radians();
-    let dir = [rad.cos(), rad.sin()];
-    let perp = [-dir[1], dir[0]];
-    let end = [origin[0] + dir[0] * length, origin[1] + dir[1] * length];
-
-    let stem = th::rgba(0x163826, 0.96);
-    let pine_dark = th::rgba(0x12442c, 0.95);
-    let pine_mid = th::rgba(0x1e6b43, 0.94);
-    let pine_hi = th::rgba(0x3ba167, 0.86);
-    let frost = th::rgba(0xd9f1ff, 0.50);
-
-    shape = shape.line(origin, end, 2.8 * scale, LineCap::Round, stem);
-    let steps = 11;
-    for i in 1..=steps {
-        let u = i as f32 / steps as f32;
-        let bx = origin[0] + dir[0] * length * u;
-        let by = origin[1] + dir[1] * length * u;
-        let nlen = (19.0 - 9.0 * u) * scale;
-        let col = if i % 3 == 0 {
-            pine_hi
-        } else if i % 2 == 0 {
-            pine_mid
-        } else {
-            pine_dark
-        };
-        for side in [-1.0_f32, 1.0_f32] {
-            let nx = bx + (dir[0] * 0.56 + perp[0] * 0.82 * side) * nlen;
-            let ny = by + (dir[1] * 0.56 + perp[1] * 0.82 * side) * nlen;
-            shape = shape.line([bx, by], [nx, ny], 2.1 * scale, LineCap::Round, col);
-            if i % 3 == 1 {
-                let fx = bx + (nx - bx) * 0.70;
-                let fy = by + (ny - by) * 0.70;
-                shape = shape.line([fx, fy], [nx, ny], 1.15 * scale, LineCap::Round, frost);
-            }
-        }
-    }
-    shape
-}
+use crate::ui::shell::pine::{self, Pt, circle_pts};
 
 fn draw_hanging_bauble(mut shape: Shape, anchor: Pt, cord_len: f32, r: f32, color: Color, sway_rad: f32) -> Shape {
     let bx = anchor[0] + cord_len * sway_rad.sin();
@@ -176,37 +115,6 @@ fn draw_hanging_bauble(mut shape: Shape, anchor: Pt, cord_len: f32, r: f32, colo
     shape = shape.fill(circle_pts([bx, by], r, 18), color);
     shape = shape.fill(circle_pts([bx - r * 0.30, by - r * 0.30], r * 0.28, 10), th::rgba(0xffffff, 0.68));
     shape = shape.fill(circle_pts([bx + r * 0.26, by + r * 0.30], r * 0.14, 8), th::rgba(0xffffff, 0.22));
-    shape
-}
-
-fn draw_corner_tree(mut shape: Shape, cx: f32, base_y: f32, height: f32, width: f32, t: f32, phase: f32) -> Shape {
-    let tiers = 4;
-    let tier_colors = [th::rgba(0x103323, 0.88), th::rgba(0x164730, 0.90), th::rgba(0x1c593c, 0.92), th::rgba(0x256d49, 0.92)];
-    for (i, &tier_col) in tier_colors.iter().enumerate() {
-        let u0 = i as f32 / tiers as f32;
-        let u1 = (i + 1) as f32 / tiers as f32;
-        let ty_bot = base_y - height * u0 * 0.78;
-        let ty_top = base_y - height * (u1 * 0.84 + 0.16);
-        let half_w = width * 0.5 * (1.0 - u0 * 0.62);
-        let pts = vec![[cx, ty_top], [cx + half_w, ty_bot], [cx - half_w, ty_bot]];
-        shape = shape.fill(pts, tier_col);
-        shape = shape.line([cx, ty_top], [cx + half_w, ty_bot], 1.1, LineCap::Round, th::rgba(0xc8ebff, 0.18));
-        shape = shape.line([cx, ty_top], [cx - half_w, ty_bot], 1.1, LineCap::Round, th::rgba(0xc8ebff, 0.18));
-    }
-    let bulb_palette = [th::rgb(0xffdf7a), th::rgb(0xff6b7a), th::rgb(0x88dbff), th::rgb(0xffb85c)];
-    let lights: [(f32, f32); 6] = [(-0.16, 0.26), (0.18, 0.34), (-0.22, 0.50), (0.12, 0.58), (-0.09, 0.72), (0.08, 0.82)];
-    for (idx, (ox, oy)) in lights.iter().enumerate() {
-        let lx = cx + ox * width;
-        let ly = base_y - oy * height;
-        let tw = 0.55 + 0.45 * (t * 2.4 + phase + idx as f32 * 1.4).sin();
-        let col = bulb_palette[idx % bulb_palette.len()];
-        shape = shape.fill(circle_pts([lx, ly], 5.5, 10), col.alpha(0.14 * tw));
-        shape = shape.fill(circle_pts([lx, ly], 2.2, 8), col.alpha(0.65 + 0.35 * tw));
-    }
-    let tip_y = base_y - height - 2.0;
-    let star_tw = 0.72 + 0.28 * (t * 2.0 + phase).sin();
-    shape = shape.fill(circle_pts([cx, tip_y], 12.0, 12), th::rgba(0xffdf7a, 0.18 * star_tw));
-    shape = shape.fill(star_pts([cx, tip_y], 6.5, 2.8), th::rgba(0xffe58f, 0.92));
     shape
 }
 
@@ -232,13 +140,6 @@ fn holiday_backdrop_shape(w: f32, h: f32, t: f32, reduce_motion: bool) -> Shape 
         shape = shape.fill(circle_pts([x, y], r, 8), th::rgba(0xeaf5ff, alpha));
     }
 
-    let tree_h = (h * 0.24).clamp(110.0, 185.0) * sc;
-    let tree_w = tree_h * 0.56;
-    shape = draw_corner_tree(shape, tree_w * 0.46, h + 6.0, tree_h, tree_w, anim_t, 0.3);
-    shape = draw_corner_tree(shape, tree_w * 0.96, h + 14.0, tree_h * 0.68, tree_w * 0.68, anim_t, 1.8);
-    shape = draw_corner_tree(shape, w - tree_w * 0.46, h + 6.0, tree_h * 0.95, tree_w * 0.95, anim_t, 2.7);
-    shape = draw_corner_tree(shape, w - tree_w * 0.98, h + 16.0, tree_h * 0.64, tree_w * 0.64, anim_t, 4.1);
-
     let festoons = if compact { 2 } else { 3 };
     let span = w / festoons as f32;
     let wire_col = th::rgba(0x465268, 0.72);
@@ -249,7 +150,7 @@ fn holiday_backdrop_shape(w: f32, h: f32, t: f32, reduce_motion: bool) -> Shape 
         let x0 = f as f32 * span;
         let x1 = x0 + span;
         let sag = if compact { 26.0 } else { 34.0 };
-        let steps = 24;
+        let steps = 20;
         let mut wire = Vec::with_capacity(steps + 1);
         for s in 0..=steps {
             let u = s as f32 / steps as f32;
@@ -266,32 +167,21 @@ fn holiday_backdrop_shape(w: f32, h: f32, t: f32, reduce_motion: bool) -> Shape 
             let tw = 0.58 + 0.42 * (anim_t * 2.6 + bulb_idx as f32 * 1.15).sin();
             bulb_idx += 1;
             shape = shape.line([bx, by - 5.5], [bx, by - 2.5], 2.0, LineCap::Round, th::rgba(0x3a4356, 0.90));
-            shape = shape.fill(circle_pts([bx, by], 16.0 * sc, 12), col.alpha(0.08 * tw));
-            shape = shape.fill(circle_pts([bx, by], 8.5 * sc, 12), col.alpha(0.20 * tw));
-            shape = shape.fill(circle_pts([bx, by], 3.7 * sc, 10), col.alpha(0.75 + 0.25 * tw));
+            shape = shape.fill(circle_pts([bx, by], 16.0 * sc, 10), col.alpha(0.08 * tw));
+            shape = shape.fill(circle_pts([bx, by], 8.5 * sc, 10), col.alpha(0.20 * tw));
+            shape = shape.fill(circle_pts([bx, by], 3.7 * sc, 8), col.alpha(0.75 + 0.25 * tw));
             shape = shape.fill(circle_pts([bx - 1.0 * sc, by - 1.1 * sc], 1.15 * sc, 6), th::rgba(0xffffff, 0.85 * tw));
         }
     }
 
+    shape = pine::viewport_pine_frame(shape, w, h, anim_t, sc, true);
+
     let sway_a = (anim_t * 1.35).sin() * 0.045;
     let sway_b = (anim_t * 1.10 + 1.4).sin() * 0.038;
-    shape = draw_pine_bough(shape, [-6.0, 6.0], 20.0, 124.0 * sc, sc);
-    shape = draw_pine_bough(shape, [-4.0, 20.0], 46.0, 96.0 * sc, sc * 0.92);
-    shape = draw_pine_bough(shape, [4.0, -4.0], 68.0, 82.0 * sc, sc * 0.85);
-    shape = draw_hanging_bauble(shape, [66.0 * sc, 30.0 * sc], 38.0 * sc, 10.5 * sc, th::rgb(0xe8485a), sway_a);
-    shape = draw_hanging_bauble(shape, [32.0 * sc, 52.0 * sc], 54.0 * sc, 8.0 * sc, th::rgb(0xf4c95d), sway_b);
-
-    shape = draw_pine_bough(shape, [w + 6.0, 6.0], 160.0, 124.0 * sc, sc);
-    shape = draw_pine_bough(shape, [w + 4.0, 20.0], 134.0, 96.0 * sc, sc * 0.92);
-    shape = draw_pine_bough(shape, [w - 4.0, -4.0], 112.0, 82.0 * sc, sc * 0.85);
-    shape = draw_hanging_bauble(shape, [w - 66.0 * sc, 30.0 * sc], 42.0 * sc, 10.5 * sc, th::rgb(0xf4c95d), -sway_a);
-    shape = draw_hanging_bauble(shape, [w - 32.0 * sc, 52.0 * sc], 58.0 * sc, 8.0 * sc, th::rgb(0x6ecbff), -sway_b);
-
-    let berry = th::rgb(0xef4444);
-    for pt in [[22.0 * sc, 18.0 * sc], [28.0 * sc, 22.0 * sc], [w - 22.0 * sc, 18.0 * sc], [w - 28.0 * sc, 22.0 * sc]] {
-        shape = shape.fill(circle_pts(pt, 3.0 * sc, 8), berry);
-        shape = shape.fill(circle_pts([pt[0] - 0.8 * sc, pt[1] - 0.8 * sc], 0.9 * sc, 6), th::rgba(0xffffff, 0.72));
-    }
+    shape = draw_hanging_bauble(shape, [74.0 * sc, 36.0 * sc], 42.0 * sc, 10.0 * sc, th::rgb(0xe8485a), sway_a);
+    shape = draw_hanging_bauble(shape, [38.0 * sc, 58.0 * sc], 54.0 * sc, 7.8 * sc, th::rgb(0xf4c95d), sway_b);
+    shape = draw_hanging_bauble(shape, [w - 74.0 * sc, 36.0 * sc], 44.0 * sc, 10.0 * sc, th::rgb(0xf4c95d), -sway_a);
+    shape = draw_hanging_bauble(shape, [w - 38.0 * sc, 58.0 * sc], 56.0 * sc, 7.8 * sc, th::rgb(0x6ecbff), -sway_b);
 
     shape
 }

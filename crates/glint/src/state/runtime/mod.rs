@@ -321,7 +321,7 @@ impl State {
     }
 
     pub fn blizzard_active(&self) -> bool {
-        !self.settings.reduce_motion && !self.headless && self.blizzard_at >= 0.0 && (self.now - self.blizzard_at) < 2.70
+        !self.settings.reduce_motion && self.blizzard_at >= 0.0 && (self.now - self.blizzard_at) < 2.70
     }
 
     pub fn sync_holiday_season(&mut self) {
