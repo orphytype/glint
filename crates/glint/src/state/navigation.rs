@@ -150,6 +150,103 @@ impl State {
         !self.forward.is_empty()
     }
 
+    pub fn can_step_back(&self) -> bool {
+        self.new_year_open
+            || self.download_confirm.is_some()
+            || self.delete_download_confirm.is_some()
+            || self.name_dialog.is_some()
+            || self.delete_playlist_confirm.is_some()
+            || self.lightbox_open
+            || self.settings_open
+            || self.sheet_open
+            || self.popover_open
+            || self.vol_open
+            || self.tmenu_open
+            || self.menu_open
+            || self.np_settings_open
+            || (self.np_open && self.current().is_some())
+            || self.can_back()
+            || (cfg!(target_os = "android") && self.session != Session::LoggedOut && self.page != Page::Home)
+    }
+
+    pub fn step_back(&mut self, typing: bool) -> bool {
+        if self.new_year_open {
+            self.dismiss_new_year_greeting();
+            return true;
+        }
+        if self.download_confirm.is_some() {
+            self.download_confirm = None;
+            return true;
+        }
+        if self.delete_download_confirm.is_some() {
+            self.delete_download_confirm = None;
+            return true;
+        }
+        if self.name_dialog.is_some() {
+            self.close_name_dialog();
+            return true;
+        }
+        if self.delete_playlist_confirm.is_some() {
+            self.delete_playlist_confirm = None;
+            return true;
+        }
+        if self.lightbox_open {
+            self.close_lightbox();
+            return true;
+        }
+        if self.popover_open && self.settings_open {
+            self.close_popover();
+            return true;
+        }
+        if self.settings_open {
+            self.close_settings();
+            return true;
+        }
+        if self.sheet_open {
+            self.sheet_open = false;
+            return true;
+        }
+        if self.popover_open {
+            self.close_popover();
+            return true;
+        }
+        if self.vol_open {
+            self.close_volume();
+            return true;
+        }
+        if self.tmenu_open {
+            self.close_track_menu();
+            return true;
+        }
+        if self.menu_open {
+            self.menu_open = false;
+            return true;
+        }
+        if self.np_settings_open {
+            self.np_settings_open = false;
+            return true;
+        }
+        if self.np_open {
+            if self.np_panel() != super::NpTab::Closed {
+                self.set_np_tab(super::NpTab::Closed);
+                return true;
+            }
+            self.set_np(false);
+            return true;
+        }
+        if !typing {
+            if self.can_back() {
+                self.back();
+                return true;
+            }
+            if cfg!(target_os = "android") && self.session != Session::LoggedOut && self.page != Page::Home {
+                self.leave_to(Page::Home, false, -1.0);
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn back(&mut self) {
         if !self.np_open && self.detail.showing_all && matches!(self.page, Page::Artist(_)) {
             self.show_all_artist_tracks(false);

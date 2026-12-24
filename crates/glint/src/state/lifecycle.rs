@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use rune::{Key, KeyEvent, Tx};
 
-use super::{LibTab, Load, NpTab, Page, Session, State};
+use super::{Load, NpTab, Page, Session, State};
 use crate::brand::theme;
 use crate::core::{diagnostics as diag_log, haptics as haptic};
 use crate::graphics as fx;
@@ -220,18 +220,31 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         if s.queue_placed != Some(cur) {
             let y = ui::np::queue_offset(cur);
             if s.queue_placed.is_none() {
-                tx.scroll_to_y("np-queue", y);
+                if let Some([offset, max]) = super::page_scroll("np-queue") {
+                    let target = y.min(max);
+                    if (offset - target).abs() >= 1.0 {
+                        tx.scroll_to_instant("np-queue", 0.0, target);
+                    }
+                    s.queue_placed = Some(cur);
+                    changed = true;
+                } else if s.np.t > 0.02 {
+                    tx.scroll_to_instant("np-queue", 0.0, y);
+                    changed = true;
+                }
             } else {
                 if !s.settings.reduce_motion {
                     tx.animated();
                 }
                 tx.scroll_to_with("np-queue", 0.0, y, theme::SLIDE);
                 s.queue_passing = Some(s.now + 0.26);
+                s.queue_placed = Some(cur);
+                changed = true;
             }
-            s.queue_placed = Some(cur);
-            changed = true;
         }
     } else {
+        if s.queue_placed.is_some() {
+            super::clear_scroll("np-queue");
+        }
         s.queue_placed = None;
     }
 
@@ -370,55 +383,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     if matches!(ev.key, Key::Escape) {
-        if s.popover_open && s.settings_open {
-            s.close_popover();
-            return true;
-        }
-        if s.settings_open {
-            s.close_settings();
-            return true;
-        }
-        if s.sheet_open {
-            s.sheet_open = false;
-            return true;
-        }
-        if s.popover_open {
-            s.close_popover();
-            return true;
-        }
-        if s.vol_open {
-            s.close_volume();
-            return true;
-        }
-        if s.tmenu_open {
-            s.close_track_menu();
-            return true;
-        }
-        if s.menu_open {
-            s.menu_open = false;
-            return true;
-        }
-        if s.np_settings_open {
-            s.np_settings_open = false;
-            return true;
-        }
-        if s.np_open {
-            if s.np_panel() != NpTab::Closed {
-                s.set_np_tab(NpTab::Closed);
-                return true;
-            }
-            s.set_np(false);
-            return true;
-        }
-        if s.page == Page::Library && s.library.tab != LibTab::Overview && !typing {
-            s.load_library_tab(LibTab::Overview);
-            return true;
-        }
-        if !s.history.is_empty() && !typing {
-            s.back();
-            return true;
-        }
-        return false;
+        return s.step_back(typing);
     }
     if s.session == Session::LoggedOut {
         return false;

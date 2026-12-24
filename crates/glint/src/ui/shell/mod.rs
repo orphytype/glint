@@ -81,7 +81,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .h_full()
         .fill(if desktop_chrome { th::chrome_bg() } else { th::bg() })
         .hover_motion_within(rune::Spring::new(0.16, 0.0), rune::Spring::new(0.24, 0.0))
+        .on_button(|s: &mut State, btn, _tx| match btn {
+            rune::PointerButton::Back if s.session != Session::LoggedOut => s.step_back(false),
+            rune::PointerButton::Forward if s.session != Session::LoggedOut && s.can_forward() => {
+                s.go_forward();
+                true
+            }
+            _ => false,
+        })
         .child(el().key("fx-pulse").absolute(0.0, 0.0).size(0.0, 0.0).live_offset(&s.fx_pulse).transition(Transition::none()));
+    if s.can_step_back() {
+        app = app.on_back_gesture(|s: &mut State, ev, _tx| match ev {
+            rune::BackGestureEvent::Committed => s.step_back(false),
+            rune::BackGestureEvent::Started { .. } | rune::BackGestureEvent::Progressed { .. } | rune::BackGestureEvent::Cancelled => true,
+        });
+    }
     if logged_in {
         if !np_full {
             let page_tr = if stage_home || np_open || np_moving || s.headless || s.settings.reduce_motion {
