@@ -11,9 +11,8 @@ use crate::ui::icons as ui_icons;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, TITLE_H, label};
 
 pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
-    let StageCtx {
-        s, t, full_title, lang, light, tab, mobile, tight_h, h, x, side, cover_h, safe_t, safe_b, seed, come, c_body, front, settled, slide, repeat_icon, vol_icon, ..
-    } = ctx;
+    let StageCtx { s, t, full_title, lang, light, tab, mobile, tight_h, w, h, x, side, cover_h, safe_t, safe_b, seed, come, c_body, front, settled, slide, repeat_icon, vol_icon } =
+        ctx;
 
     let ctl = cover_h.max(248.0).min(side);
     let cover_r = (cover_h * 0.062).clamp(18.0, 26.0).round();
@@ -187,13 +186,12 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
                 s.set_np_tab(next);
             });
         }
-        let queue_cell = dock_cell_btn("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State, tx: &mut Tx| {
+        let queue_cell = dock_cell_btn("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State| {
             let next = if s.np_panel() == NpTab::Queue { NpTab::Closed } else { NpTab::Queue };
             s.set_np_tab(next);
-            if next == NpTab::Queue && !s.player.queue.is_empty() {
-                let cur = s.player.index.unwrap_or(0);
-                tx.scroll_to_y("np-queue", super::queue::queue_offset(cur));
-                s.queue_placed = Some(cur);
+            if next == NpTab::Queue {
+                s.queue_placed = None;
+                crate::app::clear_scroll("np-queue");
             }
         });
         let util_dock = row()
@@ -225,9 +223,9 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
 
     if mobile {
         let top_y = safe_t + 6.0;
+        let hdr_w = (w - 32.0).max(240.0);
         let dock_reserve = MOBILE_DOCK_H + MOBILE_DOCK_GAP + safe_b;
         let full_h = (h - top_y - dock_reserve - 8.0).max(380.0);
-        let grabber = el().key("np-mobile-grabber").w(36.0).h(4.0).radius(2.0).fill(th::veil(0.24 * c_body));
         let top_icon_btn = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon, ic_sz: f32| {
             row()
                 .key(key)
@@ -252,7 +250,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             let mut pill = row()
                 .key("np-mobile-src")
                 .h(32.0)
-                .max_w((ctl - 88.0).max(110.0))
+                .max_w((hdr_w - 88.0).max(110.0))
                 .px(12.0)
                 .gap(6.0)
                 .radius(16.0)
@@ -284,7 +282,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
                 State::share_link(tx, share_title.clone(), track_link.clone(), "np-share");
             });
         }
-        let mut top_bar = row().key("np-mobile-topbar").w(ctl).h(40.0).mt(8.0).gap(8.0).items_center().child(close_btn).child(center_source).child(share_btn);
+        let mut top_bar = row().key("np-mobile-topbar").w(hdr_w).h(40.0).gap(8.0).items_center().child(close_btn).child(center_source).child(share_btn);
         if c_body < 0.999 {
             top_bar = top_bar.opacity(c_body);
         }
@@ -297,7 +295,6 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             .transition(Transition::none())
             .animated_changes()
             .motion(slide)
-            .child(grabber)
             .child(top_bar)
             .child(el().grow(1.0).min_h(12.0))
             .child({

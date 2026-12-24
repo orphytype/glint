@@ -182,13 +182,10 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                     s.set_np_tab(NpTab::Lyrics);
                 });
             }
-            let queue_cell = dock_cell_btn("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State, tx: &mut Tx| {
+            let queue_cell = dock_cell_btn("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State| {
                 s.set_np_tab(NpTab::Queue);
-                if !s.player.queue.is_empty() {
-                    let cur = s.player.index.unwrap_or(0);
-                    tx.scroll_to_y("np-queue", queue_offset(cur));
-                    s.queue_placed = Some(cur);
-                }
+                s.queue_placed = None;
+                crate::app::clear_scroll("np-queue");
             });
 
             let mut dock_pill = row()
@@ -301,13 +298,10 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .fill(if q_on { th::veil(if light { 0.14 } else { 0.18 }) } else { th::rgba(0, 0.0) })
                 .hov(th::glass_hover())
                 .glow_press(15.0)
-                .on_press(|s: &mut State, tx: &mut Tx| {
+                .on_press(|s: &mut State| {
                     s.set_np_tab(NpTab::Queue);
-                    if !s.player.queue.is_empty() {
-                        let cur = s.player.index.unwrap_or(0);
-                        tx.scroll_to_y("np-queue", queue_offset(cur));
-                        s.queue_placed = Some(cur);
-                    }
+                    s.queue_placed = None;
+                    crate::app::clear_scroll("np-queue");
                 })
                 .child(label(S::Queue.get(lang), seg_style, if q_on { th::text() } else { th::text2() }));
             let mut l_seg = row()

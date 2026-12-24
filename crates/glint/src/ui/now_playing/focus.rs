@@ -159,16 +159,14 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
             s.set_np_tab(next);
         });
     }
-    let queue_btn =
-        standard_pill_btn("np-queue-btn", &np_icons::QUEUE, small_glyph, 36.0, small_btn, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State, tx: &mut Tx| {
-            let next = if s.np_panel() == NpTab::Queue { NpTab::Closed } else { NpTab::Queue };
-            s.set_np_tab(next);
-            if next == NpTab::Queue && !s.player.queue.is_empty() {
-                let cur = s.player.index.unwrap_or(0);
-                tx.scroll_to_y("np-queue", super::queue::queue_offset(cur));
-                s.queue_placed = Some(cur);
-            }
-        });
+    let queue_btn = standard_pill_btn("np-queue-btn", &np_icons::QUEUE, small_glyph, 36.0, small_btn, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State| {
+        let next = if s.np_panel() == NpTab::Queue { NpTab::Closed } else { NpTab::Queue };
+        s.set_np_tab(next);
+        if next == NpTab::Queue {
+            s.queue_placed = None;
+            crate::app::clear_scroll("np-queue");
+        }
+    });
 
     let inline_vol = s.settings.volume_style == crate::store::VolumeStyle::Inline && side_w >= 196.0;
     let vol_w = (side_w - 2.0 * 36.0 - small_btn - 24.0).clamp(64.0, 108.0);
