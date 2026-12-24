@@ -32,8 +32,8 @@ body:
     id: glint-version
     attributes:
       label: Glint version
-      description: "Shown in Settings -> About, for example v0.18.0."
-      placeholder: "0.18.0"
+      description: "Shown in Settings -> About, for example v0.18.1."
+      placeholder: "0.18.1"
     validations:
       required: true
   - type: dropdown
