@@ -406,9 +406,13 @@ impl Desktop {
         if let Some(rpc) = &mut self.discord
             && (plan.meta || plan.status || plan.timeline || self.discord_dirty)
         {
-            self.discord_dirty = false;
-            let presence = now.track.map(|t| discord::Presence::from_track(t, now.playing && !now.loading, now.pos_ms, now.dur_ms));
-            rpc.update(presence);
+            if now.track.is_some() && now.playing && now.loading {
+                self.discord_dirty = true;
+            } else {
+                self.discord_dirty = false;
+                let presence = now.track.map(|t| discord::Presence::from_track(t, now.playing, now.pos_ms, now.dur_ms));
+                rpc.update(presence);
+            }
         }
         self.sent.record(plan, now, lang, at);
         if plan.tray

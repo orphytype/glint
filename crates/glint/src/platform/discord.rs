@@ -8,6 +8,8 @@ use ym_api::Track;
 
 const DEFAULT_CLIENT_ID: &str = "1584306303260565506";
 const RECONNECT_BACKOFF: Duration = Duration::from_secs(15);
+const COALESCE_DELAY: Duration = Duration::from_millis(600);
+const MIN_SEND_INTERVAL: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Presence {
@@ -76,7 +78,7 @@ impl DiscordRpc {
                     (None, Some(_)) | (Some(_), None) => true,
                     (None, None) => false,
                 };
-                a.track_id != b.track_id || a.playing != b.playing || a.dur_ms != b.dur_ms || seeked
+                a.track_id != b.track_id || a.title != b.title || a.artist != b.artist || a.playing != b.playing || a.dur_ms != b.dur_ms || seeked
             }
             _ => true,
         };
@@ -146,12 +148,28 @@ fn worker(rx: mpsc::Receiver<Msg>) {
     let app_id = client_id();
     let mut conn: Option<IpcConn> = None;
     let mut pending: Option<(Presence, Instant)> = None;
+    let mut pending_since: Option<Instant> = None;
     let mut last_attempt: Option<Instant> = None;
+    let mut last_sent: Option<Instant> = None;
+    let mut dirty = false;
     let mut nonce: u64 = 1;
 
     loop {
-        let incoming = if conn.is_none() && pending.as_ref().is_some_and(|(p, _)| p.playing) {
-            let wait = last_attempt.map_or(Duration::ZERO, |t| RECONNECT_BACKOFF.saturating_sub(t.elapsed()));
+        let wants_send = dirty && (conn.is_some() || pending.as_ref().is_some_and(|(p, _)| p.playing));
+        let incoming = if wants_send {
+            let mut wait = Duration::ZERO;
+            if conn.is_none() {
+                if let Some(t) = last_attempt {
+                    wait = wait.max(RECONNECT_BACKOFF.saturating_sub(t.elapsed()));
+                }
+            } else {
+                if let Some(t) = pending_since {
+                    wait = wait.max(COALESCE_DELAY.saturating_sub(t.elapsed()));
+                }
+                if let Some(t) = last_sent {
+                    wait = wait.max(MIN_SEND_INTERVAL.saturating_sub(t.elapsed()));
+                }
+            }
             match rx.recv_timeout(wait) {
                 Ok(m) => Some(m),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -179,9 +197,16 @@ fn worker(rx: mpsc::Receiver<Msg>) {
                     break;
                 }
                 Msg::Update(presence) => {
-                    pending = presence.map(|p| (p, Instant::now()));
+                    let now = Instant::now();
+                    pending = presence.map(|p| (p, now));
+                    pending_since = Some(now);
+                    dirty = true;
                 }
             }
+        }
+
+        if !dirty {
+            continue;
         }
 
         let active = pending.as_ref().filter(|(p, _)| p.playing).map(|(p, at)| {
@@ -191,6 +216,7 @@ fn worker(rx: mpsc::Receiver<Msg>) {
         });
         if conn.is_none() {
             if active.is_none() {
+                dirty = false;
                 continue;
             }
             if last_attempt.is_some_and(|t| t.elapsed() < RECONNECT_BACKOFF) {
@@ -198,18 +224,35 @@ fn worker(rx: mpsc::Receiver<Msg>) {
             }
             last_attempt = Some(Instant::now());
             conn = IpcConn::connect(&app_id);
+            if conn.is_none() {
+                continue;
+            }
+            last_sent = None;
         }
-        if let Some(c) = &mut conn
-            && send_activity(c, active.as_ref(), &mut nonce, true).is_err()
-        {
-            conn = None;
-            last_attempt = Some(Instant::now());
+        if pending_since.is_some_and(|t| t.elapsed() < COALESCE_DELAY) || last_sent.is_some_and(|t| t.elapsed() < MIN_SEND_INTERVAL) {
+            continue;
+        }
+        if let Some(c) = &mut conn {
+            match send_activity(c, active.as_ref(), &mut nonce, true) {
+                Ok(()) => {
+                    dirty = false;
+                    last_sent = Some(Instant::now());
+                }
+                Err(_) => {
+                    conn = None;
+                    last_attempt = Some(Instant::now());
+                    if active.is_none() {
+                        dirty = false;
+                    }
+                }
+            }
         }
     }
 }
 
 fn send_activity(conn: &mut IpcConn, presence: Option<&Presence>, nonce: &mut u64, wait_reply: bool) -> std::io::Result<()> {
     *nonce = nonce.wrapping_add(1);
+    let expected = format!("glint-{nonce}");
     let activity = presence.map(build_activity).unwrap_or(Value::Null);
     let payload = json!({
         "cmd": "SET_ACTIVITY",
@@ -217,13 +260,32 @@ fn send_activity(conn: &mut IpcConn, presence: Option<&Presence>, nonce: &mut u6
             "pid": std::process::id(),
             "activity": activity,
         },
-        "nonce": format!("glint-{nonce}"),
+        "nonce": expected,
     });
     conn.send(1, &payload)?;
     if wait_reply {
-        let (op, _) = conn.recv_frame()?;
-        if op == 2 {
-            return Err(std::io::Error::other("discord ipc closed"));
+        for _ in 0..8 {
+            let (op, body) = conn.recv_frame()?;
+            match op {
+                2 => return Err(std::io::Error::other("discord ipc closed")),
+                3 => {
+                    let ping = serde_json::from_slice::<Value>(&body).unwrap_or_else(|_| json!({}));
+                    conn.send(4, &ping)?;
+                }
+                1 => {
+                    if let Ok(v) = serde_json::from_slice::<Value>(&body) {
+                        if v.get("evt").and_then(Value::as_str) == Some("ERROR") {
+                            return Err(std::io::Error::other("discord ipc error"));
+                        }
+                        if v.get("nonce").and_then(Value::as_str) == Some(expected.as_str()) {
+                            return Ok(());
+                        }
+                    } else {
+                        return Ok(());
+                    }
+                }
+                _ => return Ok(()),
+            }
         }
     }
     Ok(())
