@@ -47,7 +47,17 @@ mkdir -p "$stage"
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 out="$dist/Glint-$version-macos.dmg"
-rm -f "$out"
-hdiutil create -volname "Glint $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$out"
+# Retry DMG creation: Spotlight or XProtect on macOS CI runners can briefly hold
+# the staging folder and trigger `hdiutil: create failed - Resource busy`.
+for attempt in 1 2 3 4 5; do
+    rm -f "$out"
+    if hdiutil create -volname "Glint $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$out"; then
+        break
+    fi
+    if [ "$attempt" -eq 5 ]; then
+        exit 1
+    fi
+    sleep 4
+done
 
 ls -la "$dist"
