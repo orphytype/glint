@@ -149,7 +149,7 @@ fn is_raw_title(title: &str, path: Option<&str>) -> bool {
     path.map(|p| p.trim_matches('/')).filter(|p| !p.is_empty()).is_some_and(|p| title.trim_matches('/') == p)
 }
 
-pub(super) fn link_badge(l: &ym_api::ArtistLink, lang: Lang) -> (&'static Icon, String) {
+pub(super) fn link_badge(l: &glint_core::api::ArtistLink, lang: Lang) -> (&'static Icon, String) {
     let (host, path) = url_host_and_path(&l.href);
     if let Some((ic, name)) = host.as_deref().and_then(|h| recognize_host(h, lang)).or_else(|| l.social_network.as_deref().and_then(|n| recognize_network(n, lang))) {
         return (ic, name.to_owned());

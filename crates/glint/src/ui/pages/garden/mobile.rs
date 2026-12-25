@@ -19,12 +19,12 @@ pub(crate) fn mobile_source_pill(s: &State, max_w: f32) -> Option<El> {
     Some(stage_eyebrow_bounded(s, Some(cur), wave_on, max_w.clamp(96.0, 260.0), 0.88, 1.0).0)
 }
 
-pub(super) fn stage_eyebrow(s: &State, cur: Option<&ym_api::Track>, wave_on: bool, stage_w: f32, u: f32, stay: f32) -> (El, f32) {
+pub(super) fn stage_eyebrow(s: &State, cur: Option<&glint_core::api::Track>, wave_on: bool, stage_w: f32, u: f32, stay: f32) -> (El, f32) {
     let max_pill = (stage_w - 32.0).clamp(160.0, 300.0);
     stage_eyebrow_bounded(s, cur, wave_on, max_pill, u, stay)
 }
 
-fn stage_eyebrow_bounded(s: &State, cur: Option<&ym_api::Track>, wave_on: bool, max_pill: f32, u: f32, stay: f32) -> (El, f32) {
+fn stage_eyebrow_bounded(s: &State, cur: Option<&glint_core::api::Track>, wave_on: bool, max_pill: f32, u: f32, stay: f32) -> (El, f32) {
     let lang = s.lang;
     let eyebrow_col = if th::light() { th::rgb(0x9e6300) } else { th::rgb(0xffdc4e) };
     let close_ink = if th::light() { th::rgb(0xffffff) } else { th::rgb(0x141414) };
@@ -158,7 +158,7 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&ym_api::Track>, wave_on: bool, 
 }
 
 #[expect(clippy::too_many_arguments, reason = "mobile home garden layout and wave aura parameters")]
-pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool, cur: Option<&ym_api::Track>, seed: u64, wave_seed: f32, fill: Fill, look: Look) -> El {
+pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool, cur: Option<&glint_core::api::Track>, seed: u64, wave_seed: f32, fill: Fill, look: Look) -> El {
     let lang = s.lang;
     let light = th::light();
     let has_track = cur.is_some();
@@ -217,7 +217,7 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
         let has_next = s.can_next();
 
         let base_left = (page_w - slot_w) * 0.5;
-        let build_slide = |track: &ym_api::Track, idx: i32| -> El {
+        let build_slide = |track: &glint_core::api::Track, idx: i32| -> El {
             let is_cur = idx == 0;
             let slot_dx = idx as f32 * step + offset_x;
             let u = (slot_dx / step).clamp(-1.0, 1.0);

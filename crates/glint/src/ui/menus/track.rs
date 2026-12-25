@@ -9,7 +9,7 @@ use crate::ui::{
     kit::{self, GlowPress as _, Hover as _, MENU_ROW, frost_at, label, menu_row},
 };
 
-pub fn track_link(t: &ym_api::Track) -> String {
+pub fn track_link(t: &glint_core::api::Track) -> String {
     match t.albums.first() {
         Some(a) => format!("https://music.yandex.ru/album/{}/track/{}", a.id, t.id),
         None => format!("https://music.yandex.ru/track/{}", t.id),
@@ -154,7 +154,7 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
 
     let here = |p: &Page| s.page == *p && !s.np_open;
     let album = t.albums.first().map(|a| a.id.clone()).filter(|id| !here(&Page::Album(id.clone())));
-    let artists: Vec<&ym_api::Artist> = t.artists.iter().filter(|a| !a.id.is_empty() && !here(&Page::Artist(a.id.clone()))).take(2).collect();
+    let artists: Vec<&glint_core::api::Artist> = t.artists.iter().filter(|a| !a.id.is_empty() && !here(&Page::Artist(a.id.clone()))).take(2).collect();
     if album.is_some() || !artists.is_empty() {
         group(&mut out);
         if let Some(id) = album {
@@ -196,7 +196,7 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
     (out, add_pl_at)
 }
 
-fn playlist_choices(s: &State, t: &ym_api::Track) -> Vec<Entry> {
+fn playlist_choices(s: &State, t: &glint_core::api::Track) -> Vec<Entry> {
     let lang = s.lang;
     let mut out: Vec<Entry> = Vec::new();
     let tr = t.clone();
@@ -218,7 +218,7 @@ fn playlist_choices(s: &State, t: &ym_api::Track) -> Vec<Entry> {
     out
 }
 
-fn mobile_track_header(s: &State, t: &ym_api::Track) -> El {
+fn mobile_track_header(s: &State, t: &glint_core::api::Track) -> El {
     let dur = t.duration_ms.filter(|ms| *ms > 0).map(crate::player::fmt_time).unwrap_or_default();
     let sub = if dur.is_empty() {
         t.artists_line()
@@ -253,7 +253,7 @@ fn mobile_track_header(s: &State, t: &ym_api::Track) -> El {
     head_row
 }
 
-fn mobile_playlist_picker(s: &State, t: &ym_api::Track) -> (El, Vec<Entry>) {
+fn mobile_playlist_picker(s: &State, t: &glint_core::api::Track) -> (El, Vec<Entry>) {
     let lang = s.lang;
     let header = row()
         .w_full()

@@ -232,7 +232,7 @@ pub(in crate::ui::menus) fn wave_entries(s: &State, choices: &[WaveChoice]) -> V
 
 pub(in crate::ui::menus) fn eq_entries(s: &State) -> Vec<Entry> {
     let current = s.player.eq.preset_name();
-    ym_audio::PRESETS
+    glint_core::audio::PRESETS
         .iter()
         .map(|&(name, gains)| {
             let text = settings::preset_label(name, s.lang);
@@ -381,7 +381,7 @@ pub(in crate::ui::menus) fn output_device_entries(s: &State) -> Vec<Entry> {
     })));
     #[cfg(not(target_os = "android"))]
     {
-        let devices = ym_audio::list_output_devices();
+        let devices = glint_core::audio::list_output_devices();
         if !devices.is_empty() {
             out.push(Entry::Divider);
         }

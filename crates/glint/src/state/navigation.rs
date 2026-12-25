@@ -1,4 +1,4 @@
-use ym_api::{Album, Track};
+use glint_core::api::{Album, Track};
 
 use super::{DiscSort, LibTab, Load, Page, PinnedItem, Session, State, TrackSort, clear_scroll, page_scroll};
 use crate::i18n::S;
@@ -373,9 +373,9 @@ impl State {
         let key = key.to_owned();
         let like = !self.liked_items.contains(&key);
         let (what, id) = match key.split_once(':') {
-            Some(("album", id)) => (ym_api::Likeable::Album, id.to_owned()),
-            Some(("artist", id)) => (ym_api::Likeable::Artist, id.to_owned()),
-            Some(("playlist", id)) => (ym_api::Likeable::Playlist, id.to_owned()),
+            Some(("album", id)) => (glint_core::api::Likeable::Album, id.to_owned()),
+            Some(("artist", id)) => (glint_core::api::Likeable::Artist, id.to_owned()),
+            Some(("playlist", id)) => (glint_core::api::Likeable::Playlist, id.to_owned()),
             _ => return,
         };
         if like {
@@ -384,9 +384,9 @@ impl State {
             self.liked_items.remove(&key);
         }
         match what {
-            ym_api::Likeable::Album => self.library.albums = Load::Idle,
-            ym_api::Likeable::Artist => self.library.artists = Load::Idle,
-            ym_api::Likeable::Playlist => self.library.playlists = Load::Idle,
+            glint_core::api::Likeable::Album => self.library.albums = Load::Idle,
+            glint_core::api::Likeable::Artist => self.library.artists = Load::Idle,
+            glint_core::api::Likeable::Playlist => self.library.playlists = Load::Idle,
         }
         let text = self.tr(if like { S::AddedToCollection } else { S::RemovedFromCollection });
         self.toast(text);

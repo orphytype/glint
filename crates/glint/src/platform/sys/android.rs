@@ -2,8 +2,8 @@ use std::ffi::{CString, c_void};
 use std::os::raw::c_char;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use ym_api::Track;
-use ym_audio::Engine;
+use glint_core::api::Track;
+use glint_core::audio::Engine;
 
 use crate::platform::{Command, Status};
 

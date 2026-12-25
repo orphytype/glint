@@ -1,11 +1,11 @@
 mod detail;
 
-use ym_api::Track;
+use glint_core::api::Track;
 
 use super::{DownloadState, LibTab, Load, Page, State};
 use crate::i18n::{Lang, S};
 
-pub fn playlist_owner_display(owner: Option<&ym_api::Owner>, lang: Lang) -> (String, bool) {
+pub fn playlist_owner_display(owner: Option<&glint_core::api::Owner>, lang: Lang) -> (String, bool) {
     let Some(o) = owner else {
         return (String::new(), false);
     };
@@ -36,7 +36,7 @@ fn shuffle_with_seed<T>(slice: &mut [T], mut seed: u64) {
     }
 }
 
-pub(in crate::state) fn filter_wheel_waves(items: Vec<ym_api::WheelItem>) -> Vec<ym_api::WheelItem> {
+pub(in crate::state) fn filter_wheel_waves(items: Vec<glint_core::api::WheelItem>) -> Vec<glint_core::api::WheelItem> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for item in items {
@@ -192,7 +192,7 @@ impl State {
                         let mix_seed = wheel_gen.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ s.now.to_bits() ^ s.home_seed;
                         let active = s.wave_choice.clone();
                         let seen: std::collections::HashSet<&str> = s.wheel_seen.iter().map(String::as_str).collect();
-                        let mut accent_item: Option<ym_api::WheelItem> = None;
+                        let mut accent_item: Option<glint_core::api::WheelItem> = None;
                         let mut fresh_items = Vec::new();
                         let mut repeat_items = Vec::new();
                         for it in filtered.drain(..) {
@@ -211,8 +211,8 @@ impl State {
                         }
                         let fresh_artists = fresh_items.iter().filter(|w| w.round).count();
                         if fresh_artists < 2 {
-                            let existing: std::collections::HashSet<String> = fresh_items.iter().chain(repeat_items.iter()).map(ym_api::WheelItem::key).collect();
-                            let mut pool: Vec<ym_api::Artist> = Vec::new();
+                            let existing: std::collections::HashSet<String> = fresh_items.iter().chain(repeat_items.iter()).map(glint_core::api::WheelItem::key).collect();
+                            let mut pool: Vec<glint_core::api::Artist> = Vec::new();
                             if let Some(ar) = s.library.artists.get() {
                                 pool.extend(ar.iter().cloned());
                             }
@@ -237,7 +237,7 @@ impl State {
                                 Lang::En => "Artist style",
                             };
                             for a in pool.into_iter().take(3 - fresh_artists.min(3)) {
-                                fresh_items.push(ym_api::WheelItem {
+                                fresh_items.push(glint_core::api::WheelItem {
                                     name: a.name.clone(),
                                     description: desc.to_owned(),
                                     cover: a.cover_template().map(str::to_owned),
@@ -357,7 +357,7 @@ impl State {
         });
     }
 
-    pub fn undislike_artist(&mut self, artist: &ym_api::Artist) {
+    pub fn undislike_artist(&mut self, artist: &glint_core::api::Artist) {
         let id = artist.id.clone();
         if let Load::Ready(list) = &mut self.library.disliked_artists {
             list.retain(|a| a.id != id);
@@ -510,7 +510,7 @@ impl State {
         self.presaved_ids.contains(album_id)
     }
 
-    pub fn toggle_presave(&mut self, album_id: &str, preview: Option<ym_api::Album>) {
+    pub fn toggle_presave(&mut self, album_id: &str, preview: Option<glint_core::api::Album>) {
         let id = album_id.to_owned();
         if id.is_empty() {
             return;

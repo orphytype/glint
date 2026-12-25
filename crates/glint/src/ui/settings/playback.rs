@@ -1,5 +1,5 @@
+use glint_core::audio::{BANDS, MAX_GAIN_DB};
 use rune::{Cursor, Drag, El, Tx, col, el, row};
-use ym_audio::{BANDS, MAX_GAIN_DB};
 
 use super::{figure, group, is_desktop_ui, item, item_responsive, segmented, toggle};
 use crate::app::{Popover, State};

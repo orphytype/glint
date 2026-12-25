@@ -18,9 +18,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
+use glint_core::api::{Account, Shelf, Track};
+use glint_core::audio::{DiskCache, EqSettings};
 use rune::{AppHandle, Live, LiveText, TextEdit};
-use ym_api::{Account, Shelf, Track};
-use ym_audio::{DiskCache, EqSettings};
 
 use crate::art::ArtCache;
 use crate::i18n::Lang;
@@ -137,7 +137,7 @@ pub struct State {
     pub wave_label: Option<(crate::i18n::S, FromName, Option<Page>)>,
     pub home: Load<Vec<Shelf>>,
     pub mix_view: Option<MixBrowse>,
-    pub wheel_waves: Vec<ym_api::WheelItem>,
+    pub wheel_waves: Vec<glint_core::api::WheelItem>,
     pub wheel_loading: bool,
     pub wheel_gen: u64,
     pub wheel_seen: Vec<String>,
@@ -216,7 +216,7 @@ pub struct State {
     pub sleep_end_of_track: bool,
     pub sheet_drag_vel: f32,
     pub sheet_drag_mark: Option<(std::time::Instant, f32)>,
-    pub sheet_credits: (Option<String>, Load<Vec<ym_api::Credit>>),
+    pub sheet_credits: (Option<String>, Load<Vec<glint_core::api::Credit>>),
     pub settings_open: bool,
     pub settings_pop: Pop,
     pub bar_pop: Pop,
@@ -259,8 +259,8 @@ pub struct State {
     pub art_landed: u64,
     pub ui_animating: bool,
     pub spectrum: [f32; 32],
-    pub drive: ym_audio::Drive,
-    pub tone: ym_audio::Tone,
+    pub drive: glint_core::audio::Drive,
+    pub tone: glint_core::audio::Tone,
     pub level: f32,
     pub palette: Palette,
     pub palette_key: Option<String>,
@@ -566,8 +566,8 @@ impl State {
             art_landed: 0,
             ui_animating: false,
             spectrum: [0.0; 32],
-            drive: ym_audio::Drive::default(),
-            tone: ym_audio::Tone::default(),
+            drive: glint_core::audio::Drive::default(),
+            tone: glint_core::audio::Tone::default(),
             level: 0.0,
             palette: Palette::idle(),
             palette_key: None,
@@ -655,7 +655,7 @@ impl State {
         self.santa_edit.focused = false;
     }
 
-    pub fn wheel_wave(&self, id: &str) -> Option<&ym_api::WheelItem> {
+    pub fn wheel_wave(&self, id: &str) -> Option<&glint_core::api::WheelItem> {
         self.wheel_waves.iter().find(|w| w.key() == id)
     }
 

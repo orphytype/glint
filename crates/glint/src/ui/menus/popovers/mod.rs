@@ -178,7 +178,7 @@ pub(in crate::ui::menus) fn action_entries(s: &State) -> Vec<Entry> {
         }
     };
     if !d.tracks.is_empty() {
-        let download_tracks: &[ym_api::Track] = if d.is_artist {
+        let download_tracks: &[glint_core::api::Track] = if d.is_artist {
             match &d.all_tracks {
                 crate::app::Load::Ready(tracks) => tracks.as_slice(),
                 _ => &[],

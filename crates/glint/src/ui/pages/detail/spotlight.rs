@@ -1,5 +1,5 @@
+use glint_core::api::Album;
 use rune::{Cursor, El, TextStyle, Transition, col, el, icon, row};
-use ym_api::Album;
 
 use crate::app::{Page, State};
 use crate::i18n::S;

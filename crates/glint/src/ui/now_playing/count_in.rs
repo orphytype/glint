@@ -10,7 +10,7 @@ pub(super) const COUNT_W: f32 = 60.0;
 const COUNT_H: f32 = 38.0;
 const DISSOLVE_MS: i64 = 360;
 
-pub fn count_start(l: &ym_api::Lyrics) -> Option<u32> {
+pub fn count_start(l: &glint_core::api::Lyrics) -> Option<u32> {
     if !l.synced {
         return None;
     }

@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 
+use glint_core::api::{Album, Artist, Playlist, ShelfItem, Track};
 use rune::{Align, Cursor, El, GrowthSpec, TextStyle, Tx, col, el, icon, row};
-use ym_api::{Album, Artist, Playlist, ShelfItem, Track};
 
 use crate::app::{CardMenu, Load, Page, Popover, Source, State, Station};
 use crate::i18n::S;

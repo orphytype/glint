@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use ym_api::Track;
+use crate::api::Track;
 
 #[cfg(feature = "tooling")]
 use super::fixture_max_quality;
@@ -13,7 +13,7 @@ impl Backend {
     pub async fn download_audio_to_file(
         &self,
         track: &Track,
-        quality: ym_api::Quality,
+        quality: crate::api::Quality,
         downloads: Option<Arc<DownloadStore>>,
         fkcensor: &crate::censor::FkCensor,
         fkcensor_on: bool,
@@ -22,7 +22,7 @@ impl Backend {
     ) -> Result<DownloadedAudioFile> {
         match self {
             #[cfg(feature = "tooling")]
-            Backend::Fixture(_) => Err(ym_api::Error::Api("the scene fixtures have no audio".into())),
+            Backend::Fixture(_) => Err(crate::api::Error::Api("the scene fixtures have no audio".into())),
             Backend::Live(c) => {
                 if fkcensor_on {
                     fkcensor.ensure_loaded(c).await;
@@ -81,14 +81,14 @@ impl Backend {
     pub async fn audio_stream(
         &self,
         track: &Track,
-        quality: ym_api::Quality,
+        quality: crate::api::Quality,
         downloads: Option<Arc<DownloadStore>>,
         fkcensor: &crate::censor::FkCensor,
         fkcensor_on: bool,
     ) -> Result<StreamAudio> {
         match self {
             #[cfg(feature = "tooling")]
-            Backend::Fixture(_) => Err(ym_api::Error::Api("the scene fixtures have no audio".into())),
+            Backend::Fixture(_) => Err(crate::api::Error::Api("the scene fixtures have no audio".into())),
             Backend::Live(c) => {
                 if fkcensor_on {
                     fkcensor.ensure_loaded(c).await;
@@ -106,7 +106,7 @@ impl Backend {
                     let ext = sniff_ext(&head);
                     let codec = local_codec(&path, ext);
                     let quality = StreamQuality { codec, bitrate_kbps: estimate_bitrate_from_head(&head, len, ext, track.duration_ms) };
-                    return Ok(StreamAudio { data: ym_audio::AudioData::file(path, len), ext, quality, from_disk: true, clean: true });
+                    return Ok(StreamAudio { data: crate::audio::AudioData::file(path, len), ext, quality, from_disk: true, clean: true });
                 }
                 let local = find_path("original");
                 if replacement.is_none()
@@ -116,7 +116,7 @@ impl Backend {
                     let ext = sniff_ext(&head);
                     let codec = local_codec(&path, ext);
                     let quality = StreamQuality { codec, bitrate_kbps: estimate_bitrate_from_head(&head, len, ext, track.duration_ms) };
-                    return Ok(StreamAudio { data: ym_audio::AudioData::file(path, len), ext, quality, from_disk: true, clean: false });
+                    return Ok(StreamAudio { data: crate::audio::AudioData::file(path, len), ext, quality, from_disk: true, clean: false });
                 }
                 if let Some(replacement) = replacement {
                     let opened = if local.is_some() {
@@ -137,7 +137,7 @@ impl Backend {
                     let ext = sniff_ext(&head);
                     let codec = local_codec(&path, ext);
                     let quality = StreamQuality { codec, bitrate_kbps: estimate_bitrate_from_head(&head, len, ext, track.duration_ms) };
-                    return Ok(StreamAudio { data: ym_audio::AudioData::file(path, len), ext, quality, from_disk: true, clean: false });
+                    return Ok(StreamAudio { data: crate::audio::AudioData::file(path, len), ext, quality, from_disk: true, clean: false });
                 }
                 let info = c.stream(&track.id, quality).await?;
                 let resp = c.open_audio(&info, 0).await?;
@@ -167,7 +167,7 @@ impl Backend {
             #[cfg(feature = "tooling")]
             Backend::Fixture(_) => Some(fixture_max_quality(track)),
             Backend::Live(c) => {
-                let info = c.stream(&track.id, ym_api::Quality::Best).await.ok()?;
+                let info = c.stream(&track.id, crate::api::Quality::Best).await.ok()?;
                 let codec = AudioCodec::from_codec(&info.codec);
                 let bitrate_kbps = if codec == AudioCodec::Flac && (info.bitrate_kbps == 0 || info.bitrate_kbps <= 320) {
                     if let Some(dur_ms) = track.duration_ms.filter(|&d| d > 0) {

@@ -1,4 +1,4 @@
-use ym_api::{Album, ArtistPage, Playlist, Track};
+use glint_core::api::{Album, ArtistPage, Playlist, Track};
 
 use super::playlist_owner_display;
 use crate::app::{Detail, FromName, Load, Page, PlayingFrom, Source, State};
@@ -12,11 +12,11 @@ impl State {
     }
 
     pub(crate) fn show_album(&mut self, a: Album) {
-        let had_various = a.artists.iter().any(ym_api::Artist::is_various);
+        let had_various = a.artists.iter().any(glint_core::api::Artist::is_various);
         let released_meta = crate::core::calendar::is_album_released(&a);
         self.detail.cover = a.cover_template().map(str::to_owned);
         self.detail.tracks = a.tracks().cloned().collect();
-        let real_artists: Vec<ym_api::Artist> = a.artists.into_iter().filter(|r| !r.is_various()).collect();
+        let real_artists: Vec<glint_core::api::Artist> = a.artists.into_iter().filter(|r| !r.is_various()).collect();
         self.detail.like_key = Some(format!("album:{}", a.id));
         self.detail.album_id = Some(a.id.clone());
         let has_tracks = !self.detail.tracks.is_empty();
@@ -128,7 +128,7 @@ impl State {
         vec![(S::Tracks, t.len().to_string()), (S::Duration, self.lang.duration(ms / 1000))]
     }
 
-    fn detail_failed(&mut self, e: &ym_api::Error) {
+    fn detail_failed(&mut self, e: &glint_core::api::Error) {
         self.detail.state = Load::Failed(e.to_string());
         self.error_toast(e);
     }

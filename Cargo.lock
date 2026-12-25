@@ -605,7 +605,6 @@ dependencies = [
  "objc2-foundation",
  "objc2-media-player",
  "procwatch",
- "reqwest",
  "rune",
  "rune-dbus",
  "rune-fx",
@@ -617,21 +616,28 @@ dependencies = [
  "windows",
  "windows-sys 0.61.2",
  "winresource",
- "ym-api",
- "ym-audio",
 ]
 
 [[package]]
 name = "glint-core"
 version = "0.19.0"
 dependencies = [
+ "base64",
+ "hmac",
  "libc",
+ "md-5",
+ "reqwest",
+ "rodio",
+ "rustfft",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
  "tokio",
+ "tungstenite",
+ "webpki-root-certs",
  "windows-sys 0.61.2",
- "ym-api",
- "ym-audio",
 ]
 
 [[package]]
@@ -3608,33 +3614,6 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-
-[[package]]
-name = "ym-api"
-version = "0.19.0"
-dependencies = [
- "base64",
- "hmac",
- "md-5",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tungstenite",
- "webpki-root-certs",
-]
-
-[[package]]
-name = "ym-audio"
-version = "0.19.0"
-dependencies = [
- "rodio",
- "rustfft",
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "yoke"

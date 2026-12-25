@@ -1,4 +1,4 @@
-use ym_api::{Account, Album, Artist, ArtistPage, Lyrics, PlayReport, Playlist, RotorBatch, SearchKind, SearchResult, Shelf, Track, Visibility, WaveEvent};
+use crate::api::{Account, Album, Artist, ArtistPage, Lyrics, PlayReport, Playlist, RotorBatch, SearchKind, SearchResult, Shelf, Track, Visibility, WaveEvent};
 
 use super::{Backend, Result, WaveBatch, no_session, parse_hex_rgb, station_of};
 #[cfg(feature = "tooling")]
@@ -32,7 +32,7 @@ impl Backend {
         }
     }
 
-    pub async fn wheel(&self, seeds: &[String]) -> Result<Vec<ym_api::WheelItem>> {
+    pub async fn wheel(&self, seeds: &[String]) -> Result<Vec<crate::api::WheelItem>> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => {
@@ -52,7 +52,7 @@ impl Backend {
                 Ok(stations
                     .into_iter()
                     .filter(|st| !st.id.is_empty() && !st.name.is_empty())
-                    .map(|st| ym_api::WheelItem {
+                    .map(|st| crate::api::WheelItem {
                         name: st.name,
                         description: String::new(),
                         cover: st.icon,
@@ -160,7 +160,7 @@ impl Backend {
         }
     }
 
-    pub async fn top_artists(&self, count: u32) -> Result<Vec<ym_api::TopArtist>> {
+    pub async fn top_artists(&self, count: u32) -> Result<Vec<crate::api::TopArtist>> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => Ok(c.top_artists()),
@@ -230,7 +230,7 @@ impl Backend {
         }
     }
 
-    pub async fn ynison_playing(&self, device_id: &str) -> Result<Option<ym_api::YnisonState>> {
+    pub async fn ynison_playing(&self, device_id: &str) -> Result<Option<crate::api::YnisonState>> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(_) => Ok(None),
@@ -239,7 +239,7 @@ impl Backend {
         }
     }
 
-    pub async fn ynison_publish(&self, device_id: &str, now: ym_api::YnisonNow, timeout: std::time::Duration) -> Result<u64> {
+    pub async fn ynison_publish(&self, device_id: &str, now: crate::api::YnisonNow, timeout: std::time::Duration) -> Result<u64> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(_) => Ok(0),
@@ -263,7 +263,7 @@ impl Backend {
     pub async fn album(&self, id: &str, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Album> {
         match self {
             #[cfg(feature = "tooling")]
-            Backend::Fixture(c) => c.album(id).ok_or(ym_api::Error::Api("album not found".into())),
+            Backend::Fixture(c) => c.album(id).ok_or(crate::api::Error::Api("album not found".into())),
             Backend::Live(c) => {
                 let res = c.album(id).await;
                 if !fkcensor_on {
@@ -284,7 +284,7 @@ impl Backend {
     pub async fn playlist(&self, uid: i64, kind: i64, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Playlist> {
         match self {
             #[cfg(feature = "tooling")]
-            Backend::Fixture(c) => c.playlist(kind).ok_or(ym_api::Error::Api("playlist not found".into())),
+            Backend::Fixture(c) => c.playlist(kind).ok_or(crate::api::Error::Api("playlist not found".into())),
             Backend::Live(c) => {
                 let mut pl = c.playlist(uid, kind).await?;
                 if fkcensor_on {
@@ -319,7 +319,7 @@ impl Backend {
     pub async fn avatar(&self) -> Option<String> {
         match self {
             #[cfg(feature = "tooling")]
-            Backend::Fixture(_) => Some(ym_api::cover::url(&fixtures::avatar_template(), 200)),
+            Backend::Fixture(_) => Some(crate::api::cover::url(&fixtures::avatar_template(), 200)),
             Backend::Live(c) => c.avatar().await.ok().flatten(),
             Backend::None => None,
         }
@@ -328,7 +328,7 @@ impl Backend {
     pub async fn artist(&self, id: &str, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<ArtistPage> {
         match self {
             #[cfg(feature = "tooling")]
-            Backend::Fixture(c) => c.artist(id).ok_or(ym_api::Error::Api("artist not found".into())),
+            Backend::Fixture(c) => c.artist(id).ok_or(crate::api::Error::Api("artist not found".into())),
             Backend::Live(c) => {
                 let mut page = c.artist(id).await?;
                 if fkcensor_on {
@@ -356,7 +356,7 @@ impl Backend {
         }
     }
 
-    pub async fn set_item_like(&self, uid: i64, what: ym_api::Likeable, id: &str, like: bool) -> Result<()> {
+    pub async fn set_item_like(&self, uid: i64, what: crate::api::Likeable, id: &str, like: bool) -> Result<()> {
         match self {
             Backend::Live(c) => c.set_item_like(uid, what, id, like).await,
             _ => Ok(()),
@@ -378,7 +378,7 @@ impl Backend {
         &self,
         preset: &str,
         extra_seeds: &[String],
-        knobs: Option<ym_api::WaveSettings>,
+        knobs: Option<crate::api::WaveSettings>,
         session: Option<&str>,
         queue: &[String],
         after: Option<&str>,
@@ -546,7 +546,7 @@ impl Backend {
         }
     }
 
-    pub async fn credits(&self, track: &Track) -> Result<Vec<ym_api::Credit>> {
+    pub async fn credits(&self, track: &Track) -> Result<Vec<crate::api::Credit>> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => Ok(c.credits(track)),
@@ -565,7 +565,7 @@ impl Backend {
                     if let Some(url) = fkcensor.lyrics_url(&track.id)
                         && let Ok(Ok(lrc)) = tokio::time::timeout(std::time::Duration::from_secs(3), c.fetch_fkcensor_lrc(&url)).await
                     {
-                        let parsed = Lyrics::from_lrc(&lrc, ym_api::LyricsSource::Yandex);
+                        let parsed = Lyrics::from_lrc(&lrc, crate::api::LyricsSource::Yandex);
                         if parsed.has_words() {
                             return Ok(parsed);
                         }

@@ -23,8 +23,8 @@ pub struct DownloadStore {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadedTrack {
-    pub track: ym_api::Track,
-    pub lyrics: ym_api::Lyrics,
+    pub track: crate::api::Track,
+    pub lyrics: crate::api::Lyrics,
     pub ext: String,
 }
 

@@ -39,11 +39,11 @@ pub enum QualityPref {
 }
 
 impl QualityPref {
-    pub fn api(self) -> ym_api::Quality {
+    pub fn api(self) -> crate::api::Quality {
         match self {
-            QualityPref::Saver => ym_api::Quality::Saver,
-            QualityPref::Balanced => ym_api::Quality::Balanced,
-            QualityPref::Best => ym_api::Quality::Best,
+            QualityPref::Saver => crate::api::Quality::Saver,
+            QualityPref::Balanced => crate::api::Quality::Balanced,
+            QualityPref::Best => crate::api::Quality::Best,
         }
     }
 }
@@ -513,7 +513,7 @@ pub struct WaveTune {
 impl WaveTune {
     pub fn of(id: &str) -> WaveTune {
         let mut t = WaveTune::default();
-        let seeds: &[&str] = if id == "collection" { &["settingDiversity:favorite"] } else { ym_api::wave::preset(id).map(|p| p.seeds).unwrap_or(&[]) };
+        let seeds: &[&str] = if id == "collection" { &["settingDiversity:favorite"] } else { crate::api::wave::preset(id).map(|p| p.seeds).unwrap_or(&[]) };
         for seed in seeds {
             let Some((knob, value)) = seed.split_once(':') else { continue };
             let at = |list: &[&str]| list.iter().position(|v| *v == value).unwrap_or(0) as u8;
@@ -528,7 +528,7 @@ impl WaveTune {
     }
 
     pub fn applies(id: &str) -> bool {
-        id == "collection" || ym_api::wave::preset(id).is_some_and(|p| p.station == "user:onyourwave")
+        id == "collection" || crate::api::wave::preset(id).is_some_and(|p| p.station == "user:onyourwave")
     }
 
     fn sanitized(self) -> WaveTune {
@@ -539,9 +539,13 @@ impl WaveTune {
         }
     }
 
-    pub fn knobs(self) -> ym_api::WaveSettings {
+    pub fn knobs(self) -> crate::api::WaveSettings {
         let t = self.sanitized();
-        ym_api::WaveSettings { diversity: WAVE_DIVERSITY[usize::from(t.diversity)], mood_energy: WAVE_MOOD[usize::from(t.mood)], language: WAVE_LANGUAGE[usize::from(t.language)] }
+        crate::api::WaveSettings {
+            diversity: WAVE_DIVERSITY[usize::from(t.diversity)],
+            mood_energy: WAVE_MOOD[usize::from(t.mood)],
+            language: WAVE_LANGUAGE[usize::from(t.language)],
+        }
     }
 }
 

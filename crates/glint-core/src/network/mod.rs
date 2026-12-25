@@ -7,8 +7,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
+use crate::api::{Client, RotorBatch};
 use tokio::sync::Semaphore;
-use ym_api::{Client, RotorBatch};
 
 #[cfg(feature = "tooling")]
 use crate::fixtures::Catalog;
@@ -17,7 +17,7 @@ pub use stream::{AudioCodec, DownloadedAudioFile, StreamAudio, StreamQuality, sw
 #[cfg(feature = "tooling")]
 pub use stream::{fixture_max_quality, fixture_playing_quality};
 
-pub type Result<T> = std::result::Result<T, ym_api::Error>;
+pub type Result<T> = std::result::Result<T, crate::api::Error>;
 
 static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
@@ -58,8 +58,8 @@ pub fn decode_limiter() -> &'static Semaphore {
     &DECODE_LIMITER
 }
 
-pub(super) fn no_session() -> ym_api::Error {
-    ym_api::Error::Unauthorized
+pub(super) fn no_session() -> crate::api::Error {
+    crate::api::Error::Unauthorized
 }
 
 pub struct WaveBatch {
@@ -82,11 +82,40 @@ pub(super) fn station_of(id: &str) -> (&str, &'static [&'static str]) {
     if id == "collection" {
         return ("user:onyourwave", &["settingDiversity:favorite"]);
     }
-    if let Some(p) = ym_api::wave::preset(id) {
+    if let Some(p) = crate::api::wave::preset(id) {
         return (p.station, p.seeds);
     }
     if id.split_once(':').is_some_and(|(ty, tag)| !ty.is_empty() && !tag.is_empty()) {
         return (id, &[]);
     }
-    (ym_api::WAVE_PRESETS[0].station, ym_api::WAVE_PRESETS[0].seeds)
+    (crate::api::WAVE_PRESETS[0].station, crate::api::WAVE_PRESETS[0].seeds)
+}
+
+#[expect(clippy::too_many_arguments, reason = "optional endpoint, form/api keys, and metadata fields for holiday submission")]
+pub async fn submit_santa_note(endpoint: &str, api_key: &str, form_field: &str, version: &str, platform: &str, lang: &str, message: &str, formatted: &str) -> bool {
+    let Ok(client) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(12)).build() else {
+        return false;
+    };
+    let resp = if endpoint.contains("docs.google.com/forms") && !form_field.is_empty() {
+        client.post(endpoint).form(&[(form_field, formatted)]).send().await
+    } else if !api_key.is_empty() {
+        let target = if endpoint.is_empty() { "https://api.web3forms.com/submit" } else { endpoint };
+        let payload = serde_json::json!({
+            "access_key": api_key,
+            "subject": format!("Glint v{version} — Letter to Santa"),
+            "from_name": format!("Glint {version} ({platform})"),
+            "message": formatted,
+        });
+        client.post(target).json(&payload).send().await
+    } else {
+        let payload = serde_json::json!({
+            "subject": format!("Glint v{version} — Letter to Santa"),
+            "version": version,
+            "platform": platform,
+            "lang": lang,
+            "message": message,
+        });
+        client.post(endpoint).json(&payload).send().await
+    };
+    resp.is_ok_and(|r| r.status().is_success() || r.status().is_redirection())
 }

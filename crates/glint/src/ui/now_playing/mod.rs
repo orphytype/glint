@@ -68,7 +68,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         let corners = [sheet_r, sheet_r, 0.0, 0.0];
         root = root.offset(0.0, (pull * h).round()).corners(corners).continuous_corners().clip_corners(corners).shadow(0.0, -10.0, th::rgba(0x000000, 0.42 * come));
     }
-    let stage_for = |track: &ym_api::Track| {
+    let stage_for = |track: &glint_core::api::Track| {
         State::cover_key_px(track.cover_template(), crate::art::COVER_LG)
             .and_then(|k| s.art.soft_stage(&k, th::canvas(), light))
             .or_else(|| State::cover_key_px(track.cover_template(), crate::art::COVER_CARD).and_then(|k| s.art.soft_stage(&k, th::canvas(), light)))

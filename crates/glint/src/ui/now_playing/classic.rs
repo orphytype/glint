@@ -345,7 +345,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             let frac = (cov_swipe_x / step).clamp(-1.0, 1.0);
             let cur_scale = cov_scale * (1.0 - 0.12 * frac.abs());
             let cur_op = (1.0 - 0.34 * frac.abs()).clamp(0.50, 1.0);
-            let side_card = |key: &'static str, tr: &ym_api::Track, slot_x: f32, pull: f32| {
+            let side_card = |key: &'static str, tr: &glint_core::api::Track, slot_x: f32, pull: f32| {
                 let sc = (0.88 + 0.12 * pull) * open_scale;
                 let op = ((0.60 + 0.40 * pull) * c_body).clamp(0.0, 1.0);
                 let mut card = el()

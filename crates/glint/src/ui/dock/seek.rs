@@ -7,7 +7,7 @@ use crate::app::State;
 use crate::theme as th;
 use crate::ui::kit::{self, Hover as _, label};
 
-pub(super) fn dock_top_seek(s: &State, _t: &ym_api::Track, width: f32, show_a: f32, bar_vis: f32) -> (El, El) {
+pub(super) fn dock_top_seek(s: &State, _t: &glint_core::api::Track, width: f32, show_a: f32, bar_vis: f32) -> (El, El) {
     let inset = 16.0;
     let w = (width - 2.0 * inset).max(60.0);
     let a = show_a.clamp(0.0, 1.0);

@@ -1,4 +1,4 @@
-use ym_api::Track;
+use glint_core::api::Track;
 
 use super::super::{DownloadState, Load, Page, PinnedItem, Session, Source, State, ToastKind};
 use crate::i18n::{Lang, S};
@@ -58,12 +58,12 @@ impl State {
         self.toast(self.tr(S::DownloadHistoryCleared));
     }
 
-    pub fn error_toast(&mut self, e: &ym_api::Error) {
+    pub fn error_toast(&mut self, e: &glint_core::api::Error) {
         #[cfg(feature = "tooling")]
         if matches!(self.backend, Backend::Fixture(_)) {
             return;
         }
-        if matches!(e, ym_api::Error::Network(_)) || !self.network.online {
+        if matches!(e, glint_core::api::Error::Network(_)) || !self.network.online {
             return;
         }
         let text = net::describe(e, self.lang);
@@ -164,9 +164,9 @@ impl State {
         self.settings.custom_cache_dir = dir.clone();
         self.store.apply_cache_override(dir.as_deref());
         if let Some(root) = self.store.cache_root() {
-            ym_audio::set_stream_dir(root.join("stream"));
+            glint_core::audio::set_stream_dir(root.join("stream"));
         }
-        self.cache = self.store.cache_dir().and_then(|d| ym_audio::DiskCache::open(d, 256 * 1024 * 1024).ok()).map(std::sync::Arc::new);
+        self.cache = self.store.cache_dir().and_then(|d| glint_core::audio::DiskCache::open(d, 256 * 1024 * 1024).ok()).map(std::sync::Arc::new);
         self.download_store = self.store.downloads_dir().and_then(|d| crate::store::DownloadStore::open(d).ok()).map(std::sync::Arc::new);
         self.downloads.clear();
         if let Some(ds) = &self.download_store {
@@ -262,7 +262,7 @@ impl State {
         }
     }
 
-    pub(in crate::state) fn refresh_fkcensor(&mut self, client: ym_api::Client) {
+    pub(in crate::state) fn refresh_fkcensor(&mut self, client: glint_core::api::Client) {
         self.fkcensor_checked = self.now;
         let fkcensor = self.fkcensor.clone();
         self.job(async move { fkcensor.refresh(&client).await }, |s, _tx, changed| {

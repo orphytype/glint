@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use glint_core::api::Track;
 use rune::TextEdit;
-use ym_api::Track;
 
 use crate::app::{LibTab, Load, LyricsUi, NpTab, Page, SearchTab, Session, Source, State};
 use crate::fixtures::Catalog;
@@ -114,7 +114,7 @@ fn signed_in(s: &mut State) -> Arc<Catalog> {
     s.backend = Backend::Fixture(c.clone());
     s.session = Session::Live;
     s.account = Some(c.account());
-    s.avatar = Some(ym_api::cover::url(&crate::fixtures::avatar_template(), 200));
+    s.avatar = Some(glint_core::api::cover::url(&crate::fixtures::avatar_template(), 200));
     s.home_seed = std::env::var("GLINT_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(7);
     s.home = Load::Ready(c.home());
     s.wheel_waves = c.wheel();
@@ -487,7 +487,7 @@ fn settings(s: &mut State) {
     let c = signed_in(s);
     s.settings_open = true;
     s.player.eq.enabled = true;
-    s.player.eq.gains_db = ym_audio::PRESETS[4].1;
+    s.player.eq.gains_db = glint_core::audio::PRESETS[4].1;
     play(s, &c, 6, 20_000);
 }
 
@@ -495,7 +495,7 @@ fn lrcred(s: &mut State) {
     nowplaying(s);
     s.lyrics.for_track = Some("scene".to_owned());
     if let Load::Ready(l) = &mut s.lyrics.lyrics {
-        l.source = ym_api::LyricsSource::LrcRed;
+        l.source = glint_core::api::LyricsSource::LrcRed;
         l.link = Some("https://lrc.red/s/GBAYE0601498".to_owned());
     }
 }
@@ -503,14 +503,14 @@ fn lrcred(s: &mut State) {
 fn lyrics_blank(s: &mut State) {
     nowplaying(s);
     s.lyrics.for_track = Some("scene".to_owned());
-    s.lyrics.lyrics = Load::Ready(ym_api::Lyrics::from_lrc("[00:01.00]...\n[00:05.00]\u{2026}\n[00:09.00]\u{266a}", ym_api::LyricsSource::Lrclib));
+    s.lyrics.lyrics = Load::Ready(glint_core::api::Lyrics::from_lrc("[00:01.00]...\n[00:05.00]\u{2026}\n[00:09.00]\u{266a}", glint_core::api::LyricsSource::Lrclib));
 }
 
 fn nowplaying_feat(s: &mut State) {
     nowplaying(s);
     s.np_tab = NpTab::Closed;
     let c = Catalog::new();
-    let all: Vec<ym_api::Artist> = c.artists.iter().take(4).cloned().collect();
+    let all: Vec<glint_core::api::Artist> = c.artists.iter().take(4).cloned().collect();
     if let Some(i) = s.player.index
         && let Some(t) = s.player.queue.get_mut(i)
     {
@@ -521,15 +521,15 @@ fn nowplaying_feat(s: &mut State) {
 fn lyrics_none(s: &mut State) {
     nowplaying(s);
     s.lyrics.for_track = Some("scene".to_owned());
-    s.lyrics.lyrics = Load::Ready(ym_api::Lyrics::default());
+    s.lyrics.lyrics = Load::Ready(glint_core::api::Lyrics::default());
 }
 
 fn lyrics_count(s: &mut State) {
     nowplaying(s);
     s.lyrics.for_track = Some("scene".to_owned());
-    s.lyrics.lyrics = Load::Ready(ym_api::Lyrics::from_lrc(
+    s.lyrics.lyrics = Load::Ready(glint_core::api::Lyrics::from_lrc(
         "[00:12.00]Neon on the water, the city hums\n[00:16.00]Every window is a little sun\n[00:20.00]We drive until the morning comes\n[00:24.00]And the static sings to everyone",
-        ym_api::LyricsSource::Lrclib,
+        glint_core::api::LyricsSource::Lrclib,
     ));
     s.player.pos_ms = 10_200;
     s.player.playing = false;

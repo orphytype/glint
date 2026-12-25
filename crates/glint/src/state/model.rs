@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
+use glint_core::api::{Album, Artist, Lyrics, Playlist, Track};
+use glint_core::audio::{Engine, EqSettings};
 use rune::{Live, LiveText, PopupAnchor, TextEdit};
-use ym_api::{Album, Artist, Lyrics, Playlist, Track};
-use ym_audio::{Engine, EqSettings};
 
 use super::types::{AlbumSort, ArtistSort, DiscKind, DislikeTab, DownloadManagerTab, LibTab, Load, Page, PinnedItem, PlaylistSort, PlaylistTab, TrackSort};
 use crate::i18n::{Lang, S};
@@ -101,7 +101,7 @@ pub struct Library {
     pub albums: Load<Vec<Album>>,
     pub presaves: Load<Vec<Album>>,
     pub artists: Load<Vec<Artist>>,
-    pub top_artists: Load<Vec<ym_api::TopArtist>>,
+    pub top_artists: Load<Vec<glint_core::api::TopArtist>>,
     pub disliked_tracks: Load<Vec<Track>>,
     pub disliked_artists: Load<Vec<Artist>>,
     pub playlists_fresh: bool,
@@ -113,8 +113,8 @@ pub use glint_core::playback::{Source, Station};
 
 pub struct PendingLoad {
     pub token: u64,
-    pub data: ym_audio::AudioData,
-    pub hint: ym_audio::LoadHint,
+    pub data: glint_core::audio::AudioData,
+    pub hint: glint_core::audio::LoadHint,
     pub start: std::time::Duration,
 }
 
@@ -154,8 +154,8 @@ pub struct Player {
     pub seek_hold: Option<(u64, f64)>,
     pub current_audio: Option<crate::net::StreamQuality>,
     pub next_audio: Option<crate::net::StreamQuality>,
-    pub stream_data: Option<ym_audio::AudioData>,
-    pub next_stream_data: Option<ym_audio::AudioData>,
+    pub stream_data: Option<glint_core::audio::AudioData>,
+    pub next_stream_data: Option<glint_core::audio::AudioData>,
     pub buffered_frac: f32,
     pub fail_streak: u8,
 }

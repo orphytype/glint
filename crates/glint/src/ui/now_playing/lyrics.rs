@@ -1,5 +1,5 @@
+use glint_core::api::{LyricLine, LyricWord, LyricsSource, join_words};
 use rune::{Cursor, El, ScrollSpec, Span, Tx, col, el, icon, row};
-use ym_api::{LyricLine, LyricWord, LyricsSource, join_words};
 
 use super::count::{count_note, count_start, counting};
 use super::notice;
@@ -101,7 +101,7 @@ fn credit(s: &State, align: u8) -> Option<El> {
         parts.push(label(text, meta_style, th::text3()).w_full().wrap().align(side));
     }
     if l.source == LyricsSource::LrcRed {
-        let url = l.link.clone().unwrap_or_else(|| ym_api::lrcred::HOME.to_owned());
+        let url = l.link.clone().unwrap_or_else(|| glint_core::api::lrcred::HOME.to_owned());
         let source_row = row()
             .key("lrc-credit")
             .items_center()

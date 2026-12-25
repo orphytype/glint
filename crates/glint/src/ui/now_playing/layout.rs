@@ -13,7 +13,7 @@ use crate::ui::shapes::Ill;
 
 pub(super) struct StageCtx<'a> {
     pub(super) s: &'a State,
-    pub(super) t: &'a ym_api::Track,
+    pub(super) t: &'a glint_core::api::Track,
     pub(super) full_title: String,
     pub(super) lang: Lang,
     pub(super) light: bool,
@@ -37,7 +37,7 @@ pub(super) struct StageCtx<'a> {
     pub(super) vol_icon: &'static Icon,
 }
 
-pub(super) fn wave_choices_for(s: &State, t: &ym_api::Track, full_title: &str) -> Vec<WaveChoice> {
+pub(super) fn wave_choices_for(s: &State, t: &glint_core::api::Track, full_title: &str) -> Vec<WaveChoice> {
     let lang = s.lang;
     let mut choices = vec![WaveChoice { station: Station::Track(t.id.clone()), kind: S::ByTrack.get(lang).to_owned(), name: full_title.to_owned() }];
     for a in t.artists.iter().take(3) {
@@ -49,7 +49,7 @@ pub(super) fn wave_choices_for(s: &State, t: &ym_api::Track, full_title: &str) -
     choices
 }
 
-pub(super) fn trigger_wave_action(s: &mut State, t: &ym_api::Track, full_title: &str, anchor: &'static str) {
+pub(super) fn trigger_wave_action(s: &mut State, t: &glint_core::api::Track, full_title: &str, anchor: &'static str) {
     let choices = wave_choices_for(s, t, full_title);
     if choices.len() > 1 {
         s.open_popover(Popover::Waves { choices, anchor: anchor.into() });

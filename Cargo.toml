@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/glint", "crates/glint-core", "crates/glint-update", "crates/ym-api", "crates/ym-audio"]
+members = ["crates/glint", "crates/glint-core", "crates/glint-update"]
 
 [workspace.package]
 version = "0.19.0"
@@ -60,8 +60,8 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
-# Real-time DSP is unusable (and glitchy) unoptimised.
-[profile.dev.package.ym-audio]
+# Real-time audio DSP in glint-core is unusable (and glitchy) unoptimised.
+[profile.dev.package.glint-core]
 opt-level = 3
 
 [profile.release]
@@ -71,14 +71,17 @@ codegen-units = 16
 panic = "abort"
 strip = "symbols"
 
-[profile.release.package.ym-audio]
+[profile.release.package.glint-core]
 opt-level = 3
 
-# Fast release-like profile for local desktop testing (~20-40s incremental builds; keeps
-# `[profile.release]` with fat LTO intact for final release artifacts).
+# Fast release-like profile for local desktop testing (`cargo build --profile fast --bin glint`).
 [profile.fast]
 inherits = "release"
+opt-level = 2
 lto = false
 codegen-units = 16
 incremental = true
 strip = "none"
+
+[profile.fast.package.glint-core]
+opt-level = 3

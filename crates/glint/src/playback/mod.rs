@@ -4,8 +4,8 @@ mod transport;
 
 use std::time::Duration;
 
-use ym_api::{Track, WaveEvent};
-use ym_audio::{Engine, Event, LoadHint};
+use glint_core::api::{Track, WaveEvent};
+use glint_core::audio::{Engine, Event, LoadHint};
 
 use crate::app::{DownloadState, Source, State};
 use crate::i18n::S;
@@ -279,7 +279,7 @@ impl State {
         self.sync_desktop();
     }
 
-    pub fn on_audio(&mut self, token: u64, requested: ym_api::Quality, res: net::Result<StreamAudio>, start_ms: u64) {
+    pub fn on_audio(&mut self, token: u64, requested: glint_core::api::Quality, res: net::Result<StreamAudio>, start_ms: u64) {
         if token != self.player.token {
             return;
         }
@@ -294,7 +294,7 @@ impl State {
                     if a.clean {
                         self.clean_tracks.insert(t.id.clone());
                     }
-                    if requested == ym_api::Quality::Best && !a.from_disk && !a.clean {
+                    if requested == glint_core::api::Quality::Best && !a.from_disk && !a.clean {
                         self.remember_max_quality(t.id, a.quality);
                     } else {
                         self.probe_max_quality(&t);
@@ -318,7 +318,7 @@ impl State {
                 }
             }
             Err(e) => {
-                if matches!(e, ym_api::Error::Network(_)) || !self.network.online {
+                if matches!(e, glint_core::api::Error::Network(_)) || !self.network.online {
                     if let Some(i) = self.next_downloaded() {
                         self.play_index(i);
                         return;
@@ -333,7 +333,7 @@ impl State {
         }
     }
 
-    fn measure_waveform(&mut self, data: ym_audio::AudioData, ext: &'static str, dur: Option<u64>) {
+    fn measure_waveform(&mut self, data: glint_core::audio::AudioData, ext: &'static str, dur: Option<u64>) {
         const MAX_WAVE_DURATION_MS: u64 = 20 * 60 * 1000;
         const MAX_WAVE_BYTES: u64 = 128 << 20;
         if dur.is_some_and(|ms| ms > MAX_WAVE_DURATION_MS) || data.byte_len() > MAX_WAVE_BYTES {
@@ -350,7 +350,7 @@ impl State {
                     if !data.wait_complete() || data.byte_len() > MAX_WAVE_BYTES {
                         return None;
                     }
-                    ym_audio::waveform(data, &h, crate::fx::WAVE_N).ok()
+                    glint_core::audio::waveform(data, &h, crate::fx::WAVE_N).ok()
                 })
                 .await
                 .ok()
@@ -447,7 +447,7 @@ impl State {
         self.job(async move { b.audio_stream(&track, q, downloads, &fkcensor, fkcensor_on).await }, move |s, _, res| s.on_next_audio(parent, token, ni, q, res));
     }
 
-    fn on_next_audio(&mut self, parent: u64, token: u64, index: usize, requested: ym_api::Quality, res: net::Result<StreamAudio>) {
+    fn on_next_audio(&mut self, parent: u64, token: u64, index: usize, requested: glint_core::api::Quality, res: net::Result<StreamAudio>) {
         if self.player.token != parent || self.player.next_loading != Some(token) {
             return;
         }
@@ -457,7 +457,7 @@ impl State {
             if a.clean {
                 self.clean_tracks.insert(t.id.clone());
             }
-            if requested == ym_api::Quality::Best && !a.from_disk && !a.clean {
+            if requested == glint_core::api::Quality::Best && !a.from_disk && !a.clean {
                 self.remember_max_quality(t.id, a.quality);
             }
         }
@@ -483,7 +483,7 @@ impl State {
                     self.player.next = None;
                     self.player.current_audio = self.player.next_audio.take();
                     self.player.stream_data = self.player.next_stream_data.take();
-                    self.player.buffered_frac = self.player.stream_data.as_ref().map_or(1.0, ym_audio::AudioData::buffered_frac);
+                    self.player.buffered_frac = self.player.stream_data.as_ref().map_or(1.0, glint_core::audio::AudioData::buffered_frac);
                     let prev_idx = self.player.index;
                     self.player.token = token;
                     self.player.index = Some(ni);

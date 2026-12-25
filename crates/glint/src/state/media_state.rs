@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use ym_api::Track;
-use ym_audio::DiskCache;
+use glint_core::api::Track;
+use glint_core::audio::DiskCache;
 
 use super::{LYRIC_LEAD_MS, Load, LyricsUi, State};
 use crate::art::{ArtCache, COVER_CARD, decode_px_for_key};
@@ -17,7 +17,7 @@ impl State {
     }
 
     pub fn cover_key_px(template: Option<&str>, px: u32) -> Option<String> {
-        template.map(|t| ym_api::cover::url(t, px))
+        template.map(|t| glint_core::api::cover::url(t, px))
     }
 
     pub fn cover_key(template: Option<&str>) -> Option<String> {
@@ -86,7 +86,7 @@ impl State {
         if self.palette_key.is_some() && self.palette_tpl.as_deref() == Some(tpl) {
             return fresh;
         }
-        let key = ym_api::cover::url(tpl, COVER_CARD);
+        let key = glint_core::api::cover::url(tpl, COVER_CARD);
         if self.palette_key.as_deref() != Some(key.as_str()) {
             let _ = self.art.pixels(&key);
         }

@@ -7,16 +7,16 @@ use super::{Store, io};
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HomeSnapshot {
-    pub account: Option<ym_api::Account>,
+    pub account: Option<crate::api::Account>,
     pub avatar: Option<String>,
-    pub home: Vec<ym_api::Shelf>,
-    pub wheel: Vec<ym_api::WheelItem>,
+    pub home: Vec<crate::api::Shelf>,
+    pub wheel: Vec<crate::api::WheelItem>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaybackSnapshot {
-    pub queue: Vec<ym_api::Track>,
+    pub queue: Vec<crate::api::Track>,
     pub index: usize,
     pub pos_ms: u64,
     pub wave: Option<String>,
@@ -26,12 +26,12 @@ pub struct PlaybackSnapshot {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LibrarySnapshot {
-    pub liked: Vec<ym_api::Track>,
-    pub playlists: Vec<ym_api::Playlist>,
-    pub liked_playlists: Vec<ym_api::Playlist>,
-    pub albums: Vec<ym_api::Album>,
-    pub artists: Vec<ym_api::Artist>,
-    pub top_artists: Vec<ym_api::TopArtist>,
+    pub liked: Vec<crate::api::Track>,
+    pub playlists: Vec<crate::api::Playlist>,
+    pub liked_playlists: Vec<crate::api::Playlist>,
+    pub albums: Vec<crate::api::Album>,
+    pub artists: Vec<crate::api::Artist>,
+    pub top_artists: Vec<crate::api::TopArtist>,
     pub liked_cover: Option<String>,
 }
 

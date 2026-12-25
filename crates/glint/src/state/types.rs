@@ -1,5 +1,5 @@
+use glint_core::api::{Album, Artist, SearchResult, Track};
 use rune::TextEdit;
-use ym_api::{Album, Artist, SearchResult, Track};
 
 use crate::i18n::S;
 use crate::store::PinnedSetting;
@@ -201,7 +201,7 @@ pub enum SearchIdleTab {
 pub struct MixBrowse {
     pub title: String,
     pub target: String,
-    pub shelves: Load<Vec<ym_api::Shelf>>,
+    pub shelves: Load<Vec<glint_core::api::Shelf>>,
     pub generation: u64,
 }
 
@@ -249,10 +249,10 @@ pub struct Detail {
     pub monthly_listeners: Option<u64>,
     pub listeners_delta: Option<i64>,
     pub photos: Vec<String>,
-    pub bandlink: Option<ym_api::OutLink>,
+    pub bandlink: Option<glint_core::api::OutLink>,
     pub labels: Vec<String>,
     pub likes: Option<u64>,
-    pub links: Vec<ym_api::ArtistLink>,
+    pub links: Vec<glint_core::api::ArtistLink>,
     pub donation: Option<String>,
     pub release_kind: Option<String>,
     pub yandex_playlist: bool,
@@ -339,7 +339,7 @@ impl PlaylistSort {
         }
     }
 
-    pub fn sort_indices(self, items: &[ym_api::Playlist], indices: &mut [usize]) {
+    pub fn sort_indices(self, items: &[glint_core::api::Playlist], indices: &mut [usize]) {
         match self {
             PlaylistSort::Recent => {}
             PlaylistSort::Title => indices.sort_by_cached_key(|&i| items[i].title.to_lowercase()),

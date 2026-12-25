@@ -1,5 +1,5 @@
+use glint_core::api::{Playlist, Track};
 use rune::TextEdit;
-use ym_api::{Playlist, Track};
 
 use crate::app::{Load, Page, State};
 use crate::i18n::S;
@@ -389,7 +389,7 @@ impl State {
                     }
                     let (title, artist, album_title) = crate::audio_tags::read_tags(&raw, &stem);
                     let arc_bytes: std::sync::Arc<[u8]> = raw.into();
-                    let dur_ms = ym_audio::probe_duration_ms(arc_bytes.clone(), &ext);
+                    let dur_ms = glint_core::audio::probe_duration_ms(arc_bytes.clone(), &ext);
                     let mut hash = 0xcbf2_9ce4_8422_2325u64;
                     for b in filename.as_bytes().iter().chain(arc_bytes.iter().take(4096)) {
                         hash = (hash ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3);
@@ -401,15 +401,15 @@ impl State {
                     {
                         track_id = ugc_id;
                     }
-                    let artists = if artist.trim().is_empty() { Vec::new() } else { vec![ym_api::Artist { id: String::new(), name: artist, ..Default::default() }] };
+                    let artists = if artist.trim().is_empty() { Vec::new() } else { vec![glint_core::api::Artist { id: String::new(), name: artist, ..Default::default() }] };
                     let albums = match album_title {
-                        Some(al) => vec![ym_api::Album { id: String::new(), title: al, ..Default::default() }],
+                        Some(al) => vec![glint_core::api::Album { id: String::new(), title: al, ..Default::default() }],
                         None => Vec::new(),
                     };
                     let track = Track { id: track_id.clone(), title, artists, albums, duration_ms: dur_ms, available: Some(true), ..Default::default() };
                     if let Some(ds) = &store {
                         let _ = ds.put_audio_with_ext(&format!("{track_id}-Best-original"), &arc_bytes, &ext);
-                        let _ = ds.put(&crate::store::DownloadedTrack { track: track.clone(), lyrics: ym_api::Lyrics::default(), ext: ext.clone() });
+                        let _ = ds.put(&crate::store::DownloadedTrack { track: track.clone(), lyrics: glint_core::api::Lyrics::default(), ext: ext.clone() });
                     }
                     loaded.push(track);
                 }

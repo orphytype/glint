@@ -107,7 +107,7 @@ pub fn start() {
     if !headless {
         let stream_dir = store.cache_root().map(|r| r.join("stream"));
         if let Some(dir) = &stream_dir {
-            ym_audio::set_stream_dir(dir.clone());
+            glint_core::audio::set_stream_dir(dir.clone());
         }
         diag_log::init(store.logs_dir(), settings.logging);
     }

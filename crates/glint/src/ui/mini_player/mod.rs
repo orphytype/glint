@@ -317,8 +317,8 @@ impl State {
         let Some(mini_app) = self.mini_app.clone() else { return };
         let cur = self.current();
         let track_id_owned = cur.map(|t| t.id.clone()).unwrap_or_default();
-        let title = cur.map(ym_api::Track::full_title).unwrap_or_default();
-        let artist = cur.map(ym_api::Track::artists_line).unwrap_or_default();
+        let title = cur.map(glint_core::api::Track::full_title).unwrap_or_default();
+        let artist = cur.map(glint_core::api::Track::artists_line).unwrap_or_default();
         let cov_key = cur.and_then(|t| State::cover_key(t.cover_template()));
         let cover_px = cov_key.as_deref().map(|k| self.art.pixels(k));
         let soft_px = cov_key.as_deref().and_then(|k| self.art.soft(k));

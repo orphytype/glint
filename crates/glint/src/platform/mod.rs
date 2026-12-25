@@ -1,8 +1,8 @@
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
+use glint_core::api::Track;
 use rune::{Tray, TrayEvent, TrayIcon, TrayItem, TraySpec};
-use ym_api::Track;
 
 use crate::i18n::{Lang, S};
 

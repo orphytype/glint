@@ -1,3 +1,7 @@
+#[forbid(unsafe_code)]
+pub mod api;
+#[forbid(unsafe_code)]
+pub mod audio;
 pub mod calendar;
 pub mod censor;
 pub mod diagnostics;
@@ -13,5 +17,3 @@ pub mod storage;
 pub mod tags;
 
 pub use lang::Lang;
-pub use ym_api;
-pub use ym_audio;

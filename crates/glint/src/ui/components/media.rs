@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 use crate::fx::Slot as _;
+use glint_core::api::{Artist, Track};
 use rune::{Color, Cursor, El, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, row};
-use ym_api::{Artist, Track};
 
 use super::marquee::marquee_interactive;
 use super::{GlowPress as _, Hover as _, label, under};

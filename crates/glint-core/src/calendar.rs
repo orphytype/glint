@@ -143,7 +143,7 @@ pub fn days_since_release(date: &str) -> Option<i64> {
 
 /// Returns `Some(true)` if the release instant has arrived, `Some(false)` if it is still in the future.
 pub fn is_release_past(date: &str) -> Option<bool> {
-    if let Some(ts) = ym_api::parse_iso_timestamp_secs(date)
+    if let Some(ts) = crate::api::parse_iso_timestamp_secs(date)
         && let Ok(dur) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
     {
         return Some(dur.as_secs() as i64 >= ts);
@@ -151,6 +151,6 @@ pub fn is_release_past(date: &str) -> Option<bool> {
     days_since_release(date).map(|days| days >= 0)
 }
 
-pub fn is_album_released(a: &ym_api::Album) -> bool {
+pub fn is_album_released(a: &crate::api::Album) -> bool {
     a.is_already_released() || a.release_date.as_deref().and_then(is_release_past) == Some(true)
 }

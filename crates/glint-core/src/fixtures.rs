@@ -1,4 +1,4 @@
-use ym_api::{Account, Album, Artist, ArtistPage, ImageRef, Lyrics, LyricsSource, Owner, Page, Playlist, PlaylistTrack, SearchResult, Shelf, ShelfItem, ShelfKind, Track};
+use crate::api::{Account, Album, Artist, ArtistPage, ImageRef, Lyrics, LyricsSource, Owner, Page, Playlist, PlaylistTrack, SearchResult, Shelf, ShelfItem, ShelfKind, Track};
 
 use crate::palette::oklch_to_srgb;
 
@@ -219,9 +219,12 @@ impl Catalog {
                         duration_ms: Some(secs as u64 * 1000),
                         artists: vec![artist.clone()],
                         albums: vec![lite],
-                        lyrics_info: Some(ym_api::models::LyricsInfo { has_available_sync_lyrics: spec.style != Style::Ambient || spec.russian, has_available_text_lyrics: true }),
+                        lyrics_info: Some(crate::api::models::LyricsInfo {
+                            has_available_sync_lyrics: spec.style != Style::Ambient || spec.russian,
+                            has_available_text_lyrics: true,
+                        }),
                         content_warning: (seed % 4 == 1).then(|| "explicit".to_owned()),
-                        track_parameters: Some(ym_api::models::TrackParameters { bpm: Some(bpm), energy: Some(energy), hue: Some(hue) }),
+                        track_parameters: Some(crate::api::models::TrackParameters { bpm: Some(bpm), energy: Some(energy), hue: Some(hue) }),
                         ..Track::default()
                     });
                 }
@@ -311,13 +314,13 @@ impl Catalog {
         self.liked.iter().filter_map(|id| self.tracks.iter().find(|t| &t.id == id)).cloned().collect()
     }
 
-    pub fn top_artists(&self) -> Vec<ym_api::TopArtist> {
+    pub fn top_artists(&self) -> Vec<crate::api::TopArtist> {
         let stats: &[(u64, &str)] = &[(25_200, "same"), (23_400, "same"), (16_200, "up"), (16_200, "down"), (14_400, "same")];
         self.artists
             .iter()
             .take(stats.len())
             .enumerate()
-            .map(|(i, a)| ym_api::TopArtist { artist: a.clone(), seconds: stats[i].0, position: (i + 1) as u32, progress: stats[i].1.to_owned() })
+            .map(|(i, a)| crate::api::TopArtist { artist: a.clone(), seconds: stats[i].0, position: (i + 1) as u32, progress: stats[i].1.to_owned() })
             .collect()
     }
 
@@ -364,12 +367,12 @@ impl Catalog {
         ]
     }
 
-    pub fn wheel(&self) -> Vec<ym_api::WheelItem> {
+    pub fn wheel(&self) -> Vec<crate::api::WheelItem> {
         let artist = self.artists.first();
         let artist2 = self.artists.get(2);
         let album = self.albums.first();
         vec![
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: "Только на русском".into(),
                 description: String::new(),
                 cover: Some(cover_template(348.0, Style::Chill, 900)),
@@ -378,7 +381,7 @@ impl Catalog {
                 color: Some([220, 68, 92]),
                 seeds: vec!["language:russian".into()],
             },
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: "Здесь так красиво".into(),
                 description: String::new(),
                 cover: Some(cover_template(342.0, Style::Synthwave, 901)),
@@ -387,7 +390,7 @@ impl Catalog {
                 color: Some([246, 78, 118]),
                 seeds: vec!["mood:beautiful".into()],
             },
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: "Альтернатива, не как у всех".into(),
                 description: String::new(),
                 cover: Some(cover_template(354.0, Style::House, 902)),
@@ -396,7 +399,7 @@ impl Catalog {
                 color: Some([240, 64, 96]),
                 seeds: vec!["genre:alternative".into()],
             },
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: artist.map_or_else(|| "Nova Kestrel".into(), |a| a.name.clone()),
                 description: "В стиле артиста".into(),
                 cover: artist.and_then(|a| a.cover_template().map(str::to_owned)),
@@ -405,7 +408,7 @@ impl Catalog {
                 color: Some([232, 86, 178]),
                 seeds: vec![format!("artist:{}", artist.map_or("da0", |a| a.id.as_str()))],
             },
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: album.map_or_else(|| "Nova Kestrel — Chrome Horizon".into(), |a| format!("{} — {}", a.artists_line(), a.title)),
                 description: "Новый релиз".into(),
                 cover: album.and_then(|a| a.cover_template().map(str::to_owned)),
@@ -414,7 +417,7 @@ impl Catalog {
                 color: Some([245, 168, 72]),
                 seeds: vec![format!("album:{}", album.map_or("db00", |a| a.id.as_str()))],
             },
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: "Встряхнуть Мою волну".into(),
                 description: String::new(),
                 cover: None,
@@ -423,7 +426,7 @@ impl Catalog {
                 color: Some([255, 220, 78]),
                 seeds: vec!["user:onyourwave".into()],
             },
-            ym_api::WheelItem {
+            crate::api::WheelItem {
                 name: artist2.map_or_else(|| "Mira & the Static".into(), |a| a.name.clone()),
                 description: "В стиле артиста".into(),
                 cover: artist2.and_then(|a| a.cover_template().map(str::to_owned)),
@@ -463,11 +466,11 @@ impl Catalog {
         let similar = self.artists.iter().filter(|a| a.id != id).take(5).cloned().collect();
         let n = id.bytes().fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(b)));
         let mut artist = artist;
-        artist.description = Some(ym_api::ArtistDescription {
+        artist.description = Some(crate::api::ArtistDescription {
             text: format!("{} is a made-up artist. Every release here is invented and the covers are drawn by the app.", artist.name),
             uri: None,
         });
-        let link = |title: &str, href: &str, kind: &str, net: Option<&str>| ym_api::ArtistLink {
+        let link = |title: &str, href: &str, kind: &str, net: Option<&str>| crate::api::ArtistLink {
             title: title.into(),
             href: href.into(),
             kind: kind.into(),
@@ -486,7 +489,7 @@ impl Catalog {
             link("novakestrel", "https://open.spotify.com/artist/12345", "social", None),
         ];
         let delta = (n % 40_000) as i64 - 12_000;
-        let stats = Some(ym_api::ArtistStats { last_month_listeners: Some(12_000 + n % 900_000), last_month_listeners_delta: Some(delta) });
+        let stats = Some(crate::api::ArtistStats { last_month_listeners: Some(12_000 + n % 900_000), last_month_listeners_delta: Some(delta) });
         let donation = (n % 2 == 0).then(|| "https://example.com/support".to_owned());
         let all_covers = std::iter::once(artist.cover.clone())
             .flatten()
@@ -494,7 +497,7 @@ impl Catalog {
             .take(5)
             .collect();
         let bandlink_scanner_link =
-            Some(ym_api::OutLink { title: "Плейлисты, где встречается".into(), subtitle: Some(artist.name.clone()), url: "https://band.link/".into() });
+            Some(crate::api::OutLink { title: "Плейлисты, где встречается".into(), subtitle: Some(artist.name.clone()), url: "https://band.link/".into() });
         Some(ArtistPage {
             artist,
             popular_tracks: popular,
@@ -565,9 +568,9 @@ impl Catalog {
         pool.into_iter().take(8).cloned().collect()
     }
 
-    pub fn credits(&self, track: &Track) -> Vec<ym_api::Credit> {
+    pub fn credits(&self, track: &Track) -> Vec<crate::api::Credit> {
         let who = track.artists_line();
-        let credit = |title: &str, value: &str| ym_api::Credit { title: title.into(), value: value.into() };
+        let credit = |title: &str, value: &str| crate::api::Credit { title: title.into(), value: value.into() };
         vec![
             credit("Исполнитель", &who),
             credit("Автор музыки", &format!("{who}, Mira Solen")),
@@ -608,7 +611,7 @@ fn word_timed(mut l: Lyrics, russian: bool) -> Lyrics {
             .enumerate()
             .map(|(k, w)| {
                 let len = (end - start) * (w.chars().count() as u32 + 2) / weight;
-                let word = ym_api::LyricWord { start_ms: at, end_ms: at + len, text: (*w).to_owned(), space_after: k + 1 < units.len() };
+                let word = crate::api::LyricWord { start_ms: at, end_ms: at + len, text: (*w).to_owned(), space_after: k + 1 < units.len() };
                 at += len;
                 word
             })
@@ -626,8 +629,8 @@ fn word_timed(mut l: Lyrics, russian: bool) -> Lyrics {
             let (a, b) = if russian { ("(о-о,", "о-о)") } else { ("(oh,", "oh)") };
             let mid = start + (end - start) / 2;
             line.backing = vec![
-                ym_api::LyricWord { start_ms: mid, end_ms: mid + (end - mid) / 2, text: a.to_owned(), space_after: true },
-                ym_api::LyricWord { start_ms: mid + (end - mid) / 2, end_ms: end, text: b.to_owned(), space_after: false },
+                crate::api::LyricWord { start_ms: mid, end_ms: mid + (end - mid) / 2, text: a.to_owned(), space_after: true },
+                crate::api::LyricWord { start_ms: mid + (end - mid) / 2, end_ms: end, text: b.to_owned(), space_after: false },
             ];
         }
     }

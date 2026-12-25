@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use ym_api::Track;
+use crate::api::Track;
 
 pub fn next_playable_index(queue: &[Track], from: usize, wrap: bool, mut is_disliked: impl FnMut(&str) -> bool) -> Option<usize> {
     if let Some(j) = (from + 1..queue.len()).find(|&j| !is_disliked(&queue[j].id)) {

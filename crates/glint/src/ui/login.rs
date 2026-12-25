@@ -163,7 +163,7 @@ pub fn page(s: &State) -> El {
     let tablet = !mobile && !desktop_split;
     let light = th::light();
 
-    let token_valid = ym_api::auth::extract_token(&s.login.token.text).is_some();
+    let token_valid = glint_core::api::auth::extract_token(&s.login.token.text).is_some();
     let has_input = !s.login.token.text.trim().is_empty();
     let ctl_h = if mobile { 48.0 } else { 44.0 };
     let ctl_r = if mobile { 15.0 } else { 14.0 };
@@ -251,7 +251,7 @@ pub fn page(s: &State) -> El {
                 .press(th::glass_press())
                 .glow_press(ctl_r)
                 .on_press(|_s: &mut State, tx: &mut Tx| {
-                    let _ = tx.open_url(&ym_api::auth::authorize_url());
+                    let _ = tx.open_url(&glint_core::api::auth::authorize_url());
                 })
                 .child(icon(&icons::EXTERNAL, 16.0).color(th::text()))
                 .child(label(S::OpenYandex.get(lang).to_owned(), th::BODY_M, th::text()).truncate()),
@@ -273,7 +273,7 @@ pub fn page(s: &State) -> El {
                 .press(th::glass_press())
                 .glow_press(ctl_r)
                 .on_press(|s: &mut State, tx: &mut Tx| {
-                    tx.copy(ym_api::auth::authorize_url());
+                    tx.copy(glint_core::api::auth::authorize_url());
                     let text = s.tr(S::LinkCopied);
                     s.toast(text);
                 })

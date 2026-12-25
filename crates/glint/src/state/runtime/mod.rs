@@ -459,29 +459,7 @@ impl State {
                     return Ok(());
                 }
 
-                let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(12)).build().map_err(|_| ())?;
-                let resp = if endpoint.contains("docs.google.com/forms") && !form_field.is_empty() {
-                    client.post(&endpoint).form(&[(form_field.as_str(), formatted.as_str())]).send().await.map_err(|_| ())?
-                } else if !api_key.is_empty() {
-                    let target = if endpoint.is_empty() { "https://api.web3forms.com/submit" } else { endpoint.as_str() };
-                    let payload = serde_json::json!({
-                        "access_key": api_key,
-                        "subject": format!("Glint v{version} — Letter to Santa"),
-                        "from_name": format!("Glint {version} ({platform})"),
-                        "message": formatted,
-                    });
-                    client.post(target).json(&payload).send().await.map_err(|_| ())?
-                } else {
-                    let payload = serde_json::json!({
-                        "subject": format!("Glint v{version} — Letter to Santa"),
-                        "version": version,
-                        "platform": platform,
-                        "lang": lang,
-                        "message": message,
-                    });
-                    client.post(&endpoint).json(&payload).send().await.map_err(|_| ())?
-                };
-                if resp.status().is_success() || resp.status().is_redirection() { Ok(()) } else { Err(()) }
+                if net::submit_santa_note(&endpoint, &api_key, &form_field, &version, &platform, &lang, &message, &formatted).await { Ok(()) } else { Err(()) }
             },
             |s, _tx, res| match res {
                 Ok(()) => {

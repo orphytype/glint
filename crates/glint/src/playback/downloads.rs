@@ -1,7 +1,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use ym_api::Track;
+use glint_core::api::Track;
 
 use crate::app::{DownloadActivity, DownloadFail, DownloadState, Load, Page, State};
 use crate::i18n::S;
@@ -269,16 +269,16 @@ impl State {
 #[expect(clippy::too_many_arguments, reason = "isolated async download helper per track")]
 async fn download_one_track(
     track: &Track,
-    quality: ym_api::Quality,
+    quality: glint_core::api::Quality,
     backend: &crate::net::Backend,
     downloads: &Arc<crate::store::DownloadStore>,
-    cache: Option<&Arc<ym_audio::DiskCache>>,
+    cache: Option<&Arc<glint_core::audio::DiskCache>>,
     art: &crate::art::ArtCache,
     fkcensor: &crate::fkcensor::FkCensor,
     fkcensor_on: bool,
 ) -> Result<bool, DownloadFail> {
     let cover_tpl = track.cover_template().map(str::to_owned);
-    let cover_url = cover_tpl.as_deref().map(|t| ym_api::cover::url(t, crate::art::COVER_LG));
+    let cover_url = cover_tpl.as_deref().map(|t| glint_core::api::cover::url(t, crate::art::COVER_LG));
     let mut dep_templates: Vec<String> = Vec::new();
     for alb in &track.albums {
         if let Some(tpl) = alb.cover_template()
@@ -393,10 +393,10 @@ async fn fetch_and_store_offline_art(
     tpl: &str,
     backend: &crate::net::Backend,
     downloads: &Arc<crate::store::DownloadStore>,
-    cache: Option<&Arc<ym_audio::DiskCache>>,
+    cache: Option<&Arc<glint_core::audio::DiskCache>>,
     art: Option<&crate::art::ArtCache>,
 ) -> Option<Arc<[u8]>> {
-    let url_lg = ym_api::cover::url(tpl, crate::art::COVER_LG);
+    let url_lg = glint_core::api::cover::url(tpl, crate::art::COVER_LG);
     let dl_check = downloads.clone();
     let k_check = url_lg.clone();
     if let Some(existing) = tokio::task::spawn_blocking(move || dl_check.get_art(&k_check)).await.ok().flatten() {
@@ -411,7 +411,7 @@ async fn fetch_and_store_offline_art(
         None => match backend.image_bytes(&url_lg).await {
             Some(bytes) => Some(bytes),
             None => {
-                let url_card = ym_api::cover::url(tpl, crate::art::COVER_CARD);
+                let url_card = glint_core::api::cover::url(tpl, crate::art::COVER_CARD);
                 backend.image_bytes(&url_card).await
             }
         },
@@ -447,7 +447,7 @@ impl State {
             if let Some(tpl) = track.cover_template()
                 && seen.insert(tpl.to_owned())
             {
-                let url = ym_api::cover::url(tpl, crate::art::COVER_LG);
+                let url = glint_core::api::cover::url(tpl, crate::art::COVER_LG);
                 if !downloads.has_art(&url) {
                     missing.push(tpl.to_owned());
                 }
@@ -456,7 +456,7 @@ impl State {
                 if let Some(tpl) = alb.cover_template()
                     && seen.insert(tpl.to_owned())
                 {
-                    let url = ym_api::cover::url(tpl, crate::art::COVER_LG);
+                    let url = glint_core::api::cover::url(tpl, crate::art::COVER_LG);
                     if !downloads.has_art(&url) {
                         missing.push(tpl.to_owned());
                     }
@@ -466,7 +466,7 @@ impl State {
                 if let Some(tpl) = artist.cover_template()
                     && seen.insert(tpl.to_owned())
                 {
-                    let url = ym_api::cover::url(tpl, crate::art::COVER_LG);
+                    let url = glint_core::api::cover::url(tpl, crate::art::COVER_LG);
                     if !downloads.has_art(&url) {
                         missing.push(tpl.to_owned());
                     }

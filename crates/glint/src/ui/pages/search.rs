@@ -1,5 +1,5 @@
+use glint_core::api::{SearchResult, ShelfKind};
 use rune::{Cursor, El, TextStyle, Transition, Tx, col, el, icon, row, text_input};
-use ym_api::{SearchResult, ShelfKind};
 
 use super::home::{mix_browser, shelf};
 use super::shared::{GRID_GAP, album_card_lazy, artist_card_lazy, card_row_h, fit, heading_side, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_list, virtual_grid};

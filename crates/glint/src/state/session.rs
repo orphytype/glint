@@ -1,5 +1,5 @@
+use glint_core::api::Account;
 use rune::TextEdit;
-use ym_api::Account;
 
 use super::{APP_URL, Detail, DownloadState, Library, Load, Page, SearchUi, Session, State};
 use crate::i18n::S;
@@ -9,7 +9,7 @@ use crate::store::{DownloadedTrack, HomeSnapshot, LibrarySnapshot, PlaybackSnaps
 impl State {
     pub fn sign_in(&mut self, token: String, remember: bool) {
         self.boot_gen = self.boot_gen.wrapping_add(1);
-        let Ok(client) = ym_api::Client::new() else {
+        let Ok(client) = glint_core::api::Client::new() else {
             self.login.error = Some(S::Offline);
             return;
         };
@@ -42,12 +42,12 @@ impl State {
                     s.pull_ynison(true);
                     s.mark_settings_dirty();
                 }
-                Err(ym_api::Error::Unauthorized) => {
+                Err(glint_core::api::Error::Unauthorized) => {
                     s.store.save_token(None);
                     s.login.error = Some(S::TokenRejected);
                 }
                 Err(e) => {
-                    if matches!(e, ym_api::Error::Network(_)) && !s.downloaded_tracks.is_empty() {
+                    if matches!(e, glint_core::api::Error::Network(_)) && !s.downloaded_tracks.is_empty() {
                         s.backend = backend;
                         s.session = Session::Live;
                         s.account = Some(Account { uid: 0, login: String::new(), display_name: String::new(), has_plus: false });
@@ -56,7 +56,7 @@ impl State {
                         s.reload_content();
                     } else {
                         s.login.error = Some(match e {
-                            ym_api::Error::Network(_) => S::Offline,
+                            glint_core::api::Error::Network(_) => S::Offline,
                             _ => S::TokenRejected,
                         });
                     }
@@ -65,7 +65,7 @@ impl State {
         });
     }
 
-    fn attach_boot_client(&mut self, token: String, client: ym_api::Client) {
+    fn attach_boot_client(&mut self, token: String, client: glint_core::api::Client) {
         client.set_token(Some(token));
         client.set_language(self.lang.code());
         client.set_less_ai(self.settings.less_ai);
@@ -121,7 +121,7 @@ impl State {
                     s.reload_content();
                 }
             }
-            Err(ym_api::Error::Unauthorized) => {
+            Err(glint_core::api::Error::Unauthorized) => {
                 s.reset_session();
                 s.login.error = Some(S::TokenRejected);
             }
@@ -135,7 +135,7 @@ impl State {
         });
     }
 
-    fn finish_boot_session(&mut self, boot_gen: u64, session: Option<(String, Result<ym_api::Client, ym_api::Error>)>) {
+    fn finish_boot_session(&mut self, boot_gen: u64, session: Option<(String, Result<glint_core::api::Client, glint_core::api::Error>)>) {
         if self.boot_gen != boot_gen || self.session != Session::Live || !matches!(self.backend, Backend::None) {
             return;
         }
@@ -219,7 +219,7 @@ impl State {
     }
 
     pub fn submit_token(&mut self) {
-        match ym_api::auth::extract_token(&self.login.token.text) {
+        match glint_core::api::auth::extract_token(&self.login.token.text) {
             Some(t) => self.sign_in(t, true),
             None => self.login.error = Some(S::BadToken),
         }
@@ -344,7 +344,7 @@ impl State {
         let _ = std::thread::Builder::new().name("glint-boot".into()).spawn(move || {
             if has_token {
                 let session = store.load_token().map(|token| {
-                    let client = ym_api::Client::new();
+                    let client = glint_core::api::Client::new();
                     (token, client)
                 });
                 let h = handle.clone();

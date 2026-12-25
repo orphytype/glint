@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ym_api::{Track, YnisonNow, YnisonState, YnisonTrack};
-use ym_audio::Event;
+use glint_core::api::{Track, YnisonNow, YnisonState, YnisonTrack};
+use glint_core::audio::Event;
 
 use super::write_time;
 use crate::app::{FromName, Load, Page, PlayingFrom, Session, Source, State};
@@ -428,8 +428,8 @@ impl State {
             } else if self.level > 0.0 || self.spectrum.iter().any(|&v| v > 0.0) {
                 self.spectrum = [0.0; 32];
                 self.level = 0.0;
-                self.tone = ym_audio::Tone::default();
-                self.drive = ym_audio::Drive::default();
+                self.tone = glint_core::audio::Tone::default();
+                self.drive = glint_core::audio::Drive::default();
             }
             let window_ms = 18_000 + u64::from(self.settings.crossfade_secs) * 1000;
             if playing
@@ -499,7 +499,7 @@ impl State {
         self.drive = if running {
             let snare = (-((t * 2.0 + 0.5).fract()) * 7.0).exp();
             let voice = if (t / 3.6).fract() < 0.5 { 0.8 } else { 0.1 };
-            ym_audio::Drive {
+            glint_core::audio::Drive {
                 kick,
                 snare,
                 hats: (-((t * 4.0).fract()) * 12.0).exp() * 0.6,
@@ -509,7 +509,7 @@ impl State {
                 onset: 0.0,
             }
         } else {
-            ym_audio::Drive::default()
+            glint_core::audio::Drive::default()
         };
         self.tone = if running {
             const TUNE: [f32; 16] = [60.0, 64.0, 67.0, 72.0, 71.0, 67.0, 64.0, 62.0, 60.0, 62.0, 64.0, 65.0, 67.0, 69.0, 67.0, 64.0];
@@ -520,9 +520,9 @@ impl State {
                 chroma[pc] = 1.0;
             }
             chroma[note as usize % 12] = chroma[note as usize % 12].max(0.7);
-            ym_audio::Tone { chroma, pitch: note, clarity: 0.7, centroid: 0.45 + 0.1 * (t * 0.3).sin() }
+            glint_core::audio::Tone { chroma, pitch: note, clarity: 0.7, centroid: 0.45 + 0.1 * (t * 0.3).sin() }
         } else {
-            ym_audio::Tone::default()
+            glint_core::audio::Tone::default()
         };
     }
 

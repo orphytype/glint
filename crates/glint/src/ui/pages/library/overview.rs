@@ -1,6 +1,6 @@
+use glint_core::api::Artist;
+use glint_core::api::{TopArtist, Track};
 use rune::{Align, Cursor, El, TextStyle, col, el, icon, row};
-use ym_api::Artist;
-use ym_api::{TopArtist, Track};
 
 use super::filters::format_listen_hours;
 use super::liked_playlist_cover;

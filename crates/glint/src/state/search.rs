@@ -1,5 +1,5 @@
+use glint_core::api::{SearchResult, Track};
 use rune::TextEdit;
-use ym_api::{SearchResult, Track};
 
 use super::{Load, SEARCH_HISTORY, SearchTab, Session, State};
 use crate::i18n::S;
@@ -24,7 +24,7 @@ impl State {
     fn fetch_search_all(&mut self, text: String, generation: u64, retry: bool) {
         let (b, fc, fc_on) = (self.backend.clone(), self.fkcensor.clone(), self.settings.fkcensor);
         let asked = text.clone();
-        self.job(async move { b.search(&text, ym_api::SearchKind::All, &fc, fc_on).await }, move |s, _, res| {
+        self.job(async move { b.search(&text, glint_core::api::SearchKind::All, &fc, fc_on).await }, move |s, _, res| {
             if s.search.generation != generation {
                 return;
             }
@@ -60,10 +60,10 @@ impl State {
         let tab = self.search.tab;
         let kind = match tab {
             SearchTab::All => return,
-            SearchTab::Tracks => ym_api::SearchKind::Track,
-            SearchTab::Albums => ym_api::SearchKind::Album,
-            SearchTab::Artists => ym_api::SearchKind::Artist,
-            SearchTab::Playlists => ym_api::SearchKind::Playlist,
+            SearchTab::Tracks => glint_core::api::SearchKind::Track,
+            SearchTab::Albums => glint_core::api::SearchKind::Album,
+            SearchTab::Artists => glint_core::api::SearchKind::Artist,
+            SearchTab::Playlists => glint_core::api::SearchKind::Playlist,
         };
         if self.search.query.is_empty() || self.search.more_for.as_ref().is_some_and(|(q, t)| *t == tab && q == &self.search.query) {
             return;

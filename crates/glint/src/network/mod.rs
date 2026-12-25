@@ -21,12 +21,12 @@ pub async fn decode_image(backend: &Backend, url: &str, max_side: u32) -> Option
     tokio::task::spawn_blocking(move || art::decode(&bytes, max_side)).await.ok().flatten()
 }
 
-pub fn describe(e: &ym_api::Error, lang: crate::i18n::Lang) -> &'static str {
+pub fn describe(e: &glint_core::api::Error, lang: crate::i18n::Lang) -> &'static str {
     use crate::i18n::S;
     match e {
-        ym_api::Error::Network(_) => S::Offline.get(lang),
-        ym_api::Error::RegionRestricted => S::NotAvailable.get(lang),
-        ym_api::Error::Unauthorized => S::TokenRejected.get(lang),
+        glint_core::api::Error::Network(_) => S::Offline.get(lang),
+        glint_core::api::Error::RegionRestricted => S::NotAvailable.get(lang),
+        glint_core::api::Error::Unauthorized => S::TokenRejected.get(lang),
         _ => S::PlaybackFailed.get(lang),
     }
 }

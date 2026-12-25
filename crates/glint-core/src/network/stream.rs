@@ -1,6 +1,6 @@
-use ym_api::Client;
+use crate::api::Client;
 #[cfg(feature = "tooling")]
-use ym_api::Track;
+use crate::api::Track;
 
 use std::sync::Arc;
 
@@ -109,7 +109,7 @@ pub struct DownloadedAudioFile {
 }
 
 pub struct StreamAudio {
-    pub data: ym_audio::AudioData,
+    pub data: crate::audio::AudioData,
     pub ext: &'static str,
     pub quality: StreamQuality,
     pub from_disk: bool,
@@ -130,12 +130,12 @@ pub(super) const MAX_STREAM_BYTES: u64 = 4 << 30;
 
 #[derive(Clone)]
 pub(super) enum StreamSource {
-    Yandex { track_id: String, quality: ym_api::Quality, info: ym_api::StreamInfo },
+    Yandex { track_id: String, quality: crate::api::Quality, info: crate::api::StreamInfo },
     FkCensor { url: String },
 }
 
 impl StreamSource {
-    pub(super) async fn open(&mut self, client: &Client, from: u64, refresh_url: bool) -> Result<ym_api::AudioResponse> {
+    pub(super) async fn open(&mut self, client: &Client, from: u64, refresh_url: bool) -> Result<crate::api::AudioResponse> {
         match self {
             StreamSource::Yandex { track_id, quality, info } => {
                 if refresh_url && let Ok(fresh) = client.stream(track_id, *quality).await {
@@ -143,7 +143,7 @@ impl StreamSource {
                 }
                 match client.open_audio(info, from).await {
                     Ok(resp) => Ok(resp),
-                    Err(ym_api::Error::Http { status: 401 | 403 | 410, .. }) if !refresh_url => {
+                    Err(crate::api::Error::Http { status: 401 | 403 | 410, .. }) if !refresh_url => {
                         *info = client.stream(track_id, *quality).await?;
                         client.open_audio(info, from).await
                     }
@@ -155,9 +155,9 @@ impl StreamSource {
     }
 }
 
-pub(super) async fn start_progressive_stream(client: Client, mut source: StreamSource, mut resp: ym_api::AudioResponse) -> Result<(ym_audio::AudioData, u64, Vec<u8>)> {
+pub(super) async fn start_progressive_stream(client: Client, mut source: StreamSource, mut resp: crate::api::AudioResponse) -> Result<(crate::audio::AudioData, u64, Vec<u8>)> {
     let total_hint = resp.total_len;
-    let (handle, writer) = ym_audio::StreamBuf::create(total_hint, resp.accepts_ranges).map_err(|e| ym_api::Error::Api(e.to_string()))?;
+    let (handle, writer) = crate::audio::StreamBuf::create(total_hint, resp.accepts_ranges).map_err(|e| crate::api::Error::Api(e.to_string()))?;
     let mut head = Vec::with_capacity(4096);
     let mut offset = 0u64;
     let mut eof = false;
@@ -167,13 +167,13 @@ pub(super) async fn start_progressive_stream(client: Client, mut source: StreamS
             Some(chunk) => {
                 if offset.saturating_add(chunk.len() as u64) > MAX_STREAM_BYTES {
                     writer.fail("response is too large".into());
-                    return Err(ym_api::Error::Api("response is too large".into()));
+                    return Err(crate::api::Error::Api("response is too large".into()));
                 }
                 if head.len() < 4096 {
                     let take = (4096 - head.len()).min(chunk.len());
                     head.extend_from_slice(&chunk[..take]);
                 }
-                writer.write(offset, &chunk).map_err(|e| ym_api::Error::Api(e.to_string()))?;
+                writer.write(offset, &chunk).map_err(|e| crate::api::Error::Api(e.to_string()))?;
                 offset += chunk.len() as u64;
             }
             None => {
@@ -186,7 +186,7 @@ pub(super) async fn start_progressive_stream(client: Client, mut source: StreamS
     let reported_len = total_hint.unwrap_or(offset);
     if eof {
         writer.reached_eof(offset);
-        return Ok((ym_audio::AudioData::stream(handle), offset, head));
+        return Ok((crate::audio::AudioData::stream(handle), offset, head));
     }
 
     let notify = Arc::new(tokio::sync::Notify::new());
@@ -196,7 +196,7 @@ pub(super) async fn start_progressive_stream(client: Client, mut source: StreamS
     }
 
     spawn(async move {
-        let mut active: Option<ym_api::AudioResponse> = Some(resp);
+        let mut active: Option<crate::api::AudioResponse> = Some(resp);
         let mut pos = offset;
         let mut failures = 0u32;
 
@@ -317,7 +317,7 @@ pub(super) async fn start_progressive_stream(client: Client, mut source: StreamS
         }
     });
 
-    Ok((ym_audio::AudioData::stream(handle), reported_len, head))
+    Ok((crate::audio::AudioData::stream(handle), reported_len, head))
 }
 
 pub(super) fn read_file_head(path: &std::path::Path) -> Vec<u8> {

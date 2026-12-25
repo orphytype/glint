@@ -9,7 +9,7 @@ New:
 - Added lyricist credits and source attribution at the bottom of the Lyrics view, matching Yandex Music.
 - Added native mobile bottom sheets for Quality and My Wave menus instead of desktop popovers, with swipe-to-dismiss and native hardware haptics on Android.
 - Added a subtle support card with a CloudTips link and QR code at the bottom of Settings -> About.
-- Extracted all UI-free application logic (storage, downloads, network, playback/queue helpers, FckCensor, palette, audio tags, fuzzy search, calendar, and diagnostics) into the standalone `glint-core` crate with zero UI dependencies.
+- Consolidated all UI-free application logic (Yandex Music API, audio engine, storage, downloads, network, playback/queue helpers, FckCensor, palette, audio tags, fuzzy search, calendar, and diagnostics) into the standalone `glint-core` crate with zero UI dependencies.
 
 Changed:
 

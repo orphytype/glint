@@ -2,7 +2,7 @@ pub mod queue;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ym_api::{PlayReport, Track};
+use crate::api::{PlayReport, Track};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {
@@ -51,13 +51,13 @@ pub enum DownloadFail {
 }
 
 impl DownloadFail {
-    pub fn of(e: &ym_api::Error) -> DownloadFail {
+    pub fn of(e: &crate::api::Error) -> DownloadFail {
         match e {
-            ym_api::Error::Network(_) => DownloadFail::Offline,
-            ym_api::Error::RegionRestricted => DownloadFail::Region,
-            ym_api::Error::Unauthorized => DownloadFail::SignIn,
-            ym_api::Error::Http { status, .. } if *status == 429 || *status >= 500 => DownloadFail::Service,
-            ym_api::Error::Http { .. } | ym_api::Error::Api(_) | ym_api::Error::Parse(_) => DownloadFail::Unavailable,
+            crate::api::Error::Network(_) => DownloadFail::Offline,
+            crate::api::Error::RegionRestricted => DownloadFail::Region,
+            crate::api::Error::Unauthorized => DownloadFail::SignIn,
+            crate::api::Error::Http { status, .. } if *status == 429 || *status >= 500 => DownloadFail::Service,
+            crate::api::Error::Http { .. } | crate::api::Error::Api(_) | crate::api::Error::Parse(_) => DownloadFail::Unavailable,
         }
     }
 

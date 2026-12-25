@@ -3,8 +3,8 @@ use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use glint_core::api::Track;
 use serde_json::{Value, json};
-use ym_api::Track;
 
 const DEFAULT_CLIENT_ID: &str = "1584306303260565506";
 const RECONNECT_BACKOFF: Duration = Duration::from_secs(15);

@@ -5,9 +5,9 @@ use crate::app::{LibTab, Popover};
 use crate::i18n::Lang;
 use crate::ui::pages::shared::{Preview, facts_line};
 use crate::ui::shapes::Ill;
+use glint_core::api::{Album, Artist, Playlist, Track};
 use rune::{Align, Cursor, El, GrowthSpec, TextStyle, col, el, icon, row, text_input};
 use rune_kit::SegmentedControl;
-use ym_api::{Album, Artist, Playlist, Track};
 
 use super::filters::dl_filter_bar;
 use crate::app::{DislikeTab, DownloadState, Load, Page, State};

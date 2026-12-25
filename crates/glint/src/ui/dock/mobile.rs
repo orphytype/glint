@@ -164,7 +164,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
     let light = th::light();
     let key_pfx = if in_np_tab { "npbar" } else { "mbar" };
 
-    let build_card = |track: &ym_api::Track, idx: i32| -> El {
+    let build_card = |track: &glint_core::api::Track, idx: i32| -> El {
         let is_cur = idx == 0;
         let slot_dx = idx as f32 * step + offset_x;
         let dist = (slot_dx / step).abs().clamp(0.0, 1.0);

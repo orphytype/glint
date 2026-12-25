@@ -100,7 +100,7 @@ struct Head {
     kind: S,
     cover: Option<String>,
     title: String,
-    artists: Vec<ym_api::Artist>,
+    artists: Vec<glint_core::api::Artist>,
     sub: String,
     explicit: bool,
     link: Option<String>,

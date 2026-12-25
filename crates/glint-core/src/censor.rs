@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use ym_api::fkcensor::{AlbumMeta, ArtistRef, Catalog, Replacement};
-use ym_api::{Album, Artist, ArtistPage, SearchResult, Track};
+use crate::api::fkcensor::{AlbumMeta, ArtistRef, Catalog, Replacement};
+use crate::api::{Album, Artist, ArtistPage, SearchResult, Track};
 
 const SYNTHETIC_TRACK_ID_FLOOR: u64 = 600_000_000_000_000;
 
@@ -17,7 +17,7 @@ pub struct FkCensor {
 }
 
 impl FkCensor {
-    pub async fn ensure_loaded(&self, client: &ym_api::Client) {
+    pub async fn ensure_loaded(&self, client: &crate::api::Client) {
         if self.loaded.load(Ordering::Acquire) {
             return;
         }
@@ -39,7 +39,7 @@ impl FkCensor {
         }
     }
 
-    pub async fn refresh(&self, client: &ym_api::Client) -> bool {
+    pub async fn refresh(&self, client: &crate::api::Client) -> bool {
         let Ok(next) = client.fkcensor_catalog().await else {
             if let Ok(mut until) = self.failed_until.lock() {
                 *until = Some(Instant::now() + Duration::from_secs(180));
@@ -78,7 +78,7 @@ impl FkCensor {
         }
     }
 
-    pub async fn merge_album(&self, client: &ym_api::Client, id: &str, ym_album: Option<Album>) -> Option<Album> {
+    pub async fn merge_album(&self, client: &crate::api::Client, id: &str, ym_album: Option<Album>) -> Option<Album> {
         self.ensure_loaded(client).await;
         let fc_album = self.catalog.read().ok().and_then(|c| c.albums.get(id).cloned());
         let Some(fc_album) = fc_album else {
@@ -168,7 +168,7 @@ impl FkCensor {
         Some(album)
     }
 
-    pub async fn merge_artist(&self, client: &ym_api::Client, artist_id: &str, page: &mut ArtistPage) {
+    pub async fn merge_artist(&self, client: &crate::api::Client, artist_id: &str, page: &mut ArtistPage) {
         self.ensure_loaded(client).await;
         let (matching_albums, popular_ids, insertions) = {
             let Ok(cat) = self.catalog.read() else { return };
@@ -234,7 +234,7 @@ impl FkCensor {
         }
     }
 
-    pub async fn merge_artist_tracks(&self, client: &ym_api::Client, artist_id: &str, tracks: &mut Vec<Track>) {
+    pub async fn merge_artist_tracks(&self, client: &crate::api::Client, artist_id: &str, tracks: &mut Vec<Track>) {
         self.ensure_loaded(client).await;
         let extra_ids: Vec<String> = {
             let Ok(cat) = self.catalog.read() else { return };

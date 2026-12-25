@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ym_api::{Track, WaveEvent};
+use glint_core::api::{Track, WaveEvent};
 
 use super::taper;
 use crate::app::{FromName, Page, PlayingFrom, Source, State, Station};
@@ -64,7 +64,7 @@ impl State {
         self.settings.wave_tunes.get(id).copied().unwrap_or_else(|| WaveTune::of(id))
     }
 
-    fn wave_knobs(&self, id: &str) -> Option<ym_api::WaveSettings> {
+    fn wave_knobs(&self, id: &str) -> Option<glint_core::api::WaveSettings> {
         WaveTune::applies(id).then(|| self.wave_tune(id).knobs())
     }
 
@@ -99,7 +99,7 @@ impl State {
                 }
                 Err(e) => {
                     s.wave_label = None;
-                    if (matches!(e, ym_api::Error::Network(_)) || !s.network.online) && s.play_offline_collection_fallback() {
+                    if (matches!(e, glint_core::api::Error::Network(_)) || !s.network.online) && s.play_offline_collection_fallback() {
                         return;
                     }
                     s.error_toast(&e);
@@ -158,7 +158,10 @@ impl State {
                     crate::diag_log::event("wave", &format!("topup err: {e}"));
                     s.player.queue_retry_at = s.now + 2.0;
                     let at_end = s.player.index.is_some_and(|i| i + 1 >= s.player.queue.len());
-                    if (advance_pending || (!s.player.playing && at_end)) && (matches!(e, ym_api::Error::Network(_)) || !s.network.online) && s.play_offline_collection_fallback() {
+                    if (advance_pending || (!s.player.playing && at_end))
+                        && (matches!(e, glint_core::api::Error::Network(_)) || !s.network.online)
+                        && s.play_offline_collection_fallback()
+                    {
                         return;
                     }
                     return;

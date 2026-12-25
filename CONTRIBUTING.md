@@ -87,8 +87,7 @@ When you change anything on screen, inspect the relevant scene snapshots and att
 | `crates/glint/src/ui/design.rs`, `shell/` | Design system layout tokens, responsive breakpoints, left navigation rail, titlebar (`chrome.rs`) and status island (`island.rs`) |
 | `crates/glint/src/i18n.rs`, `theme.rs`, `keys.rs` | Russian/English strings, colour/typography tokens and keyboard shortcuts |
 | `crates/glint/src/fixtures.rs`, `scenes.rs` | Fictional catalog and named states for headless scene snapshots |
-| `crates/ym-api/` | UI-free async client for Yandex Music, LRCLIB, lrc.red and FkCensorData |
-| `crates/ym-audio/` | Audio engine (`engine/mod.rs`): gapless decoding, 10-band equaliser, FFT analyser and disk cache |
+| `crates/glint-core/` | UI-free application core: Yandex Music API (`api/`), audio engine (`audio/`), storage, downloads, network, playback/queue, censor, palette, tags, fuzzy search, calendar and diagnostics |
 | `crates/glint-update/` | GitHub release checker, SHA-256 verification and platform installer |
 
 ## File naming and module structure

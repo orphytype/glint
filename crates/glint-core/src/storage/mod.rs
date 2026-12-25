@@ -57,7 +57,7 @@ pub fn set_android_dirs(files_dir: impl Into<PathBuf>, cache_dir: impl Into<Path
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocalPlaylistData {
-    pub local_tracks: Vec<ym_api::Track>,
+    pub local_tracks: Vec<crate::api::Track>,
     pub order: Vec<String>,
 }
 

@@ -221,7 +221,7 @@ fn head_buttons(s: &State) -> El {
         let saved = s.is_presaved(&aid);
         let lbl = if saved { S::Presaved } else { S::Presave }.get(lang);
         let ic = if saved { &icons::CHECK } else { &icons::HEART };
-        let preview = ym_api::Album {
+        let preview = glint_core::api::Album {
             id: aid.clone(),
             title: d.title.clone(),
             cover_uri: d.cover.clone(),
