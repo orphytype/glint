@@ -67,6 +67,9 @@
             android:roundIcon="@mipmap/ic_launcher_round"
             android:label="Glint"
             android:targetActivity="dev.rune.RuneActivity">
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="glint" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -81,6 +84,9 @@
             android:roundIcon="@mipmap/ic_launcher_winter_round"
             android:label="Glint"
             android:targetActivity="dev.rune.RuneActivity">
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="glint" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -95,6 +101,9 @@
             android:roundIcon="@mipmap/ic_launcher_spring_round"
             android:label="Glint"
             android:targetActivity="dev.rune.RuneActivity">
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="glint" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -109,6 +118,9 @@
             android:roundIcon="@mipmap/ic_launcher_summer_round"
             android:label="Glint"
             android:targetActivity="dev.rune.RuneActivity">
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="glint" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -123,6 +135,9 @@
             android:roundIcon="@mipmap/ic_launcher_autumn_round"
             android:label="Glint"
             android:targetActivity="dev.rune.RuneActivity">
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="glint" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
