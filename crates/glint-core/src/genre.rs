@@ -1,4 +1,4 @@
-use crate::i18n::Lang;
+use crate::Lang;
 
 const NAMES: &[(&str, &str, &str)] = &[
     ("pop", "Поп", "Pop"),

@@ -5,11 +5,8 @@ use ym_api::Track;
 #[cfg(feature = "tooling")]
 use super::fixture_max_quality;
 use super::stream::{StreamSource, container_ext, estimate_bitrate_from_head, local_codec, read_file_head, sniff_ext, start_progressive_stream};
-use super::{AudioCodec, Backend, DownloadedAudioFile, Result, StreamAudio, StreamQuality, decode_limiter, limiter, no_session};
-use crate::art::{self, Decoded};
-#[cfg(feature = "tooling")]
-use crate::fixtures;
-use crate::store::DownloadStore;
+use super::{AudioCodec, Backend, DownloadedAudioFile, Result, StreamAudio, StreamQuality, limiter, no_session};
+use crate::storage::DownloadStore;
 
 impl Backend {
     #[expect(clippy::too_many_arguments, reason = "download source, quality, cache, fkcensor, and staging path")]
@@ -18,7 +15,7 @@ impl Backend {
         track: &Track,
         quality: ym_api::Quality,
         downloads: Option<Arc<DownloadStore>>,
-        fkcensor: &crate::fkcensor::FkCensor,
+        fkcensor: &crate::censor::FkCensor,
         fkcensor_on: bool,
         exact: bool,
         tmp_path: &std::path::Path,
@@ -41,7 +38,7 @@ impl Backend {
                 {
                     let head = read_file_head(&path);
                     let ext = sniff_ext(&head);
-                    let is_mp4_flac = ext == "m4a" && crate::audio_tags::mp4_has_flac_path(&path);
+                    let is_mp4_flac = ext == "m4a" && crate::tags::mp4_has_flac_path(&path);
                     return Ok(DownloadedAudioFile { path, ext, clean: true, is_temp: false, is_mp4_flac });
                 }
                 let local = find("original");
@@ -50,7 +47,7 @@ impl Backend {
                 {
                     let head = read_file_head(&path);
                     let ext = sniff_ext(&head);
-                    let is_mp4_flac = ext == "m4a" && crate::audio_tags::mp4_has_flac_path(&path);
+                    let is_mp4_flac = ext == "m4a" && crate::tags::mp4_has_flac_path(&path);
                     return Ok(DownloadedAudioFile { path, ext, clean: false, is_temp: false, is_mp4_flac });
                 }
                 if let Some(replacement) = replacement {
@@ -61,20 +58,20 @@ impl Backend {
                     };
                     if let Some((_, head)) = fetched {
                         let ext = sniff_ext(&head);
-                        let is_mp4_flac = ext == "m4a" && crate::audio_tags::mp4_has_flac_path(tmp_path);
+                        let is_mp4_flac = ext == "m4a" && crate::tags::mp4_has_flac_path(tmp_path);
                         return Ok(DownloadedAudioFile { path: tmp_path.to_path_buf(), ext, clean: true, is_temp: true, is_mp4_flac });
                     }
                 }
                 if let Some((path, _)) = local {
                     let head = read_file_head(&path);
                     let ext = sniff_ext(&head);
-                    let is_mp4_flac = ext == "m4a" && crate::audio_tags::mp4_has_flac_path(&path);
+                    let is_mp4_flac = ext == "m4a" && crate::tags::mp4_has_flac_path(&path);
                     return Ok(DownloadedAudioFile { path, ext, clean: false, is_temp: false, is_mp4_flac });
                 }
                 let info = c.stream(&track.id, quality).await?;
                 let (_, head) = c.fetch_audio_to_file(&info, tmp_path).await?;
                 let ext = container_ext(&head, &info.codec);
-                let is_mp4_flac = ext == "m4a" && (info.codec.to_ascii_lowercase().contains("flac") || crate::audio_tags::mp4_has_flac_path(tmp_path));
+                let is_mp4_flac = ext == "m4a" && (info.codec.to_ascii_lowercase().contains("flac") || crate::tags::mp4_has_flac_path(tmp_path));
                 Ok(DownloadedAudioFile { path: tmp_path.to_path_buf(), ext, clean: false, is_temp: true, is_mp4_flac })
             }
             Backend::None => Err(no_session()),
@@ -86,7 +83,7 @@ impl Backend {
         track: &Track,
         quality: ym_api::Quality,
         downloads: Option<Arc<DownloadStore>>,
-        fkcensor: &crate::fkcensor::FkCensor,
+        fkcensor: &crate::censor::FkCensor,
         fkcensor_on: bool,
     ) -> Result<StreamAudio> {
         match self {
@@ -196,22 +193,5 @@ impl Backend {
         let Backend::Live(c) = self else { return None };
         let bytes = c.fetch_image(url).await.ok()?;
         Some(bytes.into())
-    }
-
-    pub async fn image(&self, url: &str, max_side: u32) -> Option<Decoded> {
-        let max_side = max_side.min(art::COVER_LG);
-        #[cfg(feature = "tooling")]
-        if let Some((hue, style, seed, size)) = fixtures::parse_cover_url(url) {
-            let _permit = decode_limiter().acquire().await.ok()?;
-            return tokio::task::spawn_blocking(move || {
-                let size = size.min(max_side);
-                Decoded { width: size, height: size, rgba: fixtures::cover_rgba(hue, style, seed, size) }
-            })
-            .await
-            .ok();
-        }
-        let bytes = self.image_bytes(url).await?;
-        let _permit = decode_limiter().acquire().await.ok()?;
-        tokio::task::spawn_blocking(move || art::decode(&bytes, max_side)).await.ok().flatten()
     }
 }

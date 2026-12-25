@@ -6,29 +6,61 @@ mod network;
 mod platform;
 mod playback;
 mod state;
-mod storage;
 #[cfg(feature = "tooling")]
 mod tooling;
 mod ui;
 
 pub(crate) use brand::{mark as brand_mark, theme, wordmark};
-pub(crate) use core::{autostart, diagnostics as diag_log, fuzzy as fuzzy_match, genre, haptics as haptic, i18n, keys, updater as update};
+pub(crate) use core::{autostart, diagnostics as diag_log, haptics as haptic, i18n, keys, updater as update};
+pub(crate) use glint_core::censor as fkcensor;
+#[cfg(feature = "tooling")]
+pub(crate) use glint_core::fixtures;
+pub(crate) use glint_core::fuzzy as fuzzy_match;
+pub(crate) use glint_core::genre;
+pub(crate) use glint_core::palette;
+pub(crate) use glint_core::storage as store;
+pub(crate) use glint_core::tags as audio_tags;
 pub(crate) use graphics as fx;
-pub(crate) use media::{artwork as art, butterflies, censor as fkcensor, palette, playlists, tags as audio_tags};
+pub(crate) use media::{artwork as art, butterflies, playlists};
 pub(crate) use network as net;
 pub(crate) use playback as player;
 pub(crate) use state as app;
-pub(crate) use storage as store;
 #[cfg(feature = "tooling")]
-pub(crate) use tooling::{fixtures, scenes};
+pub(crate) use tooling::scenes;
 
 #[cfg(feature = "diag")]
 #[global_allocator]
 static ALLOC: procwatch::alloc::Counting = procwatch::alloc::Counting::system();
 
+use std::sync::Arc;
+
 use rune::Tx;
 use state::{State, lifecycle};
-use storage::Store;
+use store::Store;
+
+struct RuneCredentials;
+
+impl store::CredentialStore for RuneCredentials {
+    fn read(&self, service: &str) -> Option<Vec<u8>> {
+        rune::credentials::Credentials::system().read(service).ok().flatten().map(|c| c.secret().to_vec())
+    }
+
+    fn write(&self, service: &str, account: &str, secret: &[u8]) -> bool {
+        rune::credentials::Credentials::system().write(service, account, secret).is_ok()
+    }
+
+    fn delete(&self, service: &str) -> bool {
+        rune::credentials::Credentials::system().delete(service).is_ok()
+    }
+}
+
+fn open_store() -> Store {
+    #[cfg(target_os = "android")]
+    if let Some(d) = rune::dirs::AppDirs::new("glint") {
+        return Store::open_at(d.config(), d.cache(), false);
+    }
+    Store::open()
+}
 
 #[allow(dead_code)]
 const INSTANCE_ID: &str = "io.github.orphytype.glint";
@@ -42,9 +74,10 @@ pub fn start() {
     rune::marks::mark("glint.main");
     #[cfg(windows)]
     platform::attach_parent_console();
-    glint_update::handle_apply_cli(|| Store::open().updates_dir());
+    store::set_credential_store(Arc::new(RuneCredentials));
+    glint_update::handle_apply_cli(|| open_store().updates_dir());
     let headless = app::is_headless();
-    let mut store = if headless { Store::none() } else { Store::open() };
+    let mut store = if headless { Store::none() } else { open_store() };
     if !headless {
         rune::handoff::Handoff::new().stage_warm_banner(VERSION_BANNER).cache_dir_opt(store.cache_root()).init();
     }
@@ -58,13 +91,13 @@ pub fn start() {
     }
     rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
     rune::prewarm_gpu();
-    #[cfg(not(target_os = "android"))]
+    let mut settings = store.load();
+    keys::sanitize(&mut settings.keys);
     if !headless {
         #[cfg(windows)]
         platform::set_app_id();
-        platform::set_window_icon();
+        platform::sync_seasonal_icon(settings.seasonal_icon);
     }
-    let settings = store.load();
     fx::set_fps_cap(settings.fps_cap);
     fx::set_shader_fps(settings.shader_fps);
     fx::set_shader_quality(settings.shader_quality);

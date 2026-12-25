@@ -164,6 +164,7 @@ pub fn on_solid() -> Color {
 }
 
 pub const ACCENTS: [(&str, u32); 6] = [("adaptive", 0x3d6bff), ("blue", 0x3d6bff), ("lime", 0xc4f02e), ("red", 0xff4a35), ("amber", 0xffb02e), ("mono", 0xeeeeec)];
+const _: () = assert!(ACCENTS.len() == crate::store::ACCENT_COUNT);
 
 pub fn accent_srgb(index: usize, adaptive: [f32; 3]) -> [f32; 3] {
     let index = index.min(ACCENTS.len() - 1);

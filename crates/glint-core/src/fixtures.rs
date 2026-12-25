@@ -344,7 +344,7 @@ impl Catalog {
     pub fn home(&self) -> Vec<Shelf> {
         let pl = |ids: &[usize]| ids.iter().filter_map(|i| self.playlists.get(*i)).cloned().map(ShelfItem::Playlist).collect::<Vec<_>>();
         vec![
-            Shelf { kind: ShelfKind::Personal, items: pl(&[0, 1, 2, 3]) },
+            Shelf { kind: ShelfKind::Personal, items: pl(&[0, 1, 2, 3]), ..Shelf::default() },
             Shelf {
                 kind: ShelfKind::NewReleases,
                 items: self
@@ -357,9 +357,10 @@ impl Catalog {
                         ShelfItem::Album(a)
                     })
                     .collect(),
+                ..Shelf::default()
             },
-            Shelf { kind: ShelfKind::Editorial, items: pl(&[4, 5, 2, 0]) },
-            Shelf { kind: ShelfKind::Chart, items: self.tracks.iter().step_by(6).take(10).cloned().map(ShelfItem::Track).collect() },
+            Shelf { kind: ShelfKind::Editorial, items: pl(&[4, 5, 2, 0]), ..Shelf::default() },
+            Shelf { kind: ShelfKind::Chart, items: self.tracks.iter().step_by(6).take(10).cloned().map(ShelfItem::Track).collect(), ..Shelf::default() },
         ]
     }
 
@@ -582,7 +583,14 @@ impl Catalog {
         if style == Style::Ambient && !russian {
             return Lyrics::instrumental();
         }
-        word_timed(Lyrics::from_lrc(&lrc(seed, secs, russian), LyricsSource::Yandex), russian)
+        let mut l = word_timed(Lyrics::from_lrc(&lrc(seed, secs, russian), LyricsSource::Yandex), russian);
+        l.writers = if russian {
+            vec!["Алексей Соколов".to_owned(), "Дмитрий Волков".to_owned()]
+        } else {
+            vec!["Elena Vance".to_owned(), "Marcus Thorne".to_owned(), "Nova Kestrel".to_owned()]
+        };
+        l.provider = Some("Musixmatch".to_owned());
+        l
     }
 }
 

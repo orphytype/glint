@@ -23,6 +23,15 @@ impl Backend {
         }
     }
 
+    pub async fn mix_collection(&self, target: &str) -> Result<Vec<Shelf>> {
+        match self {
+            #[cfg(feature = "tooling")]
+            Backend::Fixture(c) => Ok(c.home()),
+            Backend::Live(c) => c.mix_collection(target).await,
+            Backend::None => Err(no_session()),
+        }
+    }
+
     pub async fn wheel(&self, seeds: &[String]) -> Result<Vec<ym_api::WheelItem>> {
         match self {
             #[cfg(feature = "tooling")]
@@ -58,7 +67,7 @@ impl Backend {
         }
     }
 
-    pub async fn liked_tracks(&self, uid: i64, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<Vec<Track>> {
+    pub async fn liked_tracks(&self, uid: i64, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Vec<Track>> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => Ok(c.liked_tracks()),
@@ -251,7 +260,7 @@ impl Backend {
         }
     }
 
-    pub async fn album(&self, id: &str, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<Album> {
+    pub async fn album(&self, id: &str, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Album> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => c.album(id).ok_or(ym_api::Error::Api("album not found".into())),
@@ -272,7 +281,7 @@ impl Backend {
         }
     }
 
-    pub async fn playlist(&self, uid: i64, kind: i64, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<Playlist> {
+    pub async fn playlist(&self, uid: i64, kind: i64, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Playlist> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => c.playlist(kind).ok_or(ym_api::Error::Api("playlist not found".into())),
@@ -292,7 +301,7 @@ impl Backend {
         }
     }
 
-    pub async fn artist_tracks(&self, id: &str, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<Vec<Track>> {
+    pub async fn artist_tracks(&self, id: &str, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Vec<Track>> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => Ok(c.artist_tracks(id)),
@@ -316,7 +325,7 @@ impl Backend {
         }
     }
 
-    pub async fn artist(&self, id: &str, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<ArtistPage> {
+    pub async fn artist(&self, id: &str, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<ArtistPage> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => c.artist(id).ok_or(ym_api::Error::Api("artist not found".into())),
@@ -331,7 +340,7 @@ impl Backend {
         }
     }
 
-    pub async fn search(&self, text: &str, kind: SearchKind, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<SearchResult> {
+    pub async fn search(&self, text: &str, kind: SearchKind, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<SearchResult> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => Ok(c.search(text)),
@@ -385,11 +394,11 @@ impl Backend {
                     match c.rotor_session_tracks(sid, queue).await {
                         Ok(rs) if !rs.tracks.is_empty() => {
                             let next_sid = if rs.id.is_empty() { Some(sid.to_owned()) } else { Some(rs.id) };
-                            crate::diag_log::event("wave", &format!("session_tracks ok={}", rs.tracks.len()));
+                            crate::diagnostics::event("wave", &format!("session_tracks ok={}", rs.tracks.len()));
                             return Ok(WaveBatch { session: next_sid, batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks } });
                         }
-                        Ok(_) => crate::diag_log::event("wave", "session_tracks empty"),
-                        Err(e) => crate::diag_log::event("wave", &format!("session_tracks err: {e}")),
+                        Ok(_) => crate::diagnostics::event("wave", "session_tracks empty"),
+                        Err(e) => crate::diagnostics::event("wave", &format!("session_tracks err: {e}")),
                     }
                 }
 
@@ -408,7 +417,7 @@ impl Backend {
                 if let Ok(rs) = c.rotor_session_new(&seeds, queue).await
                     && !rs.tracks.is_empty()
                 {
-                    crate::diag_log::event("wave", &format!("session_new ok={}", rs.tracks.len()));
+                    crate::diagnostics::event("wave", &format!("session_new ok={}", rs.tracks.len()));
                     return Ok(WaveBatch { session: (!rs.id.is_empty()).then_some(rs.id), batch: RotorBatch { batch_id: rs.batch_id, tracks: rs.tracks } });
                 }
 
@@ -546,7 +555,7 @@ impl Backend {
         }
     }
 
-    pub async fn lyrics(&self, track: &Track, fkcensor: &crate::fkcensor::FkCensor, fkcensor_on: bool) -> Result<Lyrics> {
+    pub async fn lyrics(&self, track: &Track, fkcensor: &crate::censor::FkCensor, fkcensor_on: bool) -> Result<Lyrics> {
         match self {
             #[cfg(feature = "tooling")]
             Backend::Fixture(c) => Ok(c.lyrics(track)),

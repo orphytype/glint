@@ -14,7 +14,7 @@ impl State {
         }
         let Some(app) = self.app.clone() else { return };
         let app_toggle = app.clone();
-        self.desktop = Some(Desktop::start(self.lang, self.settings.show_tray, self.settings.discord_rpc, move |command| match command {
+        self.desktop = Some(Desktop::start(self.lang, self.settings.show_tray, self.settings.discord_rpc, self.settings.seasonal_icon, move |command| match command {
             Command::Show => app.update(|s, _| s.expand_mini_player()),
             Command::ToggleWindow => {
                 if app_toggle.is_visible() {
@@ -111,7 +111,7 @@ impl State {
                             .ok()
                             .flatten()
                         }
-                        None => backend.image(&key, crate::art::COVER_PX).await,
+                        None => crate::net::decode_image(&backend, &key, crate::art::COVER_PX).await,
                     },
                 }?;
                 tokio::task::spawn_blocking(move || super::cover_png(img.width, img.height, img.rgba, crate::art::COVER_PX)).await.ok().flatten()
@@ -190,6 +190,19 @@ impl State {
         self.settings.show_tray = on;
         if let Some(desktop) = self.desktop.as_mut() {
             desktop.set_tray(on);
+        }
+        self.mark_settings_dirty();
+    }
+
+    pub fn set_seasonal_icon(&mut self, on: bool) {
+        if self.settings.seasonal_icon == on {
+            return;
+        }
+        self.settings.seasonal_icon = on;
+        if let Some(desktop) = self.desktop.as_mut() {
+            desktop.set_seasonal_icon(on);
+        } else {
+            crate::platform::sync_seasonal_icon(on);
         }
         self.mark_settings_dirty();
     }

@@ -1,8 +1,7 @@
+pub use glint_core::calendar;
+
 pub mod autostart;
-pub mod calendar;
 pub mod diagnostics;
-pub mod fuzzy;
-pub mod genre;
 pub mod haptics;
 pub mod i18n;
 pub mod keys;

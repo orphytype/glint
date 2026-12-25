@@ -28,7 +28,10 @@ Keep the module tree predictable so any file is easy to find by domain and platf
 - Keep caches bounded and clearable. Never add unbounded `static Mutex<HashMap<...>>` caches; cap
   every cache and clear it from `State::reset_session()`.
 - Keep crate boundaries strict: `ym-api` stays UI-free, `ym-audio` owns DSP and audio decoding,
-  `glint-update` owns release checks and installers, and `glint` owns UI and app state.
+  `glint-update` owns release checks and installers, `glint-core` owns UI-free application logic
+  (storage, downloads, network, playback/queue helpers, censor, palette, tags, fuzzy search,
+  calendar, diagnostics) with zero UI or `rune` dependencies so it can back native frontends
+  (such as Kotlin on Android), and `glint` owns the Rune UI, shaders, and OS shell.
 
 ## Write like a person
 

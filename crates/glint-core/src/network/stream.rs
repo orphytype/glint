@@ -54,8 +54,11 @@ pub struct StreamQuality {
 }
 
 impl StreamQuality {
-    pub fn format_full(self, lang: crate::i18n::Lang) -> String {
-        let kbps = crate::i18n::S::Kbps.get(lang);
+    pub fn format_full(self, lang: crate::Lang) -> String {
+        let kbps = match lang {
+            crate::Lang::Ru => "кбит/с",
+            crate::Lang::En => "kbps",
+        };
         match (self.codec.name(), self.bitrate_kbps) {
             (Some(c), b) if b > 0 => format!("{c} · {b} {kbps}"),
             (Some(c), _) => c.to_owned(),
@@ -64,8 +67,11 @@ impl StreamQuality {
         }
     }
 
-    pub fn format_compact(self, lang: crate::i18n::Lang) -> String {
-        let kbps = crate::i18n::S::Kbps.get(lang);
+    pub fn format_compact(self, lang: crate::Lang) -> String {
+        let kbps = match lang {
+            crate::Lang::Ru => "кбит/с",
+            crate::Lang::En => "kbps",
+        };
         match (self.codec, self.bitrate_kbps) {
             (AudioCodec::Flac, b) if b > 0 => format!("FLAC {b}"),
             (AudioCodec::Flac, _) => "FLAC".to_owned(),
@@ -86,11 +92,11 @@ pub fn fixture_max_quality(track: &Track) -> StreamQuality {
 }
 
 #[cfg(feature = "tooling")]
-pub fn fixture_playing_quality(track: &Track, pref: crate::store::QualityPref) -> StreamQuality {
+pub fn fixture_playing_quality(track: &Track, pref: crate::storage::QualityPref) -> StreamQuality {
     match pref {
-        crate::store::QualityPref::Saver => StreamQuality { codec: AudioCodec::Aac, bitrate_kbps: 64 },
-        crate::store::QualityPref::Balanced => StreamQuality { codec: AudioCodec::Mp3, bitrate_kbps: 192 },
-        crate::store::QualityPref::Best => fixture_max_quality(track),
+        crate::storage::QualityPref::Saver => StreamQuality { codec: AudioCodec::Aac, bitrate_kbps: 64 },
+        crate::storage::QualityPref::Balanced => StreamQuality { codec: AudioCodec::Mp3, bitrate_kbps: 192 },
+        crate::storage::QualityPref::Best => fixture_max_quality(track),
     }
 }
 
@@ -375,7 +381,7 @@ pub(super) fn container_ext(head: &[u8], codec: &str) -> &'static str {
 }
 
 pub(super) fn local_codec(path: &std::path::Path, ext: &str) -> AudioCodec {
-    if ext == "m4a" && crate::audio_tags::mp4_has_flac_path(path) {
+    if ext == "m4a" && crate::tags::mp4_has_flac_path(path) {
         return AudioCodec::Flac;
     }
     AudioCodec::from_ext(ext)

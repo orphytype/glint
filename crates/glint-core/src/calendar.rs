@@ -89,3 +89,68 @@ pub fn holiday_season_year() -> Option<u16> {
 pub fn is_holiday_season() -> bool {
     holiday_season_year().is_some()
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Season {
+    Winter,
+    Spring,
+    Summer,
+    Autumn,
+}
+
+impl Season {
+    pub fn from_month(month: u8) -> Season {
+        match month {
+            3..=5 => Season::Spring,
+            6..=8 => Season::Summer,
+            9..=11 => Season::Autumn,
+            _ => Season::Winter,
+        }
+    }
+}
+
+pub fn current_season() -> Season {
+    local_calendar_date().map_or(Season::Winter, |(_, month, _, _)| Season::from_month(month))
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = m + if m > 2 { -3 } else { 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Whole days elapsed since a release date using the user's local calendar date.
+pub fn days_since_release(date: &str) -> Option<i64> {
+    let s = date.trim();
+    if s.len() < 10 {
+        return None;
+    }
+    let y: i64 = s.get(0..4)?.parse().ok()?;
+    let m: i64 = s.get(5..7)?.parse().ok()?;
+    let d: i64 = s.get(8..10)?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let rel = days_from_civil(y, m, d);
+    let (ly, lm, ld, _) = local_calendar_date()?;
+    let today = days_from_civil(i64::from(ly), i64::from(lm), i64::from(ld));
+    Some(today - rel)
+}
+
+/// Returns `Some(true)` if the release instant has arrived, `Some(false)` if it is still in the future.
+pub fn is_release_past(date: &str) -> Option<bool> {
+    if let Some(ts) = ym_api::parse_iso_timestamp_secs(date)
+        && let Ok(dur) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+    {
+        return Some(dur.as_secs() as i64 >= ts);
+    }
+    days_since_release(date).map(|days| days >= 0)
+}
+
+pub fn is_album_released(a: &ym_api::Album) -> bool {
+    a.is_already_released() || a.release_date.as_deref().and_then(is_release_past) == Some(true)
+}

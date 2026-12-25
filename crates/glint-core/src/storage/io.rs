@@ -95,10 +95,52 @@ pub(super) fn write_atomic_result(path: &Path, bytes: &[u8]) -> std::io::Result<
     Ok(())
 }
 
-pub(super) fn protect(plain: &[u8]) -> Option<Vec<u8>> {
-    crate::platform::sys::protect(plain)
+#[cfg(windows)]
+pub fn protect(plain: &[u8]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData};
+
+    // SAFETY: `input` borrows `plain` for the duration of the call; `out.pbData` is freed with `LocalFree`.
+    unsafe {
+        let input = CRYPT_INTEGER_BLOB { cbData: plain.len() as u32, pbData: plain.as_ptr() as *mut u8 };
+        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        let ok = CryptProtectData(&input, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out);
+        if ok == 0 || out.pbData.is_null() {
+            return None;
+        }
+        let sealed = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        LocalFree(out.pbData as _);
+        Some(sealed)
+    }
 }
 
-pub(super) fn unprotect(sealed: &[u8]) -> Option<Vec<u8>> {
-    crate::platform::sys::unprotect(sealed)
+#[cfg(windows)]
+pub fn unprotect(sealed: &[u8]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptUnprotectData};
+
+    // SAFETY: `input` borrows `sealed` for the duration of the call; `out.pbData` is freed with `LocalFree`.
+    unsafe {
+        let input = CRYPT_INTEGER_BLOB { cbData: sealed.len() as u32, pbData: sealed.as_ptr() as *mut u8 };
+        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        let ok = CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out);
+        if ok == 0 || out.pbData.is_null() {
+            return None;
+        }
+        let plain = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        LocalFree(out.pbData as _);
+        Some(plain)
+    }
+}
+
+#[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
+pub fn protect(plain: &[u8]) -> Option<Vec<u8>> {
+    Some(plain.to_vec())
+}
+
+#[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
+pub fn unprotect(sealed: &[u8]) -> Option<Vec<u8>> {
+    Some(sealed.to_vec())
 }

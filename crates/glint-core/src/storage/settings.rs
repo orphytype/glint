@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+pub const ACCENT_COUNT: usize = 6;
+pub const SEARCH_HISTORY: usize = 12;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ThemeMode {
     #[default]
@@ -47,9 +50,9 @@ impl QualityPref {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PlayerLayout {
-    #[default]
-    #[serde(alias = "Auto", alias = "Comfortable", alias = "Card")]
+    #[serde(alias = "Auto", alias = "Comfortable", alias = "Card", alias = "Classic")]
     Standard,
+    #[default]
     #[serde(alias = "Cover", alias = "Compact")]
     Focus,
 }
@@ -359,6 +362,8 @@ pub struct Settings {
     pub butterflies: bool,
     pub butterfly_count: u8,
     pub fkcensor: bool,
+    pub less_ai: bool,
+    pub seasonal_icon: bool,
     pub play_on_launch: bool,
     pub search_history: Vec<String>,
     pub stage: StageLook,
@@ -407,7 +412,7 @@ impl Default for Settings {
             shader_quality: ShaderQuality::default(),
             volume_style: VolumeStyle::VerticalHover,
             quality: QualityPref::Balanced,
-            player_layout: PlayerLayout::Standard,
+            player_layout: PlayerLayout::Focus,
             volume: 0.8,
             shuffle: false,
             repeat: Repeat::Off,
@@ -428,6 +433,8 @@ impl Default for Settings {
             butterflies: false,
             butterfly_count: 3,
             fkcensor: true,
+            less_ai: false,
+            seasonal_icon: true,
             play_on_launch: false,
             search_history: Vec::new(),
             stage: StageLook::default(),
@@ -457,7 +464,7 @@ impl Default for Settings {
 
 impl Settings {
     pub fn sanitized(mut self) -> Settings {
-        self.accent = self.accent.min(crate::theme::ACCENTS.len() - 1);
+        self.accent = self.accent.min(ACCENT_COUNT - 1);
         self.butterfly_count = self.butterfly_count.clamp(1, 10);
         self.crossfade_secs = self.crossfade_secs.min(12);
         if self.output_device.as_deref().is_some_and(|d| d.trim().is_empty()) {
@@ -476,12 +483,11 @@ impl Settings {
         for q in &mut self.search_history {
             *q = q.trim().chars().take(120).collect();
         }
-        self.search_history.truncate(crate::app::SEARCH_HISTORY);
+        self.search_history.truncate(SEARCH_HISTORY);
         self.stage = self.stage.sanitized();
         self.lyric_look = self.lyric_look.sanitized();
         self.pinned.retain(|p| !p.kind.is_empty() && !p.id.is_empty() && !p.title.trim().is_empty());
         self.pinned.truncate(24);
-        crate::keys::sanitize(&mut self.keys);
         self.wave_look = WaveLook { form: if self.wave_look.form < WAVE_FORMS { self.wave_look.form } else { 0 }, print: self.wave_look.print.min(WAVE_PRINTS - 1) };
         self.home_look = self.home_look.sanitized();
         self.wave_tunes.retain(|id, t| {
