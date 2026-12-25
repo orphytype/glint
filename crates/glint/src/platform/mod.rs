@@ -41,13 +41,20 @@ use sys::macos::NowPlaying as Session;
 use sys::smtc::Smtc as Session;
 
 #[allow(dead_code)]
-pub fn set_window_icon() {
-    let Some(png) = icon::window_icon() else { return };
+pub fn set_window_icon(seasonal: bool) {
+    let Some(png) = icon::window_icon(seasonal) else { return };
     let started = Instant::now();
     match rune::set_app_icon(png) {
         Ok(()) => dlog!("window icon set in {:?}", started.elapsed()),
         Err(e) => dlog!("window icon: {e}"),
     }
+}
+
+pub fn sync_seasonal_icon(seasonal: bool) {
+    #[cfg(target_os = "android")]
+    sys::android::set_seasonal_icon(seasonal);
+    #[cfg(not(target_os = "android"))]
+    set_window_icon(seasonal);
 }
 
 pub use icon::cover_png;
@@ -286,6 +293,7 @@ fn clip_utf16(s: &str, max: usize) -> String {
 pub struct Desktop {
     on_command: Arc<dyn Fn(Command) + Send + Sync>,
     tray: Option<Tray>,
+    seasonal_icon: bool,
     #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android"))]
     session: Option<Session>,
     #[cfg(not(target_os = "android"))]
@@ -296,7 +304,7 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    pub fn start(lang: Lang, want_tray: bool, want_discord: bool, on_command: impl Fn(Command) + Send + Sync + 'static) -> Desktop {
+    pub fn start(lang: Lang, want_tray: bool, want_discord: bool, seasonal_icon: bool, on_command: impl Fn(Command) + Send + Sync + 'static) -> Desktop {
         let on_command: Arc<dyn Fn(Command) + Send + Sync> = Arc::new(on_command);
         let mut d = Desktop {
             #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android"))]
@@ -307,11 +315,24 @@ impl Desktop {
             discord_dirty: false,
             on_command,
             tray: None,
+            seasonal_icon,
             sent: Sent::new(lang),
         };
         d.set_tray(want_tray);
         d.set_discord_rpc(want_discord);
         d
+    }
+
+    pub fn set_seasonal_icon(&mut self, on: bool) {
+        if self.seasonal_icon == on {
+            return;
+        }
+        self.seasonal_icon = on;
+        sync_seasonal_icon(on);
+        if self.tray.is_some() {
+            self.tray = None;
+            self.tray = self.make_tray();
+        }
     }
 
     pub fn set_discord_rpc(&mut self, on: bool) {
@@ -351,7 +372,7 @@ impl Desktop {
 
     fn make_tray(&self) -> Option<Tray> {
         let cb = self.on_command.clone();
-        let icon = TrayIcon::rgba(icon::TRAY_PX, icon::TRAY_PX, icon::app_icon(icon::TRAY_PX));
+        let icon = TrayIcon::rgba(icon::TRAY_PX, icon::TRAY_PX, icon::app_icon(icon::TRAY_PX, self.seasonal_icon));
         let spec = TraySpec::new("glint", "Glint", icon).tooltip(self.sent.tip.clone()).menu(menu(self.sent.lang, &self.sent.head, self.sent.menu));
         let made = Tray::new(spec, move |event| {
             let command = match event {

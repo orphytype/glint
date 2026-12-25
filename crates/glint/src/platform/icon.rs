@@ -1,7 +1,14 @@
+use crate::core::calendar::{Season, current_season};
+
 pub const TRAY_PX: u32 = 32;
 
-pub fn app_icon(size: u32) -> Vec<u8> {
-    window_icon().and_then(|png| rune::image::raster_rgba_cover(png, size, rune::image::ImageLimits::new()).ok()).unwrap_or_else(|| vec![0; (size * size * 4) as usize])
+const ICON_WINTER: &[u8] = include_bytes!("../../assets/icon-winter.png");
+const ICON_SPRING: &[u8] = include_bytes!("../../assets/icon-spring.png");
+const ICON_SUMMER: &[u8] = include_bytes!("../../assets/icon-summer.png");
+const ICON_AUTUMN: &[u8] = include_bytes!("../../assets/icon-autumn.png");
+
+pub fn app_icon(size: u32, seasonal: bool) -> Vec<u8> {
+    window_icon(seasonal).and_then(|png| rune::image::raster_rgba_cover(png, size, rune::image::ImageLimits::new()).ok()).unwrap_or_else(|| vec![0; (size * size * 4) as usize])
 }
 
 pub fn cover_png(width: u32, height: u32, rgba: Vec<u8>, max: u32) -> Option<Vec<u8>> {
@@ -20,7 +27,19 @@ pub fn cover_png(width: u32, height: u32, rgba: Vec<u8>, max: u32) -> Option<Vec
 
 const ICO: &[u8] = include_bytes!("../../assets/glint.ico");
 
-pub fn window_icon() -> Option<&'static [u8]> {
+pub fn seasonal_png(season: Season) -> &'static [u8] {
+    match season {
+        Season::Winter => ICON_WINTER,
+        Season::Spring => ICON_SPRING,
+        Season::Summer => ICON_SUMMER,
+        Season::Autumn => ICON_AUTUMN,
+    }
+}
+
+pub fn window_icon(seasonal: bool) -> Option<&'static [u8]> {
+    if seasonal {
+        return Some(seasonal_png(current_season()));
+    }
     frames(ICO).into_iter().find(|&(size, data)| size == 256 && data.starts_with(b"\x89PNG")).map(|(_, data)| data)
 }
 
