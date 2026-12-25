@@ -74,6 +74,10 @@ pub struct Lyrics {
     pub instrumental: bool,
     pub source: LyricsSource,
     pub link: Option<String>,
+    #[serde(default)]
+    pub writers: Vec<String>,
+    #[serde(default)]
+    pub provider: Option<String>,
 }
 
 impl Lyrics {

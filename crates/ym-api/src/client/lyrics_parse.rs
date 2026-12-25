@@ -166,7 +166,7 @@ pub(super) fn parse_spicy_payload(val: &Value) -> Option<Lyrics> {
     if synced {
         lines.sort_by_key(|l| l.time_ms);
     }
-    let out = Lyrics { lines, synced, word_synced, instrumental: false, source: LyricsSource::SpicyLyrics, link: None };
+    let out = Lyrics { lines, synced, word_synced, instrumental: false, source: LyricsSource::SpicyLyrics, link: None, ..Lyrics::default() };
     (!out.is_empty()).then_some(out)
 }
 
@@ -208,7 +208,7 @@ pub(super) fn parse_musixmatch_richsync(raw: &str) -> Option<Lyrics> {
     }
     let word_synced = lines.iter().any(|l| !l.words.is_empty());
     lines.sort_by_key(|l| l.time_ms);
-    let out = Lyrics { lines, synced: true, word_synced, instrumental: false, source: LyricsSource::Musixmatch, link: None };
+    let out = Lyrics { lines, synced: true, word_synced, instrumental: false, source: LyricsSource::Musixmatch, link: None, ..Lyrics::default() };
     (!out.is_empty()).then_some(out)
 }
 

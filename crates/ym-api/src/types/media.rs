@@ -288,6 +288,78 @@ impl Album {
     pub fn is_explicit(&self) -> bool {
         self.content_warning.as_deref() == Some("explicit")
     }
+
+    pub fn is_release_time_passed(&self) -> Option<bool> {
+        let date = self.release_date.as_deref()?.trim();
+        let ts = parse_iso_timestamp_secs(date)?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+        Some(now >= ts)
+    }
+
+    pub fn is_already_released(&self) -> bool {
+        if self.volumes.iter().any(|v| !v.is_empty()) {
+            return true;
+        }
+        if self.available == Some(true) && self.track_count.unwrap_or(0) > 0 {
+            return true;
+        }
+        self.is_release_time_passed() == Some(true)
+    }
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = m + if m > 2 { -3 } else { 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Parses an ISO-8601 timestamp with an explicit timezone (`Z` or `±HH:MM` / `±HHMM`) into Unix seconds.
+pub fn parse_iso_timestamp_secs(s: &str) -> Option<i64> {
+    let s = s.trim();
+    if s.len() < 20 {
+        return None;
+    }
+    let y: i64 = s.get(0..4)?.parse().ok()?;
+    let m: i64 = s.get(5..7)?.parse().ok()?;
+    let d: i64 = s.get(8..10)?.parse().ok()?;
+    let sep = s.as_bytes().get(10).copied()?;
+    if sep != b'T' && sep != b't' && sep != b' ' {
+        return None;
+    }
+    let hh: i64 = s.get(11..13)?.parse().ok()?;
+    let mm: i64 = s.get(14..16)?.parse().ok()?;
+    let ss: i64 = s.get(17..19)?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || !(0..=23).contains(&hh) || !(0..=59).contains(&mm) || !(0..=60).contains(&ss) {
+        return None;
+    }
+    let mut tz = s.get(19..)?;
+    if let Some(rest) = tz.strip_prefix('.') {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        tz = rest.get(digits..)?;
+    }
+    let offset_secs: i64 = if tz == "Z" || tz == "z" {
+        0
+    } else {
+        let rest = tz.strip_prefix('+').or_else(|| tz.strip_prefix('-'))?;
+        let sign = if tz.starts_with('-') { -1 } else { 1 };
+        let (oh, om): (i64, i64) = if rest.len() >= 5 && rest.as_bytes().get(2) == Some(&b':') {
+            (rest.get(0..2)?.parse().ok()?, rest.get(3..5)?.parse().ok()?)
+        } else if rest.len() >= 4 {
+            (rest.get(0..2)?.parse().ok()?, rest.get(2..4)?.parse().ok()?)
+        } else {
+            return None;
+        };
+        if !(0..=23).contains(&oh) || !(0..=59).contains(&om) {
+            return None;
+        }
+        sign * (oh * 3600 + om * 60)
+    };
+    let days = days_from_civil(y, m, d);
+    Some(days * 86_400 + hh * 3600 + mm * 60 + ss - offset_secs)
 }
 
 pub(super) fn de_labels<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {

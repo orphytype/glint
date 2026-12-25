@@ -204,7 +204,7 @@ impl Client {
             for item in arr {
                 let raw = item.get("album").unwrap_or(item);
                 let Ok(mut al) = Album::deserialize(raw) else { continue };
-                if al.id.is_empty() {
+                if al.id.is_empty() || al.is_already_released() {
                     continue;
                 }
                 al.upcoming = true;
@@ -232,9 +232,6 @@ impl Client {
         let v = brief_res?;
         let mut page = ArtistPage::deserialize(&v).map_err(|e| Error::Parse(format!("artist page: {e}")))?;
         page.donation = donation_url(&v, &page.artist);
-        for al in &mut page.upcoming_albums {
-            al.upcoming = true;
-        }
         if let Ok(all) = direct_res
             && !all.is_empty()
         {
@@ -247,6 +244,26 @@ impl Client {
             }
             page.albums = merged;
         }
+        // Albums that have already crossed their release timestamp or are now in direct-albums
+        // should move out of upcoming_albums so they show as released right after midnight.
+        let released_ids: std::collections::HashSet<String> =
+            page.albums.iter().filter(|a| !a.upcoming && (a.available != Some(false) || a.is_already_released())).map(|a| a.id.clone()).collect();
+        let mut still_upcoming = Vec::new();
+        for mut al in page.upcoming_albums.drain(..) {
+            if al.id.is_empty() {
+                continue;
+            }
+            if released_ids.contains(&al.id) || al.is_already_released() {
+                al.upcoming = false;
+                if !page.albums.iter().any(|existing| existing.id == al.id) {
+                    page.albums.insert(0, al);
+                }
+            } else {
+                al.upcoming = true;
+                still_upcoming.push(al);
+            }
+        }
+        page.upcoming_albums = still_upcoming;
         if let Ok(also) = also_res {
             let direct_ids: std::collections::HashSet<&str> = page.albums.iter().map(|a| a.id.as_str()).collect();
             page.also_albums = also.into_iter().filter(|a| !direct_ids.contains(a.id.as_str())).collect();

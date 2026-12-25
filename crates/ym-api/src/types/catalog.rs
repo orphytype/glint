@@ -91,17 +91,34 @@ pub struct RotorBatch {
     pub tracks: Vec<Track>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct MixCard {
+    pub id: String,
+    pub title: String,
+    pub cover: Option<String>,
+    pub color: Option<String>,
+    pub target: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum ShelfKind {
     Personal,
     Editorial,
     NewReleases,
     Chart,
+    Mixes,
+    #[default]
+    Catalog,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
 pub struct Shelf {
     pub kind: ShelfKind,
+    pub title: Option<String>,
+    pub subtitle: Option<String>,
+    pub playlist_link: Option<(i64, i64)>,
     pub items: Vec<ShelfItem>,
 }
 
@@ -110,6 +127,8 @@ pub enum ShelfItem {
     Playlist(Playlist),
     Album(Album),
     Track(Track),
+    Artist(Artist),
+    Mix(MixCard),
 }
 
 pub(crate) fn lossy_vec<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> Vec<T> {

@@ -83,14 +83,14 @@ impl Client {
     pub async fn wheel_with_seeds(&self, seeds: &[String]) -> Result<Vec<WheelItem>> {
         if !seeds.is_empty() {
             let body = json!({ "seeds": seeds });
-            if let Ok(v) = self.call_flex(self.desktop_api(Method::POST, "/wheel/new").header("Cache-Control", "no-cache").json(&body)).await {
+            if let Ok(v) = self.call_flex(self.with_ai_rate(self.desktop_api(Method::POST, "/wheel/new")).header("Cache-Control", "no-cache").json(&body)).await {
                 let items = parse_wheel(&v);
                 if !items.is_empty() {
                     return Ok(items);
                 }
             }
         }
-        let v = self.call_flex(self.desktop_api(Method::POST, "/wheel/new").header("Cache-Control", "no-cache").json(&json!({}))).await?;
+        let v = self.call_flex(self.with_ai_rate(self.desktop_api(Method::POST, "/wheel/new")).header("Cache-Control", "no-cache").json(&json!({}))).await?;
         Ok(parse_wheel(&v))
     }
 
@@ -104,13 +104,13 @@ impl Client {
         if !queue.is_empty() {
             body["queue"] = json!(queue);
         }
-        let v = self.call_flex(self.desktop_api(Method::POST, "/rotor/session/new").json(&body)).await?;
+        let v = self.call_flex(self.with_ai_rate(self.desktop_api(Method::POST, "/rotor/session/new")).json(&body)).await?;
         Ok(parse_session(v, None))
     }
 
     pub async fn rotor_session_tracks(&self, session: &str, queue: &[String]) -> Result<RotorSession> {
         let body = json!({ "queue": queue });
-        let v = self.call_flex(self.desktop_api(Method::POST, &format!("/rotor/session/{}/tracks", seg(session)?)).json(&body)).await?;
+        let v = self.call_flex(self.with_ai_rate(self.desktop_api(Method::POST, &format!("/rotor/session/{}/tracks", seg(session)?))).json(&body)).await?;
         Ok(parse_session(v, Some(session)))
     }
 

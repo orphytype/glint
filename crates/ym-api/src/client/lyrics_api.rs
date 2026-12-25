@@ -66,7 +66,9 @@ impl Client {
                         || ext.1.as_ref().is_some_and(|l| l.word_synced)
                         || ext.2.as_ref().is_some_and(|l| l.word_synced)
                     {
-                        (None, Some(ext))
+                        // Give Yandex a brief window to supply official writers metadata without stalling sync.
+                        let ym = tokio::time::timeout(Duration::from_millis(350), &mut ym_lrc_fut).await.ok().flatten();
+                        (ym, Some(ext))
                     } else {
                         let ym = ym_lrc_fut.await;
                         (ym, Some(ext))
@@ -74,9 +76,17 @@ impl Client {
                 }
             };
 
+            let ym_writers = ym_res.as_ref().map(|l| l.writers.clone()).unwrap_or_default();
+            let merge_writers = |mut l: Lyrics| -> Lyrics {
+                if l.writers.is_empty() && !ym_writers.is_empty() {
+                    l.writers = ym_writers.clone();
+                }
+                l
+            };
+
             if let Some((lrcred, spicy, mxm)) = ext_res {
                 for found in [lrcred, spicy, mxm].into_iter().flatten() {
-                    if let Some(done) = accept_lyrics(found, &mut best_synced, &mut best_plain) {
+                    if let Some(done) = accept_lyrics(merge_writers(found), &mut best_synced, &mut best_plain) {
                         return Ok(done);
                     }
                 }
@@ -101,7 +111,11 @@ impl Client {
             async { if !self.provider_blocked("lrclib") { tokio::time::timeout(FOREIGN_TIMEOUT, self.lrclib(track)).await.ok().and_then(Result::ok).flatten() } else { None } };
 
         let (ym_text, lrc_res) = tokio::join!(ym_text_fut, lrclib_fut);
-        if let Some(found) = lrc_res {
+        let ym_text_writers = ym_text.as_ref().map(|l| l.writers.clone()).unwrap_or_default();
+        if let Some(mut found) = lrc_res {
+            if found.writers.is_empty() && !ym_text_writers.is_empty() {
+                found.writers = ym_text_writers;
+            }
             if let Some(done) = accept_lyrics(found, &mut best_synced, &mut best_plain) {
                 return Ok(done);
             }
@@ -243,7 +257,11 @@ impl Client {
             return Ok(None);
         }
         let raw = self.fetch_text(&url).await?;
-        let parsed = Lyrics::from_lrc(&raw, LyricsSource::Yandex);
+        let mut parsed = Lyrics::from_lrc(&raw, LyricsSource::Yandex);
+        if let Some(arr) = v.get("writers").and_then(Value::as_array) {
+            parsed.writers = arr.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
+        }
+        parsed.provider = v.pointer("/major/prettyName").or_else(|| v.pointer("/major/name")).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         Ok((!parsed.is_empty()).then_some(parsed))
     }
 

@@ -7,6 +7,7 @@ mod parse;
 mod types;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -40,6 +41,7 @@ pub(super) struct Inner {
     pub(super) http: reqwest::Client,
     auth_header: RwLock<Option<HeaderValue>>,
     lang: RwLock<String>,
+    less_ai: AtomicBool,
     pub(super) lrcred_ua: RwLock<Option<String>>,
     pub(super) lrcred_seen: Mutex<HashMap<String, Option<Lyrics>>>,
     pub(super) spicy_key: RwLock<Option<String>>,
@@ -85,6 +87,7 @@ impl Client {
                 http,
                 auth_header: RwLock::new(None),
                 lang: RwLock::new("ru".into()),
+                less_ai: AtomicBool::new(false),
                 lrcred_ua: RwLock::new(None),
                 lrcred_seen: Mutex::new(HashMap::new()),
                 spicy_key: RwLock::new(spicy_key),
@@ -109,6 +112,18 @@ impl Client {
 
     pub fn set_language(&self, lang: &str) {
         *self.inner.lang.write().unwrap_or_else(PoisonError::into_inner) = lang.to_owned();
+    }
+
+    pub fn set_less_ai(&self, on: bool) {
+        self.inner.less_ai.store(on, Ordering::Relaxed);
+    }
+
+    pub fn less_ai(&self) -> bool {
+        self.inner.less_ai.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn with_ai_rate(&self, rb: RequestBuilder) -> RequestBuilder {
+        if self.less_ai() { rb.header("X-Yandex-Music-AI-Content-Rate", "reduced") } else { rb }
     }
 
     pub fn set_lrcred_contact(&self, contact: Option<&str>) {

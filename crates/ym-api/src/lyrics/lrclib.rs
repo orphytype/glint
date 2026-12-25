@@ -44,7 +44,7 @@ pub fn parse_ttml(src: &str) -> Option<Lyrics> {
     lines.truncate(MAX_LINES);
     lines.sort_by_key(|l| l.time_ms);
     let word_synced = lines.iter().any(|l| l.words.len() >= 2);
-    Some(Lyrics { lines, synced: true, word_synced, instrumental: false, source: LyricsSource::LrcRed, link: None })
+    Some(Lyrics { lines, synced: true, word_synced, instrumental: false, source: LyricsSource::LrcRed, link: None, ..Lyrics::default() })
 }
 
 pub fn parse_clock(s: &str) -> Option<u32> {

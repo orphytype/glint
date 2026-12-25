@@ -10,8 +10,8 @@ pub mod models {
     pub use super::media::*;
 }
 
-pub use catalog::{Account, DownloadInfo, Page, RotorBatch, SearchResult, Shelf, ShelfItem, ShelfKind, TrackRef};
+pub use catalog::{Account, DownloadInfo, MixCard, Page, RotorBatch, SearchResult, Shelf, ShelfItem, ShelfKind, TrackRef};
 pub use media::{
     Album, Artist, ArtistDescription, ArtistLink, ArtistPage, ArtistStats, Credit, ImageRef, LyricsInfo, OutLink, Owner, Playlist, PlaylistTrack, R128, TopArtist, Track,
-    TrackParameters,
+    TrackParameters, parse_iso_timestamp_secs,
 };
