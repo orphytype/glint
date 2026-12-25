@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 
 use crate::fx::Slot as _;
 use rune::{Color, Cursor, El, SurfaceFit, TextStyle, Transition, Tx, col, el, icon, row};
 use ym_api::{Artist, Track};
 
-use super::marquee::marquee;
+use super::marquee::marquee_interactive;
 use super::{GlowPress as _, Hover as _, label, under};
 use crate::app::{Page, Source, State, Station};
 use crate::fx;
@@ -78,6 +78,14 @@ pub fn cover_rect_lg(s: &State, template: Option<&str>, w: f32, h: f32) -> El {
         picture(s, &key_lg, "hero-lg", [0.0; 4])
     };
     base.child(pic)
+}
+
+pub fn cover_rect_card(s: &State, template: Option<&str>, w: f32, h: f32) -> El {
+    let base = el().w(w).h(h).transition(Transition::none());
+    let Some(key) = State::cover_key(template) else {
+        return base;
+    };
+    base.child(picture(s, &key, "mix-img", [0.0; 4]))
 }
 
 pub fn cover_placeholder(pt: f32, radius: f32) -> El {
@@ -194,7 +202,7 @@ pub fn track_title(s: &State, t: &Track, key: &'static str, style: TextStyle, wi
     let base = if hover.is_some() { th::text().alpha(0.62) } else { th::text() };
     let line = if long {
         let n2 = name.clone();
-        marquee(format!("{key}-mq"), width, name_w, true, s.settings.reduce_motion, move || label(n2.clone(), style, base))
+        marquee_interactive(s, format!("{key}-mq"), width, name_w, true, s.settings.reduce_motion, move || label(n2.clone(), style, base))
     } else {
         label(name.clone(), style, base).truncate().max_w(width)
     };
@@ -255,32 +263,17 @@ pub fn source_glyph(from: &crate::app::PlayingFrom, color: Color, size: f32) -> 
 }
 
 pub fn wave_glyph(side: f32, color: Color) -> El {
-    static WAVE_CURVE: OnceLock<Vec<[f32; 2]>> = OnceLock::new();
-    let unit = WAVE_CURVE.get_or_init(|| {
-        use std::f32::consts::{PI, TAU};
-        let mut a = Vec::with_capacity(58);
-        let (s0, s1, s2) = ([0.08f32, 0.80f32], [0.30f32, 0.80f32], [0.30f32, 0.46f32]);
-        for i in 0..=12 {
-            let t = i as f32 / 12.0;
-            let u = 1.0 - t;
-            a.push([u * u * s0[0] + 2.0 * u * t * s1[0] + t * t * s2[0], u * u * s0[1] + 2.0 * u * t * s1[1] + t * t * s2[1]]);
-        }
-        let (cx, cy) = (0.57f32, 0.46f32);
-        for i in 1..=44 {
-            let u = i as f32 / 44.0;
-            let ang = PI + TAU * 1.12 * u;
-            let r = 0.27 * (1.0 - 0.72 * u);
-            a.push([cx + r * ang.cos(), cy + r * ang.sin()]);
-        }
-        a
-    });
-    let a: Vec<[f32; 2]> = unit.iter().map(|&[x, y]| [x * side, y * side]).collect();
-    let water = vec![[0.50 * side, 0.84 * side], [0.92 * side, 0.84 * side]];
-    let w = (side * 0.085).max(1.6);
-    rune::canvas(rune::Shape::new().stroke_with(a, false, w, rune::LineCap::Round, color).stroke_with(water, false, w, rune::LineCap::Round, color).view_box(side, side))
-        .w(side)
-        .h(side)
-        .transition(Transition::none())
+    // Five rounded harmonic bars following a subtle wave contour — stays crisp from 14px pills to 36px cards.
+    const BARS: [(f32, f32, f32); 5] = [(0.14, 0.54, 0.13), (0.32, 0.47, 0.27), (0.50, 0.50, 0.38), (0.68, 0.53, 0.24), (0.86, 0.48, 0.14)];
+    let w = (side * 0.105).clamp(1.6, 3.2);
+    let mut shape = rune::Shape::new().view_box(side, side);
+    for (x, cy, half) in BARS {
+        let px = x * side;
+        let y0 = (cy - half) * side;
+        let y1 = (cy + half) * side;
+        shape = shape.stroke_with(vec![[px, y0], [px, y1]], false, w, rune::LineCap::Round, color);
+    }
+    rune::canvas(shape).w(side).h(side).transition(Transition::none())
 }
 
 pub fn wave_banner_mobile(s: &State, key: &str, caption: &str, name: &str, station: Station, wave_hsl: [f32; 3]) -> El {
@@ -416,7 +409,7 @@ fn artists_width(artists: &[Artist], style: TextStyle, pictures: bool) -> f32 {
 pub fn artists_row_in_width(s: &State, artists: &[Artist], style: TextStyle, pictures: bool, key: &str, color: Color, width: f32, moving: bool) -> El {
     let line_w = artists_width(artists, style, pictures);
     let reduce = s.settings.reduce_motion;
-    marquee(format!("{key}-mq"), width, line_w, moving, reduce, || artists_all(s, artists, style, pictures, key, color))
+    marquee_interactive(s, format!("{key}-mq"), width, line_w, moving, reduce, || artists_all(s, artists, style, pictures, key, color))
 }
 
 type RingCache = Mutex<HashMap<(u16, bool, bool), rune::Pixels>>;
@@ -492,47 +485,4 @@ pub fn progress_ring(key: impl Into<String>, size: f32, frac: f32, active: bool)
         pixels
     });
     el().key(key.into()).absolute(0.0, 0.0).w(size).h(size).pixels_fit(&px, SurfaceFit::Fill).transition(Transition::none())
-}
-
-pub fn plus_avatar_ring(key: impl Into<String>, size: f32) -> El {
-    static PLUS_RING: OnceLock<rune::Pixels> = OnceLock::new();
-    let px = PLUS_RING.get_or_init(|| {
-        let side: u32 = 128;
-        let fside = side as f32;
-        let half = fside * 0.5;
-        let radius = fside * 0.464;
-        let half_stroke = fside * 0.030;
-        let mut rgba = vec![0u8; (side * side * 4) as usize];
-        let c0 = [1.00_f32, 0.275, 0.392];
-        let c1 = [0.776_f32, 0.267, 0.941];
-        let c2 = [0.294_f32, 0.369, 1.00];
-        for y in 0..side {
-            let py = y as f32 + 0.5 - half;
-            for x in 0..side {
-                let px_f = x as f32 + 0.5 - half;
-                let r = (px_f * px_f + py * py).sqrt();
-                let d = (r - radius).abs() - half_stroke;
-                let cov = (0.5 - d).clamp(0.0, 1.0);
-                if cov > 0.001 {
-                    let u = ((px_f * 0.88 - py * 0.22) / (radius * 1.9) + 0.5).clamp(0.0, 1.0);
-                    let rgb = if u < 0.5 {
-                        let t = u * 2.0;
-                        [c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t]
-                    } else {
-                        let t = (u - 0.5) * 2.0;
-                        [c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t, c1[2] + (c2[2] - c1[2]) * t]
-                    };
-                    let o = ((y * side + x) * 4) as usize;
-                    rgba[o] = (rgb[0] * 255.0 + 0.5) as u8;
-                    rgba[o + 1] = (rgb[1] * 255.0 + 0.5) as u8;
-                    rgba[o + 2] = (rgb[2] * 255.0 + 0.5) as u8;
-                    rgba[o + 3] = (cov * 255.0 + 0.5) as u8;
-                }
-            }
-        }
-        let pixels = rune::Pixels::new();
-        pixels.set(side, side, rgba);
-        pixels
-    });
-    el().key(key.into()).absolute(0.0, 0.0).w(size).h(size).pixels_fit(px, SurfaceFit::Fill).transition(Transition::none())
 }

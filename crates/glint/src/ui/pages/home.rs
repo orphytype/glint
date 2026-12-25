@@ -1,9 +1,11 @@
 use rune::{Align, Cursor, El, TextStyle, Transition, col, el, icon, row};
-use ym_api::{Shelf, ShelfItem, ShelfKind, Track};
+use ym_api::{MixCard, Shelf, ShelfItem, ShelfKind, Track};
 
 use super::garden::{bug_layer, garden};
-use super::shared::{CARD_GAP, CARD_R, GRID_GAP, album_card_lazy, column, fit, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_card_lazy};
-use crate::app::{DownloadState, Load, State};
+use super::shared::{
+    CARD_GAP, CARD_R, GRID_GAP, album_card_lazy, artist_card_lazy, column, fit, heading_side, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_card_lazy,
+};
+use crate::app::{DownloadState, Load, Page, State};
 use crate::i18n::S;
 use crate::theme as th;
 use crate::ui::icons;
@@ -30,15 +32,20 @@ pub(super) fn explore(s: &State, w: f32) -> El {
     } else {
         26.0
     };
+    if let Some(browser) = mix_browser(s, w) {
+        return kit::scroll_page_live("mix-browse", browser.mt(if mobile { 4.0 } else { 0.0 }));
+    }
     let mut body = col().gap(gap).mt(if mobile { 4.0 } else { 0.0 });
     match &s.home {
         Load::Ready(shelves) => {
             let mut order: Vec<usize> = (0..shelves.len()).collect();
             order.sort_by_key(|&i| match shelves[i].kind {
-                ShelfKind::NewReleases => (0, std::cmp::Reverse(shelves[i].items.len())),
-                ShelfKind::Chart => (1, std::cmp::Reverse(shelves[i].items.len())),
-                ShelfKind::Personal => (2, std::cmp::Reverse(shelves[i].items.len())),
-                ShelfKind::Editorial => (4, std::cmp::Reverse(shelves[i].items.len())),
+                ShelfKind::Mixes => (0, i),
+                ShelfKind::NewReleases => (1, i),
+                ShelfKind::Chart => (2, i),
+                ShelfKind::Personal => (3, i),
+                ShelfKind::Editorial => (4, i),
+                ShelfKind::Catalog => (5, i),
             });
             let mut waves_inserted = false;
             let mut step = 0usize;
@@ -47,18 +54,14 @@ pub(super) fn explore(s: &State, w: f32) -> El {
                 if sh.items.is_empty() {
                     continue;
                 }
-                if sh.kind == ShelfKind::Editorial && !waves_inserted {
+                if matches!(sh.kind, ShelfKind::Editorial | ShelfKind::Catalog) && !waves_inserted {
                     if let Some(waves) = explore_waves_shelf(s, w, mobile) {
                         body = body.child(kit::rise(waves, step.min(3)));
                         step += 1;
                     }
                     waves_inserted = true;
                 }
-                if sh.kind == ShelfKind::Chart {
-                    body = body.child(kit::rise(ranked_chart(s, "ex-", i, sh, cw, mobile), step.min(3)));
-                } else {
-                    body = body.child(kit::rise(shelf_inner(s, "ex-", i, sh, w), step.min(3)));
-                }
+                body = body.child(kit::rise(shelf(s, "ex-", i, sh, w), step.min(3)));
                 step += 1;
             }
             if !waves_inserted && let Some(waves) = explore_waves_shelf(s, w, mobile) {
@@ -77,6 +80,61 @@ pub(super) fn explore(s: &State, w: f32) -> El {
         }
     }
     kit::scroll_page_live("explore", body)
+}
+
+pub(super) fn mix_browser(s: &State, w: f32) -> Option<El> {
+    let mv = s.mix_view.as_ref()?;
+    let lang = s.lang;
+    let mobile = kit::is_mobile();
+    let back = row()
+        .key("mix-back")
+        .role("button")
+        .label(S::Back.get(lang))
+        .h(34.0)
+        .px(12.0)
+        .gap(6.0)
+        .radius(17.0)
+        .continuous_corners()
+        .items_center()
+        .cursor(Cursor::Pointer)
+        .fill(th::glass_fill())
+        .hov(th::glass_hover())
+        .glow_press(17.0)
+        .on_press(|s: &mut State| s.close_mix())
+        .child(icon(&icons::CHEVRON_LEFT, 16.0).color(th::text()))
+        .child(label(S::Back.get(lang).to_owned(), th::BODY_M, th::text()));
+    let head = row()
+        .key("mix-head")
+        .w_full()
+        .gap(12.0)
+        .items_center()
+        .child(back)
+        .child(label(mv.title.clone(), if mobile { th::H2 } else { th::H1 }, th::text()).truncate().grow(1.0).min_w(0.0));
+    let mut body = col().key("mix-body").w_full().gap(if mobile { 16.0 } else { 22.0 }).child(head);
+    match &mv.shelves {
+        Load::Ready(shelves) if shelves.is_empty() => {
+            body = body.child(kit::empty(&s.pal(), crate::ui::shapes::Ill::Lens, S::NoResults.get(lang)));
+        }
+        Load::Ready(shelves) => {
+            for (idx, sh) in shelves.iter().enumerate() {
+                if sh.items.is_empty() {
+                    continue;
+                }
+                body = body.child(kit::rise(shelf(s, "mix-", idx, sh, w), idx.min(3)));
+            }
+        }
+        Load::Failed(_) => {
+            if let Some(e) = kit::list_state(&mv.shelves, s) {
+                body = body.child(e);
+            }
+        }
+        _ => {
+            for i in 0..3 {
+                body = body.child(shelf_bones(w, i));
+            }
+        }
+    }
+    Some(body)
 }
 
 fn explore_waves_shelf(s: &State, w: f32, mobile: bool) -> Option<El> {
@@ -249,9 +307,15 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, prefix: 
 fn ranked_chart(s: &State, prefix: &str, shelf_idx: usize, sh: &Shelf, cw: f32, mobile: bool) -> El {
     let tracks: Vec<&Track> = sh.items.iter().filter_map(|it| if let ShelfItem::Track(t) = it { Some(t) } else { None }).collect();
     if tracks.is_empty() {
-        return shelf(s, prefix, shelf_idx, sh, cw + kit::rail_w() + 2.0 * kit::page_pad());
+        return shelf_inner(s, prefix, shelf_idx, sh, cw + kit::rail_w() + 2.0 * kit::page_pad());
     }
-    let head = kit::heading(format!("{prefix}shelf-head-{shelf_idx}"), S::ShelfChart.get(s.lang), None);
+    let title = sh.title.as_deref().filter(|t| !t.is_empty()).unwrap_or_else(|| S::ShelfChart.get(s.lang));
+    let more = sh.playlist_link.map(|(uid, kind)| {
+        kit::more_link(format!("{prefix}shelf-more-{shelf_idx}"), S::ShowAll.get(s.lang)).on_press(move |s: &mut State| {
+            s.go(Page::Playlist(uid, kind));
+        })
+    });
+    let head = kit::heading(format!("{prefix}shelf-head-{shelf_idx}"), title, more);
     let two_col = !mobile && cw >= 600.0 && tracks.len() > 4;
     let body = if two_col {
         let mut left = col().grow(1.0).min_w(0.0).gap(2.0);
@@ -298,8 +362,73 @@ fn shelf_bones(w: f32, i: usize) -> El {
     col().key(format!("bone-shelf-{i}")).w_full().gap(10.0).transition(Transition::opacity().springs(th::RISE)).child(head).child(cards)
 }
 
+fn parse_hex_tint(hex: Option<&str>, fallback: rune::Color) -> rune::Color {
+    let Some(h) = hex.map(str::trim).map(|s| s.trim_start_matches('#')).filter(|s| s.len() == 6 && s.is_ascii()) else {
+        return fallback;
+    };
+    let (Ok(r), Ok(g), Ok(b)) = (u8::from_str_radix(&h[0..2], 16), u8::from_str_radix(&h[2..4], 16), u8::from_str_radix(&h[4..6], 16)) else {
+        return fallback;
+    };
+    th::srgb([f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0])
+}
+
+fn mix_card(s: &State, m: &MixCard, w: f32, h: f32, load_art: bool) -> El {
+    let tint = parse_hex_tint(m.color.as_deref(), s.pal().accent);
+    let title = m.title.clone();
+    let target = m.target.clone();
+    let art = if load_art { kit::cover_rect_card(s, m.cover.as_deref(), w, h) } else { el().w(w).h(h).fill(tint.alpha(0.28)) };
+    let scrim = el()
+        .absolute(0.0, 0.0)
+        .w(w)
+        .h(h)
+        .linear_gradient(std::f32::consts::PI, [(0.0, th::rgba(0x000000, 0.04)), (0.55, th::rgba(0x000000, 0.22)), (1.0, th::rgba(0x000000, 0.70))]);
+    let r = 18.0;
+    el().key(format!("mix-card-{}", m.id))
+        .role("button")
+        .label(m.title.as_str())
+        .w(w)
+        .h(h)
+        .radius(r)
+        .continuous_corners()
+        .clip_rounded(r)
+        .cursor(Cursor::Pointer)
+        .fill(tint.alpha(0.32))
+        .hov(th::glass_hover())
+        .glow_press(r)
+        .on_press(move |s: &mut State| s.open_mix(title.clone(), target.clone()))
+        .child(art)
+        .child(scrim)
+        .child(
+            col()
+                .absolute(0.0, 0.0)
+                .w(w)
+                .h(h)
+                .justify_end()
+                .px(12.0)
+                .pb(11.0)
+                .child(label(m.title.clone(), TextStyle::new(14.5, 720.0).family(th::SANS).tracking(-0.15).lh(18.0), th::rgb(0xffffff)).truncate().max_w(w - 24.0)),
+        )
+}
+
+fn mix_cards_shelf(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
+    let mobile = kit::is_mobile();
+    let card_w = if mobile { 142.0 } else { 172.0 };
+    let card_h = if mobile { 92.0 } else { 108.0 };
+    let row_key = format!("{p}mix-row-{i}");
+    let mixes: Vec<&MixCard> = sh.items.iter().filter_map(|it| if let ShelfItem::Mix(m) = it { Some(m) } else { None }).collect();
+    let vis = hscroll_range(&row_key, mixes.len(), card_w, w);
+    let cards: Vec<El> = mixes.iter().enumerate().map(|(idx, m)| mix_card(s, m, card_w, card_h, vis.contains(&idx))).collect();
+    let title = sh.title.as_deref().filter(|t| !t.is_empty()).unwrap_or_else(|| S::MusicSelections.get(s.lang));
+    let head = kit::heading(format!("{p}shelf-head-{i}"), title, row_arrows(s, &row_key, mixes.len(), card_w, w));
+    col().key(format!("{p}shelf-{i}")).gap(10.0).child(head).child(hscroll(s, row_key, card_w, cards))
+}
+
 pub(super) fn shelf(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
-    if sh.kind == ShelfKind::Chart {
+    if sh.kind == ShelfKind::Mixes {
+        return mix_cards_shelf(s, p, i, sh, w);
+    }
+    let all_tracks = !sh.items.is_empty() && sh.items.iter().all(|it| matches!(it, ShelfItem::Track(_)));
+    if sh.kind == ShelfKind::Chart || all_tracks {
         return ranked_chart(s, p, i, sh, column(w), kit::is_mobile());
     }
     shelf_inner(s, p, i, sh, w)
@@ -307,12 +436,14 @@ pub(super) fn shelf(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
 
 fn shelf_inner(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
     let lang = s.lang;
-    let title = match sh.kind {
+    let fallback_title = match sh.kind {
         ShelfKind::Personal => S::ShelfPersonal,
-        ShelfKind::Editorial => S::ShelfEditorial,
+        ShelfKind::Editorial | ShelfKind::Catalog => S::ShelfEditorial,
         ShelfKind::NewReleases => S::ShelfNew,
         ShelfKind::Chart => S::ShelfChart,
+        ShelfKind::Mixes => S::MusicSelections,
     };
+    let title = sh.title.as_deref().filter(|t| !t.is_empty()).unwrap_or_else(|| fallback_title.get(lang));
     let size = if kit::is_mobile() { ((column(w) - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor() } else { fit(w, 148.0, GRID_GAP, 7).1.min(194.0) };
     let row_key = format!("{p}shelf-row-{i}");
     let items = &sh.items;
@@ -326,9 +457,17 @@ fn shelf_inner(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
                 ShelfItem::Playlist(pl) => playlist_card_lazy(s, pl, size, load),
                 ShelfItem::Album(a) => album_card_lazy(s, a, size, load),
                 ShelfItem::Track(t) => track_card_lazy(s, t, size, i, load),
+                ShelfItem::Artist(ar) => artist_card_lazy(s, ar, size, load),
+                ShelfItem::Mix(m) => mix_card(s, m, size, (size * 0.64).round(), load),
             }
         })
         .collect();
-    let head = kit::heading(format!("{p}shelf-head-{i}"), title.get(lang), row_arrows(s, &row_key, items.len(), size, w));
+    let more = sh.playlist_link.map(|(uid, kind)| {
+        kit::more_link(format!("{p}shelf-more-{i}"), S::ShowAll.get(lang)).on_press(move |s: &mut State| {
+            s.go(Page::Playlist(uid, kind));
+        })
+    });
+    let side = heading_side(row_arrows(s, &row_key, items.len(), size, w), more);
+    let head = kit::heading(format!("{p}shelf-head-{i}"), title, side);
     col().key(format!("{p}shelf-{i}")).gap(10.0).child(head).child(hscroll(s, row_key, size, cards))
 }

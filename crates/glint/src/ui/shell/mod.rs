@@ -59,7 +59,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let logged_in = s.session != Session::LoggedOut;
     let np_open = s.np_open && s.current().is_some();
     let np_t = s.np.t.clamp(0.0, 1.0);
-    let np_full = np_open && np_t >= 0.95;
+    let np_full = np_open && !s.np_dragging && np_t >= 0.998;
     let np_moving = (np_t > 0.001 || s.np.v != 0.0 || s.np_dragging) && s.current().is_some();
     if np_full {
         s.art.clear_watched();
@@ -290,8 +290,22 @@ fn measure_bugs(s: &State, cx: &mut Cx<State>, h: f32) {
     *s.bug_geom.borrow_mut() = crate::butterflies::Geom { layer, scroll, view: [TITLE_H, h - kit::foot_room() + 24.0], spots };
 }
 
+#[track_caller]
 pub(in crate::ui) fn chip_surface(_s: &State, radius: f32, alpha: f32) -> El {
     let a = alpha.clamp(0.0, 1.0);
+    if fx::glass_enabled() {
+        return el()
+            .key("chip-bg")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .radius(radius)
+            .continuous_corners()
+            .clip_rounded(radius)
+            .transition(Transition::none())
+            .motion(rune::Spring::NONE)
+            .child(kit::glass_alpha(fx::Glass::Chip, radius, a));
+    }
     el().key("chip-bg").absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::chip_fill(a)).transition(Transition::none()).motion(rune::Spring::NONE)
 }
 

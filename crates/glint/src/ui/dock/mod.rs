@@ -8,7 +8,7 @@ use self::seek::dock_top_seek;
 use crate::ui::kit::{GlowPress as _, Hover as _};
 use rune::{Align, Cursor, Drag, El, Icon, Phase, Transition, Tx, col, el, icon, row};
 
-use crate::app::{NpTab, Page, Popover, Session, Source, State};
+use crate::app::{NpTab, Page, Popover, Source, State};
 use crate::fx::Glass;
 use crate::i18n::S;
 use crate::store::{QualityPref, Repeat};
@@ -257,8 +257,9 @@ pub fn update_pill(s: &State) -> Option<El> {
 }
 
 pub fn account_picture(s: &State, size: f32, initial: &str) -> El {
-    let plus = s.account.as_ref().is_some_and(|a| a.has_plus) && s.session == Session::Live;
-    let inner_sz = if plus { (size - 8.0).max(18.0) } else { size };
+    let r = size * 0.5;
+    let glass = crate::fx::glass_enabled();
+    let inner_sz = if glass { (size - 6.0).max(20.0) } else { (size - 4.0).max(20.0) };
     let base = row().w(inner_sz).h(inner_sz).radius(inner_sz * 0.5).center().fill(th::veil(0.08)).transition(Transition::none());
     let style = if inner_sz >= 36.0 { th::H3 } else { th::BODY_M };
     let base = base.child(label(initial.to_owned(), style, th::text()));
@@ -266,10 +267,9 @@ pub fn account_picture(s: &State, size: f32, initial: &str) -> El {
         Some(url) => base.child(kit::picture_url(s, url, inner_sz * 0.5)),
         None => base,
     };
-    if !plus {
-        return pic;
-    }
-    row().w(size).h(size).radius(size * 0.5).center().transition(Transition::none()).child(kit::plus_avatar_ring("plus-ring", size)).child(pic)
+    let mut frame = row().w(size).h(size).radius(r).continuous_corners().clip_rounded(r).center().transition(Transition::none());
+    frame = if glass { frame.child(kit::glass_alpha(Glass::Chip, r, 1.0)) } else { frame.fill(th::chip_fill(1.0)).border(1.0, th::sheet_border(1.0)) };
+    frame.child(pic)
 }
 
 pub(super) fn profile(s: &State) -> El {

@@ -34,6 +34,7 @@ pub fn look_button(s: &State, lead: f32, t: f32, interactive: bool) -> El {
     let open = s.np_settings_open;
     let (bx, by) = btn_origin(lead);
     let r = BTN_S * 0.5;
+    let use_glass = crate::fx::glass_enabled();
     let mut btn = row()
         .key("np-look-btn")
         .role("button")
@@ -45,12 +46,18 @@ pub fn look_button(s: &State, lead: f32, t: f32, interactive: bool) -> El {
         .h(BTN_S)
         .radius(r)
         .continuous_corners()
+        .clip_rounded(r)
         .offset(0.0, -(1.0 - t) * 10.0)
         .center()
         .no_window_drag()
-        .fill(if open { th::fade(th::glass_press(), t) } else { th::chip_fill(t) })
         .transition(Transition::none())
         .motion(rune::Spring::NONE);
+    btn = if use_glass {
+        let b = btn.child(kit::glass_alpha(crate::fx::Glass::Chip, r, t));
+        if open { b.fill(th::fade(th::glass_press(), t)) } else { b }
+    } else {
+        btn.fill(if open { th::fade(th::glass_press(), t) } else { th::chip_fill(t) })
+    };
 
     let ic = if open { &icons::NAV_SETTINGS_ON } else { &icons::NAV_SETTINGS };
     btn = btn.child(icon(ic, 16.5).color(th::text().alpha(if open { t } else { 0.92 * t })));
@@ -74,6 +81,7 @@ pub fn source_header_pill(s: &State, lead: f32, t: f32, interactive: bool, win_w
     let src_style = TextStyle::new(13.0, 520.0).family(th::SANS).lh(16.0);
     let glyph = kit::source_glyph(from, th::fade(th::text2(), t), 14.0);
     let r = BTN_S * 0.5;
+    let use_glass = crate::fx::glass_enabled();
     let mut pill = row()
         .key("np-source")
         .absolute(sx, by)
@@ -84,14 +92,14 @@ pub fn source_header_pill(s: &State, lead: f32, t: f32, interactive: bool, win_w
         .gap(7.0)
         .radius(r)
         .continuous_corners()
+        .clip_rounded(r)
         .items_center()
         .no_window_drag()
-        .fill(th::chip_fill(t))
         .offset(0.0, -(1.0 - t) * 10.0)
         .transition(Transition::none())
-        .motion(rune::Spring::NONE)
-        .child(glyph)
-        .child(label(src_text.clone(), src_style, th::text().alpha(0.88 * t)).truncate().min_w(0.0));
+        .motion(rune::Spring::NONE);
+    pill = if use_glass { pill.child(kit::glass_alpha(crate::fx::Glass::Chip, r, t)) } else { pill.fill(th::chip_fill(t)) };
+    pill = pill.child(glyph).child(label(src_text.clone(), src_style, th::text().alpha(0.88 * t)).truncate().min_w(0.0));
     if let Some(target) = from.page.clone()
         && interactive
     {
@@ -112,7 +120,7 @@ fn inline_row(name: &str, control: El) -> El {
 }
 
 fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
-    let items = [(PlayerLayout::Standard, S::PlayerLayoutStandard.get(lang)), (PlayerLayout::Focus, S::PlayerLayoutFocus.get(lang))];
+    let items = [(PlayerLayout::Focus, S::PlayerLayoutStandard.get(lang)), (PlayerLayout::Standard, S::PlayerLayoutClassic.get(lang))];
     let at = items.iter().position(|(l, _)| *l == current).unwrap_or(0);
     let tray_w = CARD_W - 2.0 * PAD_X;
     let inner_w = tray_w - 2.0 * TRAY_PAD;
@@ -254,7 +262,7 @@ fn align_picker(current: u8, lang: Lang) -> El {
 
 fn reset_all(s: &mut State) {
     menu::reset_look(s);
-    s.settings.player_layout = PlayerLayout::Standard;
+    s.settings.player_layout = PlayerLayout::Focus;
     s.mark_settings_dirty();
 }
 
@@ -268,7 +276,7 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
     let _ = win_h;
     let cx_in_card = (bx + BTN_S * 0.5 - card_x).clamp(32.0, CARD_W - 32.0);
 
-    let changed = menu::look_changed(s) || s.settings.player_layout != PlayerLayout::Standard;
+    let changed = menu::look_changed(s) || s.settings.player_layout != PlayerLayout::Focus;
     let reset = changed.then(|| {
         row()
             .key("np-drop-reset")

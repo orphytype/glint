@@ -407,6 +407,7 @@ pub(super) fn choice_row_opt(key: String, lead: Option<&'static rune::Icon>, tex
         .hov(th::glass_hover())
         .glow_press(r)
         .on_press(move |s: &mut State| {
+            crate::haptic::tick();
             pick(s);
             s.close_popover();
         })

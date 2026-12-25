@@ -43,6 +43,7 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
             .cursor(Cursor::Pointer)
             .glow_press(13.0)
             .on_press(move |s: &mut State| {
+                crate::haptic::tick();
                 s.close_settings();
                 if target == Page::Library {
                     s.open_collection();
@@ -237,6 +238,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
                             s.np_dragging = false;
                             s.np.v = (-vy / h_drag).clamp(-6.0, 6.0);
                             if !d.cancelled() && (s.np.t > 0.16 || vy < -260.0) {
+                                crate::haptic::light();
                                 s.set_np(true);
                             } else {
                                 s.set_np(false);
@@ -256,6 +258,7 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
                                 s.mbar_swipe.v = vx.clamp(-1800.0, 1800.0);
                             }
                         } else if !d.cancelled() && d.dx.abs() < 12.0 && d.dy.abs() < 12.0 {
+                            crate::haptic::light();
                             if in_np_tab {
                                 s.set_np_tab(NpTab::Closed);
                             } else {
@@ -319,12 +322,17 @@ fn mobile_bar_carousel(s: &State, w: f32, vis: f32, bottom: f32, dy: f32, in_np_
         card_el.child(inner)
     };
 
+    let bar_tr = if in_np_tab && !s.settings.reduce_motion {
+        Transition::opacity().combined(Transition::offset(0.0, 18.0)).springs(rune::SpringPair::new(rune::Spring::new(0.28, 0.0), rune::Spring::new(0.18, 0.0)))
+    } else {
+        Transition::none()
+    };
     let mut strip = el()
         .key(if in_np_tab { "np-mobile-bar" } else { "bar" })
         .pin(Some(0.0), None, Some(0.0), Some(bottom))
         .h(kit::MOBILE_BAR_H)
         .offset(0.0, dy)
-        .transition(Transition::none())
+        .transition(bar_tr)
         .instant_changes();
 
     if let Some(pt) = prev_t {

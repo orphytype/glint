@@ -432,7 +432,7 @@ fn download_status_sized(s: &State, t: &Track, btn_sz: f32, glyph: f32) -> Optio
         if fail.lasting() {
             ic = &icons::ALERT;
         }
-        help_buf = Some(format!("{}: {}", help.get(s.lang), fail.reason().get(s.lang)));
+        help_buf = Some(format!("{}: {}", help.get(s.lang), crate::app::download_fail_reason(*fail).get(s.lang)));
     }
     let help_text = help_buf.as_deref().unwrap_or_else(|| help.get(s.lang));
     Some(match state {
@@ -569,8 +569,9 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     } else {
         None
     };
+    let mobile_q_grip = mobile && queue && qi.is_some_and(|q| Some(q) > s.player.index);
     let mobile_row_w = (s.win_w.get() - 2.0 * super::page_pad()).max(260.0);
-    let mobile_actions_w = btn_sz + if dl_mobile.is_some() { 26.0 } else { 0.0 };
+    let mobile_actions_w = btn_sz + if dl_mobile.is_some() { 26.0 } else { 0.0 } + if mobile_q_grip { 30.0 } else { 0.0 };
     let mobile_lead_w = if num.is_some() { ROW_NUM + ROW_NUM_GAP } else { row_cover_sz() + row_gap };
     let mobile_text_w = (mobile_row_w - row_pl - row_pr - mobile_lead_w - row_gap - mobile_actions_w).max(108.0);
     let meta = if mobile {
@@ -583,22 +584,35 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         artists_row_in_width(s, &t.artists, artist_st, false, &format!("{hot}-ar"), artist_ink, room_w, moving)
     };
     let (id, t2, t3) = (t.id.clone(), t.clone(), t.clone());
-    let more_key = format!("more-{}", t.id);
+    let more_key = if let Some(q) = qi { format!("more-q-{q}-{}", t.id) } else { format!("more-{}", t.id) };
     let more_anchor = more_key.clone();
 
     let actions = if mobile {
         let more =
             ibtn(more_key, &icons::MORE_VERT, 20.0, btn_sz, th::text3(), S::More.get(s.lang)).on_press(move |s: &mut State| open_track_menu(s, &t3, qi, more_anchor.clone()));
+        let grip = mobile_q_grip.then(|| {
+            row()
+                .key(format!("q-grip-{row_idx}"))
+                .w(30.0)
+                .h(rh)
+                .center()
+                .cursor(Cursor::Grab)
+                .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| s.drag_row(true, row_idx, d, tx))
+                .touch_drag_axis(false)
+                .claims_drag_axis(true)
+                .child(icon(&icons::DRAG_GRIP, 17.0).color(th::text3().alpha(0.72)))
+        });
         row()
             .key(format!("row-actions-{}", t.id))
             .w(mobile_actions_w)
             .min_w(mobile_actions_w)
             .max_w(mobile_actions_w)
-            .h(btn_sz)
+            .h(rh)
             .justify_end()
             .items_center()
             .children(dl_mobile)
             .child(more)
+            .children(grip)
     } else {
         let kept_unliked = !liked && s.unliked_kept.contains(&t.id);
         let heart = like_button(s, t, btn_sz, liked, !liked && !kept_unliked);
@@ -629,6 +643,8 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
             .child(tail_slot)
     };
 
+    let swipe_key = if let Some(q) = qi { format!("sw-q-{q}-{}", t.id) } else { format!("sw-{row_idx}-{}", t.id) };
+    let can_swipe_mobile = mobile && !reorderable && !(queue && playing);
     let mut r = row()
         .key(hot.clone())
         .role("button")
@@ -650,15 +666,23 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         })
         .hov(th::glass_hover())
         .press(th::glass_press())
-        .on_press(move |s: &mut State| s.play_from_list(src, &id))
+        .on_press(move |s: &mut State| {
+            if let Some(q) = qi
+                && queue
+            {
+                s.play_index(q);
+            } else {
+                s.play_from_list(src, &id);
+            }
+        })
         .on_secondary_press(move |s: &mut State, press, _tx: &mut Tx| open_track_menu(s, &t2, qi, press))
         .hov_group()
         .on_hover_change(marquee_hover(hot.clone()));
-    let swipe_dx = if mobile && !reorderable { s.row_swipe.as_ref().filter(|(k, _)| k == &hot).map_or(0.0, |(_, x)| *x) } else { 0.0 };
+    let swipe_dx = if can_swipe_mobile { s.row_swipe.as_ref().filter(|(k, _)| k == &swipe_key).map_or(0.0, |(_, x)| *x) } else { 0.0 };
     if reorderable {
         r = r.on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| s.drag_row(queue, row_idx, d, tx));
-    } else if mobile {
-        let swipe_key = hot.clone();
+    } else if can_swipe_mobile {
+        let sk = swipe_key.clone();
         let swipe_track = t.clone();
         r = r
             .on_drag(move |s: &mut State, d: &mut rune::Drag, _tx: &mut Tx| match d.phase {
@@ -667,35 +691,46 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
                 }
                 rune::Phase::Move => {
                     if d.cancelled() {
-                        if s.row_swipe.as_ref().is_some_and(|(k, _)| k == &swipe_key) {
+                        if s.row_swipe.as_ref().is_some_and(|(k, _)| k == &sk) {
                             s.row_swipe = None;
                         }
                         return;
                     }
                     let raw = d.dx;
-                    let clamped = if raw.abs() <= 64.0 {
+                    let clamped = if raw.abs() <= 60.0 {
                         raw
                     } else {
-                        let over = raw.abs() - 64.0;
-                        raw.signum() * (64.0 + over * 0.28).min(92.0)
+                        let over = raw.abs() - 60.0;
+                        raw.signum() * (60.0 + over * 0.24).min(88.0)
                     };
-                    if d.data == 0.0 && clamped.abs() >= 56.0 {
+                    if d.data == 0.0 && clamped.abs() >= 54.0 {
                         d.data = 1.0;
-                        crate::haptic::light();
-                    } else if d.data == 1.0 && clamped.abs() < 48.0 {
+                        crate::haptic::tick();
+                    } else if d.data == 1.0 && clamped.abs() < 46.0 {
                         d.data = 0.0;
+                        crate::haptic::tick();
                     }
-                    s.row_swipe = Some((swipe_key.clone(), clamped));
+                    s.row_swipe = Some((sk.clone(), clamped));
                 }
                 rune::Phase::Up => {
-                    let triggered = s.row_swipe.take().filter(|(k, _)| k == &swipe_key).map_or(0.0, |(_, x)| x);
+                    let triggered = s.row_swipe.take().filter(|(k, _)| k == &sk).map_or(0.0, |(_, x)| x);
                     if !d.cancelled() {
-                        if triggered >= 56.0 {
-                            s.queue_next(swipe_track.clone());
-                            crate::haptic::medium();
-                        } else if triggered <= -56.0 {
-                            s.toggle_like(&swipe_track);
-                            crate::haptic::medium();
+                        if triggered >= 54.0 {
+                            if let Some(q) = qi
+                                && queue
+                            {
+                                s.move_in_queue_next(q);
+                            } else {
+                                s.queue_next(swipe_track.clone());
+                            }
+                        } else if triggered <= -54.0 {
+                            if let Some(q) = qi
+                                && queue
+                            {
+                                s.remove_from_queue(q);
+                            } else {
+                                s.toggle_like(&swipe_track);
+                            }
                         }
                     }
                 }
@@ -709,11 +744,11 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     if let Some(drag) = active_drag {
         let residual = drag.dy - (drag.cur as f32 - drag.start as f32) * rh;
         r = r.offset(0.0, residual).raise().instant_changes();
-    } else if mobile && !reorderable {
+    } else if can_swipe_mobile {
         if swipe_dx.abs() > 0.5 {
             r = r.offset(swipe_dx, 0.0).instant_changes();
         } else {
-            r = r.offset(0.0, 0.0);
+            r = r.offset(0.0, 0.0).animated_changes().motion(rune::Spring::new(0.26, 0.80));
         }
     }
     r = if mobile { r.w(mobile_row_w).max_w(mobile_row_w) } else { r.w_full() };
@@ -727,57 +762,46 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         let sub_row = if t.is_explicit() { row().w_full().min_w(0.0).gap(6.0).items_center().child(explicit_badge(s)).child(meta) } else { meta };
         measure_room(
             col().grow(1.0).min_w(0.0).h_full().justify_center().gap(if big_q { 3.5 } else { 2.0 }).child(title_line(s, t, title, ink, room_w, moving, title_st)).child(sub_row),
-            hot.clone(),
+            hot,
         )
     };
     r = r.child(lead).child(mid).child(actions);
-    if mobile && !reorderable {
+    if can_swipe_mobile {
         let row_r = crate::ui::design::row_r();
-        let mut wrap = el().key(format!("{hot}-sw")).w(mobile_row_w).max_w(mobile_row_w).h(rh).radius(row_r).continuous_corners().clip_rounded(row_r);
+        let mut wrap = el().key(format!("{swipe_key}-sw")).w(mobile_row_w).max_w(mobile_row_w).h(rh).radius(row_r).continuous_corners().clip_rounded(row_r);
         if swipe_dx.abs() > 2.0 {
             let is_right = swipe_dx > 0.0;
-            let progress = (swipe_dx.abs() / 56.0).clamp(0.0, 1.0);
-            let armed = swipe_dx.abs() >= 56.0;
-            let (ic, tint) = if is_right {
+            let progress = (swipe_dx.abs() / 54.0).clamp(0.0, 1.0);
+            let ease = progress * progress * (3.0 - 2.0 * progress);
+            let armed = swipe_dx.abs() >= 54.0;
+            let (ic, active_col) = if is_right {
                 (&icons::QUEUE_NEXT, s.pal().accent)
+            } else if queue {
+                (&icons::TRASH, th::rgb(0xff5c5c))
             } else if liked {
-                (&icons::DISLIKE, th::text2())
+                (&icons::HEART, th::text2())
             } else {
                 (&icons::HEART_FILL, th::like_red())
             };
-            let lane_w = swipe_dx.abs().max(28.0);
-            let lane_x = if is_right { 0.0 } else { (mobile_row_w - lane_w).max(0.0) };
-            let lane_alpha = if armed { 0.24 } else { 0.08 + 0.10 * progress };
-            let badge_scale = if armed { 1.18 } else { 0.56 + 0.44 * progress };
-            let badge_fill = tint.alpha(if armed { 0.30 } else { 0.14 });
-            let glyph_col = if armed { th::text() } else { tint };
-            let bounce = rune::Spring::new(0.28, 0.45);
-            let badge = row()
-                .key(format!("{hot}-sw-ic"))
-                .w(36.0)
-                .h(36.0)
-                .radius(18.0)
-                .justify_center()
-                .items_center()
-                .fill(badge_fill)
+            let glyph_sz = 22.0;
+            let slot_sz = 32.0;
+            let cx = if is_right { (swipe_dx * 0.5).max(16.0) } else { mobile_row_w - (swipe_dx.abs() * 0.5).max(16.0) };
+            let icon_scale = if armed { 1.22 } else { 0.52 + 0.46 * ease };
+            let icon_col = if armed { active_col } else { th::text2().alpha(0.75 + 0.25 * ease) };
+            let bounce = rune::Spring::new(0.24, 0.36);
+            let glyph_slot = row()
+                .key(format!("{swipe_key}-sw-ic"))
+                .absolute((cx - slot_sz * 0.5).round(), ((rh - slot_sz) * 0.5).round())
+                .w(slot_sz)
+                .h(slot_sz)
+                .center()
                 .animated_changes()
                 .origin(0.5, 0.5)
-                .scale(badge_scale)
+                .scale(icon_scale)
                 .scale_motion(bounce)
-                .opacity(progress)
-                .child(icon(ic, 19.0).color(glyph_col));
-            let lane = row()
-                .key(format!("{hot}-sw-lane"))
-                .absolute(lane_x, 0.0)
-                .w(lane_w)
-                .h(rh)
-                .radius(row_r)
-                .continuous_corners()
-                .justify_center()
-                .items_center()
-                .fill(tint.alpha(lane_alpha))
-                .child(badge);
-            wrap = wrap.child(lane);
+                .opacity(ease)
+                .child(icon(ic, glyph_sz).color(icon_col));
+            wrap = wrap.child(glyph_slot);
         }
         wrap.child(r)
     } else {

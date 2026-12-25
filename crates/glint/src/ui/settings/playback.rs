@@ -50,6 +50,7 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         Some(S::FckCensorNote.get(lang)),
         toggle(k, s.settings.fkcensor, S::FckCensor.get(lang), |s| s.set_fkcensor(!s.settings.fkcensor)),
     ));
+    audio_rows.push(item(S::LessAi.get(lang), Some(S::LessAiNote.get(lang)), toggle(k, s.settings.less_ai, S::LessAi.get(lang), |s| s.set_less_ai(!s.settings.less_ai))));
     audio_rows.push(item(
         S::PlayOnLaunch.get(lang),
         Some(S::PlayOnLaunchNote.get(lang)),
@@ -67,10 +68,10 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let desktop = is_desktop_ui();
     let mut out = Vec::new();
     if desktop {
-        let layouts = [PlayerLayout::Standard, PlayerLayout::Focus];
+        let layouts = [PlayerLayout::Focus, PlayerLayout::Standard];
         let layout = segmented(
             k,
-            &[S::PlayerLayoutStandard.get(lang), S::PlayerLayoutFocus.get(lang)],
+            &[S::PlayerLayoutStandard.get(lang), S::PlayerLayoutClassic.get(lang)],
             layouts.iter().position(|l| *l == s.settings.player_layout).unwrap_or(0),
             move |s, i| {
                 s.settings.player_layout = layouts[i];

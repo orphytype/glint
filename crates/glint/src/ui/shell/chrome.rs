@@ -382,7 +382,25 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
                 .child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 18.0).color(th::text()) });
             r = r.child(dl_btn).child(top_btn("mtop-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
         } else if is_home {
-            r = r.child(top_btn("mtop-home-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
+            let mut settings_btn = row()
+                .key("mtop-home-settings")
+                .role("button")
+                .label(S::Settings.get(lang))
+                .w(38.0)
+                .h(38.0)
+                .radius(19.0)
+                .continuous_corners()
+                .clip_rounded(19.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .hov(top_btn_hov)
+                .glow_press(19.0)
+                .on_press(|s: &mut State| {
+                    crate::haptic::tick();
+                    s.open_settings();
+                });
+            settings_btn = if crate::fx::glass_enabled() { settings_btn.child(kit::glass_alpha(crate::fx::Glass::Chip, 19.0, 1.0)) } else { settings_btn.fill(top_btn_fill) };
+            r = r.child(settings_btn.child(icon(&icons::NAV_SETTINGS, 18.0).color(th::text())));
         }
     }
     r
@@ -402,6 +420,8 @@ pub(super) fn np_close(s: &State, lead: f32, t: f32, interactive: bool) -> El {
         .w(NP_CLOSE_S)
         .h(NP_CLOSE_S)
         .radius(NP_CLOSE_S * 0.5)
+        .continuous_corners()
+        .clip_rounded(NP_CLOSE_S * 0.5)
         .offset(0.0, -(1.0 - t) * 10.0)
         .center()
         .no_window_drag()

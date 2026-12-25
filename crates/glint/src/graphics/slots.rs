@@ -21,8 +21,8 @@ pub enum Glass {
     Sheet = 4,
 }
 
-pub const fn glass(g: Glass) -> u32 {
-    GLASS | ((g as u32) << 8)
+pub const fn glass_tagged(g: Glass, tag: u16) -> u32 {
+    GLASS | ((g as u32) << 8) | ((tag as u32) << 16)
 }
 
 struct Spec {
@@ -172,7 +172,7 @@ impl Gfx {
 
         let mut summary = SlotSummary { moving: false, ribbon_moving: false, morph_moving: false, flows: false, audio_reactive: false, shapes_present: false, bars_n: 0 };
         let mut morph_stepped = false;
-        let mut glass_ord = [0u64; 5];
+        let mut glass_tag_seen: Vec<(u32, u16)> = Vec::new();
 
         for (n, i) in instances.iter().enumerate() {
             if i.params[1] != KIND_EFFECT {
@@ -273,10 +273,19 @@ impl Gfx {
                     let h_pt = i.rect[3] / k.max(0.5);
                     let rect_pt = [i.rect[0] / k.max(0.5), i.rect[1] / k.max(0.5), w_pt, h_pt];
                     let cap_eligible = winter_on && variant != Glass::Sheet as u32 && ice_surface <= 0.1 && w_pt >= 28.0 && (22.0..=180.0).contains(&h_pt);
-                    let ord_idx = (variant as usize).min(glass_ord.len() - 1);
-                    let ord = glass_ord[ord_idx];
-                    glass_ord[ord_idx] += 1;
-                    let cap_id = (u64::from(variant) << 32) | ord;
+                    let tag_key = (variant << 16) | (mark >> 16);
+                    let dup = match glass_tag_seen.iter_mut().find(|(k, _)| *k == tag_key) {
+                        Some((_, count)) => {
+                            let c = *count;
+                            *count = count.saturating_add(1);
+                            c
+                        }
+                        None => {
+                            glass_tag_seen.push((tag_key, 1));
+                            0
+                        }
+                    };
+                    let cap_id = (u64::from(tag_key) << 16) | u64::from(dup);
                     let (cap_pt, elem_seed, brush_flash) = self.snow_sim.control_cap(
                         cap_id,
                         rect_pt,

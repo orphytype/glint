@@ -285,8 +285,8 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
 
             let play_glyph_raw = if is_cur && s.player.loading {
                 kit::spin(icon(&icons::SPINNER, 20.0).color(th::text().alpha(ctl_alpha)))
-            } else if is_cur && playing {
-                icon(&ni::PAUSE, 20.0).color(th::text().alpha(ctl_alpha))
+            } else if is_cur {
+                kit::play_pause_morph(s.play_morph.t, 20.0, th::text().alpha(ctl_alpha))
             } else {
                 icon(&ni::PLAY, 20.0).color(th::text().alpha(ctl_alpha))
             };

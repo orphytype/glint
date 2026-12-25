@@ -134,6 +134,7 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         s.settings.wave_look.form = i.min(1) as u8;
         s.mark_settings_dirty();
     });
+    let seasonal_icon = toggle(k, s.settings.seasonal_icon, S::SeasonalIcon.get(lang), |s| s.set_seasonal_icon(!s.settings.seasonal_icon));
     let motion = toggle(k, s.settings.reduce_motion, S::ReduceMotion.get(lang), |s| {
         s.settings.reduce_motion = !s.settings.reduce_motion;
         s.mark_settings_dirty();
@@ -144,6 +145,7 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         item_responsive(S::Language.get(lang), None, language),
         item_responsive(S::UiScale.get(lang), None, ui_scale),
         item_responsive(S::WaveStyle.get(lang), None, wave_style),
+        item(S::SeasonalIcon.get(lang), Some(S::SeasonalIconNote.get(lang)), seasonal_icon),
         item(S::ReduceMotion.get(lang), Some(S::ReduceMotionNote.get(lang)), motion),
     ];
 

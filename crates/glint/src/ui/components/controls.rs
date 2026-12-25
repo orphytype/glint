@@ -1,4 +1,4 @@
-use rune::{Color, Cursor, El, Icon, TextStyle, Transition, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, Shape, TextStyle, Transition, canvas, el, icon, row, text};
 
 use super::{GlowPress as _, Hover as _, label};
 use crate::app::State;
@@ -102,21 +102,80 @@ pub fn swap_glyph(key: String, g: El, box_size: f32, _glyph_size: f32, pops: boo
     row().key(key).absolute(0.0, 0.0).w(box_size).h(box_size).center().transition(trans).child(g)
 }
 
+fn rounded_quad(pts: [[f32; 2]; 4], radii: [f32; 4]) -> Vec<[f32; 2]> {
+    const SEG: usize = 5;
+    let mut out = Vec::with_capacity(4 * (SEG + 1));
+    for i in 0..4 {
+        let prev = pts[(i + 3) % 4];
+        let curr = pts[i];
+        let next = pts[(i + 1) % 4];
+        let (dx1, dy1) = (prev[0] - curr[0], prev[1] - curr[1]);
+        let (dx2, dy2) = (next[0] - curr[0], next[1] - curr[1]);
+        let len1 = dx1.hypot(dy1).max(0.0001);
+        let len2 = dx2.hypot(dy2).max(0.0001);
+        let r = radii[i].min(len1 * 0.48).min(len2 * 0.48);
+        if r <= 0.02 {
+            out.push(curr);
+            continue;
+        }
+        let p0 = [curr[0] + dx1 / len1 * r, curr[1] + dy1 / len1 * r];
+        let p2 = [curr[0] + dx2 / len2 * r, curr[1] + dy2 / len2 * r];
+        for s in 0..=SEG {
+            let t = s as f32 / SEG as f32;
+            let u = 1.0 - t;
+            out.push([u * u * p0[0] + 2.0 * u * t * curr[0] + t * t * p2[0], u * u * p0[1] + 2.0 * u * t * curr[1] + t * t * p2[1]]);
+        }
+    }
+    out
+}
+
+/// Morphs smoothly between the Play triangle (`p = 0`) and two Pause bars (`p = 1`) in a 24x24 viewBox.
+pub fn play_pause_morph(p: f32, size: f32, color: Color) -> El {
+    let p = p.clamp(0.0, 1.0);
+    if p <= 0.004 {
+        return icon(&np_icons::PLAY, size).color(color);
+    }
+    if p >= 0.996 {
+        return icon(&np_icons::PAUSE, size).color(color);
+    }
+    let lerp = |a: f32, b: f32| a + (b - a) * p;
+    let lerp4 = |a: [[f32; 2]; 4], b: [[f32; 2]; 4]| -> [[f32; 2]; 4] {
+        [
+            [lerp(a[0][0], b[0][0]), lerp(a[0][1], b[0][1])],
+            [lerp(a[1][0], b[1][0]), lerp(a[1][1], b[1][1])],
+            [lerp(a[2][0], b[2][0]), lerp(a[2][1], b[2][1])],
+            [lerp(a[3][0], b[3][0]), lerp(a[3][1], b[3][1])],
+        ]
+    };
+    let left_play = [[8.1, 4.7], [14.0, 8.2], [14.0, 15.8], [8.1, 19.3]];
+    let left_pause = [[6.7, 5.1], [10.5, 5.1], [10.5, 18.9], [6.7, 18.9]];
+    let right_play = [[13.7, 8.0], [19.6, 11.45], [19.6, 12.55], [13.7, 16.0]];
+    let right_pause = [[13.5, 5.1], [17.3, 5.1], [17.3, 18.9], [13.5, 18.9]];
+
+    let left_r = [lerp(1.4, 1.9), lerp(0.0, 1.9), lerp(0.0, 1.9), lerp(1.4, 1.9)];
+    let right_r = [lerp(0.0, 1.9), lerp(1.1, 1.9), lerp(1.1, 1.9), lerp(0.0, 1.9)];
+
+    let left_pts = rounded_quad(lerp4(left_play, left_pause), left_r);
+    let right_pts = rounded_quad(lerp4(right_play, right_pause), right_r);
+    canvas(Shape::new().fill(left_pts, color).fill(right_pts, color).view_box(24.0, 24.0)).w(size).h(size).transition(Transition::none())
+}
+
 pub fn np_play_btn_quiet(s: &State, size: f32, glyph: f32) -> El {
-    play_btn_with(s, size, glyph, &np_icons::PLAY, &np_icons::PAUSE, "np-play", true, false)
+    play_btn_with(s, size, glyph, "np-play", true, false)
 }
 
 pub fn bar_play_btn(s: &State, size: f32, glyph: f32) -> El {
     let ink = th::on_solid();
-    let (g, glyph_side, state) = if s.player.loading {
+    let g = if s.player.loading {
         let side = ((glyph * 0.8).round() * 0.5).round() * 2.0;
-        (super::spin(icon(&icons::SPINNER, side).color(ink)), side, "load")
-    } else if s.player.playing {
-        (icon(&np_icons::PAUSE, glyph).color(ink), glyph, "pause")
+        row().key(format!("play-{}-load", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().child(super::spin(icon(&icons::SPINNER, side).color(ink)))
     } else {
-        (icon(&np_icons::PLAY, glyph).color(ink), glyph, "play")
+        row().key(format!("play-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_pause_morph(
+            s.play_morph.t,
+            glyph,
+            ink,
+        ))
     };
-    let g = swap_glyph(format!("play-{}-{state}", size as u32), g, size, glyph_side, false);
     let label_str = if s.player.playing { S::Pause.get(s.lang) } else { S::Play.get(s.lang) };
     row()
         .key(format!("play-{}", size as u32))
@@ -135,17 +194,17 @@ pub fn bar_play_btn(s: &State, size: f32, glyph: f32) -> El {
         .child(g)
 }
 
-#[expect(clippy::too_many_arguments, reason = "shared builder for Now Playing obsidian glass button and compact bar play button")]
-fn play_btn_with(s: &State, size: f32, glyph: f32, play: &'static Icon, pause: &'static Icon, key: &str, quiet: bool, obsidian: bool) -> El {
-    let (g, glyph_side, state) = if s.player.loading {
+fn play_btn_with(s: &State, size: f32, glyph: f32, key: &str, quiet: bool, obsidian: bool) -> El {
+    let g = if s.player.loading {
         let side = ((glyph * 0.8).round() * 0.5).round() * 2.0;
-        (super::spin(icon(&icons::SPINNER, side).color(th::text())), side, "load")
-    } else if s.player.playing {
-        (icon(pause, glyph).color(th::text()), glyph, "pause")
+        row().key(format!("{key}-{}-load", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().child(super::spin(icon(&icons::SPINNER, side).color(th::text())))
     } else {
-        (icon(play, glyph).color(th::text()), glyph, "play")
+        row().key(format!("{key}-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_pause_morph(
+            s.play_morph.t,
+            glyph,
+            th::text(),
+        ))
     };
-    let g = swap_glyph(format!("{key}-{}-{state}", size as u32), g, size, glyph_side, false);
     let label_str = if s.player.playing { S::Pause.get(s.lang) } else { S::Play.get(s.lang) };
     let b = row().key(format!("{key}-{}", size as u32)).role("button").label(label_str).help(label_str).w(size).h(size).radius(size * 0.5).center().cursor(Cursor::Pointer);
     let b = if obsidian {

@@ -75,10 +75,10 @@ pub(super) fn dev(s: &State, k: &rune_kit::Kit) -> Vec<El> {
 
     let mut play_rows = Vec::new();
     if is_desktop_ui() {
-        let layouts = [PlayerLayout::Standard, PlayerLayout::Focus];
+        let layouts = [PlayerLayout::Focus, PlayerLayout::Standard];
         let layout_ctrl = segmented(
             k,
-            &[S::PlayerLayoutStandard.get(lang), S::PlayerLayoutFocus.get(lang)],
+            &[S::PlayerLayoutStandard.get(lang), S::PlayerLayoutClassic.get(lang)],
             layouts.iter().position(|l| *l == s.settings.player_layout).unwrap_or(0),
             move |s, i| {
                 s.settings.player_layout = layouts[i];

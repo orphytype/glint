@@ -20,7 +20,7 @@ fn mobile_hero_circle_bones(count: usize) -> El {
 pub(super) fn mobile_artist_hero_bone(w: f32) -> El {
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
-    let hero_h = ((page_w * 0.86).clamp(296.0, 368.0) + kit::safe_top()).round();
+    let hero_h = ((page_w * 1.14).clamp(404.0, 496.0) + kit::safe_top()).round();
     el().key("detail-head-bone").w(page_w).h(hero_h).ml(-side_bleed).transition(kit::skeleton_transition()).child(kit::bone_hero_fade(page_w, hero_h)).child(
         col()
             .absolute(0.0, 0.0)
@@ -38,8 +38,9 @@ pub(super) fn mobile_artist_hero_bone(w: f32) -> El {
 pub(super) fn mobile_collection_hero_bone(w: f32) -> El {
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
-    let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 8.0;
-    let fade_h = top_pad + 340.0;
+    let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 22.0;
+    let cover_side = (page_w * 0.68).clamp(236.0, 296.0).round();
+    let fade_h = top_pad + cover_side + 170.0;
     el().key("detail-head-bone").w(page_w).ml(-side_bleed).transition(kit::skeleton_transition()).child(kit::bone_hero_fade(page_w, fade_h)).child(
         col()
             .w_full()
@@ -47,8 +48,8 @@ pub(super) fn mobile_collection_hero_bone(w: f32) -> El {
             .pb(18.0)
             .px(16.0)
             .items_center()
-            .gap(14.0)
-            .child(kit::bone_box(196.0, 196.0, 16.0))
+            .gap(16.0)
+            .child(kit::bone_box(cover_side, cover_side, 22.0))
             .child(col().w_full().items_center().gap(8.0).child(kit::bone_box(210.0, 24.0, 9.0)).child(kit::bone_box(140.0, 13.0, 6.5)))
             .child(mobile_hero_circle_bones(4)),
     )
@@ -60,11 +61,11 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
     let d = &s.detail;
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
-    let hero_h = ((page_w * 0.86).clamp(296.0, 368.0) + kit::safe_top()).round();
-    let photo_h = (hero_h - 36.0).max(256.0);
+    let hero_h = ((page_w * 1.14).clamp(404.0, 496.0) + kit::safe_top()).round();
+    let photo_h = (hero_h - 20.0).max(372.0);
     let bg = th::bg();
 
-    let mut photo_layer = el().key("d-m-hero-photo").absolute(0.0, 0.0).w(page_w).h(photo_h).clip_fade(0.0, 0.0, 0.0, 220.0);
+    let mut photo_layer = el().key("d-m-hero-photo").absolute(0.0, 0.0).w(page_w).h(photo_h).clip_fade(0.0, 0.0, 0.0, 210.0);
     if let Some(tpl) = d.cover.as_deref() {
         photo_layer = photo_layer.child(kit::cover_rect_lg(s, Some(tpl), page_w, photo_h));
     }
@@ -153,11 +154,13 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
         }));
     }
 
+    // Place the full-height tap target above the gradient scrim and below the action buttons
+    // so tapping anywhere on the photo or its bottom fade opens the photo viewer.
     let hero_tap = d.cover.clone().map(|cover_tpl| {
         let title = d.title.clone();
         let subtitle = d.monthly_listeners.map(|n| format!("{} {}", crate::i18n::group_digits(n, lang), S::ListenersPerMonth.get(lang))).unwrap_or_default();
         let photos = d.photos.clone();
-        el().key("d-m-hero-tap").absolute(0.0, 0.0).w(page_w).h((hero_h - 170.0).max(160.0)).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
+        el().key("d-m-hero-tap").absolute(0.0, 0.0).w(page_w).h(hero_h).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
             if photos.len() > 1 {
                 let items = photos
                     .iter()
@@ -184,8 +187,8 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
         .transition(Transition::none())
         .child(photo_layer)
         .child(fade)
-        .child(col().absolute(0.0, 0.0).w(page_w).h(hero_h).justify_end().pb(0.0).gap(14.0).items_center().child(name_block).child(actions))
         .children(hero_tap)
+        .child(col().absolute(0.0, 0.0).w(page_w).h(hero_h).justify_end().pb(0.0).gap(14.0).items_center().child(name_block).child(actions))
 }
 
 fn detail_wave_hsl(s: &State) -> [f32; 3] {
@@ -212,7 +215,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
     let d = &s.detail;
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
-    let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 8.0;
+    let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 22.0;
 
     let tint_rgb = d
         .cover
@@ -232,7 +235,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         })
         .unwrap_or_else(|| th::rgb(if light { 0xd8dce3 } else { 0x20242c }));
 
-    let cover_side = (page_w * 0.44).clamp(148.0, 180.0).round();
+    let cover_side = (page_w * 0.68).clamp(236.0, 296.0).round();
     let cover_el = head_picture(s, cover_side);
 
     let title_style = TextStyle::new(24.0, 800.0).family(th::SANS).tracking(-0.5).lh(28.0);
@@ -423,10 +426,10 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
     let content = col()
         .w_full()
         .pt(top_pad)
-        .pb(8.0)
+        .pb(10.0)
         .px(12.0)
         .items_center()
-        .gap(14.0)
+        .gap(16.0)
         .child(cover_el)
         .child(col().w_full().items_center().gap(4.0).child(label(d.title.clone(), title_style, th::text()).align(Align::Center).max_lines(2)).children(sub_el))
         .child(actions);

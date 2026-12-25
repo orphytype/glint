@@ -461,6 +461,7 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::General, S::Language, Some(S::SetAppearance)),
         set(SetTab::General, S::UiScale, Some(S::SetAppearance)),
         set(SetTab::General, S::WaveStyle, Some(S::SetAppearance)),
+        set(SetTab::General, S::SeasonalIcon, Some(S::SetAppearance)),
         set(SetTab::General, S::ReduceMotion, Some(S::SetAppearance)),
         set(SetTab::General, S::FpsLimit, Some(S::SetPerformance)),
         set(SetTab::General, S::ShaderFps, Some(S::SetPerformance)),
@@ -485,6 +486,7 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::Sound, S::NormalizeVolume, Some(S::SetAudio)),
         set(SetTab::Sound, S::Crossfade, Some(S::SetAudio)),
         set(SetTab::Sound, S::FckCensor, Some(S::SetAudio)),
+        set(SetTab::Sound, S::LessAi, Some(S::SetAudio)),
         set(SetTab::Sound, S::PlayOnLaunch, Some(S::SetAudio)),
         set(SetTab::Sound, S::EqEnabled, Some(S::Equalizer)),
     ]);
@@ -752,6 +754,7 @@ fn general_changed(s: &State) -> bool {
         || st.accent != d.accent
         || st.ui_scale != d.ui_scale
         || st.wave_look.form != d.wave_look.form
+        || st.seasonal_icon != d.seasonal_icon
         || st.reduce_motion != d.reduce_motion
         || st.fps_cap != d.fps_cap
         || st.shader_fps != d.shader_fps
@@ -773,6 +776,7 @@ fn reset_general(s: &mut State) {
     s.settings.accent = d.accent;
     s.settings.ui_scale = d.ui_scale;
     s.settings.wave_look.form = d.wave_look.form;
+    s.set_seasonal_icon(d.seasonal_icon);
     s.settings.reduce_motion = d.reduce_motion;
     s.settings.fps_cap = d.fps_cap;
     s.settings.shader_fps = d.shader_fps;
@@ -803,6 +807,7 @@ fn sound_changed(s: &State) -> bool {
         || st.normalize_volume != d.normalize_volume
         || st.crossfade_secs != d.crossfade_secs
         || st.fkcensor != d.fkcensor
+        || st.less_ai != d.less_ai
         || st.play_on_launch != d.play_on_launch
         || eq.enabled != d.eq_enabled
         || (eq.preamp_db - d.eq_preamp).abs() > 0.001
@@ -817,6 +822,7 @@ fn reset_sound(s: &mut State) {
     s.set_normalize_volume(d.normalize_volume);
     s.set_crossfade_secs(d.crossfade_secs);
     s.set_fkcensor(d.fkcensor);
+    s.set_less_ai(d.less_ai);
     s.settings.play_on_launch = d.play_on_launch;
     s.player.eq.enabled = d.eq_enabled;
     s.player.eq.preamp_db = d.eq_preamp;

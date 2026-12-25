@@ -20,7 +20,7 @@ use gpu::Gpu;
 use slots::{BarMem, Job, SnapPlan};
 use snow_sim::SnowSim;
 
-pub use slots::{Glass, glass};
+pub use slots::{Glass, glass_tagged};
 
 pub const FIELD: u32 = 16;
 pub const GLASS: u32 = 18;

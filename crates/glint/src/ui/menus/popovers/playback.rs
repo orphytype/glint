@@ -1,6 +1,6 @@
 use rune::{Cursor, Transition, col, el, icon, row};
 
-use super::choice_row;
+use super::{choice_row, choice_sheet_title};
 use crate::app::{Source, State, Station, WaveChoice};
 use crate::i18n::S;
 use crate::store::QualityPref;
@@ -147,48 +147,87 @@ pub(in crate::ui::menus) fn sleep_timer_entries(s: &State) -> Vec<Entry> {
 }
 
 pub(in crate::ui::menus) fn wave_entries(s: &State, choices: &[WaveChoice]) -> Vec<Entry> {
-    choices
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let station = c.station.clone();
-            let wname = c.name.clone();
-            let on = matches!(&s.player.source, Source::Wave { preset, .. } if station.is(preset)) && s.current().is_some();
-            let ic = match station {
-                Station::Track(_) => &icons::NOTE,
-                Station::Artist(_) => &icons::USER,
-                Station::Album(_) => &icons::DISC,
-                Station::Collection => &icons::HEART,
-            };
+    let touch = crate::ui::design::is_touch();
+    let mut out: Vec<Entry> = Vec::new();
+    if touch {
+        out.push(choice_sheet_title("pw-title", S::WaveTitle.get(s.lang)));
+    }
+    let row_h = if touch { 54.0 } else { kit::MENU_ROW };
+    let row_r = if touch { 13.0 } else { 8.0 };
+    let row_px = if touch { 14.0 } else { 10.0 };
+    let ico_sz = if touch { 20.0 } else { 18.0 };
+    for (i, c) in choices.iter().enumerate() {
+        let station = c.station.clone();
+        let wname = c.name.clone();
+        let on = matches!(&s.player.source, Source::Wave { preset, .. } if station.is(preset)) && s.current().is_some();
+        let ic = match station {
+            Station::Track(_) => &icons::NOTE,
+            Station::Artist(_) => &icons::USER,
+            Station::Album(_) => &icons::DISC,
+            Station::Collection => &icons::HEART,
+        };
+        if !touch {
             kit::note_menu_w(14.0 + 20.0 + 18.0 + 10.0 + kit::measure_w(&c.kind, th::BODY).ceil() + 14.0 + kit::measure_w(&c.name, th::SMALL).min(150.0).ceil() + 12.0);
-            Entry::Row(
-                row()
-                    .key(format!("pw-{i}"))
-                    .role("button")
-                    .label(c.kind.as_str())
-                    .checked(on)
-                    .w_full()
-                    .h(kit::MENU_ROW)
-                    .px(10.0)
-                    .gap(10.0)
-                    .items_center()
-                    .radius(8.0)
-                    .cursor(Cursor::Pointer)
-                    .transition(Transition::none())
-                    .fill(if on { th::veil(0.08) } else { rune::Color::TRANSPARENT })
-                    .hov(th::veil(0.06))
-                    .press(th::veil(0.10))
-                    .on_press(move |s: &mut State| {
-                        s.close_popover();
-                        s.start_station(&station, &wname);
-                    })
-                    .child(icon(ic, 18.0).color(if on { th::text() } else { th::text2() }))
-                    .child(label(c.kind.clone(), th::BODY, th::text()))
-                    .child(el().grow(1.0))
-                    .child(label(c.name.clone(), th::SMALL, th::text2()).truncate().max_w(150.0)),
-            )
-        })
-        .collect()
+        }
+        let body = if touch {
+            row()
+                .key(format!("pw-{i}"))
+                .role("button")
+                .label(c.kind.as_str())
+                .checked(on)
+                .w_full()
+                .h(row_h)
+                .px(row_px)
+                .gap(13.0)
+                .items_center()
+                .radius(row_r)
+                .cursor(Cursor::Pointer)
+                .fill(if on { th::veil(0.095) } else { rune::Color::TRANSPARENT })
+                .hov(th::glass_hover())
+                .glow_press(row_r)
+                .on_press(move |s: &mut State| {
+                    s.close_popover();
+                    s.start_station(&station, &wname);
+                })
+                .child(icon(ic, ico_sz).color(if on { th::text() } else { th::text2() }))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(1.5)
+                        .child(label(c.kind.clone(), crate::ui::design::choice_text(on), if on { th::text() } else { th::text().alpha(0.92) }).truncate())
+                        .child(label(c.name.clone(), crate::ui::design::row_sub(), th::text2()).truncate()),
+                )
+                .children(on.then(|| icon(&icons::CHECK, 16.0).color(th::text())))
+        } else {
+            row()
+                .key(format!("pw-{i}"))
+                .role("button")
+                .label(c.kind.as_str())
+                .checked(on)
+                .w_full()
+                .h(row_h)
+                .px(row_px)
+                .gap(10.0)
+                .items_center()
+                .radius(row_r)
+                .cursor(Cursor::Pointer)
+                .transition(Transition::none())
+                .fill(if on { th::veil(0.08) } else { rune::Color::TRANSPARENT })
+                .hov(th::veil(0.06))
+                .press(th::veil(0.10))
+                .on_press(move |s: &mut State| {
+                    s.close_popover();
+                    s.start_station(&station, &wname);
+                })
+                .child(icon(ic, ico_sz).color(if on { th::text() } else { th::text2() }))
+                .child(label(c.kind.clone(), th::BODY, th::text()))
+                .child(el().grow(1.0))
+                .child(label(c.name.clone(), th::SMALL, th::text2()).truncate().max_w(150.0))
+        };
+        out.push(Entry::Block(body, row_h));
+    }
+    out
 }
 
 pub(in crate::ui::menus) fn eq_entries(s: &State) -> Vec<Entry> {
@@ -208,45 +247,50 @@ pub(in crate::ui::menus) fn eq_entries(s: &State) -> Vec<Entry> {
 pub(in crate::ui::menus) fn quality_entries(s: &State) -> Vec<Entry> {
     let lang = s.lang;
     let touch = crate::ui::design::is_touch();
-    let row_h = if touch { 50.0 } else { kit::MENU_ROW };
+    let row_h = if touch { 52.0 } else { kit::MENU_ROW };
     let row_r = if touch { 13.0 } else { 10.0 };
     let max = crate::ui::dock::current_track_max_quality(s);
-    [QualityPref::Saver, QualityPref::Balanced, QualityPref::Best]
-        .into_iter()
-        .map(|quality| {
-            let text = np_icons::quality_label(quality).get(lang);
-            let selected = s.settings.quality == quality;
-            let ink = if selected { th::text() } else { th::text2() };
-            let detail = crate::ui::dock::quality_rate_text(quality, max, lang, true);
+    let mut out = Vec::new();
+    if touch {
+        out.push(choice_sheet_title("quality-title", S::Quality.get(lang)));
+    }
+    for quality in [QualityPref::Saver, QualityPref::Balanced, QualityPref::Best] {
+        let text = np_icons::quality_label(quality).get(lang);
+        let selected = s.settings.quality == quality;
+        let ink = if selected { th::text() } else { th::text2() };
+        let detail = crate::ui::dock::quality_rate_text(quality, max, lang, true);
+        if !touch {
             kit::note_menu_w(14.0 + 24.0 + kit::measure_w(text, th::BODY_M).ceil() + 14.0 + kit::measure_w(&detail, th::MONO).ceil() + 10.0 + 16.0 + 12.0);
-            let check = row().w(16.0).h_full().center().children(selected.then(|| icon(&icons::CHECK, 15.0).color(th::text())));
-            Entry::Row(
-                row()
-                    .key(format!("quality-{quality:?}"))
-                    .role("radio")
-                    .label(text)
-                    .checked(selected)
-                    .w_full()
-                    .h(row_h)
-                    .pl(12.0)
-                    .pr(10.0)
-                    .gap(10.0)
-                    .items_center()
-                    .radius(row_r)
-                    .cursor(Cursor::Pointer)
-                    .fill(if selected { th::veil(0.085) } else { rune::Color::TRANSPARENT })
-                    .hov(th::glass_hover())
-                    .glow_press(row_r)
-                    .on_press(move |s: &mut State| {
-                        s.set_quality(quality);
-                        s.close_popover();
-                    })
-                    .child(label(text, crate::ui::design::choice_text(selected), ink).grow(1.0).min_w(0.0).truncate())
-                    .child(label(detail, th::MONO, if selected { th::text2() } else { th::text3() }))
-                    .child(check),
-            )
-        })
-        .collect()
+        }
+        let check = row().w(18.0).h_full().center().children(selected.then(|| icon(&icons::CHECK, if touch { 16.5 } else { 15.0 }).color(th::text())));
+        let row_el = row()
+            .key(format!("quality-{quality:?}"))
+            .role("radio")
+            .label(text)
+            .checked(selected)
+            .w_full()
+            .h(row_h)
+            .pl(if touch { 14.0 } else { 12.0 })
+            .pr(if touch { 12.0 } else { 10.0 })
+            .gap(if touch { 12.0 } else { 10.0 })
+            .items_center()
+            .radius(row_r)
+            .cursor(Cursor::Pointer)
+            .fill(if selected { th::veil(if touch { 0.095 } else { 0.085 }) } else { rune::Color::TRANSPARENT })
+            .hov(th::glass_hover())
+            .glow_press(row_r)
+            .on_press(move |s: &mut State| {
+                crate::haptic::tick();
+                s.set_quality(quality);
+                s.close_popover();
+            })
+            .children(touch.then(|| icon(np_icons::quality_icon(quality), 20.0).color(if selected { th::text() } else { th::text3() })))
+            .child(label(text, crate::ui::design::choice_text(selected), ink).grow(1.0).min_w(0.0).truncate())
+            .child(label(detail, th::MONO, if selected { th::text2() } else { th::text3() }))
+            .child(check);
+        out.push(Entry::Block(row_el, row_h));
+    }
+    out
 }
 
 pub(in crate::ui::menus) const UPDATE_W: f32 = 312.0;

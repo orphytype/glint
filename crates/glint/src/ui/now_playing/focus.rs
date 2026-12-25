@@ -1,7 +1,7 @@
 use rune::{Align, Cursor, El, TextStyle, Transition, Tx, col, el, row};
 
 use super::icons as np_icons;
-use super::layout::{FOCUS_BAR_H, StageCtx, bar_accent, standard_pill_btn};
+use super::layout::{FOCUS_BAR_H, StageCtx, bar_accent, smooth, standard_pill_btn};
 use crate::app::{NpTab, State};
 use crate::i18n::S;
 use crate::store::Repeat;
@@ -10,7 +10,7 @@ use crate::ui::dock;
 use crate::ui::icons as ui_icons;
 use crate::ui::kit::{self, GlowPress as _, TITLE_H, label};
 
-pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
+pub(super) fn focus_stage(ctx: StageCtx<'_>) -> (Option<El>, El) {
     let StageCtx { s, t, full_title, lang, light, tab, tight_h, w, h, side, cover_h, safe_t, safe_b, seed, c_body, front, settled, slide, repeat_icon, vol_icon, .. } = ctx;
     let panel_open = tab != NpTab::Closed;
 
@@ -33,7 +33,7 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
             if (cov_scale - 1.0).abs() > 0.001 {
                 cov = cov.scale(cov_scale);
             }
-            cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT)
+            if settled { cov.animated_changes().motion(slide) } else { cov.matched("np-cover").matched_in_place().matched_motion(th::FLIGHT) }
         } else {
             el().key("np-cover-gap").w(cover_h).h(cover_h)
         };
@@ -41,6 +41,13 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
         let stage_bot = safe_b + FOCUS_BAR_H + 24.0;
         let stage_h = (h - stage_top - stage_bot).max(cover_h);
         let hero_x = ((w - side) * 0.5).round();
+        let hero_tr = if settled && !s.settings.reduce_motion {
+            let enter = Transition::opacity().combined(Transition::scale(0.95)).combined(Transition::offset(0.0, 12.0));
+            let exit = Transition::opacity().combined(Transition::scale(0.95)).combined(Transition::offset(0.0, -10.0));
+            Transition::asymmetric(enter, exit).springs(rune::SpringPair::new(rune::Spring::new(0.30, 0.0), rune::Spring::new(0.20, 0.0)))
+        } else {
+            Transition::none()
+        };
         Some(
             col()
                 .key("np-left")
@@ -48,10 +55,10 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
                 .w(side)
                 .h(stage_h)
                 .center()
-                .transition(Transition::none())
+                .transition(hero_tr)
                 .animated_changes()
                 .motion(slide)
-                .child(row().key("np-cover-place").w(cover_h).h(cover_h).center().child(cover_slot)),
+                .child(row().key("np-cover-place").w(cover_h).h(cover_h).center().animated_changes().motion(slide).child(cover_slot)),
         )
     } else {
         None
@@ -85,24 +92,44 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
     let center_w = if show_modes { 212.0 } else { 132.0 };
     let side_w = ((inner_w - center_w - 32.0) * 0.5).max(120.0).floor();
 
-    let thumb_slot = panel_open.then(|| {
-        row()
+    let thumb_p = s.focus_thumb.t.clamp(0.0, 1.0);
+    const THUMB_SZ: f32 = 36.0;
+    const THUMB_GAP: f32 = 10.0;
+    const THUMB_SHIFT: f32 = THUMB_SZ + THUMB_GAP;
+    let thumb_y = ((play_btn - THUMB_SZ) * 0.5).round();
+    let thumb_slot = (thumb_p > 0.005).then(|| {
+        let vis = smooth((thumb_p - 0.04) / 0.86);
+        let sc = 0.74 + 0.26 * thumb_p;
+        let dx = (thumb_p - 1.0) * 14.0;
+        let mut btn = row()
             .key("np-focus-thumb")
             .role("button")
             .label(S::BackToPlayer.get(lang))
             .help(S::BackToPlayer.get(lang))
-            .w(36.0)
-            .h(36.0)
+            .absolute(0.0, thumb_y)
+            .w(THUMB_SZ)
+            .h(THUMB_SZ)
             .radius(9.0)
             .continuous_corners()
             .cursor(Cursor::Pointer)
             .glow_press(9.0)
-            .on_press(|s: &mut State| s.set_np_tab(NpTab::Closed))
-            .child(kit::playing_cover(s, t, 36.0, 9.0, "np-focus-thumb-mark"))
+            .transition(Transition::none())
+            .offset(dx, 0.0)
+            .scale(sc)
+            .opacity(vis)
+            .child(kit::playing_cover(s, t, THUMB_SZ, 9.0, "np-focus-thumb-mark"));
+        if panel_open {
+            btn = btn.on_press(|s: &mut State| {
+                crate::haptic::tick();
+                s.set_np_tab(NpTab::Closed);
+            });
+        }
+        btn
     });
     let actions_w = 2.0 * small_btn + 2.0;
-    let left_fixed = if panel_open { 36.0 + 10.0 + 10.0 + actions_w } else { 10.0 + actions_w };
-    let max_text_w = (side_w - left_fixed - 24.0).max(60.0).floor();
+    // Keep text width fixed whether the cover thumbnail is shown or hidden so toggling
+    // Lyrics/Queue never snaps text width or retriggers marquee while gliding sideways.
+    let max_text_w = (side_w - (THUMB_SHIFT + 10.0 + actions_w) - 12.0).max(60.0).floor();
     let title_style = TextStyle::new(15.0, 640.0).family(th::SANS).tracking(-0.2).lh(19.0);
     let artist_style = TextStyle::new(12.5, 450.0).family(th::SANS).lh(16.0);
     let artist_str = t.artists_line();
@@ -119,7 +146,17 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
         kit::quiet_btn("np-more", &ui_icons::MORE_VERT, small_glyph, small_btn, th::text3(), S::More.get(lang))
             .on_press(|s: &mut State| s.open_player_menu(rune::PopupAnchor::Key("np-more".into()))),
     );
-    let left_zone = row().key("np-info").w(side_w).gap(10.0).items_center().children(thumb_slot).child(info_text).child(info_actions);
+    let info_meta = row()
+        .key("np-focus-meta")
+        .absolute(0.0, 0.0)
+        .offset(thumb_p * THUMB_SHIFT, 0.0)
+        .h(play_btn)
+        .gap(10.0)
+        .items_center()
+        .transition(Transition::none())
+        .child(info_text)
+        .child(info_actions);
+    let left_zone = el().key("np-info").w(side_w).h(play_btn).transition(Transition::none()).children(thumb_slot).child(info_meta);
 
     let core_transport = row()
         .items_center()
@@ -196,24 +233,36 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> El {
     let ctl_row = row().w(inner_w).h(play_btn).gap(16.0).items_center().justify_between().child(left_zone).child(transport).child(right_zone);
 
     let (sh_y, sh_blur, sh_col) = th::surface_shadow(2, c_body);
-    let tint_layer = crate::ui::blobs::cover_tint(s.palette.wave, light, (if light { 0.02 } else { 0.05 }) * c_body)
+    let use_glass = crate::fx::glass_enabled();
+    let tint_layer = crate::ui::blobs::cover_tint(s.palette.wave, light, (if light { 0.03 } else { 0.08 }) * c_body)
         .map(|tint| el().key("np-focus-tint").absolute(0.0, 0.0).w_full().h_full().radius(22.0).continuous_corners().fill(tint).transition(Transition::none()));
+    let mut bg = el().key("np-focus-bg").absolute(0.0, 0.0).w_full().h_full().radius(22.0).continuous_corners().clip_rounded(22.0).transition(Transition::none());
+    bg = if use_glass {
+        let glass_bg = if light { th::rgba(0xf7f7fa, 0.26 * c_body) } else { th::rgba(0x0d0e13, 0.30 * c_body) };
+        bg.fill(glass_bg).border(1.0, th::sheet_border(c_body)).child(kit::glass_alpha(crate::fx::Glass::Dock, 22.0, c_body))
+    } else {
+        bg.fill(th::surface_bg(2, 0.94 * c_body))
+    };
     let bar = el()
-        .key("np-controls")
+        .key("np-focus-bar")
         .w(bar_w)
         .h(FOCUS_BAR_H)
         .radius(22.0)
         .continuous_corners()
-        .fill(th::surface_bg(2, 0.94 * c_body))
         .shadow(sh_y, sh_blur, sh_col)
         .transition(Transition::none())
-        .children(tint_layer)
+        .child(bg.children(tint_layer))
         .child(col().w_full().h_full().px(bar_pad_x).py(12.0).gap(6.0).items_center().justify_center().child(seek_strip).child(ctl_row));
 
-    let mut bar_wrap = row().key("np-focus-bar-wrap").pin(Some(0.0), None, Some(0.0), Some(safe_b + 16.0)).justify_center().transition(Transition::none()).child(bar);
+    let bar_tr = if settled && !s.settings.reduce_motion {
+        Transition::opacity().combined(Transition::offset(0.0, 14.0)).springs(rune::SpringPair::new(rune::Spring::new(0.26, 0.0), rune::Spring::new(0.18, 0.0)))
+    } else {
+        Transition::none()
+    };
+    let mut bar_wrap = row().key("np-focus-bar-wrap").pin(Some(0.0), None, Some(0.0), Some(safe_b + 16.0)).justify_center().transition(bar_tr).child(bar);
     if c_body < 0.999 {
         bar_wrap = bar_wrap.offset(0.0, (1.0 - c_body) * 20.0).opacity(c_body);
     }
 
-    el().key("np-focus-stage").absolute(0.0, 0.0).w(w).h(h).transition(Transition::none()).children(hero_col).child(bar_wrap)
+    (hero_col, bar_wrap)
 }

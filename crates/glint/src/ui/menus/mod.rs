@@ -98,7 +98,7 @@ fn render_flat_entries(entries: Vec<Entry>) -> Vec<El> {
             }
             Entry::Divider => {
                 if !prev_divider {
-                    out.push(el().w_full().h(8.0));
+                    out.push(row().w_full().h(11.0).px(14.0).items_center().child(el().w_full().h(1.0).fill(th::block_sep())));
                     prev_divider = true;
                 }
             }
@@ -131,90 +131,112 @@ pub(super) fn bottom_sheet(
     close: fn(&mut State),
 ) -> El {
     let e = t.clamp(0.0, 1.0);
-    let ease = 1.0 - (1.0 - e).powi(3);
     let light = th::light();
     let has_header = header.is_some();
     let header_est = if has_header { 74.0 } else { 0.0 };
-    let max_scroll_h = (win_h * 0.78 - 36.0 - header_est - kit::safe_bottom()).max(180.0);
+    let max_scroll_h = (win_h * 0.76 - 28.0 - header_est - kit::safe_bottom()).max(180.0);
     let list_h = height(&entries);
-    let est_h = (list_h + header_est + 44.0 + kit::safe_bottom()).min(win_h * 0.86);
+    let est_h = (list_h + header_est + 36.0 + kit::safe_bottom()).min(win_h * 0.86);
+    let dismiss_px = (est_h * 0.28).clamp(52.0, 118.0);
 
     let kb = kit::keyboard_inset();
     let mut items =
-        col().key(format!("{name}-bs-items")).w_full().px(12.0).pt(4.0).pb(if kb > 0.0 { 14.0 } else { kit::safe_bottom() + 14.0 }).gap(2.0).transition(Transition::none());
+        col().key(format!("{name}-bs-items")).w_full().px(14.0).pt(2.0).pb(if kb > 0.0 { 16.0 } else { kit::safe_bottom() + 18.0 }).gap(2.0).transition(Transition::none());
     for child in render_flat_entries(entries) {
         items = items.child(child);
     }
 
-    let sheet_drag_handler = move |allow_tap_close: bool| {
-        move |s: &mut State, d: &mut rune::Drag, _tx: &mut rune::Tx| match d.phase {
-            rune::Phase::Down => {
-                d.data = 0.0;
-                s.sheet_dragging = false;
-            }
-            rune::Phase::Move => {
-                if d.data == 0.0 && d.dy > 6.0 && d.dy >= d.dx.abs() * 1.1 {
-                    d.data = 1.0;
-                    s.sheet_dragging = true;
+    let attach_sheet_pan = |target: El| -> El {
+        target.on_gesture_arena(
+            |arena| {
+                arena.add(crate::ui::np::DownPanRecognizer::new(4.5));
+            },
+            move |s: &mut State, out: rune::ArenaOutput, _tx: &mut rune::Tx| {
+                if let rune::RecognizerOutput::Pan { phase, dx: vy, total_dy, cancelled, .. } = out.output {
+                    match phase {
+                        rune::GesturePhase::Began | rune::GesturePhase::Moved => {
+                            let was_past = s.sheet_drag.t >= dismiss_px;
+                            s.sheet_dragging = true;
+                            let dy = total_dy.max(0.0);
+                            s.sheet_drag.t = dy;
+                            s.sheet_drag.v = 0.0;
+                            if !was_past && dy >= dismiss_px {
+                                crate::haptic::tick();
+                            }
+                        }
+                        rune::GesturePhase::Ended => {
+                            let pulled = s.sheet_drag.t;
+                            s.sheet_dragging = false;
+                            let swiped = !cancelled && (pulled >= dismiss_px || (vy > 320.0 && pulled > 18.0));
+                            if swiped {
+                                crate::haptic::light();
+                                close(s);
+                            } else {
+                                s.sheet_drag.v = vy.clamp(-1400.0, 1400.0);
+                            }
+                        }
+                    }
                 }
-                if d.data == 1.0 {
-                    s.sheet_drag.t = d.dy.max(0.0);
-                    s.sheet_drag.v = 0.0;
-                }
-            }
-            rune::Phase::Up => {
-                let vy = d.velocity()[1];
-                let pulled = s.sheet_drag.t;
-                s.sheet_dragging = false;
-                let swiped = d.data == 1.0 && (pulled > 56.0 || (vy > 320.0 && pulled > 16.0));
-                let tapped = allow_tap_close && d.dx.abs() < 8.0 && d.dy.abs() < 8.0;
-                if !d.cancelled() && (swiped || tapped) {
-                    s.sheet_drag = crate::app::Pop::default();
-                    close(s);
-                } else {
-                    s.sheet_drag.v = vy.clamp(-1400.0, 1400.0);
-                }
-            }
-        }
+            },
+        )
     };
 
     let handle = row()
         .key(format!("{name}-bs-handle"))
         .w_full()
-        .h(32.0)
-        .center()
+        .h(24.0)
+        .pt(8.0)
+        .items_start()
+        .justify_center()
         .cursor(Cursor::Pointer)
-        .on_drag(sheet_drag_handler(true))
-        .child(el().w(36.0).h(4.0).radius(2.0).fill(th::veil(if light { 0.20 } else { 0.26 })));
+        .on_press(move |s: &mut State| {
+            crate::haptic::light();
+            close(s);
+        })
+        .child(el().w(36.0).h(4.0).radius(2.0).fill(th::veil(if light { 0.20 } else { 0.28 })));
 
     let content_total_h = list_h + kit::safe_bottom() + 24.0;
     let needs_scroll = content_total_h > max_scroll_h - 24.0;
     let body = if needs_scroll {
-        col().key(format!("{name}-bs-scroll")).w_full().h(max_scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).transition(Transition::none()).child(items)
+        col()
+            .key(format!("{name}-bs-scroll"))
+            .w_full()
+            .h(max_scroll_h)
+            .scroll(rune::ScrollSpec { stick_bottom: false })
+            .scroll_edge_fade(18.0)
+            .transition(Transition::none())
+            .child(items)
     } else {
-        col().key(format!("{name}-bs-static")).w_full().transition(Transition::none()).on_drag(sheet_drag_handler(false)).child(items)
+        col().key(format!("{name}-bs-static")).w_full().transition(Transition::none()).child(items)
     };
 
-    let drag_y = if open { drag_y.max(0.0) } else { 0.0 };
+    let pulled = drag_y.max(0.0);
     let tablet = cfg!(any(target_os = "android", target_os = "ios")) && kit::is_tablet();
     let sheet_r = crate::ui::design::sheet_r();
+    let slide_y = ((1.0 - e) * (est_h + 28.0) + pulled).round();
+    let scrim_a = (e * (1.0 - (pulled / (est_h + 64.0)).clamp(0.0, 0.85))).clamp(0.0, 1.0);
     let base_sheet = col()
         .key(format!("{name}-bs-card"))
-        .shadow(0.0, 30.0, th::rgba(0x000000, if light { 0.16 } else { 0.54 } * ease))
-        .offset(0.0, (1.0 - ease) * (est_h + 36.0) + drag_y)
+        .shadow(0.0, 28.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * scrim_a))
+        .border(1.0, th::sheet_border(e))
+        .offset(0.0, slide_y)
         .transition(Transition::none());
     let mut sheet = if tablet {
-        crate::ui::design::sheet_surface(base_sheet.w_full().max_w(520.0), crate::ui::design::modal_r(), 1.0)
+        crate::ui::design::sheet_surface(base_sheet.w_full().max_w(500.0), crate::ui::design::modal_r(), 1.0)
     } else {
         crate::ui::design::sheet_surface_corners(base_sheet.pin(Some(0.0), None, Some(0.0), Some(kb)), [sheet_r, sheet_r, 0.0, 0.0], 1.0)
     };
-    sheet = sheet.child(handle);
-    if let Some(hd) = header {
-        sheet = sheet
-            .child(col().w_full().px(14.0).pb(6.0).on_drag(sheet_drag_handler(false)).child(hd))
-            .child(row().w_full().h(1.0).px(16.0).mb(2.0).child(el().w_full().h(1.0).fill(th::block_sep())));
+    let top_chrome = {
+        let mut top = col().w_full().child(handle);
+        if let Some(hd) = header {
+            top = top.child(col().w_full().px(14.0).pb(8.0).child(hd)).child(row().w_full().h(1.0).px(16.0).mb(2.0).child(el().w_full().h(1.0).fill(th::block_sep())));
+        }
+        if needs_scroll && open { attach_sheet_pan(top) } else { top }
+    };
+    sheet = sheet.child(top_chrome).child(body);
+    if !needs_scroll && open {
+        sheet = attach_sheet_pan(sheet);
     }
-    sheet = sheet.child(body);
 
     sheet = if modal_card {
         sheet.modal(true, move |s: &mut State| close(s))
@@ -225,10 +247,15 @@ pub(super) fn bottom_sheet(
     };
 
     let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    if open || ease > 0.01 {
-        let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().fill(th::scrim(ease)).transition(Transition::none());
+    if open || scrim_a > 0.01 {
+        let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().fill(th::scrim(scrim_a)).transition(Transition::none());
         if open {
-            scrim = scrim.on_press(move |s: &mut State| close(s)).on_secondary_press(move |s: &mut State, _, _| close(s));
+            scrim = scrim
+                .on_press(move |s: &mut State| {
+                    crate::haptic::light();
+                    close(s);
+                })
+                .on_secondary_press(move |s: &mut State, _, _| close(s));
         }
         layer = layer.child(scrim);
     }
@@ -237,58 +264,6 @@ pub(super) fn bottom_sheet(
     } else {
         layer.child(sheet)
     }
-}
-
-#[expect(clippy::too_many_arguments, reason = "context menu positioning and sizing parameters")]
-pub(super) fn center_modal(name: &'static str, t: f32, open: bool, modal_card: bool, win_h: f32, header: Option<El>, entries: Vec<Entry>, close: fn(&mut State)) -> El {
-    let light = th::light();
-    let e = t.clamp(0.0, 1.0);
-    let ease = 1.0 - (1.0 - e).powi(3);
-    let header_est = if header.is_some() { 68.0 } else { 0.0 };
-    let list_h = height(&entries);
-    let max_scroll_h = (win_h * 0.72 - header_est - 24.0).max(160.0);
-
-    let mut items = col().key(format!("{name}-cm-items")).w_full().px(10.0).py(8.0).gap(2.0).transition(Transition::none());
-    for child in render_flat_entries(entries) {
-        items = items.child(child);
-    }
-    let body = if list_h + 16.0 > max_scroll_h {
-        col().key(format!("{name}-cm-scroll")).w_full().h(max_scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).transition(Transition::none()).child(items)
-    } else {
-        items
-    };
-
-    let mut card = crate::ui::design::sheet_surface(
-        col().key(format!("{name}-cm-card")).w_full().max_w(364.0).pt(if header.is_some() { 14.0 } else { 2.0 }).pb(2.0).offset(0.0, (1.0 - ease) * 14.0),
-        crate::ui::design::modal_r(),
-        1.0,
-    )
-    .shadow(0.0, 28.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * ease))
-    .transition(Transition::none());
-    if let Some(hd) = header {
-        card = card.child(col().w_full().px(14.0).child(hd));
-    }
-    card = card.child(body);
-    if ease < 0.999 {
-        card = card.scale(0.96 + 0.04 * ease).opacity(ease);
-    }
-    card = if modal_card {
-        card.modal(true, move |s: &mut State| close(s))
-    } else if open {
-        card.on_press(|_s: &mut State| {}).on_secondary_press(|_s: &mut State, _, _| {})
-    } else {
-        card
-    };
-
-    let mut layer = el().key(format!("{name}-layer")).absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    if open || ease > 0.01 {
-        let mut scrim = el().key(format!("{name}-scrim")).absolute(0.0, 0.0).w_full().h_full().px(20.0).center().fill(th::scrim(ease)).transition(Transition::none()).child(card);
-        if open {
-            scrim = scrim.on_press(move |s: &mut State| close(s)).on_secondary_press(move |s: &mut State, _, _| close(s));
-        }
-        layer = layer.child(scrim);
-    }
-    layer
 }
 
 pub(super) fn menu_level(s: &State) -> u8 {
@@ -303,13 +278,13 @@ pub(super) fn flow_menu(
     open: bool,
     modal_card: bool,
     win_h: f32,
-    _drag_y: f32,
+    drag_y: f32,
     flow: &Flow,
     entries: Vec<Entry>,
     close: fn(&mut State),
 ) -> El {
     if is_touch_surface() {
-        return center_modal(name, t, open, modal_card, win_h, None, entries, close);
+        return bottom_sheet(name, t, open, modal_card, win_h, drag_y, None, entries, close);
     }
     let e = t.max(0.0);
     let lerp = |a: f32, b: f32| a + (b - a) * e;
@@ -386,8 +361,7 @@ pub fn popover(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let measured = kit::finish_menu_measure();
     let width = fixed_w.unwrap_or_else(|| measured.clamp(min_w, max_w)).min((w - 2.0 * EDGE).max(min_w));
     let flow = place_w(cx, &PopupAnchor::Key(p.anchor().into()), width, height(&list), w, h);
-    let is_info_sheet = matches!(p, Popover::Update { .. } | Popover::Actions { .. } | Popover::Liked { .. } | Popover::Card { .. });
-    if is_touch_surface() && is_info_sheet {
+    if is_touch_surface() {
         return bottom_sheet("popover", s.pop.t, s.popover_open, s.popover_open, h, s.sheet_drag.t, None, list, State::close_popover);
     }
     flow_menu("popover", menu_level(s), s.pop.t, s.popover_open, s.popover_open, h, s.sheet_drag.t, &flow, list, State::close_popover)

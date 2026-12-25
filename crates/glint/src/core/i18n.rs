@@ -1,130 +1,16 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Lang {
-    Ru,
-    #[default]
-    En,
-}
+pub use glint_core::Lang;
+pub use glint_core::lang::{group_digits, release_date};
 
-impl Lang {
-    pub fn code(self) -> &'static str {
-        match self {
-            Lang::Ru => "ru",
-            Lang::En => "en",
-        }
+pub fn system_lang() -> Lang {
+    if let Some(l) = Lang::from_env() {
+        return l;
     }
-
-    pub fn from_code(code: &str) -> Option<Lang> {
-        match code.to_ascii_lowercase().get(..2)? {
-            "ru" | "be" | "uk" | "kk" => Some(Lang::Ru),
-            "en" => Some(Lang::En),
-            _ => None,
-        }
-    }
-
-    pub fn system() -> Lang {
-        if let Some(l) = std::env::var("GLINT_LANG").ok().and_then(|v| Lang::from_code(&v)) {
+    for tag in rune::system_languages() {
+        if let Some(l) = Lang::from_code(&tag) {
             return l;
         }
-        for tag in rune::system_languages() {
-            if let Some(l) = Lang::from_code(&tag) {
-                return l;
-            }
-        }
-        for var in ["LC_ALL", "LANG"] {
-            if let Some(l) = std::env::var(var).ok().and_then(|v| Lang::from_code(&v)) {
-                return l;
-            }
-        }
-        Lang::En
     }
-
-    pub fn tracks(self, n: usize) -> String {
-        let count = group_digits(n as u64, self);
-        match self {
-            Lang::En => format!("{count} {}", if n == 1 { "track" } else { "tracks" }),
-            Lang::Ru => format!("{count} {}", plural_ru(n, "трек", "трека", "треков")),
-        }
-    }
-
-    pub fn duration(self, secs: u64) -> String {
-        let (h, m) = (secs / 3600, (secs / 60) % 60);
-        match (self, h) {
-            (Lang::En, 0) => format!("{m} min"),
-            (Lang::En, _) => format!("{h} h {m:02} min"),
-            (Lang::Ru, 0) => format!("{m} мин"),
-            (Lang::Ru, _) => format!("{h} ч {m:02} мин"),
-        }
-    }
-
-    pub fn approx_size(self, bytes: u64) -> String {
-        let mb = bytes as f64 / (1024.0 * 1024.0);
-        if mb >= 1024.0 {
-            let gb = mb / 1024.0;
-            let gb = decimal(self, gb);
-            match self {
-                Lang::En => format!("~{gb} GB"),
-                Lang::Ru => format!("~{gb} ГБ"),
-            }
-        } else {
-            let mb = mb.round().max(1.0) as u64;
-            match self {
-                Lang::En => format!("~{mb} MB"),
-                Lang::Ru => format!("~{mb} МБ"),
-            }
-        }
-    }
-
-    pub fn month(self, n: u32) -> &'static str {
-        const EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-        const RU: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-        let i = (n.max(1) as usize).min(12) - 1;
-        match self {
-            Lang::En => EN[i],
-            Lang::Ru => RU[i],
-        }
-    }
-}
-
-fn decimal(lang: Lang, n: f64) -> String {
-    let dec = rune::locale::DecimalSymbols::from_locale(lang.code()).decimal;
-    let text = format!("{n:.1}");
-    text.replace('.', &dec.to_string())
-}
-
-pub fn group_digits(n: u64, lang: Lang) -> String {
-    let symbols = rune::locale::DecimalSymbols::from_locale(lang.code());
-    let digits = n.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 * 3);
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(symbols.grouping.unwrap_or(' '));
-        }
-        out.push(c);
-    }
-    out
-}
-
-pub fn release_date(date: &str, lang: Lang) -> String {
-    let date = date.trim();
-    let Some(head) = date.get(..10) else { return date.to_owned() };
-    let mut parts = head.split('-');
-    let (Some(y), Some(m), Some(d)) = (parts.next(), parts.next(), parts.next()) else { return date.to_owned() };
-    let (Ok(y), Ok(m), Ok(d)) = (y.parse::<u32>(), m.parse::<u32>(), d.parse::<u32>()) else { return date.to_owned() };
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return date.to_owned();
-    }
-    format!("{d} {} {y}", lang.month(m))
-}
-
-fn plural_ru(n: usize, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
-    let (m10, m100) = (n % 10, n % 100);
-    if m10 == 1 && m100 != 11 {
-        one
-    } else if (2..=4).contains(&m10) && !(12..=14).contains(&m100) {
-        few
-    } else {
-        many
-    }
+    Lang::En
 }
 
 macro_rules! strings {
@@ -338,6 +224,7 @@ strings! {
     GoToArtist => "Go to artist", "Перейти к исполнителю";
     QueueEmpty => "The queue is empty", "Очередь пуста";
     QueueCleared => "Queue cleared", "Очередь очищена";
+    RemovedFromQueue => "Removed from queue", "Убрано из очереди";
     Welcome => "Sign in to Glint", "Вход в Glint";
     LoginHint => "Sign in on Yandex and paste the page URL below", "Войдите в Яндексе и вставьте адрес страницы ниже";
     TokenReady => "Token detected", "Токен распознан";
@@ -379,7 +266,7 @@ strings! {
     Kbps => "kbps", "кбит/с";
     PlayerLayout => "Layout", "Макет";
     PlayerLayoutStandard => "Standard", "Стандарт";
-    PlayerLayoutFocus => "Focus", "Фокус";
+    PlayerLayoutClassic => "Classic", "Классика";
     Equalizer => "Equaliser", "Эквалайзер";
     EqEnabled => "Enable equaliser", "Включить эквалайзер";
     EqReset => "Reset", "Сбросить";
@@ -471,7 +358,7 @@ strings! {
     HistoryCleared => "History cleared", "История очищена";
     IdHidden => "Hover to reveal login", "Наведите, чтобы увидеть логин";
     SetSound => "Playback", "Воспроизведение";
-    SetPlayerScreen => "Full screen", "Экран плеера";
+    SetPlayerScreen => "Player type", "Тип плеера";
     LyricsFont => "Font", "Шрифт";
     Autostart => "Open at login", "Запуск с системой";
     AutostartHidden => "Start in tray", "Запускать в трее";
@@ -550,6 +437,8 @@ strings! {
     LogsExported => "Logs exported", "Логи сохранены";
     LogsEmpty => "No log entries yet", "Записей в логе пока нет";
     LyricsBy => "Lyrics by lrc.red", "Текст: lrc.red";
+    LyricsWriters => "Writers", "Авторы";
+    LyricsSource => "Source", "Источник";
     SearchTrack => "Search", "Поиск";
     UploadTrack => "Upload track", "Загрузить трек";
     AudioFiles => "Audio files", "Аудиофайлы";
@@ -701,4 +590,14 @@ strings! {
     DevUpdateOff => "Off", "Выкл";
     DevUpdateAvail => "Available", "Доступно";
     DevUpdateReady => "Ready", "Готово";
+    SeasonalIcon => "Seasonal app icon", "Сезонная иконка приложения";
+    SeasonalIconNote => "Changes the icon automatically for winter, spring, summer and autumn", "Меняет иконку зимой, весной, летом и осенью";
+    LessAi => "Less AI", "Меньше ИИ";
+    LessAiNote => "Music made with AI appears less often in recommendations", "В рекомендациях будет реже встречаться музыка, созданная с помощью ИИ";
+    MusicSelections => "Music collections", "Подборки музыки";
+    PopularTab => "Popular", "Популярное";
+    HistoryTab => "History", "История";
+    SupportDev => "Support development", "Поддержать разработку";
+    SupportDevNote => "Glint is free and made in spare time. Tips help keep updates coming.", "Glint бесплатный и делается в свободное время. Донат помогает развивать проект дальше.";
+    SupportDevAction => "Open CloudTips", "Открыть CloudTips";
 }

@@ -81,9 +81,15 @@ fn track_entries(s: &State, m: &TrackMenu) -> (Vec<Entry>, Option<usize>) {
             })));
         }
         if let Some(i) = m.queue_index
-            && Some(i) > s.player.index
+            && Some(i) != s.player.index
         {
-            out.push(Entry::Row(row_of("tm-remove", &icons::CLOSE, S::RemoveFromQueue.get(lang)).on_press(move |s: &mut State| {
+            if s.player.index.is_none_or(|cur| i != cur + 1) {
+                out.push(Entry::Row(row_of("tm-q-next", &icons::QUEUE_NEXT, S::PlayNext.get(lang)).on_press(move |s: &mut State| {
+                    s.close_track_menu();
+                    s.move_in_queue_next(i);
+                })));
+            }
+            out.push(Entry::Row(row_of("tm-remove", &icons::TRASH, S::RemoveFromQueue.get(lang)).on_press(move |s: &mut State| {
                 s.close_track_menu();
                 s.remove_from_queue(i);
             })));

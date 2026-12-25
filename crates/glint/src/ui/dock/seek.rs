@@ -128,13 +128,23 @@ pub fn seek_time_tip(s: &State, key: &'static str, bar_w: f32, top_y: f32) -> Op
 pub fn seek_bars_tinted(s: &State, key: &'static str, seed: f32, width: f32, h: f32, dock: bool, alpha: f32, tint: Option<rune::Color>) -> El {
     let a = alpha.clamp(0.0, 1.0);
     let drag = move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+        if d.phase == Phase::Down {
+            d.data = s.player.pos_ms as f32;
+            crate::haptic::tick();
+        }
         let f = if d.w > 0.0 { (d.x / d.w).clamp(0.0, 1.0) } else { 0.0 };
         let up = d.phase == Phase::Up;
         s.scrubbing = !up;
         s.seek_hover = if up { None } else { Some((key, f, d.x.clamp(0.0, d.w))) };
+        if up && d.cancelled() {
+            s.player.pos_ms = d.data.max(0.0) as u64;
+            s.sync_lives();
+            return;
+        }
         s.player.pos_ms = (f as f64 * s.player.dur_ms as f64) as u64;
         s.sync_lives();
         if up {
+            crate::haptic::tick();
             s.seek_frac(f);
         }
     };

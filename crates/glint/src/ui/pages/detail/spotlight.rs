@@ -17,42 +17,26 @@ enum SpotlightKind {
     Latest,
 }
 
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = y - i64::from(m <= 2);
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = m + if m > 2 { -3 } else { 9 };
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
+use crate::core::calendar::{days_since_release, is_album_released, is_release_past};
 
-fn days_since_release(date: &str) -> Option<i64> {
-    let s = date.trim();
-    if s.len() < 10 {
-        return None;
+fn is_still_presave(a: &Album, released_ids: &std::collections::HashSet<&str>) -> bool {
+    if released_ids.contains(a.id.as_str()) || is_album_released(a) {
+        return false;
     }
-    let y: i64 = s.get(0..4)?.parse().ok()?;
-    let m: i64 = s.get(5..7)?.parse().ok()?;
-    let d: i64 = s.get(8..10)?.parse().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return None;
-    }
-    let rel = days_from_civil(y, m, d);
-    let now_secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
-    let today = now_secs.div_euclid(86_400);
-    Some(today - rel)
+    a.upcoming || a.release_date.as_deref().and_then(is_release_past) == Some(false)
 }
 
 fn pick_spotlight(s: &State) -> Option<(SpotlightKind, Album)> {
     let d = &s.detail;
-    if let Some(up) = d.upcoming_albums.first() {
+    let released_ids: std::collections::HashSet<&str> =
+        d.albums.iter().filter(|a| !a.upcoming && (a.available != Some(false) || is_album_released(a))).map(|a| a.id.as_str()).collect();
+    if let Some(up) = d.upcoming_albums.iter().find(|a| is_still_presave(a, &released_ids)) {
         return Some((SpotlightKind::Presave, up.clone()));
     }
-    if let Some(up) = d.albums.iter().find(|a| a.upcoming || a.release_date.as_deref().and_then(days_since_release).is_some_and(|days| days < 0)) {
+    if let Some(up) = d.albums.iter().find(|a| is_still_presave(a, &released_ids)) {
         return Some((SpotlightKind::Presave, up.clone()));
     }
-    let newest = d.albums.iter().max_by(|a, b| {
+    let newest = d.albums.iter().chain(d.upcoming_albums.iter()).max_by(|a, b| {
         let da = a.release_date.as_deref().unwrap_or("");
         let db = b.release_date.as_deref().unwrap_or("");
         (a.year.unwrap_or(0), da).cmp(&(b.year.unwrap_or(0), db))

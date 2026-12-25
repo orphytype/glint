@@ -1,4 +1,7 @@
-use rune::{Cursor, El, Icon, Spring, col, icon, row};
+use rune::{
+    ArenaDecision, ArenaEvent, ArenaMember, ArenaOutput, ArenaPointerKind, ArenaResolution, ContactTracker, Cursor, El, GesturePhase, Icon, RecognizerOutput, Spring, Tx, col,
+    icon, row,
+};
 
 use crate::app::{NpTab, Popover, State, Station, WaveChoice};
 use crate::i18n::{Lang, S};
@@ -122,12 +125,12 @@ pub(super) const FOCUS_BAR_RESERVE: f32 = FOCUS_BAR_H + 28.0;
 pub(super) const QUEUE_MAX: f32 = 820.0;
 pub(super) const TITLE_H_PAD: f32 = 6.0;
 
-pub(super) const MOBILE_DOCK_H: f32 = 46.0;
-pub(super) const MOBILE_DOCK_GAP: f32 = 16.0;
+pub(super) const MOBILE_DOCK_H: f32 = 44.0;
+pub(super) const MOBILE_DOCK_GAP: f32 = 14.0;
 
 pub(super) fn standard_controls_h(h: f32) -> f32 {
     if kit::is_mobile() {
-        return 20.0 + 56.0 + 14.0 + 24.0 + 4.0 + 16.0 + 22.0 + 58.0;
+        return 22.0 + 28.0 + 54.0 + 16.0 + 24.0 + 4.0 + 16.0 + 24.0 + 64.0;
     }
     let tight = h < 660.0;
     if tight {
@@ -139,7 +142,7 @@ pub(super) fn standard_controls_h(h: f32) -> f32 {
 
 pub(super) fn classic_rest(h: f32) -> f32 {
     if kit::is_mobile() {
-        return standard_controls_h(h) + MOBILE_DOCK_H + MOBILE_DOCK_GAP + 84.0;
+        return standard_controls_h(h) + MOBILE_DOCK_H + MOBILE_DOCK_GAP + 46.0;
     }
     standard_controls_h(h) + 20.0
 }
@@ -152,19 +155,246 @@ pub fn active_layout(s: &State) -> PlayerLayout {
     if kit::is_mobile() { PlayerLayout::Standard } else { s.settings.player_layout }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum DownPanPhase {
+    Idle,
+    Armed { contact_id: u64, origin: (f32, f32), last_time: f64 },
+    Active { contact_id: u64, origin: (f32, f32), prev: (f32, f32), last_time: f64, vel_y: f32 },
+    Done,
+}
+
+/// Downward-only vertical pan recognizer for mobile sheet dismiss.
+/// Rejects horizontal and upward drags immediately so cover swipes and seekbar scrubs stay crisp,
+/// while letting a downward swipe starting on any control dismiss the sheet cleanly.
+pub(crate) struct DownPanRecognizer {
+    slop: f32,
+    arena_won: bool,
+    phase: DownPanPhase,
+    pending_out: Vec<RecognizerOutput>,
+}
+
+impl DownPanRecognizer {
+    pub(crate) fn new(slop: f32) -> Self {
+        Self { slop, arena_won: false, phase: DownPanPhase::Idle, pending_out: Vec::new() }
+    }
+
+    fn emit(&mut self, item: RecognizerOutput, out: &mut Vec<RecognizerOutput>) {
+        if self.arena_won {
+            out.push(item);
+        } else {
+            self.pending_out.push(item);
+        }
+    }
+}
+
+impl ArenaMember for DownPanRecognizer {
+    fn name(&self) -> &'static str {
+        "np_dismiss_pan"
+    }
+
+    fn on_event(&mut self, event: &ArenaEvent, contacts: &ContactTracker, out: &mut Vec<RecognizerOutput>) -> ArenaDecision {
+        match *event {
+            ArenaEvent::Blur { now } => {
+                if let DownPanPhase::Active { origin, prev, .. } = self.phase {
+                    let total_dy = prev.1 - origin.1 - self.slop;
+                    self.phase = DownPanPhase::Done;
+                    self.emit(RecognizerOutput::Pan { phase: GesturePhase::Ended, pos: prev, dx: 0.0, dy: 0.0, total_dx: 0.0, total_dy, time: now, cancelled: true }, out);
+                } else {
+                    self.phase = DownPanPhase::Done;
+                }
+                ArenaDecision::Reject
+            }
+            ArenaEvent::Tick { .. } => ArenaDecision::Pending,
+            ArenaEvent::Pointer(ev) => match self.phase {
+                DownPanPhase::Idle => {
+                    if ev.kind == ArenaPointerKind::Down {
+                        if contacts.len() > 1 {
+                            self.phase = DownPanPhase::Done;
+                            return ArenaDecision::Reject;
+                        }
+                        self.phase = DownPanPhase::Armed { contact_id: ev.contact_id, origin: ev.pos, last_time: ev.time };
+                    }
+                    ArenaDecision::Pending
+                }
+                DownPanPhase::Armed { contact_id, origin, last_time } => {
+                    if contacts.len() > 1 {
+                        self.phase = DownPanPhase::Done;
+                        return ArenaDecision::Reject;
+                    }
+                    if ev.contact_id != contact_id {
+                        return ArenaDecision::Pending;
+                    }
+                    match ev.kind {
+                        ArenaPointerKind::Move => {
+                            let dx0 = ev.pos.0 - origin.0;
+                            let dy0 = ev.pos.1 - origin.1;
+                            if dy0 > self.slop && dy0 > dx0.abs() * 1.15 {
+                                let dt = (ev.time - last_time).max(0.004) as f32;
+                                let vel_y = (dy0 / dt).clamp(-4000.0, 4000.0);
+                                let total_dy = dy0 - self.slop;
+                                self.phase = DownPanPhase::Active { contact_id, origin, prev: ev.pos, last_time: ev.time, vel_y };
+                                self.emit(
+                                    RecognizerOutput::Pan {
+                                        phase: GesturePhase::Began,
+                                        pos: ev.pos,
+                                        dx: vel_y,
+                                        dy: 0.0,
+                                        total_dx: 0.0,
+                                        total_dy: 0.0,
+                                        time: ev.time,
+                                        cancelled: false,
+                                    },
+                                    out,
+                                );
+                                self.emit(
+                                    RecognizerOutput::Pan {
+                                        phase: GesturePhase::Moved,
+                                        pos: ev.pos,
+                                        dx: vel_y,
+                                        dy: total_dy,
+                                        total_dx: 0.0,
+                                        total_dy,
+                                        time: ev.time,
+                                        cancelled: false,
+                                    },
+                                    out,
+                                );
+                                if self.arena_won { ArenaDecision::Pending } else { ArenaDecision::Accept }
+                            } else if dx0.abs() > self.slop || dy0 < -self.slop {
+                                self.phase = DownPanPhase::Done;
+                                ArenaDecision::Reject
+                            } else {
+                                ArenaDecision::Pending
+                            }
+                        }
+                        ArenaPointerKind::Up | ArenaPointerKind::Cancel => {
+                            self.phase = DownPanPhase::Done;
+                            ArenaDecision::Reject
+                        }
+                        ArenaPointerKind::Down => ArenaDecision::Pending,
+                    }
+                }
+                DownPanPhase::Active { contact_id, origin, prev, last_time, vel_y } => {
+                    if ev.contact_id != contact_id {
+                        return ArenaDecision::Pending;
+                    }
+                    match ev.kind {
+                        ArenaPointerKind::Move => {
+                            let dy = ev.pos.1 - prev.1;
+                            let dt = (ev.time - last_time) as f32;
+                            let next_vel = if dt > 0.001 && dt < 0.25 { vel_y * 0.45 + (dy / dt).clamp(-4000.0, 4000.0) * 0.55 } else { vel_y };
+                            let total_dy = ev.pos.1 - origin.1 - self.slop;
+                            self.phase = DownPanPhase::Active { contact_id, origin, prev: ev.pos, last_time: ev.time, vel_y: next_vel };
+                            self.emit(
+                                RecognizerOutput::Pan { phase: GesturePhase::Moved, pos: ev.pos, dx: next_vel, dy, total_dx: 0.0, total_dy, time: ev.time, cancelled: false },
+                                out,
+                            );
+                            ArenaDecision::Pending
+                        }
+                        ArenaPointerKind::Up | ArenaPointerKind::Cancel => {
+                            let cancelled = ev.kind == ArenaPointerKind::Cancel;
+                            let total_dy = ev.pos.1 - origin.1 - self.slop;
+                            let final_vel = if ev.time - last_time > 0.08 { 0.0 } else { vel_y };
+                            self.phase = DownPanPhase::Done;
+                            self.emit(
+                                RecognizerOutput::Pan { phase: GesturePhase::Ended, pos: ev.pos, dx: final_vel, dy: 0.0, total_dx: 0.0, total_dy, time: ev.time, cancelled },
+                                out,
+                            );
+                            ArenaDecision::Pending
+                        }
+                        ArenaPointerKind::Down => ArenaDecision::Pending,
+                    }
+                }
+                DownPanPhase::Done => ArenaDecision::Pending,
+            },
+        }
+    }
+
+    fn on_resolve(&mut self, resolution: ArenaResolution, out: &mut Vec<RecognizerOutput>) {
+        match resolution {
+            ArenaResolution::Accepted => {
+                self.arena_won = true;
+                out.append(&mut self.pending_out);
+            }
+            ArenaResolution::Rejected => {
+                self.pending_out.clear();
+                self.phase = DownPanPhase::Done;
+            }
+            ArenaResolution::Cancelled => {
+                self.pending_out.clear();
+                if self.arena_won
+                    && let DownPanPhase::Active { origin, prev, last_time, .. } = self.phase
+                {
+                    let total_dy = prev.1 - origin.1 - self.slop;
+                    out.push(RecognizerOutput::Pan { phase: GesturePhase::Ended, pos: prev, dx: 0.0, dy: 0.0, total_dx: 0.0, total_dy, time: last_time, cancelled: true });
+                }
+                self.phase = DownPanPhase::Done;
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.arena_won = false;
+        self.phase = DownPanPhase::Idle;
+        self.pending_out.clear();
+    }
+}
+
+pub(super) fn attach_np_dismiss(el: El, h: f32) -> El {
+    el.on_gesture_arena(
+        |arena| {
+            arena.add(DownPanRecognizer::new(4.5));
+        },
+        move |s: &mut State, out: ArenaOutput, _tx: &mut Tx| {
+            if let RecognizerOutput::Pan { phase, dx: vy, total_dy, cancelled, .. } = out.output {
+                let h_drag = h.max(360.0);
+                match phase {
+                    GesturePhase::Began | GesturePhase::Moved => {
+                        let was_past = s.np.t < 0.84;
+                        s.np_dragging = true;
+                        let dy = total_dy.max(0.0);
+                        s.np.t = (1.0 - dy / h_drag).clamp(0.0, 1.0);
+                        s.np.v = 0.0;
+                        if !was_past && s.np.t < 0.84 {
+                            crate::haptic::tick();
+                        }
+                    }
+                    GesturePhase::Ended => {
+                        s.np_dragging = false;
+                        s.np.v = (-vy / h_drag).clamp(-6.0, 6.0);
+                        if !cancelled && (s.np.t < 0.84 || (vy > 300.0 && s.np.t < 0.96)) {
+                            crate::haptic::light();
+                            s.set_np(false);
+                        } else {
+                            s.set_np(true);
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+pub(super) fn mobile_cover_step(cover_h: f32) -> f32 {
+    // Center cover rests at scale 1.0 and adjacent covers at 0.88 (sum of half-widths = 0.94 * cover_h),
+    // keeping a constant 14pt visual gap throughout the entire swipe.
+    (0.94 * cover_h + 14.0).round()
+}
+
 pub fn cover_side(s: &State, w: f32, h: f32) -> f32 {
     let mode = active_layout(s);
     let safe_v = kit::safe_top() + kit::safe_bottom();
     let pad = if kit::is_mobile() {
-        20.0
+        18.0
     } else if w < 760.0 {
         16.0
     } else {
         PAGE_PAD
     };
     let avail_h = (h - safe_v).max(320.0);
-    let max_w = if kit::is_mobile() { (w - 40.0).clamp(240.0, 384.0) } else { (w - 2.0 * pad).max(240.0) };
-    let top_res = if kit::is_mobile() { 16.0 } else { TITLE_H + 40.0 };
+    // Leave side margin on mobile so previous/next queue covers peek cleanly on both edges.
+    let max_w = if kit::is_mobile() { (w - 76.0).clamp(232.0, 360.0) } else { (w - 2.0 * pad).max(240.0) };
+    let top_res = if kit::is_mobile() { 20.0 } else { TITLE_H + 40.0 };
     match mode {
         PlayerLayout::Standard => {
             let rest = classic_rest(avail_h);

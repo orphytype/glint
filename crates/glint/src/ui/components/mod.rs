@@ -17,14 +17,14 @@ use crate::theme::{self as th, Pal};
 
 pub use controls::{
     BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_box, bone_fill, bone_hero_fade, bone_surface, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small,
-    btn_small_disabled, button_bone, button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn_quiet, quiet_btn,
-    quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip,
-    tab_track, text_bone,
+    btn_small_disabled, button_bone, button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn_quiet,
+    play_pause_morph, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w,
+    tab_pill_with_w, tab_strip, tab_track, text_bone,
 };
 pub use marquee::{clear_cache as clear_marquee_cache, marquee, marquee_hover, marquee_on};
 pub use media::{
-    artist_line_width, artists_row_in_width, clear_ring_cache, cover, cover_border, cover_placeholder, cover_rect_lg, cover_sm, cover_tile, picture_url, playing_cover,
-    playing_cover_lg, plus_avatar_ring, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_glyph, wheel_art,
+    artist_line_width, artists_row_in_width, clear_ring_cache, cover, cover_border, cover_placeholder, cover_rect_card, cover_rect_lg, cover_sm, cover_tile, picture_url,
+    playing_cover, playing_cover_lg, progress_ring, roll, source_glyph, track_title, wave_banner_h, wave_banner_mobile, wave_glyph, wheel_art,
 };
 pub use rows::{
     ListSrc, ROW_COVER, ROW_COVER_R, ROW_H, ROW_PAD, ROW_TIME_INSET, bleed, explicit_badge, fade_text, np_like_button, queue_row, queue_row_h, row_h, track_bones, track_fields,
@@ -298,15 +298,29 @@ pub fn snapshot() -> El {
     fx::snap_slot(el().key("snapshot").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()))
 }
 
+#[track_caller]
 pub fn glass_alpha(kind: Glass, radius: f32, alpha: f32) -> El {
     glass_corners(kind, [radius; 4], alpha)
 }
 
+fn caller_tag(loc: &'static std::panic::Location<'static>) -> u16 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in loc.file().as_bytes() {
+        h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    h = (h ^ u64::from(loc.line())).wrapping_mul(0x0100_0000_01b3);
+    h = (h ^ u64::from(loc.column())).wrapping_mul(0x0100_0000_01b3);
+    let tag = ((h ^ (h >> 16) ^ (h >> 32)) & 0xffff) as u16;
+    tag.max(1)
+}
+
+#[track_caller]
 pub fn glass_corners(kind: Glass, corners: [f32; 4], alpha: f32) -> El {
+    let tag = caller_tag(std::panic::Location::caller());
     let alpha = alpha.clamp(0.0, 1.0);
     let pane = el().absolute(0.0, 0.0).w_full().h_full().corners(corners).continuous_corners().transition(Transition::none());
     if fx::glass_enabled() {
-        return pane.effect(fx::glass(kind)).fx_data([1.0 - alpha, 0.0, 0.0, 0.0]);
+        return pane.effect(fx::glass_tagged(kind, tag)).fx_data([1.0 - alpha, 0.0, 0.0, 0.0]);
     }
     let fill = match kind {
         Glass::Dock | Glass::Card | Glass::Sheet => th::sheet_fill(alpha),
@@ -677,7 +691,10 @@ pub fn switch(key: impl Into<String>, on: bool, enabled: bool, name: &str, f: im
         .motion(rune::Spring::new(0.24, 0.12));
     let mut sw = el().key(key).role("switch").label(name).checked(on).w(w).h(h).radius(r).continuous_corners().fill(track).child(knob_el);
     if enabled {
-        sw = sw.cursor(rune::Cursor::Pointer).hov(hov).glow_press(r).on_press(f);
+        sw = sw.cursor(rune::Cursor::Pointer).hov(hov).glow_press(r).on_press(move |s: &mut State| {
+            crate::haptic::tick();
+            f(s);
+        });
     } else {
         sw = sw.opacity(0.42);
     }

@@ -61,8 +61,8 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
     let light = th::light();
     let page_w = (w - kit::rail_w()).max(320.0);
     let side_bleed = ((page_w - column(w)) * 0.5).max(0.0);
-    let hero_h = (376.0 + kit::safe_top()).round();
-    let photo_h = (hero_h - 36.0).max(300.0);
+    let hero_h = ((page_w * 1.12).clamp(404.0, 488.0) + kit::safe_top()).round();
+    let photo_h = (hero_h - 20.0).max(368.0);
     let bg = th::bg();
 
     let backdrop = el().key("lib-m-hero-bg").absolute(0.0, 0.0).w(page_w).h(hero_h).linear_gradient(
@@ -220,6 +220,13 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         }));
     }
 
+    let hero_tap = s.library.liked_cover.clone().map(|tpl| {
+        let title = S::Liked.get(lang).to_owned();
+        el().key("lib-m-hero-tap").absolute(0.0, 0.0).w(page_w).h(hero_h).cursor(Cursor::Pointer).on_press(move |s: &mut State| {
+            s.open_lightbox_one(tpl.clone(), title.clone(), String::new(), "lib-m-hero-art", 0.0);
+        })
+    });
+
     el().key("lib-head")
         .w(page_w)
         .h(hero_h)
@@ -229,6 +236,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         .child(backdrop)
         .child(photo_layer)
         .child(top_scrim)
+        .children(hero_tap)
         .child(col().absolute(0.0, 0.0).w(page_w).h(hero_h).justify_end().pb(4.0).gap(16.0).items_center().child(name_block).child(actions))
 }
 

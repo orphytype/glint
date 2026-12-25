@@ -1,10 +1,12 @@
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, ScrollSpec, TextStyle, col, el, row};
+use rune::{Cursor, El, GrowthSpec, ScrollSpec, TextStyle, col, el, icon, row};
 
+use super::icons as np_icons;
 use super::notice;
 use crate::app::State;
 use crate::i18n::S;
+use crate::store::Repeat;
 use crate::theme::{self as th, Pal};
 use crate::ui::kit::{self, GlowPress as _, Hover as _, TITLE_H, label};
 use crate::ui::shapes::Ill;
@@ -109,15 +111,36 @@ fn passing(s: &State, head: El) -> El {
 }
 
 fn now_heading(s: &State) -> El {
-    let pad_x = if kit::is_mobile() { kit::ROW_PAD } else { 14.0 };
-    col()
-        .key("q-now-h")
-        .w_full()
-        .h(kit::queue_row_h())
-        .px(pad_x)
-        .justify_end()
-        .pb(10.0)
-        .child(passing(s, row().w_full().h(28.0).pr(HEAD_END).items_center().child(label(S::NowPlaying.get(s.lang), th::H2, th::text().alpha(0.84)))))
+    let mobile = kit::is_mobile();
+    let pad_x = if mobile { kit::ROW_PAD } else { 14.0 };
+    let lang = s.lang;
+    let light = th::light();
+    let mut head_row = row().w_full().h(32.0).pr(HEAD_END).gap(8.0).items_center().child(label(S::NowPlaying.get(lang), th::H2, th::text().alpha(0.84)));
+    if mobile {
+        let mode_btn = |key: &'static str, ic: &'static rune::Icon, active: bool, lbl: &str| {
+            row()
+                .key(key)
+                .role("button")
+                .label(lbl)
+                .checked(active)
+                .w(32.0)
+                .h(32.0)
+                .radius(16.0)
+                .continuous_corners()
+                .center()
+                .cursor(Cursor::Pointer)
+                .fill(if active { th::surface_selected() } else { th::veil(if light { 0.06 } else { 0.10 }) })
+                .hov(th::glass_hover())
+                .glow_press(16.0)
+                .child(icon(ic, 16.0).color(if active { th::text() } else { th::text2() }))
+        };
+        let rep_ic = if s.player.repeat == Repeat::One { &np_icons::REPEAT_ONE } else { &np_icons::REPEAT };
+        head_row = head_row
+            .child(el().grow(1.0))
+            .child(mode_btn("q-shuffle", &np_icons::SHUFFLE, s.player.shuffle, S::Shuffle.get(lang)).on_press(|s: &mut State| s.toggle_shuffle()))
+            .child(mode_btn("q-repeat", rep_ic, s.player.repeat != Repeat::Off, S::Repeat.get(lang)).on_press(|s: &mut State| s.cycle_repeat()));
+    }
+    col().key("q-now-h").w_full().h(kit::queue_row_h()).px(pad_x).justify_end().pb(10.0).child(passing(s, head_row))
 }
 
 fn next_heading(s: &State, after: usize) -> El {

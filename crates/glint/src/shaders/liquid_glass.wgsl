@@ -1,9 +1,3 @@
-fn ice_hash22(p: vec2<f32>) -> vec2<f32> {
-    var p3 = fract(vec3<f32>(p.x, p.y, p.x) * vec3<f32>(0.1031, 0.1030, 0.0973));
-    p3 = p3 + dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
-}
-
 fn ice_noise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = fract(p);
@@ -44,33 +38,6 @@ fn ice_fbm2_grad(p: vec2<f32>) -> vec3<f32> {
     let n1 = ice_noise_grad(rot * p * 2.07 + vec2<f32>(17.3, 9.2));
     let g1 = (transpose(rot) * n1.yz) * 2.07;
     return vec3<f32>(n0.x * 0.66 + n1.x * 0.34, n0.y * 0.66 + g1.x * 0.34, n0.z * 0.66 + g1.y * 0.34);
-}
-
-fn ice_voronoi(p: vec2<f32>) -> vec3<f32> {
-    let n = floor(p);
-    let f = fract(p);
-    var md1 = 8.0;
-    var md2 = 8.0;
-    var cid = 0.0;
-    for (var j = -1; j <= 1; j = j + 1) {
-        for (var i = -1; i <= 1; i = i + 1) {
-            let g = vec2<f32>(f32(i), f32(j));
-            let cell = n + g;
-            let o = ice_hash22(cell);
-            let r = g + (0.12 + 0.76 * o) - f;
-            let d = dot(r, r);
-            if (d < md1) {
-                md2 = md1;
-                md1 = d;
-                cid = o.x;
-            } else if (d < md2) {
-                md2 = d;
-            }
-        }
-    }
-    let f1 = sqrt(md1);
-    let f2 = sqrt(md2);
-    return vec3<f32>(f1, f2 - f1, cid);
 }
 
 fn grade_glass(c: vec3<f32>) -> vec3<f32> {
@@ -225,32 +192,41 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let frost_amt = u.p4.x;
         let is_sheet = u.ink.w > 0.5;
         let frost_w = select(
-            clamp(min(u.rect.z, u.rect.w) * 0.28, 12.0 * k, 36.0 * k),
-            clamp(min(u.rect.z, u.rect.w) * 0.14, 10.0 * k, 18.0 * k),
+            clamp(min(u.rect.z, u.rect.w) * 0.16, 6.5 * k, 16.5 * k),
+            clamp(min(u.rect.z, u.rect.w) * 0.09, 5.5 * k, 11.0 * k),
             is_sheet,
         );
         if (dist < frost_w) {
             let edge_t = 1.0 - clamp(dist / frost_w, 0.0, 1.0);
-            let gp = q / k + vec2<f32>(elem_seed * 73.1, elem_seed * 41.7);
-            let warp = ice_fbm2_grad(gp * 0.045).yz * 0.42;
-            let v1 = ice_voronoi(gp * 0.088 + warp);
-            let fine_n = ice_noise(gp * 0.22 - warp * 0.7);
-            let edge_noise = ice_fbm2(gp * 0.068 + vec2<f32>(11.3, 5.7));
-            let corner_bias = 0.52 + 0.72 * corner;
-            let top_bias = clamp(0.68 - 0.34 * ny, 0.30, 1.0);
-            let edge_gain = select(1.18, 1.02, is_sheet);
-            let creep = smoothstep(0.24, 0.92, edge_t * edge_gain + (edge_noise - 0.45) * 0.72) * corner_bias * top_bias;
-            let crack = smoothstep(0.11, 0.0, v1.y) * 0.82 + smoothstep(0.16, 0.0, abs(fine_n - 0.5)) * 0.34;
-            let facet = 0.48 + 0.52 * v1.z;
-            let rime = clamp(creep * (0.45 + 0.55 * facet) * frost_amt * select(1.0, 0.80, is_sheet), 0.0, 1.0);
-            let ice_col = select(work(vec3<f32>(0.78, 0.92, 1.0)), work(vec3<f32>(0.64, 0.84, 0.98)), is_light);
-            let ice_hi = work(vec3<f32>(0.93, 0.98, 1.0));
-            let sp2 = fine_n * fine_n;
-            let sp4 = sp2 * sp2;
-            let sp8 = sp4 * sp4;
-            let sparkle = sp8 * sp8 * creep * (0.55 + 0.45 * sin(u.p4.y * 2.2 + v1.z * 21.0)) * frost_amt;
-            col = mix(col, ice_col, clamp(rime * select(0.34, 0.40, is_light), 0.0, 0.46));
-            col = col + ice_hi * (crack * creep * frost_amt * select(0.20, 0.24, is_light) + sparkle * 0.42);
+            let sp = q / k + vec2<f32>(elem_seed * 73.1, elem_seed * 41.7);
+            let uv = sp * 0.042;
+            let w1 = vec2<f32>(ice_fbm2(uv * 0.9 + vec2<f32>(1.7, 3.1)), ice_fbm2(uv * 0.9 + vec2<f32>(5.2, 1.3)));
+            let warped = uv + (w1 - 0.5) * 0.65;
+            let hg = ice_fbm2_grad(warped * 1.15);
+            let fine = ice_fbm2(warped * 3.2 + vec2<f32>(9.4, 4.1));
+            let f_tex = smoothstep(0.20, 0.86, hg.x * 0.65 + fine * 0.35);
+            let grain = (ice_noise(sp * 0.28 + w1 * 1.4) - 0.5) * 0.09 + (ice_noise(sp * 0.62) - 0.5) * 0.05;
+            let spark_n = ice_noise(sp * 0.16 + w1 * 2.2);
+            let glint = pow(max(spark_n, 0.0), 18.0) * (0.58 + 0.42 * sin(u.p4.y * 1.6 + sp.x * 0.07 + sp.y * 0.05));
+
+            let corner_bias = 0.68 + 0.42 * corner;
+            let top_bias = clamp(0.84 - 0.22 * ny, 0.52, 1.0);
+            let edge_gain = select(1.04, 0.94, is_sheet);
+            let creep = smoothstep(0.18, 0.94, edge_t * edge_gain + (hg.x - 0.50) * 0.44) * corner_bias * top_bias;
+            let rime_scale = select(1.0, 0.78, is_sheet) * frost_amt;
+            let frost_cover = clamp(creep * (0.34 + 0.66 * f_tex) + grain * creep * 0.65, 0.0, 1.0) * rime_scale;
+            let rim_frost = (1.0 - smoother(dist / (4.5 * k))) * (0.24 + 0.36 * f_tex) * rime_scale;
+
+            let f_nrm = hg.yz * 0.42;
+            let surface_n = normalize(vec3<f32>(-f_nrm.x, -f_nrm.y, 1.65));
+            let key_l = normalize(vec3<f32>(-0.38, -0.78, 0.94));
+            let spec = pow(max(dot(surface_n, key_l), 0.0), 14.0) * 0.18 * creep * rime_scale;
+
+            let glacier_mist = select(work(vec3<f32>(0.68, 0.85, 0.97)), work(vec3<f32>(0.76, 0.89, 0.98)), is_light);
+            let glacier_hi = work(vec3<f32>(0.90, 0.96, 1.0));
+            col = mix(col, glacier_mist, clamp(frost_cover * select(0.32, 0.38, is_light), 0.0, 0.36));
+            col = mix(col, glacier_hi, clamp(rim_frost * 0.32, 0.0, 0.24));
+            col = col + glacier_hi * (spec + glint * creep * rime_scale * 0.46);
         }
 
         if (snow_cap_px > 0.25 * k && q.y < 0.0 && n2.y < -0.22) {
@@ -270,7 +246,7 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
                         let cap_top = work(vec3<f32>(0.98, 0.99, 1.0));
                         let cap_under = select(work(vec3<f32>(0.72, 0.85, 0.96)), work(vec3<f32>(0.68, 0.82, 0.95)), is_light);
                         var s_rgb = mix(cap_top, cap_under, smoothstep(0.25, 1.0, depth_f));
-                        let sg = hash21(floor(q / (k * 2.0) + elem_seed * 31.7));
+                        let sg = ice_noise(q / (k * 2.0) + elem_seed * 31.7);
                         let sp = pow(max(sg, 0.0), 16.0) * (0.45 + 0.55 * sin(u.p4.y * 3.4 + sg * 19.0)) * (0.45 + 1.25 * brush_flash);
                         s_rgb = s_rgb + white * (sp * 0.45 + brush_flash * 0.22);
                         col = mix(col, s_rgb, cap_cov * select(0.94, 0.88, is_light));
@@ -282,10 +258,9 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 
     let freeze_flash = u.p4.w;
     if (freeze_flash > 0.001) {
-        let gp = q / k;
-        let fc = ice_voronoi(gp * 0.055 + vec2<f32>(u.p4.y * 0.2, 0.0)).y;
-        let glint = smoothstep(0.18, 0.0, fc);
-        col = mix(col, work(vec3<f32>(0.82, 0.94, 1.0)), clamp(freeze_flash * (0.18 + 0.26 * glint), 0.0, 0.44));
+        let gp = q / k * 0.036;
+        let f_flash = smoothstep(0.22, 0.85, ice_fbm2(gp + vec2<f32>(u.p4.y * 0.18, 0.0)));
+        col = mix(col, work(vec3<f32>(0.80, 0.93, 1.0)), clamp(freeze_flash * (0.14 + 0.26 * f_flash), 0.0, 0.40));
     }
 
     col = col + (ign(p + u.misc.xy) - 0.5) * (1.2 / 255.0);

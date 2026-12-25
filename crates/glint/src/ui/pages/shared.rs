@@ -469,7 +469,7 @@ pub(super) fn album_card_lazy(s: &State, a: &Album, size: f32, load_art: bool) -
     let real_artists: Vec<Artist> = a.artists.iter().filter(|ar| !ar.is_various()).cloned().collect();
     let effective_kind = a.kind.as_deref().or(had_various.then_some("compilation"));
     let kind = crate::app::release_kind_name(effective_kind).get(s.lang).to_owned();
-    let upcoming = a.upcoming || s.is_presaved(&a.id);
+    let upcoming = !crate::core::calendar::is_album_released(a) && (a.upcoming || s.is_presaved(&a.id));
     let date_or_year = if upcoming {
         a.release_date.as_deref().filter(|d| !d.is_empty()).map(|d| crate::i18n::release_date(d, s.lang)).unwrap_or_else(|| S::Upcoming.get(s.lang).to_owned())
     } else {
@@ -558,8 +558,9 @@ impl State {
     }
 
     pub(super) fn play_shelf_track(&mut self, shelf: usize, id: &str) {
-        let Load::Ready(shelves) = &self.home else { return };
-        let Some(sh) = shelves.get(shelf) else { return };
+        let from_mix = self.mix_view.as_ref().and_then(|mv| mv.shelves.get()).and_then(|v| v.get(shelf));
+        let from_home = self.home.get().and_then(|v| v.get(shelf));
+        let Some(sh) = from_mix.or(from_home) else { return };
         let tracks: Vec<Track> = sh.items.iter().filter_map(|i| if let ShelfItem::Track(t) = i { Some(t.clone()) } else { None }).collect();
         if let Some(i) = tracks.iter().position(|t| t.id == id) {
             self.play_queue(tracks, i, Source::Manual);

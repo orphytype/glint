@@ -1,9 +1,9 @@
 use rune::{Cursor, El, TextStyle, Transition, Tx, col, el, icon, row, text_input};
 use ym_api::{SearchResult, ShelfKind};
 
-use super::home::shelf;
+use super::home::{mix_browser, shelf};
 use super::shared::{GRID_GAP, album_card_lazy, artist_card_lazy, card_row_h, fit, heading_side, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_list, virtual_grid};
-use crate::app::{Load, Page, SearchTab, State};
+use crate::app::{Load, Page, SearchIdleTab, SearchTab, State};
 use crate::i18n::{Lang, S};
 use crate::theme as th;
 use crate::ui::shapes::Ill;
@@ -58,22 +58,56 @@ pub(super) fn search(s: &State, w: f32) -> El {
     let field = kit::search_field("search-field", if mobile { 42.0 } else { SEARCH_H }, input, clear).w_full();
     let mut body = col().gap(if mobile { 16.0 } else { 20.0 }).mt(if mobile { 2.0 } else { 0.0 }).child(kit::rise(field, 0));
     if !has_text {
-        if !s.settings.search_history.is_empty() {
-            body = body.child(kit::rise(history(s), 1));
+        if let Some(browser) = mix_browser(s, w) {
+            body = body.child(browser);
+            return kit::scroll_page("mix-browse", body);
         }
-        if !s.listening_history.is_empty() {
-            let count = s.listening_history.len().min(8);
-            let list = track_list("sh-listening", count, ListSrc::History);
-            body = body.child(kit::rise(
-                col()
-                    .gap(8.0)
-                    .child(kit::heading("sh-listening-h", S::ListeningHistory.get(lang), Some(clear_link("sh-listening-clear", lang, |s: &mut State| s.clear_listening_history()))))
-                    .child(list),
-                2,
-            ));
-        }
-        if let Some(sugg) = suggestions(s, w) {
-            body = body.child(sugg);
+        let idle_tabs = [SearchIdleTab::Popular, SearchIdleTab::History];
+        let tabs: Vec<(El, f32)> = idle_tabs
+            .iter()
+            .map(|&t| {
+                let name = match t {
+                    SearchIdleTab::Popular => S::PopularTab.get(lang),
+                    SearchIdleTab::History => S::HistoryTab.get(lang),
+                };
+                let tw = kit::tab_pill_w(name, None);
+                (kit::tab_pill_with_w(format!("sidle-{t:?}"), name, None, s.search.idle_tab == t, tw).on_press(move |s: &mut State| s.search.idle_tab = t), tw)
+            })
+            .collect();
+        let at = usize::from(s.search.idle_tab == SearchIdleTab::History);
+        body = body.child(kit::rise(kit::tab_strip("sidle-tabs", tabs, at), 1));
+        match s.search.idle_tab {
+            SearchIdleTab::Popular => {
+                if let Some(sugg) = suggestions(s, w) {
+                    body = body.child(sugg);
+                }
+            }
+            SearchIdleTab::History => {
+                let mut any_hist = false;
+                if !s.settings.search_history.is_empty() {
+                    body = body.child(kit::rise(history(s), 1));
+                    any_hist = true;
+                }
+                if !s.listening_history.is_empty() {
+                    let count = s.listening_history.len().min(12);
+                    let list = track_list("sh-listening", count, ListSrc::History);
+                    body = body.child(kit::rise(
+                        col()
+                            .gap(8.0)
+                            .child(kit::heading(
+                                "sh-listening-h",
+                                S::ListeningHistory.get(lang),
+                                Some(clear_link("sh-listening-clear", lang, |s: &mut State| s.clear_listening_history())),
+                            ))
+                            .child(list),
+                        2,
+                    ));
+                    any_hist = true;
+                }
+                if !any_hist {
+                    body = body.child(kit::empty(&p, Ill::Lens, S::HistoryEmpty.get(lang)));
+                }
+            }
         }
         return kit::scroll_page("search", body);
     }
@@ -253,13 +287,20 @@ fn history(s: &State) -> El {
 
 fn suggestions(s: &State, w: f32) -> Option<El> {
     let Load::Ready(shelves) = &s.home else { return None };
+    let mut order: Vec<usize> = (0..shelves.len()).filter(|&i| !shelves[i].items.is_empty() && shelves[i].kind != ShelfKind::Personal).collect();
+    order.sort_by_key(|&i| match shelves[i].kind {
+        ShelfKind::Mixes => (0, i),
+        ShelfKind::Catalog => (1, i),
+        ShelfKind::Editorial => (2, i),
+        ShelfKind::Chart => (3, i),
+        ShelfKind::NewReleases => (4, i),
+        ShelfKind::Personal => (5, i),
+    });
     let mut out = col().key("sugg").gap(22.0).mt(2.0).transition(Transition::none());
     let mut any = false;
-    for (n, kind) in [ShelfKind::Chart, ShelfKind::NewReleases].iter().enumerate() {
-        if let Some((i, sh)) = shelves.iter().enumerate().find(|(_, sh)| sh.kind == *kind && !sh.items.is_empty()) {
-            out = out.child(kit::rise(shelf(s, "sr-", i, sh, w), 5 + n));
-            any = true;
-        }
+    for (n, i) in order.into_iter().enumerate() {
+        out = out.child(kit::rise(shelf(s, "sr-", i, &shelves[i], w), (n + 1).min(4)));
+        any = true;
     }
     any.then_some(out)
 }

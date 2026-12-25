@@ -85,27 +85,58 @@ pub fn wiping_key(s: &State) -> Option<u64> {
     Some(h)
 }
 
-fn credit(s: &State) -> Option<El> {
+fn credit(s: &State, align: u8) -> Option<El> {
     let Load::Ready(l) = &s.lyrics.lyrics else { return None };
-    if l.source != LyricsSource::LrcRed {
-        return None;
+    let lang = s.lang;
+    let side = match align {
+        1 => rune::Align::Center,
+        2 => rune::Align::End,
+        _ => rune::Align::Start,
+    };
+    let meta_style = rune::TextStyle::new(13.0, 500.0).family(th::SANS).lh(18.5);
+    let mut parts: Vec<El> = Vec::new();
+    if !l.writers.is_empty() {
+        let joined = l.writers.join(", ");
+        let text = format!("{}: {joined}", S::LyricsWriters.get(lang));
+        parts.push(label(text, meta_style, th::text3()).w_full().wrap().align(side));
     }
-    let url = l.link.clone().unwrap_or_else(|| ym_api::lrcred::HOME.to_owned());
-    Some(
-        row()
+    if l.source == LyricsSource::LrcRed {
+        let url = l.link.clone().unwrap_or_else(|| ym_api::lrcred::HOME.to_owned());
+        let source_row = row()
             .key("lrc-credit")
             .items_center()
-            .gap(8.0)
-            .min_h(40.0)
+            .gap(6.0)
+            .min_h(32.0)
             .cursor(Cursor::Pointer)
             .radius(8.0)
             .glow_press(8.0)
             .on_press(move |_s: &mut State, tx: &mut Tx| {
                 let _ = tx.open_url(&url);
             })
-            .child(label(S::LyricsBy.get(s.lang), th::LABEL, th::text3()))
-            .child(icon(&icons::EXTERNAL, 14.0).color(th::text3())),
-    )
+            .child(label(format!("{}: lrc.red", S::LyricsSource.get(lang)), meta_style, th::text3()))
+            .child(icon(&icons::EXTERNAL, 13.5).color(th::text3()));
+        let wrap = match align {
+            1 => row().w_full().justify_center().child(source_row),
+            2 => row().w_full().justify_end().child(source_row),
+            _ => row().w_full().justify_start().child(source_row),
+        };
+        parts.push(wrap);
+    } else {
+        let provider = l.provider.as_deref().or(match l.source {
+            LyricsSource::Musixmatch => Some("Musixmatch"),
+            LyricsSource::Lrclib => Some("LRCLIB"),
+            LyricsSource::SpicyLyrics => Some("Spicy Lyrics"),
+            _ => None,
+        });
+        if let Some(name) = provider {
+            let text = format!("{}: {name}", S::LyricsSource.get(lang));
+            parts.push(label(text, meta_style, th::text3()).w_full().wrap().align(side));
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(col().key("lyrics-credits").w_full().gap(6.0).children(parts))
 }
 
 pub fn part_name(part: &str, lang: Lang) -> String {
@@ -276,7 +307,34 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
 pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: bool) -> El {
     let lang = s.lang;
     match &s.lyrics.lyrics {
-        Load::Idle | Load::Loading => el(),
+        Load::Idle | Load::Loading => {
+            let mobile = kit::is_mobile();
+            let top = if mobile { kit::safe_top() + 58.0 } else { 0.0 };
+            let bot = if mobile { kit::MOBILE_BAR_H + kit::safe_bottom() + 20.0 } else { 0.0 };
+            let vis_h = (h - top - bot).max(160.0);
+            let hpad = if mobile { 12.0 } else { 0.0 };
+            let widths = [0.68, 0.52, 0.78, 0.46, 0.64];
+            let bones = col().w_full().px(hpad).gap(20.0).children(widths.iter().enumerate().map(|(i, frac)| {
+                el().key(format!("ly-load-{i}")).w(((w - 2.0 * hpad) * frac).max(60.0)).h(22.0).radius(8.0).fill(th::veil(0.08)).looping(rune::LoopSpec::opacity(
+                    1.3,
+                    0.09 * i as f64,
+                    0.35,
+                    0.85,
+                ))
+            }));
+            col()
+                .key("np-lyrics-loading")
+                .absolute(x, top)
+                .w(w)
+                .h(vis_h)
+                .justify_center()
+                .transition(if s.settings.reduce_motion {
+                    rune::Transition::none()
+                } else {
+                    rune::Transition::opacity().springs(rune::SpringPair::new(rune::Spring::new(0.20, 0.0), rune::Spring::new(0.16, 0.0)))
+                })
+                .child(bones)
+        }
         Load::Failed(_) => notice(p, x, w, h, Ill::Mic, S::NoLyrics.get(lang)),
         Load::Ready(l) if l.instrumental => notice(p, x, w, h, Ill::Tape, S::Instrumental.get(lang)),
         Load::Ready(l) if !l.has_words() => notice(p, x, w, h, Ill::Mic, S::NoLyrics.get(lang)),
@@ -319,15 +377,23 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
             let style = scale_text(th::lyric_face(base, look.font));
             let aside_style = scale_text(th::lyric_face(th::ASIDE, look.font));
             let line_gap = (20.0 * win_scale).round().max(12.0);
-            let credit_el = credit(s);
+            let credit_el = credit(s, look.align);
             let hpad = if mobile { 12.0 } else { 0.0 };
             let inner_w = (w - 2.0 * hpad).max(60.0);
-            let mut lines = col().w_full().px(hpad).gap(line_gap).pt(vp_h * 0.5).pb(vp_h * 0.5).motion(rune::Spring::NONE);
+            let track_key = s.lyrics.for_track.as_deref().unwrap_or("");
+            let track_tr = if s.settings.reduce_motion {
+                rune::Transition::none()
+            } else {
+                rune::Transition::asymmetric(rune::Transition::opacity().combined(rune::Transition::offset(0.0, 10.0)), rune::Transition::opacity())
+                    .springs(rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.16, 0.0)))
+            };
+            let mut lines =
+                col().key(format!("np-lyrics-body-{track_key}")).w_full().px(hpad).gap(line_gap).pt(vp_h * 0.5).pb(vp_h * 0.5).transition(track_tr).motion(rune::Spring::NONE);
             if let Some(first) = count_start(l) {
                 lines = lines.child(count_note(first, pos, inner_w, look.align, s.settings.reduce_motion));
             }
             let hover = s.lyrics.hover;
-            let user_scrolling = s.lyrics.user_scroll_at.is_some_and(|at| s.now - at < 5.0);
+            let user_scrolling = s.lyrics.user_scroll_at.is_some_and(|at| s.now - at < 3.5);
             let ctx = LineCtx {
                 style,
                 aside_style,
@@ -382,12 +448,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                 lines = lines.child(row_el);
             }
             if let Some(c) = credit_el {
-                let row_c = match look.align {
-                    1 => row().w_full().justify_center(),
-                    2 => row().w_full().justify_end(),
-                    _ => row().w_full().justify_start(),
-                };
-                lines = lines.child(row_c.child(c).mt(12.0));
+                lines = lines.child(c.mt(24.0));
             }
             let mut scroller = col()
                 .key("np-lyrics")
@@ -397,19 +458,21 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                 .motion(rune::Spring::NONE)
                 .on_hover_change(|s: &mut State, on: bool, _tx: &mut Tx| s.lyrics.hover = on)
                 .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| {
-                    if e.dy.abs() > 0.01 {
+                    if e.dy.abs() > 0.01 && s.lyrics_snap == 0 {
                         s.lyrics.user_scroll_at = Some(s.now);
                         s.scroll_lyrics = false;
-                        tx.wake_after(std::time::Duration::from_secs_f64(5.05));
+                        tx.wake_after(std::time::Duration::from_secs_f64(3.55));
                     }
                     false
                 })
                 .on_scroll_offset_state(|s: &mut State, pos: rune::ScrollPos, tx: &mut Tx| {
-                    if matches!(pos.source, rune::ScrollSource::Direct | rune::ScrollSource::Momentum | rune::ScrollSource::EdgeReturn) {
+                    let settled_open = s.lyrics_snap == 0 && (s.now - s.lyrics_opened_at) >= 0.35;
+                    let is_user = pos.source == rune::ScrollSource::Direct || (pos.source == rune::ScrollSource::Momentum && s.lyrics.user_scroll_at.is_some());
+                    if settled_open && is_user {
                         let already = s.lyrics.user_scroll_at.is_some();
                         s.lyrics.user_scroll_at = Some(s.now);
                         s.scroll_lyrics = false;
-                        tx.wake_after(std::time::Duration::from_secs_f64(5.05));
+                        tx.wake_after(std::time::Duration::from_secs_f64(3.55));
                         if already {
                             tx.live_only();
                         }

@@ -9,12 +9,14 @@ mod queue;
 mod settings_drop;
 
 use crate::fx;
-use rune::{Cursor, Drag, El, Phase, TextStyle, Transition, Tx, el, icon, row};
+use rune::{Cursor, El, TextStyle, Transition, Tx, el, icon, row};
 
 use self::classic::classic_stage;
 use self::focus::focus_stage;
 use self::icons as np_icons;
-use self::layout::{FOCUS_BAR_RESERVE, MOBILE_DOCK_GAP, MOBILE_DOCK_H, QUEUE_MAX, StageCtx, active_layout, dock_cell_btn, ease_out, notice, smooth, trigger_wave_action};
+use self::layout::{
+    FOCUS_BAR_RESERVE, MOBILE_DOCK_GAP, MOBILE_DOCK_H, QUEUE_MAX, StageCtx, active_layout, attach_np_dismiss, ease_out, mobile_cover_step, notice, smooth, trigger_wave_action,
+};
 use super::dock;
 use super::icons as ui_icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
@@ -24,6 +26,7 @@ use crate::store::{PlayerLayout, Repeat};
 use crate::theme as th;
 
 pub use count::{count_start, counting};
+pub(crate) use layout::DownPanRecognizer;
 pub use layout::{columns, cover_side, seed_of};
 pub use lyrics::{wiping, wiping_key};
 pub use queue::queue_offset;
@@ -59,18 +62,44 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     };
 
     let mut root = el().key("np").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).instant_changes();
-    if mobile && !settled && come < 0.999 {
-        let sheet_r = (28.0 * (1.0 - come)).round();
+    if mobile && !settled && (come < 0.999 || s.np_dragging) {
+        let pull = (1.0 - come).clamp(0.0, 1.0);
+        let sheet_r = (28.0 * (pull / 0.12).clamp(0.0, 1.0)).round();
         let corners = [sheet_r, sheet_r, 0.0, 0.0];
-        root = root.offset(0.0, ((1.0 - come) * h).round()).corners(corners).continuous_corners().clip_corners(corners).shadow(0.0, -10.0, th::rgba(0x000000, 0.42 * come));
+        root = root.offset(0.0, (pull * h).round()).corners(corners).continuous_corners().clip_corners(corners).shadow(0.0, -10.0, th::rgba(0x000000, 0.42 * come));
     }
-    let stage_px = State::cover_key_px(t.cover_template(), crate::art::COVER_LG)
-        .and_then(|k| s.art.soft_stage(&k, th::canvas(), light))
-        .or_else(|| State::cover_key_px(t.cover_template(), crate::art::COVER_CARD).and_then(|k| s.art.soft_stage(&k, th::canvas(), light)));
+    let stage_for = |track: &ym_api::Track| {
+        State::cover_key_px(track.cover_template(), crate::art::COVER_LG)
+            .and_then(|k| s.art.soft_stage(&k, th::canvas(), light))
+            .or_else(|| State::cover_key_px(track.cover_template(), crate::art::COVER_CARD).and_then(|k| s.art.soft_stage(&k, th::canvas(), light)))
+    };
+    let stage_px = stage_for(t);
     if let Some(stage_px) = stage_px {
         root = root.child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(curtain).pixels_fit(&stage_px, rune::SurfaceFit::Fill));
     } else {
         root = root.child(el().key("np-stage").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).fill(th::bg().alpha(curtain)));
+    }
+    if mobile {
+        let (prev_t, next_t) = s.adjacent_tracks();
+        // Pre-warm adjacent stage surfaces so bidirectional swipe morphing starts on frame 1.
+        let prev_stage = prev_t.and_then(stage_for);
+        let next_stage = next_t.and_then(stage_for);
+        let swipe_x = s.np_swipe.t;
+        if swipe_x.abs() > 0.5 {
+            let step = mobile_cover_step(cover_h).max(1.0);
+            let frac = (swipe_x / step).clamp(-1.0, 1.0);
+            let blend = smooth(frac.abs()) * curtain;
+            let neighbor_px = if frac < 0.0 { next_stage } else { prev_stage };
+            if let Some(npx) = neighbor_px
+                && blend > 0.005
+            {
+                root = root
+                    .child(el().key("np-stage-morph").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).opacity(blend).pixels_fit(&npx, rune::SurfaceFit::Fill));
+            }
+        }
+    }
+    if fx::glass_enabled() {
+        root = root.child(kit::snapshot().key("np-stage-snap"));
     }
     if !show_controls {
         return root;
@@ -111,104 +140,148 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         repeat_icon,
         vol_icon,
     };
-    let left_col = match mode {
-        PlayerLayout::Standard => classic_stage(stage_ctx),
-        PlayerLayout::Focus => focus_stage(stage_ctx),
+    let (left_col, focus_bar) = match mode {
+        PlayerLayout::Standard => (Some(classic_stage(stage_ctx)), None),
+        PlayerLayout::Focus => {
+            let (hero, bar) = focus_stage(stage_ctx);
+            (hero, Some(bar))
+        }
     };
     let mobile_panel = kit::is_mobile() && panel;
     if kit::is_mobile() && front && !mobile_panel {
-        root = root.on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
-            if s.scrubbing || s.vol_dragging {
-                return;
-            }
-            match d.phase {
-                Phase::Down => {
-                    d.data = 0.0;
-                }
-                Phase::Move => {
-                    if d.data == 0.0 && d.dy > 8.0 && d.dy > d.dx.abs() {
-                        d.data = 2.0;
-                        s.np_dragging = true;
-                    }
-                    if d.data == 2.0 || s.np_dragging {
-                        s.np_dragging = true;
-                        let h_drag = (h * 0.72).max(340.0);
-                        s.np.t = (1.0 - d.dy / h_drag).clamp(0.0, 1.0);
-                        s.np.v = 0.0;
-                    }
-                }
-                Phase::Up => {
-                    let vy = d.velocity()[1];
-                    if d.data == 2.0 || s.np_dragging {
-                        let h_drag = (h * 0.72).max(340.0);
-                        s.np_dragging = false;
-                        s.np.v = (-vy / h_drag).clamp(-6.0, 6.0);
-                        if !d.cancelled() && (s.np.t < 0.82 || vy > 260.0) {
-                            s.set_np(false);
-                        } else {
-                            s.set_np(true);
-                        }
-                    }
-                }
-            }
-        });
+        root = attach_np_dismiss(root, h);
     }
     if !mobile_panel {
-        root = root.child(left_col);
+        root = root.children(left_col).children(focus_bar);
         if mobile {
-            let dock_w = cover_h.max(248.0).min(side);
-            let util_glyph = 19.5;
+            let dock_w = (w - 36.0).clamp(256.0, side).round();
+            let util_glyph = 18.5;
             let q_open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == "np-quality");
-            let quality_cell = dock_cell_btn("np-quality", np_icons::quality_icon(s.settings.quality), util_glyph, q_open, false, S::Quality.get(lang))
-                .on_press(|s: &mut State| s.open_popover(Popover::Quality { anchor: "np-quality".into() }));
-
             let wave_active = matches!(s.player.source, Source::Wave { .. }) || (s.popover_open && matches!(s.popover, Some(Popover::Waves { .. })));
             let wave_track = t.clone();
             let wave_title = full_title;
-            let wave_cell = dock_cell_btn("np-wave-btn", &ui_icons::SPARKLE, util_glyph, wave_active, false, S::WaveByTrack.get(lang))
-                .on_press(move |s: &mut State| trigger_wave_action(s, &wave_track, &wave_title, "np-wave-btn"));
-
             let l_missing = s.lyrics_missing();
-            let mut lyrics_cell = dock_cell_btn(
-                "np-lyrics-btn",
-                &np_icons::LYRICS,
-                util_glyph,
-                tab == NpTab::Lyrics,
-                l_missing,
-                if l_missing { S::NoLyricsShort.get(lang) } else { S::Lyrics.get(lang) },
-            );
-            if !l_missing {
-                lyrics_cell = lyrics_cell.on_press(|s: &mut State| {
-                    s.set_np_tab(NpTab::Lyrics);
-                });
-            }
-            let queue_cell = dock_cell_btn("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, S::Queue.get(lang)).on_press(|s: &mut State| {
+
+            let side_circle = |key: &'static str, ic: &'static rune::Icon, glyph_sz: f32, active: bool, disabled: bool, show_dot: bool, lbl: &str| {
+                let sz = 38.0;
+                let r = sz * 0.5;
+                if disabled {
+                    return row().key(key).role("button").label(lbl).help(lbl).disabled(true).w(sz).h(sz).radius(r).center().child(icon(ic, glyph_sz).color(th::veil(0.22)));
+                }
+                let mut btn = row()
+                    .key(key)
+                    .role("button")
+                    .label(lbl)
+                    .help(lbl)
+                    .checked(active)
+                    .w(sz)
+                    .h(sz)
+                    .radius(r)
+                    .continuous_corners()
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .fill(if active && !show_dot { th::surface_selected() } else { th::rgba(0, 0.0) })
+                    .hov(th::surface_hover())
+                    .glow_press(r)
+                    .child(icon(ic, glyph_sz).color(if active { th::text() } else { th::text().alpha(0.68) }));
+                if active && show_dot {
+                    btn = btn.child(el().key(format!("{key}-dot")).absolute((sz - 4.0) * 0.5, sz - 5.5).w(4.0).h(4.0).radius(2.0).fill(th::text().alpha(0.92)));
+                }
+                btn
+            };
+
+            let queue_btn = side_circle("np-queue-btn", &np_icons::QUEUE, util_glyph, tab == NpTab::Queue, false, false, S::Queue.get(lang)).on_press(|s: &mut State| {
+                crate::haptic::tick();
                 s.set_np_tab(NpTab::Queue);
                 s.queue_placed = None;
                 crate::app::clear_scroll("np-queue");
             });
 
-            let mut dock_pill = row()
+            let shuffle_btn = side_circle("np-shuffle", &np_icons::SHUFFLE, 17.5, s.player.shuffle, false, true, S::Shuffle.get(lang)).on_press(|s: &mut State| {
+                s.toggle_shuffle();
+            });
+
+            let repeat_btn = side_circle("np-repeat", repeat_icon, 17.5, s.player.repeat != Repeat::Off, false, true, S::Repeat.get(lang)).on_press(|s: &mut State| {
+                s.cycle_repeat();
+            });
+
+            let mut lyrics_btn = side_circle(
+                "np-lyrics-btn",
+                &np_icons::LYRICS,
+                util_glyph,
+                tab == NpTab::Lyrics,
+                l_missing,
+                false,
+                if l_missing { S::NoLyricsShort.get(lang) } else { S::Lyrics.get(lang) },
+            );
+            if !l_missing {
+                lyrics_btn = lyrics_btn.on_press(|s: &mut State| {
+                    crate::haptic::tick();
+                    s.set_np_tab(NpTab::Lyrics);
+                });
+            }
+
+            // Apple-Music-style centered frosted capsule combining Wave and Quality controls.
+            let pill_half = |key: &'static str, active: bool, lbl: &str, glyph: El| {
+                row()
+                    .key(key)
+                    .role("button")
+                    .label(lbl)
+                    .help(lbl)
+                    .checked(active)
+                    .w(44.0)
+                    .h(32.0)
+                    .radius(16.0)
+                    .continuous_corners()
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .fill(if active { th::surface_selected() } else { th::rgba(0, 0.0) })
+                    .hov(th::surface_hover())
+                    .glow_press(16.0)
+                    .child(glyph)
+            };
+            let wave_glyph_el = kit::wave_glyph(16.5, if wave_active { th::text() } else { th::text().alpha(0.78) });
+            let wave_btn = pill_half("np-wave-btn", wave_active, S::WaveByTrack.get(lang), wave_glyph_el)
+                .on_press(move |s: &mut State| trigger_wave_action(s, &wave_track, &wave_title, "np-wave-btn"));
+            let q_icon_el = icon(np_icons::quality_icon(s.settings.quality), 18.0).color(if q_open { th::text() } else { th::text().alpha(0.78) });
+            let quality_btn =
+                pill_half("np-quality", q_open, S::Quality.get(lang), q_icon_el).on_press(|s: &mut State| s.open_popover(Popover::Quality { anchor: "np-quality".into() }));
+
+            let center_capsule = row()
+                .key("np-mobile-capsule")
+                .h(38.0)
+                .px(3.0)
+                .gap(2.0)
+                .radius(19.0)
+                .continuous_corners()
+                .items_center()
+                .fill(th::veil((if light { 0.08 } else { 0.13 }) * c_body))
+                .child(wave_btn)
+                .child(el().w(1.0).h(15.0).fill(th::veil(if light { 0.12 } else { 0.16 })))
+                .child(quality_btn);
+
+            let mut dock_row = row()
                 .key("np-mobile-arch")
                 .w(dock_w)
                 .h(MOBILE_DOCK_H)
-                .px(3.0)
-                .py(3.0)
-                .gap(3.0)
-                .radius(14.0)
-                .continuous_corners()
-                .fill(th::veil((if light { 0.065 } else { 0.085 }) * c_body))
+                .px(2.0)
                 .items_center()
+                .justify_between()
                 .transition(Transition::none())
-                .child(quality_cell)
-                .child(wave_cell)
-                .child(lyrics_cell)
-                .child(queue_cell);
+                .child(queue_btn)
+                .child(shuffle_btn)
+                .child(center_capsule)
+                .child(repeat_btn)
+                .child(lyrics_btn);
             if c_body < 0.999 {
-                dock_pill = dock_pill.opacity(c_body);
+                dock_row = dock_row.opacity(c_body);
             }
-            let dock_wrap =
-                row().key("np-mobile-dock-wrap").pin(Some(0.0), None, Some(0.0), Some(safe_b + MOBILE_DOCK_GAP)).justify_center().transition(Transition::none()).child(dock_pill);
+            let dock_tr = if settled && !s.settings.reduce_motion {
+                Transition::opacity().combined(Transition::offset(0.0, 16.0)).springs(rune::SpringPair::new(rune::Spring::new(0.28, 0.0), rune::Spring::new(0.18, 0.0)))
+            } else {
+                Transition::none()
+            };
+            let dock_wrap = row().key("np-mobile-dock-wrap").pin(Some(0.0), None, Some(0.0), Some(safe_b + MOBILE_DOCK_GAP)).justify_center().transition(dock_tr).child(dock_row);
             root = root.child(dock_wrap);
         }
     }
@@ -246,9 +319,30 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     };
     if let Some(body) = body {
         let switching = s.np_tab_prev != NpTab::Closed && s.np_tab_prev != tab;
-        let springs = rune::SpringPair { enter: rune::Spring::new(if switching { 0.24 } else { 0.26 }, 0.0), exit: rune::Spring::new(0.16, 0.0) };
-        let enter = if switching { Transition::scale(0.99).combined(Transition::offset(0.0, 8.0)) } else { Transition::opacity().combined(Transition::offset(12.0, 0.0)) };
-        let exit = Transition::opacity();
+        let pane_tr = if settled && !s.settings.reduce_motion {
+            if mobile {
+                if switching {
+                    let dir = if tab == NpTab::Lyrics { 1.0 } else { -1.0 };
+                    let enter = Transition::opacity().combined(Transition::offset(22.0 * dir, 0.0)).combined(Transition::scale(0.985));
+                    let exit = Transition::opacity().combined(Transition::offset(-18.0 * dir, 0.0)).combined(Transition::scale(0.985));
+                    Transition::asymmetric(enter, exit).springs(rune::SpringPair::new(rune::Spring::new(0.28, 0.0), rune::Spring::new(0.20, 0.0)))
+                } else {
+                    let enter = Transition::opacity().combined(Transition::offset(0.0, 26.0)).combined(Transition::scale(0.98));
+                    let exit = Transition::opacity().combined(Transition::offset(0.0, 22.0)).combined(Transition::scale(0.98));
+                    Transition::asymmetric(enter, exit).springs(rune::SpringPair::new(rune::Spring::new(0.30, 0.0), rune::Spring::new(0.22, 0.0)))
+                }
+            } else if switching {
+                let enter = Transition::opacity().combined(Transition::scale(0.985)).combined(Transition::offset(0.0, 10.0));
+                let exit = Transition::opacity().combined(Transition::scale(0.985)).combined(Transition::offset(0.0, -8.0));
+                Transition::asymmetric(enter, exit).springs(rune::SpringPair::new(rune::Spring::new(0.26, 0.0), rune::Spring::new(0.18, 0.0)))
+            } else {
+                let enter = Transition::opacity().combined(Transition::offset(20.0, 0.0)).combined(Transition::scale(0.985));
+                let exit = Transition::opacity().combined(Transition::offset(16.0, 0.0)).combined(Transition::scale(0.985));
+                Transition::asymmetric(enter, exit).springs(rune::SpringPair::new(rune::Spring::new(0.30, 0.0), rune::Spring::new(0.22, 0.0)))
+            }
+        } else {
+            Transition::none()
+        };
         let mut pane = el()
             .key(format!("np-body-{tab:?}"))
             .absolute(pane_x, 0.0)
@@ -257,7 +351,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             .offset((1.0 - p_anim) * if front { 12.0 } else { 8.0 }, 0.0)
             .animated_changes()
             .motion(slide)
-            .transition(if settled { Transition::asymmetric(enter, exit).springs(springs) } else { Transition::none() });
+            .transition(pane_tr);
         if p_anim < 0.999 {
             pane = pane.opacity(p_anim);
         }
@@ -279,7 +373,10 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .fill(th::veil(if light { 0.08 } else { 0.12 }))
                 .hov(th::glass_hover())
                 .glow_press(18.0)
-                .on_press(|s: &mut State| s.set_np_tab(NpTab::Closed))
+                .on_press(|s: &mut State| {
+                    crate::haptic::tick();
+                    s.set_np_tab(NpTab::Closed);
+                })
                 .child(icon(&ui_icons::CHEVRON_DOWN, 19.5).color(th::text().alpha(0.92)));
             let seg_style = TextStyle::new(13.0, 620.0).family(th::SANS).tracking(-0.1).lh(16.0);
             let q_on = tab == NpTab::Queue;
@@ -299,6 +396,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .hov(th::glass_hover())
                 .glow_press(15.0)
                 .on_press(|s: &mut State| {
+                    crate::haptic::tick();
                     s.set_np_tab(NpTab::Queue);
                     s.queue_placed = None;
                     crate::app::clear_scroll("np-queue");
@@ -327,6 +425,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 ));
             if !l_missing {
                 l_seg = l_seg.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(15.0).on_press(|s: &mut State| {
+                    crate::haptic::tick();
                     s.set_np_tab(NpTab::Lyrics);
                 });
             }
@@ -358,6 +457,11 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             } else {
                 el().w(36.0).h(36.0)
             };
+            let hdr_tr = if settled && !s.settings.reduce_motion {
+                Transition::opacity().combined(Transition::offset(0.0, -10.0)).springs(rune::SpringPair::new(rune::Spring::new(0.28, 0.0), rune::Spring::new(0.18, 0.0)))
+            } else {
+                Transition::none()
+            };
             let panel_hdr = row()
                 .key("np-mobile-panel-hdr")
                 .absolute(hdr_x, hdr_y)
@@ -365,7 +469,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .h(40.0)
                 .items_center()
                 .justify_between()
-                .transition(Transition::none())
+                .transition(hdr_tr)
                 .child(back_btn)
                 .child(seg_pill)
                 .child(share_slot);
