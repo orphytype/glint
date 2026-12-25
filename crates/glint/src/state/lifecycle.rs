@@ -249,25 +249,43 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     }
 
     let showing = s.np_open && s.np_panel() == NpTab::Lyrics && s.current().is_some();
-    let just_opened = showing && !s.lyrics_showing;
     if showing != s.lyrics_showing {
         s.lyrics_showing = showing;
         s.lyrics.user_scroll_at = None;
         if showing {
+            s.lyrics_opened_at = s.now;
+            s.lyrics_snap = 2;
             s.scroll_lyrics = true;
+            changed = true;
+        } else {
+            s.lyrics_snap = 0;
         }
     }
-    if showing && let Some(at) = s.lyrics.user_scroll_at {
+    if showing && s.lyrics_snap > 0 {
+        s.lyrics.user_scroll_at = None;
+        s.scroll_lyrics = false;
+        s.lyrics_snap -= 1;
+        let counted = matches!(&s.lyrics.lyrics, Load::Ready(l) if ui::np::count_start(l).is_some());
+        let target = match s.lyrics.active {
+            Some(i) => format!("ly-{i}"),
+            None if counted => "ly-note".to_owned(),
+            None => "ly-0".to_owned(),
+        };
+        tx.scroll_center_in("np-lyrics", target);
+        if s.lyrics_snap > 0 {
+            tx.wake_after(Duration::from_millis(16));
+        }
+    } else if showing && let Some(at) = s.lyrics.user_scroll_at {
         let elapsed = s.now - at;
-        if elapsed >= 5.0 {
+        if elapsed >= 3.5 {
             s.lyrics.user_scroll_at = None;
             s.scroll_lyrics = true;
             changed = true;
         } else {
-            tx.wake_after(Duration::from_secs_f64((5.0 - elapsed).max(0.05)));
+            tx.wake_after(Duration::from_secs_f64((3.5 - elapsed).max(0.05)));
         }
     }
-    if showing && s.scroll_lyrics && s.lyrics.user_scroll_at.is_none() {
+    if showing && s.lyrics_snap == 0 && s.scroll_lyrics && s.lyrics.user_scroll_at.is_none() {
         s.scroll_lyrics = false;
         let counted = matches!(&s.lyrics.lyrics, Load::Ready(l) if ui::np::count_start(l).is_some());
         let target = match s.lyrics.active {
@@ -275,7 +293,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             None if counted => "ly-note".to_owned(),
             None => "ly-0".to_owned(),
         };
-        if !s.settings.reduce_motion && !just_opened && s.np.t >= 0.99 {
+        if !s.settings.reduce_motion && s.np.t >= 0.99 {
             tx.animated();
         }
         tx.scroll_center_in("np-lyrics", target);

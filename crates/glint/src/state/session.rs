@@ -15,6 +15,7 @@ impl State {
         };
         client.set_token(Some(token.clone()));
         client.set_language(self.lang.code());
+        client.set_less_ai(self.settings.less_ai);
         client.set_lrcred_contact(Some(APP_URL));
         self.lrc_usable = true;
         self.login.busy = true;
@@ -67,6 +68,7 @@ impl State {
     fn attach_boot_client(&mut self, token: String, client: ym_api::Client) {
         client.set_token(Some(token));
         client.set_language(self.lang.code());
+        client.set_less_ai(self.settings.less_ai);
         client.set_lrcred_contact(Some(APP_URL));
         self.lrc_usable = true;
         self.login.error = None;
@@ -151,6 +153,7 @@ impl State {
                 self.account = None;
                 self.avatar = None;
                 self.home = Load::Idle;
+                self.mix_view = None;
                 self.launch_play = false;
                 self.auto_check_updates();
             }
@@ -246,6 +249,8 @@ impl State {
         self.sleep_until = None;
         self.sleep_end_of_track = false;
         self.row_swipe = None;
+        self.marquee_scrub = None;
+        self.lyrics_snap = 0;
         self.log_viewer_open = false;
         self.log_preview.clear();
         self.toasts.clear();
@@ -272,6 +277,7 @@ impl State {
         self.account = None;
         self.avatar = None;
         self.home = Load::Idle;
+        self.mix_view = None;
         self.wheel_waves.clear();
         self.wheel_loading = false;
         self.wheel_seen.clear();

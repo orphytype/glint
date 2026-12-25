@@ -144,8 +144,12 @@ impl State {
     }
 
     pub fn toggle_like(&mut self, track: &Track) {
-        crate::haptic::light();
         let like = !self.liked.contains(&track.id);
+        if like {
+            crate::haptic::light();
+        } else {
+            crate::haptic::tick();
+        }
         self.set_like(track, like);
     }
 
@@ -210,6 +214,7 @@ impl State {
 
     pub fn toggle_dislike(&mut self, track: &Track) {
         if self.disliked.contains(&track.id) {
+            crate::haptic::tick();
             self.undislike_track(track);
         } else {
             self.dislike(track);
@@ -217,6 +222,7 @@ impl State {
     }
 
     pub fn dislike(&mut self, track: &Track) {
+        crate::haptic::heavy();
         if self.liked.contains(&track.id) {
             self.set_like(track, false);
         }

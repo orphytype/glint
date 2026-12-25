@@ -36,13 +36,13 @@ pub use model::{
 };
 pub use motion::{LYRIC_LEAD_MS, Pop, WHEEL_STEP, clear_page_key, clear_scroll, page_key, page_scroll, report_scroll, scroll_thumb, set_page_key};
 pub use types::{
-    AlbumSort, ArtistSort, Detail, DiscKind, DiscSort, DislikeTab, DownloadFail, DownloadManagerTab, DownloadState, LibTab, Lightbox, LightboxItem, Load, LoginUi, NpTab, Page,
-    PinnedItem, PlaylistSort, PlaylistTab, SearchTab, SearchUi, Session, TrackSort, album_kind_name, release_kind_name,
+    AlbumSort, ArtistSort, Detail, DiscKind, DiscSort, DislikeTab, DownloadFail, DownloadManagerTab, DownloadState, LibTab, Lightbox, LightboxItem, Load, LoginUi, MixBrowse,
+    NpTab, Page, PinnedItem, PlaylistSort, PlaylistTab, SearchIdleTab, SearchTab, SearchUi, Session, TrackSort, album_kind_name, download_fail_reason, release_kind_name,
 };
 
 pub const APP_URL: &str = "https://github.com/orphytype/glint";
 
-pub const SEARCH_HISTORY: usize = 12;
+pub use crate::store::SEARCH_HISTORY;
 
 pub fn is_headless() -> bool {
     static HEADLESS: OnceLock<bool> = OnceLock::new();
@@ -59,6 +59,16 @@ pub enum SantaState {
     Sending,
     Sent,
     Failed,
+}
+
+#[derive(Clone, Debug)]
+pub struct MarqueeScrub {
+    pub key: String,
+    pub offset: f32,
+    pub max_scroll: f32,
+    pub vel: f32,
+    pub dragging: bool,
+    pub hold_until: f64,
 }
 
 pub struct State {
@@ -126,6 +136,7 @@ pub struct State {
     pub playing_from: Option<PlayingFrom>,
     pub wave_label: Option<(crate::i18n::S, FromName, Option<Page>)>,
     pub home: Load<Vec<Shelf>>,
+    pub mix_view: Option<MixBrowse>,
     pub wheel_waves: Vec<ym_api::WheelItem>,
     pub wheel_loading: bool,
     pub wheel_gen: u64,
@@ -181,6 +192,11 @@ pub struct State {
     pub np_swipe: Pop,
     pub np_swiping: bool,
     pub cover_scale: Pop,
+    pub play_morph: Pop,
+    pub focus_thumb: Pop,
+    pub marquee_scrub: Option<MarqueeScrub>,
+    pub lyrics_snap: u8,
+    pub lyrics_opened_at: f64,
     pub island_pop: Pop,
     pub island_last: Option<Toast>,
     pub toast_hover: bool,
@@ -317,7 +333,7 @@ pub struct State {
 impl State {
     pub fn new(app: Option<AppHandle<State>>, store: Store, mut settings: Settings, headless: bool) -> State {
         settings.stage.card = false;
-        let lang = settings.lang.as_deref().and_then(Lang::from_code).unwrap_or_else(Lang::system);
+        let lang = settings.lang.as_deref().and_then(Lang::from_code).unwrap_or_else(crate::i18n::system_lang);
         let eq = EqSettings { enabled: settings.eq_enabled, preamp_db: settings.eq_preamp, gains_db: settings.eq_gains };
         const COVER_DISK_MAX: u64 = 128 << 20;
         let cache = (!headless).then(|| store.cache_dir()).flatten().and_then(|d| DiskCache::open(d, COVER_DISK_MAX).ok()).map(Arc::new);
@@ -482,6 +498,11 @@ impl State {
             np_swipe: Pop::default(),
             np_swiping: false,
             cover_scale: Pop { t: 1.0, v: 0.0 },
+            play_morph: Pop::default(),
+            focus_thumb: Pop::default(),
+            marquee_scrub: None,
+            lyrics_snap: 0,
+            lyrics_opened_at: -10.0,
             island_pop: Pop::default(),
             island_last: None,
             toast_hover: false,
@@ -554,6 +575,7 @@ impl State {
             cover_thumb: None,
             liked_items: HashSet::new(),
             presaved_ids: HashSet::new(),
+            mix_view: None,
             likes_loaded: false,
             update: crate::update::Ui::default(),
             update_method: crate::update::method(),

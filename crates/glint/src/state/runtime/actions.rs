@@ -36,7 +36,7 @@ impl State {
     }
 
     pub fn download_why(&self, id: &str) -> Option<&'static str> {
-        self.download_errors.get(id).map(|f| f.reason().get(self.lang))
+        self.download_errors.get(id).map(|&f| crate::app::download_fail_reason(f).get(self.lang))
     }
 
     pub(crate) fn wipe_downloads(&mut self) {
@@ -229,6 +229,23 @@ impl State {
         }
         self.reapply_fkcensor();
         self.reload_current();
+        self.mark_settings_dirty();
+    }
+
+    pub fn set_less_ai(&mut self, on: bool) {
+        if self.settings.less_ai == on {
+            return;
+        }
+        self.settings.less_ai = on;
+        if let Backend::Live(client) = &self.backend {
+            client.set_less_ai(on);
+        }
+        // Reset the active Rotor session so the next My Wave batch uses the updated header.
+        if let Source::Wave { session, batch, .. } = &mut self.player.source {
+            *session = None;
+            *batch = None;
+        }
+        self.refresh_wheel_waves();
         self.mark_settings_dirty();
     }
 

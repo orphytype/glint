@@ -430,14 +430,19 @@ impl ArtCache {
         let mut rgba = melt(t.width, t.height, &t.rgba);
         let bg = [canvas[0] * 255.0, canvas[1] * 255.0, canvas[2] * 255.0];
         let mut luma_sum = 0.0f32;
+        let mut max_luma = 0.0f32;
         let px_count = (rgba.len() / 4).max(1) as f32;
         for chunk in rgba.as_chunks::<4>().0 {
-            luma_sum += (0.2126 * f32::from(chunk[0]) + 0.7152 * f32::from(chunk[1]) + 0.0722 * f32::from(chunk[2])) / 255.0;
+            let l = (0.2126 * f32::from(chunk[0]) + 0.7152 * f32::from(chunk[1]) + 0.0722 * f32::from(chunk[2])) / 255.0;
+            luma_sum += l;
+            if l > max_luma {
+                max_luma = l;
+            }
         }
         let avg_luma = (luma_sum / px_count).clamp(0.02, 1.0);
         if light {
-            let alpha = 0.44f32;
-            let sat = 1.28f32;
+            let alpha = 0.38f32;
+            let sat = 1.24f32;
             for chunk in rgba.as_chunks_mut::<4>().0 {
                 let r = f32::from(chunk[0]);
                 let g = f32::from(chunk[1]);
@@ -450,22 +455,39 @@ impl ArtCache {
                 chunk[3] = 255;
             }
         } else {
-            let target_luma = if avg_luma < 0.16 {
-                0.22
-            } else if avg_luma > 0.52 {
-                0.26
+            // Keep rich colors vivid while smoothly rolling off bright/white cover regions so
+            // white lyrics and controls always keep crisp contrast on top.
+            let target_luma = if avg_luma > 0.55 {
+                0.18
+            } else if avg_luma < 0.16 {
+                0.20
             } else {
-                0.25
+                0.22
             };
-            let gain = (target_luma / avg_luma).clamp(0.32, 2.35);
-            let sat = 1.36f32;
-            let floor_mix = 0.12f32;
+            let peak_cap = (0.52 / max_luma.max(0.05)).clamp(0.24, 1.65);
+            let gain = (target_luma / avg_luma).clamp(0.18, peak_cap);
+            let sat = 1.32f32;
+            let floor_mix = 0.14f32;
+            const KNEE: f32 = 0.26;
+            const CEIL: f32 = 0.39;
             for chunk in rgba.as_chunks_mut::<4>().0 {
                 let r = f32::from(chunk[0]) * gain;
                 let g = f32::from(chunk[1]) * gain;
                 let b = f32::from(chunk[2]) * gain;
                 let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                let sat_rgb = [(grey + (r - grey) * sat).clamp(0.0, 255.0), (grey + (g - grey) * sat).clamp(0.0, 255.0), (grey + (b - grey) * sat).clamp(0.0, 255.0)];
+                let l = (grey / 255.0).max(0.0);
+                let roll = if l > KNEE {
+                    let excess = l - KNEE;
+                    let span = CEIL - KNEE;
+                    (KNEE + span * (excess / (excess + span))) / l
+                } else {
+                    1.0
+                };
+                let sat_rgb = [
+                    ((grey + (r - grey) * sat) * roll).clamp(0.0, 255.0),
+                    ((grey + (g - grey) * sat) * roll).clamp(0.0, 255.0),
+                    ((grey + (b - grey) * sat) * roll).clamp(0.0, 255.0),
+                ];
                 for c in 0..3 {
                     let v = bg[c] * floor_mix + sat_rgb[c] * (1.0 - floor_mix);
                     chunk[c] = v.round().clamp(0.0, 255.0) as u8;

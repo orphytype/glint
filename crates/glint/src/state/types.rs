@@ -94,47 +94,16 @@ impl<T> Load<T> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum DownloadState {
-    Downloading,
-    Done,
-    Failed,
-}
+pub use glint_core::playback::{DownloadFail, DownloadState};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DownloadFail {
-    Offline,
-    Unavailable,
-    Region,
-    SignIn,
-    Storage,
-    Service,
-}
-
-impl DownloadFail {
-    pub fn of(e: &ym_api::Error) -> DownloadFail {
-        match e {
-            ym_api::Error::Network(_) => DownloadFail::Offline,
-            ym_api::Error::RegionRestricted => DownloadFail::Region,
-            ym_api::Error::Unauthorized => DownloadFail::SignIn,
-            ym_api::Error::Http { status, .. } if *status == 429 || *status >= 500 => DownloadFail::Service,
-            ym_api::Error::Http { .. } | ym_api::Error::Api(_) | ym_api::Error::Parse(_) => DownloadFail::Unavailable,
-        }
-    }
-
-    pub fn lasting(self) -> bool {
-        matches!(self, DownloadFail::Unavailable | DownloadFail::Region)
-    }
-
-    pub fn reason(self) -> S {
-        match self {
-            DownloadFail::Offline => S::DlWhyOffline,
-            DownloadFail::Unavailable => S::DlWhyUnavailable,
-            DownloadFail::Region => S::DlWhyRegion,
-            DownloadFail::SignIn => S::DlWhySignIn,
-            DownloadFail::Storage => S::DlWhyStorage,
-            DownloadFail::Service => S::DlWhyService,
-        }
+pub fn download_fail_reason(fail: DownloadFail) -> S {
+    match fail {
+        DownloadFail::Offline => S::DlWhyOffline,
+        DownloadFail::Unavailable => S::DlWhyUnavailable,
+        DownloadFail::Region => S::DlWhyRegion,
+        DownloadFail::SignIn => S::DlWhySignIn,
+        DownloadFail::Storage => S::DlWhyStorage,
+        DownloadFail::Service => S::DlWhyService,
     }
 }
 
@@ -221,6 +190,21 @@ pub struct LoginUi {
     pub reveal: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SearchIdleTab {
+    #[default]
+    Popular,
+    History,
+}
+
+#[derive(Clone, Debug)]
+pub struct MixBrowse {
+    pub title: String,
+    pub target: String,
+    pub shelves: Load<Vec<ym_api::Shelf>>,
+    pub generation: u64,
+}
+
 #[derive(Default)]
 pub struct SearchUi {
     pub edit: TextEdit,
@@ -230,6 +214,7 @@ pub struct SearchUi {
     pub changed_at: f64,
     pub results: Load<SearchResult>,
     pub tab: SearchTab,
+    pub idle_tab: SearchIdleTab,
     pub generation: u64,
     pub more: Load<SearchResult>,
     pub more_for: Option<(String, SearchTab)>,

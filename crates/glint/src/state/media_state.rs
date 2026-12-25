@@ -27,6 +27,9 @@ impl State {
     pub fn load_lyrics_for_current(&mut self) {
         let Some(track) = self.current().cloned() else { return };
         if self.lyrics.for_track.as_deref() == Some(track.id.as_str()) {
+            if self.lyrics_missing() && self.np_tab == super::NpTab::Lyrics {
+                self.set_np_tab(super::NpTab::Closed);
+            }
             return;
         }
         self.lyrics = LyricsUi { for_track: Some(track.id.clone()), lyrics: Load::Loading, active: None, hover: self.lyrics.hover, user_scroll_at: None };
@@ -46,9 +49,19 @@ impl State {
             },
             move |s, _, l| {
                 if s.lyrics.for_track.as_deref() == Some(id.as_str()) {
+                    let has_words = !l.instrumental && l.has_words();
                     s.lyrics.lyrics = Load::Ready(l);
+                    s.lyrics.user_scroll_at = None;
+                    s.ly_panel.set(has_words);
                     s.lyrics_gen = s.lyrics_gen.wrapping_add(1);
                     s.scroll_lyrics = true;
+                    s.lyrics_snap = 2;
+                    s.lyrics_opened_at = s.now;
+                    // Permanently close the lyrics view when a track has no words so it animates
+                    // back smoothly and never pops back open unexpectedly on a later track.
+                    if !has_words && s.np_tab == super::NpTab::Lyrics {
+                        s.set_np_tab(super::NpTab::Closed);
+                    }
                 }
             },
         );
@@ -141,7 +154,7 @@ fn spawn_cover_load(backend: Backend, art: ArtCache, key: String, disk: Option<A
             .await;
             return;
         }
-        if let Some(img) = backend.image(&key, decode_px).await {
+        if let Some(img) = net::decode_image(&backend, &key, decode_px).await {
             let _ = tokio::task::spawn_blocking(move || art.finish(&key, Some(img), None)).await;
         } else {
             art.finish(&key, None, None);

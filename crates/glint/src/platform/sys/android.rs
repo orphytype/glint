@@ -291,6 +291,18 @@ pub(crate) fn install_apk(path: &std::path::Path) -> bool {
     launched
 }
 
+pub(crate) fn set_seasonal_icon(enabled: bool) {
+    let flag: jni_sys::jint = i32::from(enabled);
+    with_app_jni(|env, app, cls| unsafe {
+        let Some(get_mid) = (**env).GetMethodID else { return };
+        let Some(call_void) = (**env).CallVoidMethod else { return };
+        let mid = get_mid(env, cls, b"setSeasonalIcon\0".as_ptr().cast::<c_char>(), b"(Z)V\0".as_ptr().cast::<c_char>());
+        if !mid.is_null() {
+            call_void(env, app, mid, flag);
+        }
+    });
+}
+
 impl Drop for AndroidSession {
     fn drop(&mut self) {
         self.clear();
@@ -322,52 +334,13 @@ pub fn init_android_context(env: *mut jni_sys::JNIEnv, context: jni_sys::jobject
     });
 }
 
-pub fn vibrate(duration_ms: i32, amplitude: i32) {
-    let ctx = ndk_context::android_context();
-    let vm = ctx.vm().cast::<jni_sys::JavaVM>();
-    let app = ctx.context() as jni_sys::jobject;
-    if vm.is_null() || app.is_null() {
-        return;
-    }
-    unsafe {
-        let Some(get_env) = (**vm).GetEnv else { return };
-        let mut env_ptr: *mut c_void = std::ptr::null_mut();
-        let mut attached = false;
-        let status = get_env(vm, &mut env_ptr, jni_sys::JNI_VERSION_1_6);
-        if status == jni_sys::JNI_EDETACHED {
-            let Some(attach) = (**vm).AttachCurrentThread else { return };
-            if attach(vm, &mut env_ptr, std::ptr::null_mut()) != jni_sys::JNI_OK {
-                return;
-            }
-            attached = true;
-        } else if status != jni_sys::JNI_OK {
-            return;
+pub fn haptic_effect(kind: i32) {
+    with_app_jni(|env, app, cls| unsafe {
+        let Some(get_mid) = (**env).GetMethodID else { return };
+        let Some(call_void) = (**env).CallVoidMethod else { return };
+        let mid = get_mid(env, cls, b"hapticEffect\0".as_ptr().cast::<c_char>(), b"(I)V\0".as_ptr().cast::<c_char>());
+        if !mid.is_null() {
+            call_void(env, app, mid, kind as jni_sys::jint);
         }
-        let env = env_ptr.cast::<jni_sys::JNIEnv>();
-        if !env.is_null()
-            && let Some(get_cls) = (**env).GetObjectClass
-            && let Some(get_mid) = (**env).GetMethodID
-            && let Some(call_void) = (**env).CallVoidMethod
-        {
-            let cls = get_cls(env, app);
-            if !cls.is_null() {
-                let mid = get_mid(env, cls, b"haptic\0".as_ptr().cast::<c_char>(), b"(II)V\0".as_ptr().cast::<c_char>());
-                if !mid.is_null() {
-                    call_void(env, app, mid, duration_ms as jni_sys::jint, amplitude as jni_sys::jint);
-                }
-                if let Some(exc_check) = (**env).ExceptionCheck
-                    && exc_check(env) != 0
-                    && let Some(exc_clear) = (**env).ExceptionClear
-                {
-                    exc_clear(env);
-                }
-                if let Some(del_local) = (**env).DeleteLocalRef {
-                    del_local(env, cls as jni_sys::jobject);
-                }
-            }
-        }
-        if attached && let Some(detach) = (**vm).DetachCurrentThread {
-            let _ = detach(vm);
-        }
-    }
+    });
 }

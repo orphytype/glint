@@ -13,31 +13,6 @@ fn unix_millis() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-pub struct Listen {
-    track_id: String,
-    album_id: Option<String>,
-    play_id: String,
-    length_secs: f64,
-    played_secs: f64,
-    end_secs: f64,
-}
-
-impl Listen {
-    pub(super) fn of(track: &Track) -> Listen {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static N: AtomicU64 = AtomicU64::new(0);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        Listen {
-            track_id: track.id.clone(),
-            album_id: track.albums.first().map(|a| a.id.clone()),
-            play_id: format!("{now:x}-{:x}-{:x}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)),
-            length_secs: track.duration_ms.unwrap_or(0) as f64 / 1000.0,
-            played_secs: 0.0,
-            end_secs: 0.0,
-        }
-    }
-}
-
 impl State {
     pub fn sync_lives(&self) {
         let (pos, dur) = (self.player.pos_ms, self.player.dur_ms);
@@ -557,19 +532,7 @@ impl State {
             return;
         }
         let Some(uid) = self.account.as_ref().map(|a| a.uid).filter(|uid| *uid != 0) else { return };
-        if l.played_secs < 1.0 {
-            return;
-        }
-        let report = ym_api::PlayReport {
-            track_id: l.track_id,
-            album_id: l.album_id,
-            playlist_id: None,
-            from: "desktop_win-glint".into(),
-            play_id: l.play_id,
-            track_length_secs: l.length_secs,
-            total_played_secs: l.played_secs,
-            end_position_secs: l.end_secs,
-        };
+        let Some(report) = l.into_report("desktop_win-glint") else { return };
         let b = self.backend.clone();
         self.job(async move { b.report_play(uid, report).await }, |_, _, _| {});
     }

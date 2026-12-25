@@ -100,6 +100,9 @@ impl State {
             self.np = super::Pop::default();
         }
         if self.page != page {
+            if !matches!(page, Page::Explore | Page::Search) {
+                self.mix_view = None;
+            }
             if self.page == Page::Library {
                 self.flush_unliked_kept();
             }
@@ -142,6 +145,7 @@ impl State {
 
     pub fn can_back(&self) -> bool {
         !self.history.is_empty()
+            || (!self.np_open && self.mix_view.is_some() && matches!(self.page, Page::Explore | Page::Search))
             || (!self.np_open && self.detail.showing_all && matches!(self.page, Page::Artist(_)))
             || (!self.np_open && self.page == Page::Library && self.library.tab != LibTab::Overview)
     }
@@ -248,6 +252,10 @@ impl State {
     }
 
     pub fn back(&mut self) {
+        if !self.np_open && self.mix_view.is_some() && matches!(self.page, Page::Explore | Page::Search) {
+            self.close_mix();
+            return;
+        }
         if !self.np_open && self.detail.showing_all && matches!(self.page, Page::Artist(_)) {
             self.show_all_artist_tracks(false);
             return;
@@ -303,6 +311,9 @@ impl State {
             }
         }
         if !same {
+            if !matches!(p, Page::Explore | Page::Search) {
+                self.mix_view = None;
+            }
             if self.page == Page::Library {
                 self.flush_unliked_kept();
             }

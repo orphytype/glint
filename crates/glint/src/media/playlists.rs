@@ -310,6 +310,7 @@ impl State {
                         return;
                     }
                     self.row_drag = Some(crate::app::RowDrag { queue, start: row_idx, cur: row_idx, dy: 0.0 });
+                    crate::haptic::light();
                 }
                 let Some(mut drag) = self.row_drag.clone() else { return };
                 if drag.queue != queue {
@@ -320,36 +321,33 @@ impl State {
                 if len > 1 {
                     let row_h = if queue { crate::ui::kit::queue_row_h() } else { crate::ui::kit::ROW_H };
                     let raw = (drag.start as f32 + (d.dy / row_h).round()) as isize;
-                    let target = raw.clamp(0, len as isize - 1) as usize;
+                    let min_idx = if queue && crate::ui::kit::is_mobile() && self.player.index.is_some_and(|c| drag.start > c) {
+                        self.player.index.map_or(0, |c| (c + 1) as isize)
+                    } else {
+                        0
+                    };
+                    let target = raw.clamp(min_idx, len as isize - 1) as usize;
                     if target != drag.cur && drag.cur < len {
                         if queue {
-                            let item = self.player.queue.remove(drag.cur);
-                            self.player.queue.insert(target, item);
-                            let remap = |idx: usize| -> usize {
-                                if idx == drag.cur {
-                                    target
-                                } else if drag.cur < idx && idx <= target {
-                                    idx - 1
-                                } else if target <= idx && idx < drag.cur {
-                                    idx + 1
-                                } else {
-                                    idx
-                                }
-                            };
-                            self.player.index = self.player.index.map(remap);
-                            self.invalidate_next();
-                            self.playback_dirty = true;
+                            if glint_core::playback::queue::reorder(&mut self.player.queue, &mut self.player.index, drag.cur, target) {
+                                self.invalidate_next();
+                                self.playback_dirty = true;
+                            }
                         } else {
                             let item = self.detail.tracks.remove(drag.cur);
                             self.detail.tracks.insert(target, item);
                             self.detail.unsorted = None;
                         }
                         drag.cur = target;
+                        crate::haptic::tick();
                         tx.animated();
                     }
                 }
                 if d.phase == rune::Phase::Up {
                     self.row_drag = None;
+                    if drag.start != drag.cur {
+                        crate::haptic::light();
+                    }
                     if !queue
                         && drag.start != drag.cur
                         && let Page::Playlist(uid, kind) = self.page

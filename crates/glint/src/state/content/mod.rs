@@ -122,6 +122,12 @@ impl State {
     }
 
     pub fn retry_current_page(&mut self) {
+        if let Some(mv) = self.mix_view.clone()
+            && matches!(self.page, Page::Explore | Page::Search)
+        {
+            self.open_mix(mv.title, mv.target);
+            return;
+        }
         match self.page.clone() {
             Page::Album(id) => self.open_album(&id),
             Page::Artist(id) => self.open_artist(&id),
@@ -479,7 +485,8 @@ impl State {
             self.library.presaves = Load::Loading;
         }
         self.job(async move { b6.presaves(uid).await }, |s, _, res| match res {
-            Ok(v) => {
+            Ok(mut v) => {
+                v.retain(|a| !crate::core::calendar::is_album_released(a));
                 s.presaved_ids = v.iter().map(|a| a.id.clone()).collect();
                 s.library.presaves = Load::Ready(v);
             }
@@ -548,6 +555,33 @@ impl State {
                 s.error_toast(&e);
             }
         });
+    }
+
+    pub fn open_mix(&mut self, title: String, target: String) {
+        if target.trim().is_empty() {
+            return;
+        }
+        let next_gen = self.mix_view.as_ref().map_or(1, |m| m.generation.wrapping_add(1));
+        self.mix_view = Some(super::MixBrowse { title, target: target.clone(), shelves: Load::Loading, generation: next_gen });
+        self.reset_scroll_key("mix-browse");
+        self.kick_page_transition(1.0);
+        let b = self.backend.clone();
+        self.job(async move { b.mix_collection(&target).await }, move |s, _, res| {
+            let Some(mv) = s.mix_view.as_mut().filter(|m| m.generation == next_gen) else { return };
+            match res {
+                Ok(v) => mv.shelves = Load::Ready(v),
+                Err(e) => {
+                    mv.shelves = Load::Failed(e.to_string());
+                    s.error_toast(&e);
+                }
+            }
+        });
+    }
+
+    pub fn close_mix(&mut self) {
+        if self.mix_view.take().is_some() {
+            self.kick_page_transition(-1.0);
+        }
     }
 
     pub fn liked_link(&self) -> Option<String> {

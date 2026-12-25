@@ -314,7 +314,7 @@ async fn download_one_track(
                         .flatten()
                     }
                     None => match cover_url.as_deref() {
-                        Some(url) => match backend.image(url, crate::art::COVER_LG).await {
+                        Some(url) => match crate::net::decode_image(backend, url, crate::art::COVER_LG).await {
                             Some(image) => tokio::task::spawn_blocking(move || crate::art::encode_png(&image)).await.ok().flatten(),
                             None => None,
                         },

@@ -13,12 +13,21 @@ impl State {
 
     pub(crate) fn show_album(&mut self, a: Album) {
         let had_various = a.artists.iter().any(ym_api::Artist::is_various);
+        let released_meta = crate::core::calendar::is_album_released(&a);
         self.detail.cover = a.cover_template().map(str::to_owned);
         self.detail.tracks = a.tracks().cloned().collect();
         let real_artists: Vec<ym_api::Artist> = a.artists.into_iter().filter(|r| !r.is_various()).collect();
         self.detail.like_key = Some(format!("album:{}", a.id));
         self.detail.album_id = Some(a.id.clone());
-        self.detail.is_upcoming = a.upcoming || self.presaved_ids.contains(&a.id) || (a.available == Some(false) && self.detail.tracks.is_empty());
+        let has_tracks = !self.detail.tracks.is_empty();
+        let released = has_tracks || released_meta;
+        if released
+            && self.presaved_ids.remove(&a.id)
+            && let Load::Ready(v) = &mut self.library.presaves
+        {
+            v.retain(|p| p.id != a.id);
+        }
+        self.detail.is_upcoming = !released && (a.upcoming || self.presaved_ids.contains(&a.id) || (a.available == Some(false) && !has_tracks));
         self.detail.link = Some(format!("https://music.yandex.ru/album/{}", a.id));
         self.detail.artist = real_artists.first().map(|r| r.id.clone()).filter(|id| !id.is_empty());
         self.detail.subtitle = real_artists.iter().map(|r| r.name.as_str()).filter(|n| !n.is_empty()).collect::<Vec<_>>().join(", ");

@@ -12,31 +12,7 @@ use crate::i18n::S;
 use crate::net::{self, StreamAudio};
 use crate::store::Repeat;
 
-pub use sync::Listen;
-
-pub fn taper(p: f32) -> f32 {
-    const RANGE_DB: f32 = 40.0;
-    if !p.is_finite() || p <= 0.0 {
-        return 0.0;
-    }
-    let p = p.min(1.0);
-    10f32.powf(-RANGE_DB * (1.0 - p) / 20.0) * (p / 0.04).min(1.0)
-}
-
-pub fn fmt_time(ms: u64) -> String {
-    let mut out = String::with_capacity(8);
-    write_time(&mut out, ms / 1000);
-    out
-}
-
-pub(super) fn write_time(out: &mut String, secs: u64) {
-    use std::fmt::Write as _;
-    if secs >= 3600 {
-        let _ = write!(out, "{}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60);
-    } else {
-        let _ = write!(out, "{}:{:02}", secs / 60, secs % 60);
-    }
-}
+pub use glint_core::playback::{Listen, fmt_time, taper, write_time};
 
 fn hint(ext: &str, duration_ms: Option<u64>) -> LoadHint {
     let h = LoadHint::default().ext(ext);
@@ -290,6 +266,9 @@ impl State {
         self.lyrics.active = None;
         self.lyrics.user_scroll_at = None;
         self.scroll_lyrics = true;
+        self.lyrics_snap = 2;
+        self.lyrics_opened_at = self.now;
+        self.marquee_scrub = None;
         self.load_lyrics_for_current();
         if self.settings.quality != crate::store::QualityPref::Best || !self.player.loading {
             self.probe_max_quality(track);
@@ -390,25 +369,11 @@ impl State {
     }
 
     pub(super) fn next_playable_index(&self, from: usize, wrap: bool) -> Option<usize> {
-        let q = &self.player.queue;
-        if let Some(j) = (from + 1..q.len()).find(|&j| !self.is_disliked(&q[j].id)) {
-            return Some(j);
-        }
-        if wrap {
-            return (0..from.min(q.len())).find(|&j| !self.is_disliked(&q[j].id));
-        }
-        None
+        glint_core::playback::queue::next_playable_index(&self.player.queue, from, wrap, |id| self.is_disliked(id))
     }
 
     pub(super) fn prev_playable_index(&self, from: usize, wrap: bool) -> Option<usize> {
-        let q = &self.player.queue;
-        if let Some(j) = (0..from.min(q.len())).rev().find(|&j| !self.is_disliked(&q[j].id)) {
-            return Some(j);
-        }
-        if wrap && from + 1 < q.len() {
-            return (from + 1..q.len()).rev().find(|&j| !self.is_disliked(&q[j].id));
-        }
-        None
+        glint_core::playback::queue::prev_playable_index(&self.player.queue, from, wrap, |id| self.is_disliked(id))
     }
 
     fn next_downloaded(&self) -> Option<usize> {

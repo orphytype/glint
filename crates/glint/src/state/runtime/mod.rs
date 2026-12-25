@@ -94,8 +94,9 @@ impl State {
             self.mbar_swipe.t = card_w + 8.0;
             self.mbar_swipe.v = -220.0;
         } else if self.np_open && !self.np_swiping {
-            self.np_swipe.t = w.max(320.0) * 0.72;
-            self.np_swipe.v = -200.0;
+            let cov = (w - 76.0).clamp(232.0, 360.0);
+            self.np_swipe.t = (0.94 * cov + 14.0).round();
+            self.np_swipe.v = -220.0;
         }
     }
 
@@ -311,6 +312,9 @@ impl State {
             match act {
                 ToastAction::UndoDislike(track) => {
                     self.undislike_track(&track);
+                }
+                ToastAction::UndoRemoveQueue { track, index } => {
+                    self.restore_to_queue(*track, index);
                 }
             }
         }

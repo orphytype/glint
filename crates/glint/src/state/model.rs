@@ -109,11 +109,7 @@ pub struct Library {
     pub liked_cover: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Source {
-    Manual,
-    Wave { preset: String, batch: Option<String>, session: Option<String>, round: u64 },
-}
+pub use glint_core::playback::{Source, Station};
 
 pub struct PendingLoad {
     pub token: u64,
@@ -185,12 +181,13 @@ pub enum ToastKind {
 #[derive(Clone, Debug)]
 pub enum ToastAction {
     UndoDislike(Box<Track>),
+    UndoRemoveQueue { track: Box<Track>, index: usize },
 }
 
 impl ToastAction {
     pub fn label(&self) -> S {
         match self {
-            ToastAction::UndoDislike(_) => S::Undo,
+            ToastAction::UndoDislike(_) | ToastAction::UndoRemoveQueue { .. } => S::Undo,
         }
     }
 }
@@ -296,29 +293,6 @@ pub struct TrackMenu {
     pub pl_panel_hover: bool,
     pub pl_bridge_hover: bool,
     pub pl_pinned: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Station {
-    Track(String),
-    Artist(String),
-    Album(String),
-    Collection,
-}
-
-impl Station {
-    pub fn id(&self) -> String {
-        match self {
-            Station::Track(id) => format!("track:{id}"),
-            Station::Artist(id) => format!("artist:{id}"),
-            Station::Album(id) => format!("album:{id}"),
-            Station::Collection => "collection".to_owned(),
-        }
-    }
-
-    pub fn is(&self, preset: &str) -> bool {
-        self.id() == preset
-    }
 }
 
 #[derive(Clone, Debug)]

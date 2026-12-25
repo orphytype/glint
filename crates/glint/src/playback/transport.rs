@@ -26,6 +26,7 @@ impl State {
     }
 
     pub fn start_station(&mut self, station: &Station, name: &str) {
+        crate::haptic::medium();
         let id = station.id();
         let (kind, page) = match station {
             Station::Track(_) => (S::WaveByTrack, None),
@@ -401,6 +402,7 @@ impl State {
     }
 
     pub fn toggle_shuffle(&mut self) {
+        crate::haptic::tick();
         self.player.shuffle = !self.player.shuffle;
         self.mark_settings_dirty();
         let Some(cur) = self.current().cloned() else { return };
@@ -422,6 +424,7 @@ impl State {
     }
 
     pub fn cycle_repeat(&mut self) {
+        crate::haptic::tick();
         self.player.repeat = self.player.repeat.next();
         self.mark_settings_dirty();
         self.mark_ynison_dirty();
@@ -433,11 +436,32 @@ impl State {
             self.play_queue(vec![track], 0, Source::Manual);
             return;
         }
-        let at = self.player.index.map_or(0, |i| i + 1);
+        glint_core::playback::queue::insert_next(&mut self.player.queue, &mut self.player.original, self.player.index, track);
         self.player.queue_cleared = false;
-        self.player.queue.insert(at, track.clone());
-        self.player.original.push(track);
         self.mark_ynison_dirty();
+        crate::haptic::medium();
+        let text = self.tr(S::PlayNextToast);
+        self.toast(text);
+        self.invalidate_next();
+    }
+
+    pub fn move_in_queue_next(&mut self, idx: usize) {
+        let Some(cur) = self.player.index else { return };
+        if idx >= self.player.queue.len() || idx == cur {
+            return;
+        }
+        if idx == cur + 1 {
+            crate::haptic::tick();
+            let text = self.tr(S::PlayNextToast);
+            self.toast(text);
+            return;
+        }
+        if !glint_core::playback::queue::move_to_next(&mut self.player.queue, &mut self.player.original, &mut self.player.index, idx) {
+            return;
+        }
+        self.player.queue_cleared = false;
+        self.mark_ynison_dirty();
+        crate::haptic::medium();
         let text = self.tr(S::PlayNextToast);
         self.toast(text);
         self.invalidate_next();
@@ -451,11 +475,10 @@ impl State {
             self.play_queue_skip_disliked(tracks, 0, Source::Manual);
             return;
         }
-        let at = if next { self.player.index.map_or(0, |i| i + 1) } else { self.player.queue.len() };
+        glint_core::playback::queue::insert_many(&mut self.player.queue, &mut self.player.original, self.player.index, tracks, next);
         self.player.queue_cleared = false;
-        self.player.queue.splice(at..at, tracks.iter().cloned());
-        self.player.original.extend(tracks);
         self.mark_ynison_dirty();
+        crate::haptic::medium();
         let text = self.tr(if next { S::PlayNextToast } else { S::QueuedToast });
         self.toast(text);
         if next {
@@ -470,36 +493,42 @@ impl State {
             self.play_queue(vec![track], 0, Source::Manual);
             return;
         }
+        glint_core::playback::queue::push_last(&mut self.player.queue, &mut self.player.original, self.player.index, track);
         self.player.queue_cleared = false;
-        self.player.queue.push(track.clone());
-        self.player.original.push(track);
         self.mark_ynison_dirty();
+        crate::haptic::light();
         let text = self.tr(S::QueuedToast);
         self.toast(text);
         self.prefetch_next();
     }
 
     pub fn remove_from_queue(&mut self, i: usize) {
-        if Some(i) <= self.player.index || i >= self.player.queue.len() {
+        let Some(gone) = glint_core::playback::queue::remove_at(&mut self.player.queue, &mut self.player.original, &mut self.player.index, i) else {
             return;
-        }
-        let gone = self.player.queue.remove(i);
-        self.player.original.retain(|t| t.id != gone.id);
+        };
         self.mark_ynison_dirty();
         self.invalidate_next();
+        crate::haptic::heavy();
+        let text = self.tr(S::RemovedFromQueue);
+        self.toast_with_action(text, crate::app::ToastKind::Info, crate::app::ToastAction::UndoRemoveQueue { track: Box::new(gone), index: i });
+    }
+
+    pub fn restore_to_queue(&mut self, track: Track, index: usize) {
+        glint_core::playback::queue::restore_at(&mut self.player.queue, &mut self.player.original, &mut self.player.index, track, index);
+        self.player.queue_cleared = false;
+        self.mark_ynison_dirty();
+        self.invalidate_next();
+        crate::haptic::success();
     }
 
     pub fn clear_up_next(&mut self) {
-        let Some(cur) = self.player.index else { return };
-        if cur + 1 >= self.player.queue.len() {
+        if !glint_core::playback::queue::clear_up_next(&mut self.player.queue, &mut self.player.original, self.player.index) {
             return;
         }
-        self.player.queue.truncate(cur + 1);
         self.player.queue_cleared = true;
-        let kept: std::collections::HashSet<&str> = self.player.queue.iter().map(|t| t.id.as_str()).collect();
-        self.player.original.retain(|t| kept.contains(t.id.as_str()));
         self.mark_ynison_dirty();
         self.invalidate_next();
+        crate::haptic::heavy();
         let text = self.tr(S::QueueCleared);
         self.toast(text);
     }
