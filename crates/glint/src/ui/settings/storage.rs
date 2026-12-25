@@ -12,6 +12,18 @@ use crate::ui::{
 const TOTAL: rune::TextStyle = rune::TextStyle::new(26.0, 620.0).family(th::SANS).tracking(-0.5).lh(32.0).features("'tnum' 1");
 const STORE_HUES: [u32; 3] = [0x5e5ce6, 0x30b158, 0xff9f0a];
 const REPO: &str = "https://github.com/orphytype/glint";
+const DONATE_URL: &str = "https://pay.cloudtips.ru/p/4516ec71";
+
+fn donate_qr_pixels() -> &'static rune::Pixels {
+    static QR: std::sync::OnceLock<rune::Pixels> = std::sync::OnceLock::new();
+    QR.get_or_init(|| {
+        let px = rune::Pixels::new();
+        if let Some(img) = crate::art::decode(include_bytes!("../../../assets/donate-qr.png"), 240) {
+            px.set(img.width, img.height, img.rgba);
+        }
+        px
+    })
+}
 
 fn size(bytes: u64, lang: Lang) -> String {
     const KB: f64 = 1024.0;
@@ -354,5 +366,47 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         ],
         None,
     );
-    vec![hero, updates(s, k), diagnostics, links]
+    let donate_btn = kit::btn_small("set-donate-open", S::SupportDevAction.get(lang), Some(&icons::EXTERNAL)).on_press(|_s: &mut State, tx: &mut Tx| {
+        let _ = tx.open_url(DONATE_URL);
+    });
+    let qr_box = el()
+        .key("set-donate-qr")
+        .role("link")
+        .label(S::SupportDevAction.get(lang))
+        .w(88.0)
+        .h(88.0)
+        .padding(5.0)
+        .radius(12.0)
+        .continuous_corners()
+        .fill(th::rgb(0xffffff))
+        .cursor(Cursor::Pointer)
+        .on_press(|_s: &mut State, tx: &mut Tx| {
+            let _ = tx.open_url(DONATE_URL);
+        })
+        .child(el().w(78.0).h(78.0).pixels_fit(donate_qr_pixels(), rune::SurfaceFit::Fill));
+    let donate_copy = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .child(row().gap(7.0).items_center().child(rune::icon(&icons::HEART, 15.0).color(th::text2())).child(label(
+            S::SupportDev.get(lang).to_owned(),
+            crate::ui::design::row_title(),
+            th::text(),
+        )))
+        .child(label(S::SupportDevNote.get(lang).to_owned(), crate::ui::design::row_sub(), th::text2()).wrap())
+        .child(row().pt(4.0).child(donate_btn));
+    let support = row()
+        .key("set-support")
+        .w_full()
+        .px(16.0)
+        .py(14.0)
+        .gap(if kit::is_mobile() { 14.0 } else { 16.0 })
+        .radius(crate::ui::design::card_r())
+        .continuous_corners()
+        .fill(th::glass_fill())
+        .items_center()
+        .children(found_mark("set-support"))
+        .child(donate_copy)
+        .child(qr_box);
+    vec![hero, updates(s, k), diagnostics, links, support]
 }

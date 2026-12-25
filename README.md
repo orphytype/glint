@@ -6,7 +6,10 @@
 
 An unofficial Yandex Music client for Windows, macOS, Linux and Android, written in Rust.
 
+<p>
 <a href="https://discord.gg/HGjrXNT9F2"><img src="https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Discord community"></a>
+<a href="https://pay.cloudtips.ru/p/4516ec71"><img src="https://img.shields.io/badge/Support-CloudTips-2B7FFF?logo=githubsponsors&logoColor=white" alt="Support on CloudTips"></a>
+</p>
 
 <img src="assets/home.jpg" width="860" alt="The home screen">
 
