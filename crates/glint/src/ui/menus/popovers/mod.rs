@@ -247,6 +247,21 @@ pub(in crate::ui::menus) fn action_entries(s: &State) -> Vec<Entry> {
             s.go(Page::Artist(id.clone()));
         })));
     }
+    if let Some(Page::Artist(id)) = &d.page {
+        let disliked = s.is_artist_disliked(id);
+        let lbl = if disliked {
+            match lang {
+                crate::i18n::Lang::Ru => "Убрать из «Не нравится»",
+                crate::i18n::Lang::En => "Remove from dislikes",
+            }
+        } else {
+            S::Dislike.get(lang)
+        };
+        out.push(Entry::Row(menu_row("da-dislike", &icons::DISLIKE, lbl, disliked).on_press(|s: &mut State| {
+            s.close_popover();
+            s.toggle_detail_dislike_artist();
+        })));
+    }
     if let Some(link) = d.link.clone() {
         let share_title = d.title.clone();
         out.push(Entry::Row(menu_row("da-share", &icons::SHARE, S::Share.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {

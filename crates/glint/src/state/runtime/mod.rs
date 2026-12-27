@@ -396,7 +396,6 @@ impl State {
 
     pub fn dismiss_new_year_greeting(&mut self) {
         self.new_year_open = false;
-        self.santa_edit.focused = false;
         self.record_new_year_seen();
         if self.settings.reduce_motion {
             self.new_year_pop = super::Pop::default();
@@ -405,7 +404,6 @@ impl State {
 
     pub fn enter_new_year(&mut self) {
         self.new_year_open = false;
-        self.santa_edit.focused = false;
         self.record_new_year_seen();
         if !self.settings.winter_fx {
             self.settings.winter_fx = true;
@@ -417,60 +415,6 @@ impl State {
         } else {
             self.new_year_pop = super::Pop::default();
         }
-    }
-
-    #[allow(dead_code)]
-    pub fn send_santa_letter(&mut self) {
-        let message = self.santa_edit.text.trim().to_owned();
-        if message.is_empty() || self.santa_state == super::SantaState::Sending {
-            return;
-        }
-        self.santa_state = super::SantaState::Sending;
-        self.santa_edit.focused = false;
-
-        let version = env!("CARGO_PKG_VERSION").to_owned();
-        let platform = std::env::consts::OS.to_owned();
-        let lang = match self.lang {
-            Lang::Ru => "ru",
-            Lang::En => "en",
-        }
-        .to_owned();
-        let endpoint = option_env!("GLINT_SANTA_ENDPOINT").unwrap_or("").trim().to_owned();
-        let api_key = option_env!("GLINT_SANTA_KEY").unwrap_or("").trim().to_owned();
-        let form_field = option_env!("GLINT_SANTA_FIELD").unwrap_or("").trim().to_owned();
-        let local_log = self.store.logs_dir().map(|d| d.join("santa-letters.txt"));
-
-        self.job(
-            async move {
-                let formatted = format!("[Glint v{version} | {platform} | {lang}] {message}");
-                if endpoint.is_empty() && api_key.is_empty() {
-                    if let Some(path) = local_log {
-                        let _ = tokio::task::spawn_blocking(move || {
-                            if let Some(parent) = path.parent() {
-                                let _ = std::fs::create_dir_all(parent);
-                            }
-                            use std::io::Write as _;
-                            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                                let _ = writeln!(f, "{formatted}");
-                            }
-                        })
-                        .await;
-                    }
-                    return Ok(());
-                }
-
-                if net::submit_santa_note(&endpoint, &api_key, &form_field, &version, &platform, &lang, &message, &formatted).await { Ok(()) } else { Err(()) }
-            },
-            |s, _tx, res| match res {
-                Ok(()) => {
-                    s.santa_state = super::SantaState::Sent;
-                    s.santa_edit.clear();
-                }
-                Err(()) => {
-                    s.santa_state = super::SantaState::Failed;
-                }
-            },
-        );
     }
 
     pub fn open_download_folder(&self, tx: &mut Tx) {

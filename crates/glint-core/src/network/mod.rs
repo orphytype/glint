@@ -90,32 +90,3 @@ pub(super) fn station_of(id: &str) -> (&str, &'static [&'static str]) {
     }
     (crate::api::WAVE_PRESETS[0].station, crate::api::WAVE_PRESETS[0].seeds)
 }
-
-#[expect(clippy::too_many_arguments, reason = "optional endpoint, form/api keys, and metadata fields for holiday submission")]
-pub async fn submit_santa_note(endpoint: &str, api_key: &str, form_field: &str, version: &str, platform: &str, lang: &str, message: &str, formatted: &str) -> bool {
-    let Ok(client) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(12)).build() else {
-        return false;
-    };
-    let resp = if endpoint.contains("docs.google.com/forms") && !form_field.is_empty() {
-        client.post(endpoint).form(&[(form_field, formatted)]).send().await
-    } else if !api_key.is_empty() {
-        let target = if endpoint.is_empty() { "https://api.web3forms.com/submit" } else { endpoint };
-        let payload = serde_json::json!({
-            "access_key": api_key,
-            "subject": format!("Glint v{version} — Letter to Santa"),
-            "from_name": format!("Glint {version} ({platform})"),
-            "message": formatted,
-        });
-        client.post(target).json(&payload).send().await
-    } else {
-        let payload = serde_json::json!({
-            "subject": format!("Glint v{version} — Letter to Santa"),
-            "version": version,
-            "platform": platform,
-            "lang": lang,
-            "message": message,
-        });
-        client.post(endpoint).json(&payload).send().await
-    };
-    resp.is_ok_and(|r| r.status().is_success() || r.status().is_redirection())
-}

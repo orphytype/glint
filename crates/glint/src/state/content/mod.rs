@@ -332,7 +332,10 @@ impl State {
         if matches!(self.library.disliked_artists, Load::Idle | Load::Failed(_)) {
             self.library.disliked_artists = Load::Loading;
             self.job(async move { b.disliked_artists(uid).await }, |s, _, res| match res {
-                Ok(v) => s.library.disliked_artists = Load::Ready(v),
+                Ok(v) => {
+                    s.disliked_artists = v.iter().map(|a| a.id.clone()).collect();
+                    s.library.disliked_artists = Load::Ready(v);
+                }
                 Err(e) => s.library.disliked_artists = Load::Failed(e.to_string()),
             });
         }
@@ -357,16 +360,62 @@ impl State {
         });
     }
 
+    pub fn is_artist_disliked(&self, id: &str) -> bool {
+        self.disliked_artists.contains(id)
+    }
+
+    pub fn dislike_artist(&mut self, artist: &glint_core::api::Artist) {
+        let id = artist.id.clone();
+        self.disliked_artists.insert(id.clone());
+        let like_key = format!("artist:{id}");
+        self.liked_items.remove(&like_key);
+        if let Load::Ready(list) = &mut self.library.artists {
+            list.retain(|a| a.id != id);
+        }
+        if let Load::Ready(list) = &mut self.library.disliked_artists {
+            list.retain(|a| a.id != id);
+            list.insert(0, artist.clone());
+        }
+        crate::haptic::medium();
+        let (b, uid) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid));
+        let text = match self.lang {
+            Lang::Ru => "Исполнитель добавлен в «Не нравится»",
+            Lang::En => "Artist added to dislikes",
+        };
+        self.toast(text);
+        let rollback_id = id.clone();
+        self.job(async move { b.dislike_artist(uid, &id).await }, move |s, _, res| {
+            if let Err(e) = res {
+                s.disliked_artists.remove(&rollback_id);
+                s.library.disliked_artists = Load::Idle;
+                s.error_toast(&e);
+            }
+        });
+    }
+
+    pub fn toggle_detail_dislike_artist(&mut self) {
+        let Some(Page::Artist(id)) = self.detail.page.clone() else { return };
+        let artist = glint_core::api::Artist { id: id.clone(), name: self.detail.title.clone(), og_image: self.detail.cover.clone(), ..Default::default() };
+        if self.is_artist_disliked(&id) {
+            self.undislike_artist(&artist);
+        } else {
+            self.dislike_artist(&artist);
+        }
+    }
+
     pub fn undislike_artist(&mut self, artist: &glint_core::api::Artist) {
         let id = artist.id.clone();
+        self.disliked_artists.remove(&id);
         if let Load::Ready(list) = &mut self.library.disliked_artists {
             list.retain(|a| a.id != id);
         }
         let (b, uid) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid));
         let text = self.tr(S::RemovedFromDislikes);
         self.toast_success(text);
+        let rollback_id = id.clone();
         self.job(async move { b.undislike_artist(uid, &id).await }, move |s, _, res| {
             if let Err(e) = res {
+                s.disliked_artists.insert(rollback_id);
                 s.library.disliked_artists = Load::Idle;
                 s.error_toast(&e);
             }

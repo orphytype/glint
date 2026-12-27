@@ -51,16 +51,6 @@ pub fn is_headless() -> bool {
     })
 }
 
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SantaState {
-    #[default]
-    Idle,
-    Sending,
-    Sent,
-    Failed,
-}
-
 #[derive(Clone, Debug)]
 pub struct MarqueeScrub {
     pub key: String,
@@ -145,6 +135,7 @@ pub struct State {
     pub liked: HashSet<String>,
     pub unliked_kept: HashSet<String>,
     pub disliked: HashSet<String>,
+    pub disliked_artists: HashSet<String>,
     pub liked_items: HashSet<String>,
     pub presaved_ids: HashSet<String>,
     pub likes_loaded: bool,
@@ -209,9 +200,6 @@ pub struct State {
     pub new_year_pop: Pop,
     pub blizzard_at: f64,
     pub holiday_checked_at: f64,
-    pub santa_edit: TextEdit,
-    #[allow(dead_code)]
-    pub santa_state: SantaState,
     pub sleep_until: Option<f64>,
     pub sleep_end_of_track: bool,
     pub sheet_drag_vel: f32,
@@ -420,6 +408,7 @@ impl State {
             liked: HashSet::new(),
             unliked_kept: HashSet::new(),
             disliked: HashSet::new(),
+            disliked_artists: HashSet::new(),
             library: Library::default(),
             search: SearchUi::default(),
             detail: Detail::default(),
@@ -515,8 +504,6 @@ impl State {
             new_year_pop: Pop::default(),
             blizzard_at: -10.0,
             holiday_checked_at: -100.0,
-            santa_edit: TextEdit::default(),
-            santa_state: SantaState::Idle,
             sleep_until: None,
             sleep_end_of_track: false,
             sheet_drag_vel: 0.0,
@@ -652,7 +639,6 @@ impl State {
         self.settings_find.focused = false;
         self.name_edit.focused = false;
         self.login.token.focused = false;
-        self.santa_edit.focused = false;
     }
 
     pub fn wheel_wave(&self, id: &str) -> Option<&glint_core::api::WheelItem> {

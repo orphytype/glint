@@ -97,15 +97,15 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
             .key(key)
             .role("button")
             .label(cap)
-            .w(84.0)
-            .gap(7.0)
+            .w(76.0)
+            .gap(6.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(row().w(58.0).h(58.0).radius(29.0).center().fill(bg_col).glow_press(29.0).child(icon(ic, 23.0).color(ic_col)))
-            .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(84.0))
+            .child(row().w(52.0).h(52.0).radius(26.0).center().fill(bg_col).glow_press(26.0).child(icon(ic, 21.0).color(ic_col)))
+            .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(76.0))
     };
 
-    let mut actions = row().key("d-m-actions").w_full().justify_center().gap(16.0).items_start();
+    let mut actions = row().key("d-m-actions").w_full().justify_center().gap(10.0).items_start();
     if let Some(key) = &d.like_key {
         let liked = s.is_item_liked(key);
         let like_ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
@@ -152,6 +152,19 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
                 s.play_all(list, false);
             }
         }));
+    }
+    if let Some(Page::Artist(id)) = &d.page {
+        let disliked = s.is_artist_disliked(id);
+        let dis_col = if disliked { th::like_red() } else { th::text() };
+        let dis_cap = if disliked {
+            match lang {
+                Lang::Ru => "Скрыт",
+                Lang::En => "Hidden",
+            }
+        } else {
+            S::Dislike.get(lang)
+        };
+        actions = actions.child(action_circle("d-m-dislike", &icons::DISLIKE, dis_col, circle_bg, dis_cap).on_press(|s: &mut State| s.toggle_detail_dislike_artist()));
     }
 
     // Place the full-height tap target above the gradient scrim and below the action buttons

@@ -212,6 +212,15 @@ impl Backend {
         }
     }
 
+    pub async fn dislike_artist(&self, uid: i64, id: &str) -> Result<()> {
+        match self {
+            #[cfg(feature = "tooling")]
+            Backend::Fixture(_) => Ok(()),
+            Backend::Live(c) => c.dislike_artist(uid, id).await,
+            Backend::None => Err(no_session()),
+        }
+    }
+
     pub async fn undislike_artist(&self, uid: i64, id: &str) -> Result<()> {
         match self {
             #[cfg(feature = "tooling")]

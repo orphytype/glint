@@ -86,6 +86,10 @@ impl Client {
         Ok(unwrap_items_newest_first(v, "artist"))
     }
 
+    pub async fn dislike_artist(&self, uid: i64, id: &str) -> Result<()> {
+        self.post_form(&format!("/users/{uid}/dislikes/artists/add-multiple"), &[("artist-ids", seg(id)?)]).await.map(drop)
+    }
+
     pub async fn undislike_artist(&self, uid: i64, id: &str) -> Result<()> {
         self.post_form(&format!("/users/{uid}/dislikes/artists/remove"), &[("artist-ids", seg(id)?)]).await.map(drop)
     }

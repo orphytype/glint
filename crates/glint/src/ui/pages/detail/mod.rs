@@ -215,6 +215,19 @@ fn head_buttons(s: &State) -> El {
         let col = liked.then(th::like_red);
         bar = bar.child(header_surface_btn("d-like", ic, col, tip, false).on_press(|s: &mut State| s.toggle_detail_like()));
     }
+    if let Some(Page::Artist(id)) = &d.page {
+        let disliked = s.is_artist_disliked(id);
+        let tip = if disliked {
+            match lang {
+                Lang::Ru => "Убрать из «Не нравится»",
+                Lang::En => "Remove from dislikes",
+            }
+        } else {
+            S::Dislike.get(lang)
+        };
+        let col = disliked.then(th::like_red);
+        bar = bar.child(header_surface_btn("d-dislike", &icons::DISLIKE, col, tip, disliked).on_press(|s: &mut State| s.toggle_detail_dislike_artist()));
+    }
     if d.is_upcoming
         && let Some(aid) = d.album_id.clone()
     {

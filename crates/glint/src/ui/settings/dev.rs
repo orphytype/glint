@@ -1,7 +1,7 @@
 use rune::{El, row};
 
 use super::{figure, group, is_desktop_ui, item, item_responsive, segmented, toggle};
-use crate::app::{SantaState, State, ToastAction, ToastKind};
+use crate::app::{State, ToastAction, ToastKind};
 use crate::i18n::{Lang, S};
 use crate::store::PlayerLayout;
 use crate::ui::kit;
@@ -121,8 +121,6 @@ pub(super) fn dev(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         }));
 
     let reset_ny = kit::btn_small("dev-ny-reset", S::ResetFolder.get(lang), None).on_press(|s: &mut State| {
-        s.santa_state = SantaState::Idle;
-        s.santa_edit.clear();
         s.settings.new_year_greeted = 0;
         s.settings.new_year_upcoming_greeted = 0;
         s.settings.winter_fx_season = 0;
