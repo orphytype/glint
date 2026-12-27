@@ -1,49 +1,78 @@
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+use rune::{LineCap, Shape};
 
-pub const GRID: f32 = 48.0;
-const EDGE: f32 = 2.0;
-const SEED: f32 = 1.9;
-const GLINT_AT: [f32; 2] = [19.0, 17.0];
-const GLINT_REACH: f32 = 20.0 * (44.0 / 48.0) * 0.5;
+use crate::theme as th;
 
-fn pebble_r(a: f32) -> f32 {
-    let w = 0.045 * (3.0 * a + SEED).sin() + 0.030 * (5.0 * a + SEED * 1.7).sin() + 0.018 * (7.0 * a + SEED * 2.3).sin();
-    1.0 + 0.45 * w
-}
+pub fn draw_crystal_star(mut shape: Shape, center: [f32; 2], reach: f32, alpha: f32) -> Shape {
+    let [cx, cy] = center;
+    let notch = reach * 0.305;
+    let crown_r = reach * 0.48;
+    let crown_n = notch * 0.56;
 
-fn glint_r(a: f32) -> f32 {
-    let tri = (((a + FRAC_PI_4) / FRAC_PI_2).rem_euclid(1.0) * 2.0 - 1.0).abs();
-    0.30 + 0.70 * (1.0 - tri).powf(2.4)
-}
+    let tips = [[cx, cy - reach], [cx + reach, cy], [cx, cy + reach], [cx - reach, cy]];
+    let notches = [[cx + notch, cy - notch], [cx + notch, cy + notch], [cx - notch, cy + notch], [cx - notch, cy - notch]];
 
-fn fit() -> ([f32; 2], f32) {
-    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for i in 0..1024 {
-        let a = i as f32 / 1024.0 * TAU;
-        let r = pebble_r(a);
-        let (x, y) = (r * a.cos(), r * a.sin());
-        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+    // 8 logical cut-crystal facets around the star
+    let facet_cols = [
+        th::rgba(0xf6f8fc, alpha),
+        th::rgba(0xbac7dc, alpha),
+        th::rgba(0xe3eaf5, alpha),
+        th::rgba(0x93a3bd, alpha),
+        th::rgba(0xc8d2e3, alpha),
+        th::rgba(0x7d8da8, alpha),
+        th::rgba(0xabb8ce, alpha),
+        th::rgba(0xeaeff8, alpha),
+    ];
+    for i in 0..4 {
+        let tip = tips[i];
+        let n_prev = notches[(i + 3) % 4];
+        let n_next = notches[i];
+        shape = shape.fill(vec![center, n_prev, tip], facet_cols[i * 2]).fill(vec![center, tip, n_next], facet_cols[i * 2 + 1]);
     }
-    ([(x0 + x1) * 0.5, (y0 + y1) * 0.5], (GRID - 2.0 * EDGE) / (x1 - x0).max(y1 - y0))
-}
 
-pub fn pebble(n: usize) -> Vec<[f32; 2]> {
-    let (c, k) = fit();
-    (0..n)
-        .map(|i| {
-            let a = i as f32 / n as f32 * TAU;
-            let r = pebble_r(a);
-            [(r * a.cos() - c[0]) * k + GRID * 0.5, (r * a.sin() - c[1]) * k + GRID * 0.5]
-        })
-        .collect()
-}
+    // Subtle vertical fluted-glass ridge glints inside the star envelope
+    let flutes = 9;
+    let half_w = reach * 0.84;
+    for f in 0..flutes {
+        let u = (f as f32 / (flutes - 1) as f32) * 2.0 - 1.0;
+        let fx = cx + u * half_w;
+        let ax = (fx - cx).abs();
+        let max_y = if ax <= notch { reach - (reach - notch) * (ax / notch) } else { notch * ((reach - ax) / (reach - notch)).max(0.0) };
+        if max_y > reach * 0.08 {
+            let stroke = (reach * 0.022).max(0.75);
+            shape = shape.line([fx, cy - max_y * 0.92], [fx, cy + max_y * 0.92], stroke, LineCap::Round, th::rgba(0x0b0e16, 0.14 * alpha)).line(
+                [fx + stroke * 1.1, cy - max_y * 0.88],
+                [fx + stroke * 1.1, cy + max_y * 0.88],
+                stroke * 0.85,
+                LineCap::Round,
+                th::rgba(0xffffff, 0.18 * alpha),
+            );
+        }
+    }
 
-pub fn glint(n: usize) -> Vec<[f32; 2]> {
-    (0..n)
-        .map(|i| {
-            let a = i as f32 / n as f32 * TAU;
-            let r = glint_r(a) * GLINT_REACH;
-            [GLINT_AT[0] + r * a.cos(), GLINT_AT[1] + r * a.sin()]
-        })
-        .collect()
+    // Raised luminous inner diamond crown
+    let crown = vec![
+        [cx, cy - crown_r],
+        [cx + crown_n, cy - crown_n],
+        [cx + crown_r, cy],
+        [cx + crown_n, cy + crown_n],
+        [cx, cy + crown_r],
+        [cx - crown_n, cy + crown_n],
+        [cx - crown_r, cy],
+        [cx - crown_n, cy - crown_n],
+    ];
+    let inner_core = vec![
+        [cx, cy - crown_r * 0.56],
+        [cx + crown_n * 0.56, cy - crown_n * 0.56],
+        [cx + crown_r * 0.56, cy],
+        [cx + crown_n * 0.56, cy + crown_n * 0.56],
+        [cx, cy + crown_r * 0.56],
+        [cx - crown_n * 0.56, cy + crown_n * 0.56],
+        [cx - crown_r * 0.56, cy],
+        [cx - crown_n * 0.56, cy - crown_n * 0.56],
+    ];
+    shape = shape.fill(crown, th::rgba(0xeef4ff, 0.48 * alpha)).fill(inner_core, th::rgba(0xffffff, 0.86 * alpha));
+
+    // Delicate specular rim outline
+    let outline = vec![tips[0], notches[0], tips[1], notches[1], tips[2], notches[2], tips[3], notches[3]];
+    shape.stroke_with(outline, true, (reach * 0.032).max(0.8), LineCap::Round, th::rgba(0xffffff, 0.42 * alpha))
 }

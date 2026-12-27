@@ -195,22 +195,7 @@ pub fn view(s: &State) -> Option<El> {
     let moved = if reduce { 1.0 } else { ease_out_back((t - MOVE_AT) / MOVE) };
     let gone = l.leave.map_or(0.0, |at| ease_in_out((t - at) / FADE));
 
-    struct LockupMark {
-        pebble: Vec<[f32; 2]>,
-        glint: Vec<[f32; 2]>,
-        bounds: [f32; 4],
-    }
-    static LOCKUP_MARK: std::sync::OnceLock<LockupMark> = std::sync::OnceLock::new();
-    let lm = LOCKUP_MARK.get_or_init(|| {
-        let pebble = mark::pebble(192);
-        let (top, bottom) = pebble.iter().fold((f32::MAX, f32::MIN), |(a, b), pt| (a.min(pt[1]), b.max(pt[1])));
-        let (left, right) = pebble.iter().fold((f32::MAX, f32::MIN), |(a, b), pt| (a.min(pt[0]), b.max(pt[0])));
-        LockupMark { pebble, glint: mark::glint(192), bounds: [top, bottom, left, right] }
-    });
-    let (pebble, glint) = (&lm.pebble, &lm.glint);
-    let [top, bottom, left, right] = lm.bounds;
-    let k = MARK_H / (bottom - top);
-    let mark_w = (right - left) * k;
+    let mark_w = MARK_H;
     let width = mark_w + GAP + wordmark::BOX[2];
     let mark_end = -width * 0.5 + mark_w * 0.5;
     let word_end = mark_end + mark_w * 0.5 + GAP;
@@ -221,9 +206,7 @@ pub fn view(s: &State) -> Option<El> {
     let (ox, oy) = (cw * 0.5, ch * 0.5);
     let ink = th::rgb(if holiday { HOLIDAY_INK } else { INK });
     let paper = th::rgb(PAPER);
-    let scale = (0.86 + 0.14 * appear) * k * CAP;
-    let mid = [(left + right) * 0.5, (top + bottom) * 0.5];
-    let place_mark = |pts: &[[f32; 2]]| pts.iter().map(|[x, y]| [ox + mark_x * CAP + (x - mid[0]) * scale, oy + (y - mid[1]) * scale]).collect::<Vec<_>>();
+    let star_reach = (0.86 + 0.14 * appear) * (MARK_H * 0.52) * CAP;
     let place_word = |pts: &[[f32; 2]]| pts.iter().map(|[x, y]| [ox + (word_x + x) * CAP, oy + (BASELINE + y) * CAP]).collect::<Vec<_>>();
 
     let mut shape = Shape::new();
@@ -234,12 +217,11 @@ pub fn view(s: &State) -> Option<El> {
         shape = shape.fill(place_word(c), ink);
     }
     if moved < 0.999 {
-        let cut = ox + mark_x * CAP + (right - mid[0]) * scale;
+        let cut = ox + mark_x * CAP + star_reach * 0.45;
         let far = ox - (wordmark::BOX[2] + width) * CAP;
         shape = shape.fill(vec![[far, 0.0], [cut, 0.0], [cut, ch], [far, ch]], ink);
     }
-    let mark_a = paper.alpha(appear);
-    shape = shape.fill(place_mark(pebble), mark_a).fill(place_mark(glint), ink);
+    shape = mark::draw_crystal_star(shape, [ox + mark_x * CAP, oy], star_reach, appear);
 
     let mut host = el().key("launch").absolute(0.0, 0.0).w_full().h_full().center().fill(ink.alpha(1.0 - gone)).transition(Transition::none()).on_press(|_s: &mut State| {});
 

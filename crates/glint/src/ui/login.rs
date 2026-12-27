@@ -1,5 +1,4 @@
 use std::f32::consts::TAU;
-use std::sync::OnceLock;
 
 use rune::{Align, Color, Cursor, El, LineCap, Shape, TextStyle, Transition, Tx, canvas, col, el, icon, row, text_input};
 
@@ -30,36 +29,9 @@ fn circle_pts(c: [f32; 2], r: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-struct CachedMark {
-    pebble: Vec<[f32; 2]>,
-    glint: Vec<[f32; 2]>,
-    bounds: [f32; 4],
-}
-
-fn cached_mark() -> &'static CachedMark {
-    static MARK: OnceLock<CachedMark> = OnceLock::new();
-    MARK.get_or_init(|| {
-        let pebble = mark::pebble(128);
-        let (top, bottom) = pebble.iter().fold((f32::MAX, f32::MIN), |(a, b), pt| (a.min(pt[1]), b.max(pt[1])));
-        let (left, right) = pebble.iter().fold((f32::MAX, f32::MIN), |(a, b), pt| (a.min(pt[0]), b.max(pt[0])));
-        CachedMark { pebble, glint: mark::glint(128), bounds: [top, bottom, left, right] }
-    })
-}
-
-fn map_mark(pts: &[[f32; 2]], center: [f32; 2], side: f32) -> Vec<[f32; 2]> {
-    let m = cached_mark();
-    let [top, bottom, left, right] = m.bounds;
-    let span = (bottom - top).max(right - left).max(1.0);
-    let scale = (side * 0.86) / span;
-    let mid = [(left + right) * 0.5, (top + bottom) * 0.5];
-    pts.iter().map(|[x, y]| [center[0] + (x - mid[0]) * scale, center[1] + (y - mid[1]) * scale]).collect()
-}
-
 fn brand_mark(side: f32) -> El {
-    let m = cached_mark();
-    let c = [side * 0.5, side * 0.5];
-    let shape = Shape::new().fill(map_mark(&m.pebble, c, side), th::solid()).fill(map_mark(&m.glint, c, side), th::on_solid()).view_box(side, side);
-    canvas(shape).w(side).h(side).transition(Transition::none())
+    let shape = mark::draw_crystal_star(Shape::new(), [side * 0.5, side * 0.5], side * 0.37, 1.0).view_box(side, side);
+    el().w(side).h(side).radius(side * 0.25).continuous_corners().fill(th::rgb(0x141519)).child(canvas(shape).w(side).h(side).transition(Transition::none()))
 }
 
 fn login_illustration(w: f32, h: f32, accent: Color, light: bool) -> El {

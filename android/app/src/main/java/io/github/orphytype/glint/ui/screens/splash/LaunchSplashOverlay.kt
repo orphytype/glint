@@ -21,9 +21,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import io.github.orphytype.glint.ui.screens.login.buildGlintStarPoints
-import io.github.orphytype.glint.ui.screens.login.buildPebblePoints
-import kotlin.math.PI
+import io.github.orphytype.glint.ui.screens.login.drawCrystalStarMark
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -92,22 +90,6 @@ fun LaunchSplashOverlay(
                 break
             }
         }
-    }
-
-    val pebblePts = remember { buildPebblePoints(160) }
-    val glintPts = remember { buildGlintStarPoints(160) }
-    val bounds = remember(pebblePts) {
-        var minX = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE
-        var minY = Float.MAX_VALUE
-        var maxY = -Float.MAX_VALUE
-        for (p in pebblePts) {
-            if (p.x < minX) minX = p.x
-            if (p.x > maxX) maxX = p.x
-            if (p.y < minY) minY = p.y
-            if (p.y > maxY) maxY = p.y
-        }
-        floatArrayOf(minY, maxY, minX, maxX)
     }
 
     val t = elapsedS
@@ -191,12 +173,7 @@ fun LaunchSplashOverlay(
             }
 
             val cap = (minOf(w / 6.2f, 44f * density)).coerceIn(28f * density, 48f * density)
-            val top = bounds[0]
-            val bottom = bounds[1]
-            val left = bounds[2]
-            val right = bounds[3]
-            val k = MARK_H / (bottom - top).coerceAtLeast(0.001f)
-            val markW = (right - left) * k
+            val markW = MARK_H
             val wordW = WORDMARK_BOX_W
             val totalW = markW + GAP + wordW
             val markEnd = -totalW * 0.5f + markW * 0.5f
@@ -206,9 +183,7 @@ fun LaunchSplashOverlay(
 
             val ox = w * 0.5f
             val oy = h * 0.5f
-            val scale = (0.86f + 0.14f * appear) * k * cap
-            val midX = (left + right) * 0.5f
-            val midY = (top + bottom) * 0.5f
+            val starReach = (0.86f + 0.14f * appear) * (MARK_H * 0.52f) * cap
 
             val wordAlpha = (masterAlpha * ((moved - 0.06f) / 0.35f).coerceIn(0f, 1f))
             if (wordAlpha > 0.005f) {
@@ -237,7 +212,7 @@ fun LaunchSplashOverlay(
             }
 
             if (moved < 0.999f) {
-                val cutX = ox + markX * cap + (right - midX) * scale
+                val cutX = ox + markX * cap + starReach * 0.45f
                 drawRect(
                     color = ink.copy(alpha = masterAlpha),
                     topLeft = Offset(0f, oy - cap * 1.4f),
@@ -245,20 +220,12 @@ fun LaunchSplashOverlay(
                 )
             }
 
-            val pebblePath = Path().apply { fillType = PathFillType.EvenOdd }
-            pebblePts.forEachIndexed { idx, pt ->
-                val px = ox + markX * cap + (pt.x - midX) * scale
-                val py = oy + (pt.y - midY) * scale
-                if (idx == 0) pebblePath.moveTo(px, py) else pebblePath.lineTo(px, py)
-            }
-            pebblePath.close()
-            glintPts.forEachIndexed { idx, pt ->
-                val px = ox + markX * cap + (pt.x - midX) * scale
-                val py = oy + (pt.y - midY) * scale
-                if (idx == 0) pebblePath.moveTo(px, py) else pebblePath.lineTo(px, py)
-            }
-            pebblePath.close()
-            drawPath(pebblePath, color = SPLASH_PAPER.copy(alpha = masterAlpha * appear))
+            drawCrystalStarMark(
+                drawScope = this,
+                center = Offset(ox + markX * cap, oy),
+                reach = starReach,
+                alpha = masterAlpha * appear,
+            )
         }
     }
 }

@@ -493,52 +493,121 @@ private fun StepBadge(num: String) {
     }
 }
 
-internal fun buildPebblePoints(samples: Int = 128): List<Offset> {
-    val grid = 48f
-    val edge = 2f
-    val seed = 1.9f
-    val tau = (2.0 * PI).toFloat()
-    fun pebbleR(a: Float): Float {
-        val w = 0.045f * sin(3f * a + seed) + 0.030f * sin(5f * a + seed * 1.7f) + 0.018f * sin(7f * a + seed * 2.3f)
-        return 1f + 0.45f * w
+internal fun drawCrystalStarMark(
+    drawScope: androidx.compose.ui.graphics.drawscope.DrawScope,
+    center: Offset,
+    reach: Float,
+    alpha: Float = 1f,
+) {
+    val notch = reach * 0.305f
+    val crownR = reach * 0.48f
+    val crownN = notch * 0.56f
+    val tips = arrayOf(
+        Offset(center.x, center.y - reach),
+        Offset(center.x + reach, center.y),
+        Offset(center.x, center.y + reach),
+        Offset(center.x - reach, center.y),
+    )
+    val notches = arrayOf(
+        Offset(center.x + notch, center.y - notch),
+        Offset(center.x + notch, center.y + notch),
+        Offset(center.x - notch, center.y + notch),
+        Offset(center.x - notch, center.y - notch),
+    )
+    // 8 logical cut-crystal facets around the star
+    val facetShades = floatArrayOf(0.96f, 0.72f, 0.86f, 0.58f, 0.74f, 0.48f, 0.66f, 0.88f)
+    val facetTints = arrayOf(
+        Color(0xFFF6F8FC),
+        Color(0xFFBAC7DC),
+        Color(0xFFE3EAF5),
+        Color(0xFF93A3BD),
+        Color(0xFFC8D2E3),
+        Color(0xFF7D8DA8),
+        Color(0xFFABB8CE),
+        Color(0xFFEAEFF8),
+    )
+    for (i in 0 until 4) {
+        val tip = tips[i]
+        val nPrev = notches[(i + 3) % 4]
+        val nNext = notches[i]
+        val p1 = Path().apply {
+            moveTo(center.x, center.y)
+            lineTo(nPrev.x, nPrev.y)
+            lineTo(tip.x, tip.y)
+            close()
+        }
+        drawScope.drawPath(p1, color = facetTints[i * 2].copy(alpha = facetShades[i * 2].coerceAtLeast(0.85f) * alpha))
+        val p2 = Path().apply {
+            moveTo(center.x, center.y)
+            lineTo(tip.x, tip.y)
+            lineTo(nNext.x, nNext.y)
+            close()
+        }
+        drawScope.drawPath(p2, color = facetTints[i * 2 + 1].copy(alpha = alpha))
     }
-    var x0 = Float.MAX_VALUE
-    var y0 = Float.MAX_VALUE
-    var x1 = -Float.MAX_VALUE
-    var y1 = -Float.MAX_VALUE
-    for (i in 0 until samples) {
-        val a = i.toFloat() / samples * tau
-        val r = pebbleR(a)
-        val x = r * cos(a)
-        val y = r * sin(a)
-        if (x < x0) x0 = x
-        if (y < y0) y0 = y
-        if (x > x1) x1 = x
-        if (y > y1) y1 = y
+    // Subtle vertical fluted-glass refraction bands clipped to the star silhouette
+    val starOutline = Path().apply {
+        moveTo(tips[0].x, tips[0].y)
+        lineTo(notches[0].x, notches[0].y)
+        lineTo(tips[1].x, tips[1].y)
+        lineTo(notches[1].x, notches[1].y)
+        lineTo(tips[2].x, tips[2].y)
+        lineTo(notches[2].x, notches[2].y)
+        lineTo(tips[3].x, tips[3].y)
+        lineTo(notches[3].x, notches[3].y)
+        close()
     }
-    val cx = (x0 + x1) * 0.5f
-    val cy = (y0 + y1) * 0.5f
-    val k = (grid - 2f * edge) / maxOf(x1 - x0, y1 - y0)
-    return List(samples) { i ->
-        val a = i.toFloat() / samples * tau
-        val r = pebbleR(a)
-        Offset((r * cos(a) - cx) * k + grid * 0.5f, (r * sin(a) - cy) * k + grid * 0.5f)
+    drawScope.drawContext.canvas.save()
+    drawScope.drawContext.canvas.clipPath(starOutline)
+    val flutes = 11
+    val step = (reach * 2f) / flutes
+    for (f in 0..flutes) {
+        val fx = center.x - reach + f * step
+        drawScope.drawLine(
+            color = Color.Black.copy(alpha = 0.14f * alpha),
+            start = Offset(fx, center.y - reach),
+            end = Offset(fx, center.y + reach),
+            strokeWidth = (step * 0.16f).coerceAtLeast(1f),
+        )
+        drawScope.drawLine(
+            color = Color.White.copy(alpha = 0.18f * alpha),
+            start = Offset(fx + step * 0.28f, center.y - reach),
+            end = Offset(fx + step * 0.28f, center.y + reach),
+            strokeWidth = (step * 0.14f).coerceAtLeast(1f),
+        )
     }
-}
+    drawScope.drawContext.canvas.restore()
 
-internal fun buildGlintStarPoints(samples: Int = 128): List<Offset> {
-    val tau = (2.0 * PI).toFloat()
-    fun glintR(a: Float): Float {
-        val frac = (((a + (PI / 4.0).toFloat()) / (PI / 2.0).toFloat()) % 1f + 1f) % 1f
-        val tri = abs(frac * 2f - 1f)
-        return 0.30f + 0.70f * (1f - tri).pow(2.4f)
+    // Raised luminous inner diamond crown
+    val crown = Path().apply {
+        moveTo(center.x, center.y - crownR)
+        lineTo(center.x + crownN, center.y - crownN)
+        lineTo(center.x + crownR, center.y)
+        lineTo(center.x + crownN, center.y + crownN)
+        lineTo(center.x, center.y + crownR)
+        lineTo(center.x - crownN, center.y + crownN)
+        lineTo(center.x - crownR, center.y)
+        lineTo(center.x - crownN, center.y - crownN)
+        close()
     }
-    val glintReach = 20f * (44f / 48f) * 0.5f
-    return List(samples) { i ->
-        val a = i.toFloat() / samples * tau
-        val r = glintR(a) * glintReach
-        Offset(19f + r * cos(a), 17f + r * sin(a))
-    }
+    drawScope.drawPath(
+        crown,
+        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.92f * alpha),
+                Color(0xFFDDE7F8).copy(alpha = 0.36f * alpha),
+                Color.Transparent,
+            ),
+            center = center,
+            radius = crownR * 1.05f,
+        ),
+    )
+    // Delicate specular crystal edge highlight
+    drawScope.drawPath(
+        starOutline,
+        color = Color.White.copy(alpha = 0.42f * alpha),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = (reach * 0.032f).coerceAtLeast(0.8f)),
+    )
 }
 
 @Composable
@@ -546,35 +615,23 @@ fun GlintBrandMark(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val colors = GlintTheme.colors
-    val pebblePts = remember { buildPebblePoints(128) }
-    val glintPts = remember { buildGlintStarPoints(128) }
-    Canvas(modifier = modifier.size(size)) {
-        val side = min(this.size.width, this.size.height)
-        val grid = 48f
-        val edge = 2f
-        val scale = (side * 0.88f) / (grid - 2f * edge)
-
-        fun mapPt(pt: Offset): Offset = Offset(
-            side * 0.5f + (pt.x - grid * 0.5f) * scale,
-            side * 0.5f + (pt.y - grid * 0.5f) * scale,
-        )
-
-        val pebblePath = Path()
-        pebblePts.forEachIndexed { i, raw ->
-            val pt = mapPt(raw)
-            if (i == 0) pebblePath.moveTo(pt.x, pt.y) else pebblePath.lineTo(pt.x, pt.y)
+    val shape = RoundedCornerShape(size * 0.24f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(Color(0xFF141519)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val side = min(this.size.width, this.size.height)
+            drawCrystalStarMark(
+                drawScope = this,
+                center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
+                reach = side * 0.37f,
+                alpha = 1f,
+            )
         }
-        pebblePath.close()
-        drawPath(pebblePath, color = colors.solid)
-
-        val glintPath = Path()
-        glintPts.forEachIndexed { i, raw ->
-            val pt = mapPt(raw)
-            if (i == 0) glintPath.moveTo(pt.x, pt.y) else glintPath.lineTo(pt.x, pt.y)
-        }
-        glintPath.close()
-        drawPath(glintPath, color = colors.onSolid)
     }
 }
 

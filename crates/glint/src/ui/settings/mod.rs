@@ -4,7 +4,7 @@ mod general;
 mod playback;
 mod storage;
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use rune::{Align, Color, Cursor, El, Transition, Tx, col, el, row, text_input};
 use rune_kit::SegmentedControl;
@@ -108,7 +108,6 @@ pub(super) const GROUP_R: f32 = 14.0;
 const MODAL_R: f32 = 20.0;
 
 const TILE: u32 = 0x121212;
-const PAPER: u32 = 0xf4f2ee;
 
 pub(super) fn surface_shell() -> Color {
     if kit::is_mobile() { th::bg() } else { th::sheet_fill(1.0) }
@@ -736,15 +735,9 @@ pub(super) fn figure(text: String) -> El {
 }
 
 pub(crate) fn app_mark(size: f32) -> El {
-    type MarkOutline = (Vec<[f32; 2]>, Vec<[f32; 2]>);
-    static MARK: OnceLock<MarkOutline> = OnceLock::new();
-    let (pebble, glint) = MARK.get_or_init(|| (crate::brand_mark::pebble(160), crate::brand_mark::glint(160)));
-    let (tile, paper) = (th::rgb(TILE), th::rgb(PAPER));
-    let k = size * 0.78 / crate::brand_mark::GRID;
-    let at = size * 0.11;
-    let place = |pts: &[[f32; 2]]| pts.iter().map(|&[x, y]| [at + x * k, at + y * k]).collect::<Vec<_>>();
-    let shape = rune::Shape::new().fill(place(pebble), paper).fill(place(glint), tile);
-    el().w(size).h(size).radius(size * 0.27).fill(tile).child(rune::canvas(shape).absolute(0.0, 0.0).w(size).h(size))
+    let tile = th::rgb(TILE);
+    let shape = crate::brand_mark::draw_crystal_star(rune::Shape::new(), [size * 0.5, size * 0.5], size * 0.37, 1.0);
+    el().w(size).h(size).radius(size * 0.25).continuous_corners().fill(tile).child(rune::canvas(shape).absolute(0.0, 0.0).w(size).h(size))
 }
 
 fn general_changed(s: &State) -> bool {
