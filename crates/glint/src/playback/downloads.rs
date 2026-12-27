@@ -44,6 +44,48 @@ impl State {
         self.toast(msg);
     }
 
+    pub fn cancel_single_download(&mut self, id: &str) {
+        let prev = self.downloads.get(id).copied();
+        if matches!(prev, Some(DownloadState::Downloading | DownloadState::Failed)) {
+            self.downloads.remove(id);
+            self.download_errors.remove(id);
+            self.download_order.retain(|x| x != id);
+            if matches!(prev, Some(DownloadState::Downloading))
+                && let Some(activity) = &mut self.download_activity
+            {
+                activity.active = activity.active.saturating_sub(1);
+                activity.total = activity.total.saturating_sub(1);
+                activity.changed_at = self.now;
+                if activity.active == 0 && activity.failed == 0 {
+                    self.download_activity = None;
+                }
+            }
+            if !self.downloads.values().any(|st| matches!(st, DownloadState::Downloading)) {
+                self.download_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            crate::haptic::tick();
+        }
+    }
+
+    pub fn retry_failed_downloads(&mut self) {
+        let mut seen = HashSet::new();
+        let mut to_retry = Vec::new();
+        for id in self.download_order.iter().chain(self.downloads.keys()) {
+            if !seen.insert(id.as_str()) {
+                continue;
+            }
+            if matches!(self.downloads.get(id), Some(DownloadState::Failed))
+                && let Some(track) = self.downloaded_tracks.get(id).cloned()
+            {
+                to_retry.push(track);
+            }
+        }
+        if !to_retry.is_empty() {
+            let quality = self.download_quality;
+            self.download_tracks(to_retry, quality);
+        }
+    }
+
     pub fn download_progress_of(&self, tracks: &[Track]) -> (usize, usize, usize) {
         let mut done = 0usize;
         let mut active = 0usize;

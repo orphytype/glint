@@ -150,11 +150,10 @@ pub enum DislikeTab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum DownloadManagerTab {
     #[default]
-    Queue,
-    Albums,
-    Singles,
-    Artists,
     Tracks,
+    Albums,
+    Artists,
+    Queue,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

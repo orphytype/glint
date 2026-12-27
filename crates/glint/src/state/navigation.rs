@@ -21,10 +21,8 @@ impl State {
 
     pub fn open_downloads_manager(&mut self) {
         let has_queue = self.downloads.values().any(|st| matches!(st, super::DownloadState::Downloading | super::DownloadState::Failed));
-        if has_queue {
-            self.library.dl_manager_tab = super::DownloadManagerTab::Queue;
-        } else if self.library.dl_manager_tab == super::DownloadManagerTab::Queue {
-            self.library.dl_manager_tab = super::DownloadManagerTab::Albums;
+        if !has_queue && self.library.dl_manager_tab == super::DownloadManagerTab::Queue {
+            self.library.dl_manager_tab = super::DownloadManagerTab::Tracks;
         }
         self.go(Page::Downloads);
     }

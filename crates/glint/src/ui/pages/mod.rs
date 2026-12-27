@@ -1,5 +1,6 @@
 mod detail;
 mod downloads;
+pub use downloads::clear_downloads_cache;
 mod garden;
 pub(crate) use garden::mobile_source_pill;
 pub(crate) use library::track_matches_filter;

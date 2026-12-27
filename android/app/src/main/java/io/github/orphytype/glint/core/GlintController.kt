@@ -83,11 +83,20 @@ data class CoverPalette(
     }
 }
 
+enum class ToastKind {
+    INFO,
+    SUCCESS,
+    DISLIKE,
+    ERROR,
+}
+
 data class ToastMessage(
     val text: String,
     val isError: Boolean = false,
+    val kind: ToastKind = if (isError) ToastKind.ERROR else ToastKind.INFO,
     val undoLabel: String? = null,
     val onUndo: (() -> Unit)? = null,
+    val id: Long = System.nanoTime(),
 )
 
 @OptIn(UnstableApi::class)
@@ -159,6 +168,15 @@ class GlintController(
 
     private val _downloads = MutableStateFlow<Map<String, FfiDownloadItem>>(emptyMap())
     val downloads: StateFlow<Map<String, FfiDownloadItem>> = _downloads.asStateFlow()
+
+    private val _queuedDownloadTracks = MutableStateFlow<Map<String, FfiTrack>>(emptyMap())
+    val queuedDownloadTracks: StateFlow<Map<String, FfiTrack>> = _queuedDownloadTracks.asStateFlow()
+
+    private val _downloadProgressTotal = MutableStateFlow(0)
+    val downloadProgressTotal: StateFlow<Int> = _downloadProgressTotal.asStateFlow()
+
+    private val _downloadProgressDone = MutableStateFlow(0)
+    val downloadProgressDone: StateFlow<Int> = _downloadProgressDone.asStateFlow()
 
     private val _activeDownloadsCount = MutableStateFlow(0)
     val activeDownloadsCount: StateFlow<Int> = _activeDownloadsCount.asStateFlow()
@@ -650,8 +668,14 @@ class GlintController(
         emitToast(if (_settings.value.lang == "en") "Sync is active" else "Синхронизация обновлена")
     }
 
-    fun emitToast(text: String, isError: Boolean = false, undoLabel: String? = null, onUndo: (() -> Unit)? = null) {
-        _toasts.tryEmit(ToastMessage(text, isError, undoLabel, onUndo))
+    fun emitToast(
+        text: String,
+        isError: Boolean = false,
+        kind: ToastKind = if (isError) ToastKind.ERROR else ToastKind.INFO,
+        undoLabel: String? = null,
+        onUndo: (() -> Unit)? = null,
+    ) {
+        _toasts.tryEmit(ToastMessage(text, isError, kind, undoLabel, onUndo))
     }
 
     fun deliverDeepLink(url: String) {
@@ -1333,7 +1357,7 @@ class GlintController(
             Haptics.light()
             _dislikedArtists.update { it - artist.id }
             _dislikedArtistsList.update { list -> list.filterNot { it.id == artist.id } }
-            emitToast(if (isEn) "Removed from dislikes" else "Убрано из «Не нравится»")
+            emitToast(if (isEn) "Removed from dislikes" else "Убрано из «Не нравится»", kind = ToastKind.SUCCESS)
             scope.launch(Dispatchers.IO) {
                 runCatching { api.undislikeArtist(uid, artist.id) }
             }
@@ -1343,7 +1367,7 @@ class GlintController(
             _dislikedArtistsList.update { list -> listOf(artist) + list.filterNot { it.id == artist.id } }
             _likedItems.update { it - "artist:${artist.id}" }
             _likedArtistsList.update { list -> list.filterNot { it.id == artist.id } }
-            emitToast(if (isEn) "Artist hidden from recommendations" else "Исполнитель добавлен в «Не нравится»")
+            emitToast(if (isEn) "Artist hidden from recommendations" else "Исполнитель добавлен в «Не нравится»", kind = ToastKind.DISLIKE)
             scope.launch(Dispatchers.IO) {
                 runCatching { api.setArtistDislike(uid, artist.id) }
             }
@@ -1394,14 +1418,53 @@ class GlintController(
 
     fun downloadTracks(tracks: List<FfiTrack>, quality: FfiQuality = qualityPref) {
         Haptics.light()
-        val toQueue = tracks.filter { it.available && !isDownloaded(it.id) && !isDownloading(it.id) }
+        val seen = HashSet<String>()
+        val toQueue = tracks.filter {
+            it.available && seen.add(it.id) && !isDownloaded(it.id) && !isDownloading(it.id) &&
+                _downloads.value[it.id]?.status != FfiDownloadStatus.QUEUED
+        }
         if (toQueue.isEmpty()) return
+        if (_activeDownloadsCount.value == 0) {
+            _downloadProgressDone.value = 0
+            _downloadProgressTotal.value = toQueue.size
+        } else {
+            _downloadProgressTotal.update { it + toQueue.size }
+        }
+        val metaAdditions = toQueue.associateBy { it.id }
+        _queuedDownloadTracks.update { it + metaAdditions }
         for (t in toQueue) {
             pendingDownloadTracks.addLast(t to quality)
             _downloads.update { it + (t.id to FfiDownloadItem(t.id, FfiDownloadStatus.QUEUED)) }
         }
         updateActiveDownloadsCount()
         ensureDownloadWorker()
+    }
+
+    fun cancelSingleDownload(trackId: String) {
+        Haptics.tick()
+        val iter = pendingDownloadTracks.iterator()
+        while (iter.hasNext()) {
+            if (iter.next().first.id == trackId) iter.remove()
+        }
+        _downloads.update { map ->
+            if (map[trackId]?.status == FfiDownloadStatus.DONE) map else map - trackId
+        }
+        _queuedDownloadTracks.update { it - trackId }
+        updateActiveDownloadsCount()
+    }
+
+    fun retryDownload(trackId: String) {
+        val track = _queuedDownloadTracks.value[trackId] ?: return
+        _downloads.update { it - trackId }
+        downloadTracks(listOf(track), qualityPref)
+    }
+
+    fun retryAllFailedDownloads() {
+        val failedIds = _downloads.value.values.filter { it.status == FfiDownloadStatus.FAILED }.map { it.trackId }
+        val tracks = failedIds.mapNotNull { _queuedDownloadTracks.value[it] }
+        if (tracks.isEmpty()) return
+        _downloads.update { map -> map.filterKeys { it !in failedIds.toSet() } }
+        downloadTracks(tracks, qualityPref)
     }
 
     private fun ensureDownloadWorker() {
@@ -1412,6 +1475,7 @@ class GlintController(
                     if (pendingDownloadTracks.isEmpty()) null else pendingDownloadTracks.removeFirst()
                 } ?: break
                 val (track, q) = next
+                if (_downloads.value[track.id]?.status != FfiDownloadStatus.QUEUED) continue
                 _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.DOWNLOADING)) }
                 updateActiveDownloadsCount()
                 try {
@@ -1434,6 +1498,8 @@ class GlintController(
                         ),
                     )
                     _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.DONE)) }
+                    _queuedDownloadTracks.update { it - track.id }
+                    _downloadProgressDone.update { it + 1 }
                 } catch (e: Throwable) {
                     _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.FAILED, e.message)) }
                 }
@@ -1443,8 +1509,13 @@ class GlintController(
     }
 
     private fun updateActiveDownloadsCount() {
-        _activeDownloadsCount.value = _downloads.value.values.count {
+        val count = _downloads.value.values.count {
             it.status == FfiDownloadStatus.QUEUED || it.status == FfiDownloadStatus.DOWNLOADING
+        }
+        _activeDownloadsCount.value = count
+        if (count == 0) {
+            _downloadProgressTotal.value = 0
+            _downloadProgressDone.value = 0
         }
     }
 
@@ -1454,6 +1525,7 @@ class GlintController(
         _downloads.update { map ->
             map.filterValues { it.status == FfiDownloadStatus.DONE }
         }
+        _queuedDownloadTracks.value = emptyMap()
         updateActiveDownloadsCount()
     }
 
@@ -1494,7 +1566,7 @@ class GlintController(
     fun isDownloading(trackId: String): Boolean =
         _downloads.value[trackId]?.status == FfiDownloadStatus.DOWNLOADING
 
-    fun downloadedTracks(): List<FfiTrack> = storage.downloadedTracks()
+    fun downloadedTracks(): List<FfiTrack> = storage.downloadedTracks().distinctBy { it.id }
     fun cacheStats(): FfiCacheStats = storage.cacheStats()
 
     fun clearDownloads() {

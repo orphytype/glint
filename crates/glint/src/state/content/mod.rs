@@ -423,7 +423,12 @@ impl State {
     }
 
     pub fn downloaded_list(&self) -> Vec<Track> {
-        self.download_order.iter().filter(|id| matches!(self.downloads.get(*id), Some(DownloadState::Done))).filter_map(|id| self.downloaded_tracks.get(id).cloned()).collect()
+        let mut seen = std::collections::HashSet::with_capacity(self.download_order.len());
+        self.download_order
+            .iter()
+            .filter(|id| matches!(self.downloads.get(*id), Some(DownloadState::Done)) && seen.insert(id.as_str()))
+            .filter_map(|id| self.downloaded_tracks.get(id).cloned())
+            .collect()
     }
 
     pub fn ensure_downloaded_shown(&self) -> usize {

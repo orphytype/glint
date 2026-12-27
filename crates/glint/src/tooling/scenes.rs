@@ -742,7 +742,7 @@ fn downloads(s: &mut State) {
         s.download_titles.insert(id.clone(), track.full_title());
         s.downloaded_tracks.insert(id, track.clone());
     }
-    s.library.dl_manager_tab = crate::app::DownloadManagerTab::Albums;
+    s.library.dl_manager_tab = crate::app::DownloadManagerTab::Tracks;
     s.page = Page::Downloads;
 }
 

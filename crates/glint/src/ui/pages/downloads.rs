@@ -16,21 +16,15 @@ use crate::ui::{
     kit::{self, GlowPress as _, Hover as _, ListSrc, label},
 };
 
-const TABS: [DownloadManagerTab; 5] = [DownloadManagerTab::Queue, DownloadManagerTab::Albums, DownloadManagerTab::Singles, DownloadManagerTab::Artists, DownloadManagerTab::Tracks];
-
 fn tab_label(tab: DownloadManagerTab, lang: Lang) -> &'static str {
     match tab {
+        DownloadManagerTab::Tracks => S::Tracks.get(lang),
+        DownloadManagerTab::Albums => S::Albums.get(lang),
+        DownloadManagerTab::Artists => S::Artists.get(lang),
         DownloadManagerTab::Queue => match lang {
             Lang::Ru => "Очередь",
             Lang::En => "Queue",
         },
-        DownloadManagerTab::Albums => S::Albums.get(lang),
-        DownloadManagerTab::Singles => match lang {
-            Lang::Ru => "Синглы",
-            Lang::En => "Singles",
-        },
-        DownloadManagerTab::Artists => S::Artists.get(lang),
-        DownloadManagerTab::Tracks => S::Tracks.get(lang),
     }
 }
 
@@ -40,7 +34,6 @@ struct AlbumGroup {
     artist: String,
     year: Option<i32>,
     cover: Option<String>,
-    is_single: bool,
     total_secs: u64,
     tracks: Arc<[Track]>,
 }
@@ -49,6 +42,7 @@ struct ArtistGroup {
     id: String,
     name: String,
     cover: Option<String>,
+    total_secs: u64,
     tracks: Arc<[Track]>,
 }
 
@@ -56,7 +50,6 @@ struct DownloadedGroups {
     done_tracks: Arc<[Track]>,
     total_secs: u64,
     albums: Arc<[AlbumGroup]>,
-    singles: Arc<[AlbumGroup]>,
     artists: Arc<[ArtistGroup]>,
 }
 
@@ -66,7 +59,7 @@ struct AlbumAcc {
     artist: String,
     year: Option<i32>,
     cover: Option<String>,
-    is_single: bool,
+    seen: HashSet<String>,
     tracks: Vec<Track>,
 }
 
@@ -74,10 +67,16 @@ struct ArtistAcc {
     id: String,
     name: String,
     cover: Option<String>,
+    seen: HashSet<String>,
     tracks: Vec<Track>,
 }
 
 static GROUP_CACHE: Mutex<Option<(u64, Arc<DownloadedGroups>)>> = Mutex::new(None);
+
+pub fn clear_downloads_cache() {
+    let mut slot = GROUP_CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    *slot = None;
+}
 
 fn downloaded_fingerprint(s: &State) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -108,64 +107,66 @@ fn cached_downloaded_groups(s: &State) -> Arc<DownloadedGroups> {
     }
     let done_tracks = s.downloaded_list();
     let total_secs: u64 = done_tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
-    let (albums, singles, artists) = group_downloaded(&done_tracks);
-    let built = Arc::new(DownloadedGroups { done_tracks: done_tracks.into(), total_secs, albums: albums.into(), singles: singles.into(), artists: artists.into() });
+    let (albums, artists) = group_downloaded(&done_tracks);
+    let built = Arc::new(DownloadedGroups { done_tracks: done_tracks.into(), total_secs, albums: albums.into(), artists: artists.into() });
     *slot = Some((fp, Arc::clone(&built)));
     built
 }
 
-fn group_downloaded(tracks: &[Track]) -> (Vec<AlbumGroup>, Vec<AlbumGroup>, Vec<ArtistGroup>) {
+fn group_downloaded(tracks: &[Track]) -> (Vec<AlbumGroup>, Vec<ArtistGroup>) {
     let mut by_album: BTreeMap<String, AlbumAcc> = BTreeMap::new();
     let mut by_artist: BTreeMap<String, ArtistAcc> = BTreeMap::new();
 
     for t in tracks {
         if let Some(a) = t.albums.first() {
-            let entry = by_album.entry(a.id.clone()).or_insert_with(|| {
-                let single_hint = a.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("single")) || a.track_count == Some(1);
-                AlbumAcc {
-                    id: a.id.clone(),
-                    title: if a.title.is_empty() { t.full_title() } else { a.title.clone() },
-                    artist: t.artists_line(),
-                    year: a.year,
-                    cover: a.cover_template().or_else(|| t.cover_template()).map(str::to_owned),
-                    is_single: single_hint,
-                    tracks: Vec::new(),
-                }
+            let key = if a.id.is_empty() { format!("{}::{}", a.title.trim().to_lowercase(), t.artists_line().trim().to_lowercase()) } else { a.id.clone() };
+            let entry = by_album.entry(key).or_insert_with(|| AlbumAcc {
+                id: a.id.clone(),
+                title: if a.title.is_empty() { t.full_title() } else { a.title.clone() },
+                artist: t.artists_line(),
+                year: a.year,
+                cover: a.cover_template().or_else(|| t.cover_template()).map(str::to_owned),
+                seen: HashSet::new(),
+                tracks: Vec::new(),
             });
-            entry.tracks.push(t.clone());
-            if entry.tracks.len() > 1 {
-                entry.is_single = false;
+            if entry.seen.insert(t.id.clone()) {
+                entry.tracks.push(t.clone());
             }
         }
         if let Some(ar) = t.artists.first() {
-            let key = if ar.id.is_empty() { ar.name.clone() } else { ar.id.clone() };
+            let key = if ar.id.is_empty() { ar.name.trim().to_lowercase() } else { ar.id.clone() };
             let entry = by_artist.entry(key).or_insert_with(|| ArtistAcc {
                 id: ar.id.clone(),
                 name: ar.name.clone(),
                 cover: ar.cover_template().or_else(|| t.cover_template()).map(str::to_owned),
+                seen: HashSet::new(),
                 tracks: Vec::new(),
             });
-            entry.tracks.push(t.clone());
+            if entry.seen.insert(t.id.clone()) {
+                entry.tracks.push(t.clone());
+            }
         }
     }
 
-    let mut albums = Vec::new();
-    let mut singles = Vec::new();
-    for g in by_album.into_values() {
-        let total_secs: u64 = g.tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
-        let is_single = g.is_single && g.tracks.len() == 1;
-        let grp = AlbumGroup { id: g.id, title: g.title, artist: g.artist, year: g.year, cover: g.cover, is_single, total_secs, tracks: g.tracks.into() };
-        if grp.is_single {
-            singles.push(grp);
-        } else {
-            albums.push(grp);
-        }
-    }
+    let mut albums: Vec<AlbumGroup> = by_album
+        .into_values()
+        .map(|g| {
+            let total_secs: u64 = g.tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
+            AlbumGroup { id: g.id, title: g.title, artist: g.artist, year: g.year, cover: g.cover, total_secs, tracks: g.tracks.into() }
+        })
+        .collect();
     albums.sort_by(|a, b| b.tracks.len().cmp(&a.tracks.len()).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())));
-    singles.sort_by_key(|a| a.title.to_lowercase());
-    let mut artists: Vec<ArtistGroup> = by_artist.into_values().map(|g| ArtistGroup { id: g.id, name: g.name, cover: g.cover, tracks: g.tracks.into() }).collect();
+
+    let mut artists: Vec<ArtistGroup> = by_artist
+        .into_values()
+        .map(|g| {
+            let total_secs: u64 = g.tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
+            ArtistGroup { id: g.id, name: g.name, cover: g.cover, total_secs, tracks: g.tracks.into() }
+        })
+        .collect();
     artists.sort_by(|a, b| b.tracks.len().cmp(&a.tracks.len()).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-    (albums, singles, artists)
+
+    (albums, artists)
 }
 
 fn queue_ids(s: &State) -> (Vec<String>, Vec<String>) {
@@ -204,7 +205,35 @@ fn action_icon_btn(key: &'static str, ic: &'static rune::Icon, col: rune::Color,
         .child(icon(ic, 17.5).color(col))
 }
 
-#[expect(clippy::too_many_arguments, reason = "shared builder for downloaded album/single/artist rows")]
+fn pill_btn(key: &'static str, ic: &'static rune::Icon, text: &str, primary: bool, expand: bool) -> El {
+    let h = if kit::is_mobile() { 40.0 } else { 36.0 };
+    let r = h * 0.5;
+    let fill = if primary { th::text() } else { th::glass_fill() };
+    let hov = if primary { th::text().alpha(0.90) } else { th::glass_hover() };
+    let fg = if primary { th::bg() } else { th::text() };
+    let mut b = row()
+        .key(key)
+        .role("button")
+        .label(text)
+        .h(h)
+        .px(16.0)
+        .gap(7.0)
+        .radius(r)
+        .continuous_corners()
+        .center()
+        .cursor(Cursor::Pointer)
+        .fill(fill)
+        .hov(hov)
+        .glow_press(r)
+        .child(icon(ic, 15.0).color(fg))
+        .child(label(text, TextStyle::new(13.5, 600.0).family(th::SANS).lh(17.0), fg));
+    if expand {
+        b = b.grow(1.0).min_w(0.0);
+    }
+    b
+}
+
+#[expect(clippy::too_many_arguments, reason = "shared builder for downloaded album/artist rows")]
 fn group_row(s: &State, key: String, title: String, subtitle: String, cover: Option<&str>, round: bool, page: Option<Page>, tracks: Arc<[Track]>, load_art: bool) -> El {
     let lang = s.lang;
     let mobile = kit::is_mobile();
@@ -289,8 +318,12 @@ fn group_row(s: &State, key: String, title: String, subtitle: String, cover: Opt
 fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
     let lang = s.lang;
     let mobile = kit::is_mobile();
-    let title = s.download_titles.get(id).cloned().unwrap_or_else(|| id.to_owned());
     let track = s.downloaded_tracks.get(id).cloned();
+    let title = track
+        .as_ref()
+        .map(Track::full_title)
+        .or_else(|| s.download_titles.get(id).cloned())
+        .unwrap_or_else(|| if lang == Lang::Ru { format!("Трек #{id}") } else { format!("Track #{id}") });
     let artist = track.as_ref().map(Track::artists_line).unwrap_or_default();
     let why = (!active).then(|| s.download_why(id)).flatten();
     let status = if active {
@@ -301,8 +334,8 @@ fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
         S::DownloadFailed.get(lang).to_owned()
     };
     let sub = if artist.is_empty() { status } else { format!("{artist} · {status}") };
-    let h = if mobile { 62.0 } else { 54.0 };
-    let cov = if mobile { 46.0 } else { 40.0 };
+    let h = if mobile { 62.0 } else { 56.0 };
+    let cov = if mobile { 46.0 } else { 42.0 };
     let cov_r = crate::ui::design::cover_r_sm();
 
     let status_el = if active {
@@ -319,13 +352,31 @@ fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
             .radius(17.0)
             .center()
             .cursor(Cursor::Pointer)
-            .hov(th::glass_hover())
+            .fill(th::rgba(0x3dd27f, 0.14))
+            .hov(th::rgba(0x3dd27f, 0.24))
             .glow_press(17.0)
             .on_press(move |s: &mut State| s.ask_download(vec![tr.clone()]))
-            .child(icon(&icons::DOWNLOAD, 16.5).color(th::rgb(0xf07c7c)))
+            .child(icon(&icons::DOWNLOAD, 15.5).color(th::rgb(0x3dd27f)))
     } else {
         row().w(34.0).h(34.0).center().child(icon(&icons::ALERT, 16.0).color(th::rgb(0xf07c7c)))
     };
+
+    let cancel_id = id.to_owned();
+    let cancel_lbl = S::Cancel.get(lang);
+    let cancel_btn = row()
+        .key(format!("dlq-cancel-{id}"))
+        .role("button")
+        .label(cancel_lbl)
+        .help(cancel_lbl)
+        .w(32.0)
+        .h(32.0)
+        .radius(16.0)
+        .center()
+        .cursor(Cursor::Pointer)
+        .hov(th::glass_hover())
+        .glow_press(16.0)
+        .on_press(move |s: &mut State| s.cancel_single_download(&cancel_id))
+        .child(icon(&icons::CLOSE, 15.0).color(th::text3()));
 
     let art = if load_art { kit::cover_sm(s, track.as_ref().and_then(Track::cover_template), cov, cov_r) } else { kit::cover_placeholder(cov, cov_r) };
 
@@ -334,7 +385,7 @@ fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
         .w_full()
         .h(h)
         .px(if mobile { 0.0 } else { kit::ROW_PAD })
-        .gap(12.0)
+        .gap(10.0)
         .radius(crate::ui::design::row_r())
         .continuous_corners()
         .items_center()
@@ -349,9 +400,10 @@ fn queue_item_row(s: &State, id: &str, active: bool, load_art: bool) -> El {
                 .child(label(sub, th::SMALL, if active { th::text2() } else { th::rgb(0xf07c7c) }).truncate().min_w(0.0)),
         )
         .child(status_el)
+        .child(cancel_btn)
 }
 
-pub(super) fn downloads(s: &State, _w: f32) -> El {
+pub(super) fn downloads(s: &State, w: f32) -> El {
     let lang = s.lang;
     let p = s.pal();
     let mobile = kit::is_mobile();
@@ -360,7 +412,7 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
     let total_secs = groups.total_secs;
     let (active_ids, failed_ids) = queue_ids(s);
     let queue_count = active_ids.len() + failed_ids.len();
-    let tab = s.library.dl_manager_tab;
+    let tab = if s.library.dl_manager_tab == DownloadManagerTab::Queue && queue_count == 0 { DownloadManagerTab::Tracks } else { s.library.dl_manager_tab };
 
     let summary_text = if !active_ids.is_empty() {
         if total_done > 0 {
@@ -381,6 +433,27 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
     };
 
     let mut right_actions = row().gap(8.0).items_center();
+    if total_done > 0 && !mobile {
+        let play_tracks = Arc::clone(&groups.done_tracks);
+        let shuf_tracks = Arc::clone(&groups.done_tracks);
+        right_actions = right_actions
+            .child(pill_btn("dlm-play-all", &icons::PLAY, S::Play.get(lang), true, false).on_press(move |s: &mut State| {
+                let pool = if s.library.dl_manager_tab == DownloadManagerTab::Tracks && !s.library.downloaded_shown.borrow().is_empty() {
+                    s.library.downloaded_shown.borrow().clone()
+                } else {
+                    play_tracks.to_vec()
+                };
+                s.play_all(pool, false);
+            }))
+            .child(pill_btn("dlm-shuffle-all", &icons::SHUFFLE, S::Shuffle.get(lang), false, false).on_press(move |s: &mut State| {
+                let pool = if s.library.dl_manager_tab == DownloadManagerTab::Tracks && !s.library.downloaded_shown.borrow().is_empty() {
+                    s.library.downloaded_shown.borrow().clone()
+                } else {
+                    shuf_tracks.to_vec()
+                };
+                s.play_all(pool, true);
+            }));
+    }
     if !active_ids.is_empty() {
         right_actions =
             right_actions.child(action_icon_btn("dlm-cancel", &icons::CLOSE, th::rgb(0xff6b5e), S::Cancel.get(lang)).on_press(|s: &mut State| s.cancel_active_downloads()));
@@ -404,13 +477,17 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
         }));
     }
 
-    let tab_counts = [queue_count, groups.albums.len(), groups.singles.len(), groups.artists.len(), total_done];
-    let tabs: Vec<(El, f32)> = TABS
+    let mut visible_tabs: Vec<(DownloadManagerTab, usize)> =
+        vec![(DownloadManagerTab::Tracks, total_done), (DownloadManagerTab::Albums, groups.albums.len()), (DownloadManagerTab::Artists, groups.artists.len())];
+    if queue_count > 0 {
+        visible_tabs.push((DownloadManagerTab::Queue, queue_count));
+    }
+
+    let tabs: Vec<(El, f32)> = visible_tabs
         .iter()
-        .enumerate()
-        .map(|(i, &t)| {
+        .map(|&(t, count)| {
             let name = tab_label(t, lang);
-            let n = (tab_counts[i] > 0).then_some(tab_counts[i]);
+            let n = (count > 0).then_some(count);
             let tw = kit::tab_pill_w(name, n);
             let btn = kit::tab_pill_with_w(format!("dlm-tab-{t:?}"), name, n, tab == t, tw).on_press(move |s: &mut State| {
                 s.library.dl_manager_tab = t;
@@ -419,204 +496,134 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
             (btn, tw)
         })
         .collect();
-    let active_idx = TABS.iter().position(|&t| t == tab).unwrap_or(0);
+    let active_idx = visible_tabs.iter().position(|&(t, _)| t == tab).unwrap_or(0);
     let grp_h = if mobile { 68.0 } else { 60.0 };
+
+    let active_banner = (queue_count > 0 && tab != DownloadManagerTab::Queue).then(|| {
+        let act = s.download_activity;
+        let done = act.map_or(0, |a| a.done);
+        let total = act.map_or(queue_count, |a| (a.done + a.active + a.failed).max(1));
+        let frac = if !active_ids.is_empty() { (done as f32 / total as f32).clamp(0.04, 1.0) } else { 1.0 };
+        let title_str = if !active_ids.is_empty() {
+            if lang == Lang::Ru { format!("Скачивается {done} из {total}") } else { format!("Downloading {done} of {total}") }
+        } else if lang == Lang::Ru {
+            format!("Ошибки загрузки: {}", failed_ids.len())
+        } else {
+            format!("Failed downloads: {}", failed_ids.len())
+        };
+        let sub_str = if !failed_ids.is_empty() && !active_ids.is_empty() {
+            if lang == Lang::Ru { format!("Ошибок: {} · Открыть очередь", failed_ids.len()) } else { format!("Failed: {} · Open queue", failed_ids.len()) }
+        } else if lang == Lang::Ru {
+            "Нажмите, чтобы управлять очередью".to_owned()
+        } else {
+            "Click to manage queue".to_owned()
+        };
+        let lead = if !active_ids.is_empty() { kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f))) } else { icon(&icons::ALERT, 17.0).color(th::rgb(0xf07c7c)) };
+        let mut head_row = row().w_full().gap(10.0).items_center().child(lead).child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.5)
+                .child(label(title_str, th::BODY_M, th::text()).truncate().min_w(0.0))
+                .child(label(sub_str, th::SMALL, th::text3()).truncate().min_w(0.0)),
+        );
+        if !failed_ids.is_empty() {
+            let retry_lbl = S::Retry.get(lang);
+            head_row = head_row.child(
+                row()
+                    .key("dlm-banner-retry")
+                    .role("button")
+                    .label(retry_lbl)
+                    .h(30.0)
+                    .px(12.0)
+                    .radius(15.0)
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .fill(th::rgba(0x3dd27f, 0.16))
+                    .hov(th::rgba(0x3dd27f, 0.26))
+                    .glow_press(15.0)
+                    .on_press(|s: &mut State| s.retry_failed_downloads())
+                    .child(label(retry_lbl, TextStyle::new(12.5, 600.0).family(th::SANS).lh(15.0), th::rgb(0x3dd27f))),
+            );
+        }
+        let mut banner = col()
+            .key("dlm-active-banner")
+            .w_full()
+            .px(14.0)
+            .py(12.0)
+            .gap(8.0)
+            .radius(16.0)
+            .continuous_corners()
+            .fill(th::glass_fill())
+            .hov(th::glass_hover())
+            .cursor(Cursor::Pointer)
+            .on_press(|s: &mut State| {
+                s.library.dl_manager_tab = DownloadManagerTab::Queue;
+                s.reset_scroll_key("downloads");
+            })
+            .child(head_row);
+        if !active_ids.is_empty() {
+            banner = banner.child(el().w_full().h(3.5).radius(2.0).fill(th::veil(0.10)).child(el().w_frac(frac).h(3.5).radius(2.0).fill(th::rgb(0x3dd27f))));
+        }
+        banner
+    });
 
     let top_block = if mobile {
         let tab_strip = kit::tab_strip("dlm-tabs", tabs, active_idx);
-        col()
-            .key("dlm-top-m")
-            .w_full()
-            .gap(14.0)
-            .child(row().key("dlm-head-m").w_full().gap(12.0).items_center().child(label(summary_text, th::BODY, th::text2()).grow(1.0).min_w(0.0).truncate()).child(right_actions))
-            .child(tab_strip)
+        let mut head_col = col().key("dlm-top-m").w_full().gap(12.0).child(
+            row().key("dlm-head-m").w_full().gap(12.0).items_center().child(label(summary_text, th::BODY, th::text2()).grow(1.0).min_w(0.0).truncate()).child(right_actions),
+        );
+        if total_done > 0 {
+            let play_tracks = Arc::clone(&groups.done_tracks);
+            let shuf_tracks = Arc::clone(&groups.done_tracks);
+            head_col = head_col.child(
+                row()
+                    .key("dlm-play-row-m")
+                    .w_full()
+                    .gap(10.0)
+                    .child(pill_btn("dlm-play-m", &icons::PLAY, S::Play.get(lang), true, true).on_press(move |s: &mut State| {
+                        let pool = if s.library.dl_manager_tab == DownloadManagerTab::Tracks && !s.library.downloaded_shown.borrow().is_empty() {
+                            s.library.downloaded_shown.borrow().clone()
+                        } else {
+                            play_tracks.to_vec()
+                        };
+                        s.play_all(pool, false);
+                    }))
+                    .child(pill_btn("dlm-shuf-m", &icons::SHUFFLE, S::Shuffle.get(lang), false, true).on_press(move |s: &mut State| {
+                        let pool = if s.library.dl_manager_tab == DownloadManagerTab::Tracks && !s.library.downloaded_shown.borrow().is_empty() {
+                            s.library.downloaded_shown.borrow().clone()
+                        } else {
+                            shuf_tracks.to_vec()
+                        };
+                        s.play_all(pool, true);
+                    })),
+            );
+        }
+        head_col.children(active_banner).child(tab_strip)
     } else {
         let tab_track = kit::tab_track("dlm-tabs", tabs, active_idx);
-        row()
-            .key("dlm-head")
-            .w_full()
-            .gap(16.0)
-            .items_center()
-            .child(tab_track)
-            .child(label(summary_text, th::SMALL, th::text2()).grow(1.0).min_w(0.0).truncate())
-            .child(right_actions)
+        let compact_head = w < 1140.0 || (queue_count > 0 && w < 1240.0);
+        let head = if compact_head {
+            col()
+                .key("dlm-head")
+                .w_full()
+                .gap(12.0)
+                .child(row().w_full().gap(12.0).items_center().child(label(summary_text, th::BODY, th::text2()).grow(1.0).min_w(0.0).truncate()).child(right_actions))
+                .child(tab_track)
+        } else {
+            row()
+                .key("dlm-head")
+                .w_full()
+                .gap(16.0)
+                .items_center()
+                .child(tab_track)
+                .child(label(summary_text, th::SMALL, th::text2()).grow(1.0).min_w(0.0).truncate())
+                .child(right_actions)
+        };
+        col().key("dlm-top-d").w_full().gap(12.0).child(head).children(active_banner)
     };
 
     let content = match tab {
-        DownloadManagerTab::Queue => {
-            if active_ids.is_empty() && failed_ids.is_empty() {
-                let empty_msg = match lang {
-                    Lang::Ru => "Активных загрузок нет",
-                    Lang::En => "No active downloads",
-                };
-                kit::empty(&p, Ill::Shelf, empty_msg)
-            } else {
-                let mut wrap = col().w_full().gap(8.0);
-                if let Some(act) = s.download_activity
-                    && act.active > 0
-                {
-                    let total = (act.done + act.active + act.failed).max(1);
-                    let frac = (act.done as f32 / total as f32).clamp(0.02, 1.0);
-                    let prog_label = format!("{} / {}", act.done, total);
-                    wrap = wrap.child(
-                        col()
-                            .key("dlm-prog-strip")
-                            .w_full()
-                            .gap(6.0)
-                            .child(row().w_full().items_center().child(label(S::DownloadInProgress.get(lang), th::SMALL, th::text2()).grow(1.0)).child(label(
-                                prog_label,
-                                th::TIME,
-                                th::text3(),
-                            )))
-                            .child(el().w_full().h(4.0).radius(2.0).fill(th::veil(0.10)).child(el().w_frac(frac).h(4.0).radius(2.0).fill(th::rgb(0x3dd27f)))),
-                    );
-                }
-                let q_h = if mobile { 62.0 } else { 54.0 };
-                let q_items: Arc<[(String, bool)]> = active_ids.into_iter().map(|id| (id, true)).chain(failed_ids.into_iter().map(|id| (id, false))).collect();
-                let key = "dlm-queue-list";
-                let n = q_items.len();
-                let key_items = Arc::clone(&q_items);
-                let vlist = kit::bleed(
-                    col()
-                        .key(key)
-                        .w_full()
-                        .no_scroll_anchor()
-                        .growth(GrowthSpec::default())
-                        .virtual_rows(
-                            n,
-                            q_h,
-                            move |_s: &State, i: usize| Cow::Owned(format!("dlq-{}", key_items[i].0)),
-                            move |s: &State, i: usize| {
-                                let (ref id, active) = q_items[i];
-                                let load = visible_row_window(key, 4, 16).contains(&i);
-                                queue_item_row(s, id, active, load)
-                            },
-                        )
-                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
-                );
-                wrap.child(vlist)
-            }
-        }
-        DownloadManagerTab::Albums => {
-            if groups.albums.is_empty() {
-                kit::empty(&p, Ill::Shelf, S::Nothing.get(lang))
-            } else {
-                let key = "dlm-albums-list";
-                let n = groups.albums.len();
-                let items = Arc::clone(&groups.albums);
-                let key_items = Arc::clone(&items);
-                kit::bleed(
-                    col()
-                        .key(key)
-                        .w_full()
-                        .no_scroll_anchor()
-                        .growth(GrowthSpec::default())
-                        .virtual_rows(
-                            n,
-                            grp_h,
-                            move |_s: &State, i: usize| Cow::Owned(format!("dlm-alb-{}", key_items[i].id)),
-                            move |s: &State, i: usize| {
-                                let g = &items[i];
-                                let load = visible_row_window(key, 4, 16).contains(&i);
-                                let mut parts = vec![g.artist.clone(), lang.tracks(g.tracks.len())];
-                                if g.total_secs >= 60 {
-                                    parts.push(format_listen_hours(g.total_secs, lang));
-                                }
-                                let sub = facts_line(parts);
-                                group_row(
-                                    s,
-                                    format!("dlm-alb-{}", g.id),
-                                    g.title.clone(),
-                                    sub,
-                                    g.cover.as_deref(),
-                                    false,
-                                    Some(Page::Album(g.id.clone())),
-                                    Arc::clone(&g.tracks),
-                                    load,
-                                )
-                            },
-                        )
-                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
-                )
-            }
-        }
-        DownloadManagerTab::Singles => {
-            if groups.singles.is_empty() {
-                kit::empty(&p, Ill::Shelf, S::Nothing.get(lang))
-            } else {
-                let key = "dlm-singles-list";
-                let n = groups.singles.len();
-                let items = Arc::clone(&groups.singles);
-                let key_items = Arc::clone(&items);
-                kit::bleed(
-                    col()
-                        .key(key)
-                        .w_full()
-                        .no_scroll_anchor()
-                        .growth(GrowthSpec::default())
-                        .virtual_rows(
-                            n,
-                            grp_h,
-                            move |_s: &State, i: usize| Cow::Owned(format!("dlm-sng-{}", key_items[i].id)),
-                            move |s: &State, i: usize| {
-                                let g = &items[i];
-                                let load = visible_row_window(key, 4, 16).contains(&i);
-                                let mut parts = vec![g.artist.clone()];
-                                if let Some(y) = g.year {
-                                    parts.push(y.to_string());
-                                }
-                                let sub = facts_line(parts);
-                                group_row(
-                                    s,
-                                    format!("dlm-sng-{}", g.id),
-                                    g.title.clone(),
-                                    sub,
-                                    g.cover.as_deref(),
-                                    false,
-                                    Some(Page::Album(g.id.clone())),
-                                    Arc::clone(&g.tracks),
-                                    load,
-                                )
-                            },
-                        )
-                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
-                )
-            }
-        }
-        DownloadManagerTab::Artists => {
-            if groups.artists.is_empty() {
-                kit::empty(&p, Ill::Shelf, S::Nothing.get(lang))
-            } else {
-                let key = "dlm-artists-list";
-                let n = groups.artists.len();
-                let items = Arc::clone(&groups.artists);
-                let key_items = Arc::clone(&items);
-                kit::bleed(
-                    col()
-                        .key(key)
-                        .w_full()
-                        .no_scroll_anchor()
-                        .growth(GrowthSpec::default())
-                        .virtual_rows(
-                            n,
-                            grp_h,
-                            move |_s: &State, i: usize| {
-                                let g = &key_items[i];
-                                Cow::Owned(format!("dlm-art-{}", if g.id.is_empty() { g.name.as_str() } else { g.id.as_str() }))
-                            },
-                            move |s: &State, i: usize| {
-                                let g = &items[i];
-                                let load = visible_row_window(key, 4, 16).contains(&i);
-                                let sub = lang.tracks(g.tracks.len());
-                                let rkey = format!("dlm-art-{}", if g.id.is_empty() { g.name.as_str() } else { g.id.as_str() });
-                                let page = (!g.id.is_empty()).then_some(Page::Artist(g.id.clone()));
-                                group_row(s, rkey, g.name.clone(), sub, g.cover.as_deref(), true, page, Arc::clone(&g.tracks), load)
-                            },
-                        )
-                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
-                )
-            }
-        }
         DownloadManagerTab::Tracks => {
             if total_done == 0 {
                 kit::empty(&p, Ill::Shelf, S::Nothing.get(lang))
@@ -654,6 +661,158 @@ pub(super) fn downloads(s: &State, _w: f32) -> El {
                     track_list_with_header("dlm-tracks-rows", shown_n, ListSrc::Downloads, Some(lang), false)
                 };
                 tr_col.child(list)
+            }
+        }
+        DownloadManagerTab::Albums => {
+            if groups.albums.is_empty() {
+                kit::empty(&p, Ill::Shelf, S::Nothing.get(lang))
+            } else {
+                let key = "dlm-albums-list";
+                let n = groups.albums.len();
+                let items = Arc::clone(&groups.albums);
+                let key_items = Arc::clone(&items);
+                kit::bleed(
+                    col()
+                        .key(key)
+                        .w_full()
+                        .no_scroll_anchor()
+                        .growth(GrowthSpec::default())
+                        .virtual_rows(
+                            n,
+                            grp_h,
+                            move |_s: &State, i: usize| Cow::Owned(format!("dlm-alb-{}-{i}", key_items[i].id)),
+                            move |s: &State, i: usize| {
+                                let g = &items[i];
+                                let load = visible_row_window(key, 4, 16).contains(&i);
+                                let mut parts = vec![g.artist.clone(), lang.tracks(g.tracks.len())];
+                                if g.total_secs >= 60 {
+                                    parts.push(format_listen_hours(g.total_secs, lang));
+                                } else if let Some(y) = g.year {
+                                    parts.push(y.to_string());
+                                }
+                                let sub = facts_line(parts);
+                                let page = (!g.id.is_empty()).then_some(Page::Album(g.id.clone()));
+                                group_row(s, format!("dlm-alb-{}-{i}", g.id), g.title.clone(), sub, g.cover.as_deref(), false, page, Arc::clone(&g.tracks), load)
+                            },
+                        )
+                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
+                )
+            }
+        }
+        DownloadManagerTab::Artists => {
+            if groups.artists.is_empty() {
+                kit::empty(&p, Ill::Shelf, S::Nothing.get(lang))
+            } else {
+                let key = "dlm-artists-list";
+                let n = groups.artists.len();
+                let items = Arc::clone(&groups.artists);
+                let key_items = Arc::clone(&items);
+                kit::bleed(
+                    col()
+                        .key(key)
+                        .w_full()
+                        .no_scroll_anchor()
+                        .growth(GrowthSpec::default())
+                        .virtual_rows(
+                            n,
+                            grp_h,
+                            move |_s: &State, i: usize| {
+                                let g = &key_items[i];
+                                Cow::Owned(format!("dlm-art-{}", if g.id.is_empty() { g.name.as_str() } else { g.id.as_str() }))
+                            },
+                            move |s: &State, i: usize| {
+                                let g = &items[i];
+                                let load = visible_row_window(key, 4, 16).contains(&i);
+                                let mut parts = vec![lang.tracks(g.tracks.len())];
+                                if g.total_secs >= 60 {
+                                    parts.push(format_listen_hours(g.total_secs, lang));
+                                }
+                                let sub = facts_line(parts);
+                                let rkey = format!("dlm-art-{}", if g.id.is_empty() { g.name.as_str() } else { g.id.as_str() });
+                                let page = (!g.id.is_empty()).then_some(Page::Artist(g.id.clone()));
+                                group_row(s, rkey, g.name.clone(), sub, g.cover.as_deref(), true, page, Arc::clone(&g.tracks), load)
+                            },
+                        )
+                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
+                )
+            }
+        }
+        DownloadManagerTab::Queue => {
+            if active_ids.is_empty() && failed_ids.is_empty() {
+                let empty_msg = match lang {
+                    Lang::Ru => "Активных загрузок нет",
+                    Lang::En => "No active downloads",
+                };
+                kit::empty(&p, Ill::Shelf, empty_msg)
+            } else {
+                let mut wrap = col().w_full().gap(10.0);
+                if let Some(act) = s.download_activity
+                    && act.active > 0
+                {
+                    let total = (act.done + act.active + act.failed).max(1);
+                    let frac = (act.done as f32 / total as f32).clamp(0.02, 1.0);
+                    let prog_label = format!("{} / {}", act.done, total);
+                    wrap = wrap.child(
+                        col()
+                            .key("dlm-prog-strip")
+                            .w_full()
+                            .gap(6.0)
+                            .child(row().w_full().items_center().child(label(S::DownloadInProgress.get(lang), th::SMALL, th::text2()).grow(1.0)).child(label(
+                                prog_label,
+                                th::TIME,
+                                th::text3(),
+                            )))
+                            .child(el().w_full().h(4.0).radius(2.0).fill(th::veil(0.10)).child(el().w_frac(frac).h(4.0).radius(2.0).fill(th::rgb(0x3dd27f)))),
+                    );
+                }
+                if !failed_ids.is_empty() {
+                    let retry_txt =
+                        if lang == Lang::Ru { format!("Повторить ошибки ({})", failed_ids.len()) } else { format!("Retry failed ({})", failed_ids.len()) };
+                    wrap = wrap.child(
+                        row().key("dlm-q-actions").w_full().gap(8.0).child(
+                            row()
+                                .key("dlm-retry-all")
+                                .role("button")
+                                .label(retry_txt.as_str())
+                                .h(36.0)
+                                .px(14.0)
+                                .gap(7.0)
+                                .radius(18.0)
+                                .center()
+                                .cursor(Cursor::Pointer)
+                                .fill(th::rgba(0x3dd27f, 0.16))
+                                .hov(th::rgba(0x3dd27f, 0.25))
+                                .glow_press(18.0)
+                                .on_press(|s: &mut State| s.retry_failed_downloads())
+                                .child(icon(&icons::DOWNLOAD, 15.0).color(th::rgb(0x3dd27f)))
+                                .child(label(retry_txt, TextStyle::new(13.0, 600.0).family(th::SANS).lh(16.0), th::rgb(0x3dd27f))),
+                        ),
+                    );
+                }
+                let q_h = if mobile { 62.0 } else { 56.0 };
+                let q_items: Arc<[(String, bool)]> = active_ids.into_iter().map(|id| (id, true)).chain(failed_ids.into_iter().map(|id| (id, false))).collect();
+                let key = "dlm-queue-list";
+                let n = q_items.len();
+                let key_items = Arc::clone(&q_items);
+                let vlist = kit::bleed(
+                    col()
+                        .key(key)
+                        .w_full()
+                        .no_scroll_anchor()
+                        .growth(GrowthSpec::default())
+                        .virtual_rows(
+                            n,
+                            q_h,
+                            move |_s: &State, i: usize| Cow::Owned(format!("dlq-{}", key_items[i].0)),
+                            move |s: &State, i: usize| {
+                                let (ref id, active) = q_items[i];
+                                let load = visible_row_window(key, 4, 16).contains(&i);
+                                queue_item_row(s, id, active, load)
+                            },
+                        )
+                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range)),
+                );
+                wrap.child(vlist)
             }
         }
     };

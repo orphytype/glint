@@ -268,6 +268,7 @@ impl State {
         crate::ui::kit::clear_measure_cache();
         crate::ui::kit::clear_ring_cache();
         crate::ui::pages::clear_scroll_caches();
+        crate::ui::pages::clear_downloads_cache();
         crate::ui::blobs::clear_cache();
         self.stop_all();
         self.store.save_token(None);
