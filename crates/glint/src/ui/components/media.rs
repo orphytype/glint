@@ -297,9 +297,9 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
     let wave_name = name.to_owned();
     let animate = on || loading || hovered;
     let glyph = if loading {
-        super::spin(icon(&icons::SPINNER, 14.0).color(th::rgb(0xffffff)))
+        super::spin(icon(&icons::SPINNER, 18.0).color(th::rgb(0xffffff)))
     } else {
-        icon(if on { &icons::PAUSE } else { &icons::PLAY }, 14.0).color(th::rgb(0xffffff))
+        icon(if on { &icons::PAUSE } else { &icons::PLAY }, 18.0).color(th::rgb(0xffffff))
     };
     let banner_r = (h * 0.34).clamp(16.0, 22.0);
     let _ = bordered;
@@ -338,7 +338,7 @@ pub fn wave_banner_h(s: &State, key: &str, caption: &str, name: &str, station: S
                     row()
                         .max_w_full()
                         .min_w(0.0)
-                        .gap(6.0)
+                        .gap(7.0)
                         .items_center()
                         .justify_center()
                         .child(glyph)

@@ -214,8 +214,12 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
     let light = th::light();
     let np_open = s.np_open && s.current().is_some();
     let stage_home = s.page == crate::app::Page::Home && !np_open && !s.settings_open && s.session != crate::app::Session::LoggedOut;
+    let focus_dock = np_open && s.settings.player_layout == crate::store::PlayerLayout::Focus;
     let bar_shown = kit::bar_on() && !np_open && !stage_home;
-    let (right, bottom, max_w) = if bar_shown {
+    let (right, bottom, max_w) = if focus_dock {
+        let (bar_right, bar_top, bar_w) = crate::ui::now_playing::focus_bar_rect(win_w);
+        (bar_right, bar_top + 12.0, (bar_w - 24.0).clamp(240.0, 420.0))
+    } else if bar_shown {
         let (bar_left, bar_w) = crate::ui::dock::bar_span(win_w);
         ((win_w - bar_left - bar_w).max(BAR_GAP), BAR_H + BAR_GAP + 12.0, (bar_w - 24.0).clamp(240.0, 420.0))
     } else {

@@ -32,6 +32,13 @@ pub use lyrics::{wiping, wiping_key};
 pub use queue::queue_offset;
 pub use settings_drop::{droplet_menu, look_button, source_header_pill};
 
+pub fn focus_bar_rect(win_w: f32) -> (f32, f32, f32) {
+    let bar_w = (win_w - 48.0).clamp(480.0, 940.0).round();
+    let right = ((win_w - bar_w) * 0.5).max(20.0);
+    let bottom = kit::safe_bottom() + 16.0 + layout::FOCUS_BAR_H;
+    (right, bottom, bar_w)
+}
+
 pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) -> El {
     let Some(t) = s.current() else { return el() };
     let p = s.pal();
