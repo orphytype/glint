@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -174,16 +175,23 @@ fun NowPlayingScreen(
         initialPage = currentIndex,
         pageCount = { pagerCount },
     )
-    LaunchedEffect(currentIndex, pagerCount) {
+    val latestIndex by rememberUpdatedState(currentIndex)
+    val latestQueue by rememberUpdatedState(queue)
+    LaunchedEffect(currentTrack.id, currentIndex, pagerCount) {
         if (currentIndex in 0 until pagerCount && pagerState.currentPage != currentIndex && !pagerState.isScrollInProgress) {
-            pagerState.animateScrollToPage(currentIndex)
+            if (abs(pagerState.currentPage - currentIndex) <= 1) {
+                pagerState.animateScrollToPage(currentIndex)
+            } else {
+                pagerState.scrollToPage(currentIndex)
+            }
         }
     }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { settled ->
-                if (settled != currentIndex && settled in queue.indices) {
+                val q = latestQueue
+                if (settled != latestIndex && settled in q.indices) {
                     controller.playIndex(settled)
                 }
             }
@@ -375,11 +383,16 @@ fun NowPlayingScreen(
                                 HorizontalPager(
                                     state = pagerState,
                                     beyondViewportPageCount = 1,
+                                    key = { page -> "${queue.getOrNull(page)?.id ?: "empty"}-$page" },
                                     contentPadding = PaddingValues(horizontal = 34.dp),
                                     pageSpacing = 12.dp,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { page ->
-                                    val trackAtPage = queue.getOrNull(page) ?: currentTrack
+                                    val trackAtPage = if (!pagerState.isScrollInProgress && page == currentIndex) {
+                                        currentTrack
+                                    } else {
+                                        queue.getOrNull(page) ?: currentTrack
+                                    }
                                     val signedDist = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
                                     val dist = abs(signedDist).coerceIn(0f, 1f)
                                     val cardScale = (1f - 0.085f * dist) * (if (page == pagerState.currentPage) pauseScale else 1f)
@@ -1835,7 +1848,7 @@ private fun localizedPartName(raw: String, isEn: Boolean): String {
 
 @Composable
 private fun LyricsCountInDots(
-    posMs: Long,
+    posMsState: State<Long>,
     firstVocalMs: Long,
     lyricAlign: Int,
     reduceMotion: Boolean,
@@ -1843,8 +1856,8 @@ private fun LyricsCountInDots(
     modifier: Modifier = Modifier,
 ) {
     val countMs = 3000L
-    val dissolveMs = 360L
-    val since = countMs - (firstVocalMs - posMs)
+    val dissolveMs = 420L
+    val targetEndMs = (firstVocalMs - 250L).coerceAtLeast(countMs)
     val align = when (lyricAlign) {
         1 -> Alignment.Center
         2 -> Alignment.CenterEnd
@@ -1857,64 +1870,108 @@ private fun LyricsCountInDots(
             .height(38.dp),
         contentAlignment = align,
     ) {
-        if (firstVocalMs > countMs && (since < countMs || (!reduceMotion && since < countMs + dissolveMs))) {
-            Canvas(modifier = Modifier.size(width = 60.dp, height = 38.dp)) {
-                val w = size.width
-                val cy = size.height * 0.5f
-                val dp = density
-                val midX = w * 0.5f
-                val baseXs = floatArrayOf(12f * dp, midX, w - 12f * dp)
+        Canvas(modifier = Modifier.size(width = 60.dp, height = 38.dp)) {
+            if (firstVocalMs <= countMs) return@Canvas
+            val posMs = posMsState.value
+            val since = countMs - (targetEndMs - posMs)
+            if (since >= countMs + dissolveMs || (reduceMotion && since >= countMs)) return@Canvas
 
-                if (since >= countMs) {
-                    val u = ((since - countMs).toFloat() / dissolveMs.toFloat()).coerceIn(0f, 1f)
-                    val fade = 1f - u * u * (3f - 2f * u)
-                    if (fade > 0.01f) {
-                        for (i in 0 until 3) {
-                            val bx = baseXs[i] + (midX - baseXs[i]) * (0.08f + 0.14f * u)
-                            val by = cy - 4f * dp * u
-                            val r = (4.8f * (1f - 0.35f * u)).coerceAtLeast(1.2f) * dp
-                            drawCircle(
-                                color = fg.copy(alpha = (0.92f * fade).coerceIn(0f, 1f)),
-                                radius = r,
-                                center = Offset(bx, by),
-                            )
-                        }
-                    }
-                } else {
-                    val tSec = posMs / 1000f
-                    val gather = if (since > countMs - 260L) {
-                        ((since - (countMs - 260L)).toFloat() / 260f).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val gatherE = gather * gather * (3f - 2f * gather)
+            val w = size.width
+            val cy = size.height * 0.5f
+            val dp = density
+            val midX = w * 0.5f
+            val baseXs = floatArrayOf(12f * dp, midX, w - 12f * dp)
 
+            if (since >= countMs) {
+                val u = ((since - countMs).toFloat() / dissolveMs.toFloat()).coerceIn(0f, 1f)
+                val eased = u * u * (3f - 2f * u)
+                val fade = (1f - eased) * (1f - eased * 0.35f)
+                if (fade > 0.008f) {
                     for (i in 0 until 3) {
-                        val (rDp, dyDp, alpha) = if (since < 0L) {
-                            val wave = 0.5f + 0.5f * sin(tSec * 2.4f - i * 0.85f)
-                            Triple(3.5f + 1.0f * wave, -1.8f * wave, 0.28f + 0.34f * wave)
-                        } else {
-                            val beatMs = (since.toFloat() - i * 1000f).coerceAtLeast(0f)
-                            val u = (beatMs / 520f).coerceIn(0f, 1f)
-                            val oneMinus = 1f - u
-                            val e = 1f - oneMinus * oneMinus * oneMinus
-                            val lift = if (u > 0f && u < 1f) -3.6f * sin(PI.toFloat() * u) * (1f - 0.3f * u) else 0f
-                            val r = 3.7f + 1.15f * e + 0.35f * sin(PI.toFloat() * u)
-                            val a = (0.26f + 0.68f * e + 0.04f * gatherE).coerceAtMost(0.96f)
-                            Triple(r, lift, a)
-                        }
-                        val bx = baseXs[i] + (midX - baseXs[i]) * (0.08f * gatherE)
-                        val by = cy + dyDp * dp
+                        val bx = baseXs[i] + (midX - baseXs[i]) * (0.12f + 0.24f * eased)
+                        val by = cy - 6f * dp * eased
+                        val r = (4.7f * (1f - 0.52f * eased)).coerceAtLeast(0.8f) * dp
                         drawCircle(
-                            color = fg.copy(alpha = alpha.coerceIn(0f, 1f)),
-                            radius = rDp * dp,
+                            color = fg.copy(alpha = (0.90f * fade).coerceIn(0f, 1f)),
+                            radius = r,
                             center = Offset(bx, by),
                         )
                     }
                 }
+            } else {
+                val tSec = posMs / 1000f
+                val gather = if (since > countMs - 340L) {
+                    ((since - (countMs - 340L)).toFloat() / 340f).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val gatherE = gather * gather * (3f - 2f * gather)
+
+                for (i in 0 until 3) {
+                    val (rDp, dyDp, alpha) = if (since < 0L) {
+                        val wave = 0.5f + 0.5f * sin(tSec * 2.2f - i * 0.85f)
+                        Triple(3.5f + 0.95f * wave, -1.6f * wave, 0.28f + 0.32f * wave)
+                    } else {
+                        val beatMs = (since.toFloat() - i * 1000f).coerceAtLeast(0f)
+                        val u = (beatMs / 560f).coerceIn(0f, 1f)
+                        val oneMinus = 1f - u
+                        val e = 1f - oneMinus * oneMinus * oneMinus
+                        val lift = if (u > 0f && u < 1f) -3.4f * sin(PI.toFloat() * u) * (1f - 0.3f * u) else 0f
+                        val r = 3.65f + 1.1f * e + 0.30f * sin(PI.toFloat() * u)
+                        val a = (0.26f + 0.66f * e + 0.04f * gatherE).coerceAtMost(0.94f)
+                        Triple(r, lift, a)
+                    }
+                    val bx = baseXs[i] + (midX - baseXs[i]) * (0.12f * gatherE)
+                    val by = cy + dyDp * dp
+                    drawCircle(
+                        color = fg.copy(alpha = alpha.coerceIn(0f, 1f)),
+                        radius = rDp * dp,
+                        center = Offset(bx, by),
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ActiveKaraokeLineText(
+    words: List<io.github.orphytype.glint.model.FfiLyricWord>,
+    posMsState: State<Long>,
+    fg: Color,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    letterSpacing: androidx.compose.ui.unit.TextUnit,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    textAlign: TextAlign,
+    modifier: Modifier,
+) {
+    val posMs = posMsState.value
+    val annotated = buildAnnotatedString {
+        val lastIdx = words.lastIndex
+        words.forEachIndexed { wi, w ->
+            val start = w.startMs.toLong()
+            val end = w.endMs.toLong().coerceAtLeast(start + 1L)
+            val p = ((posMs - start).toFloat() / (end - start).toFloat()).coerceIn(0f, 1f)
+            val eased = p * p * (3f - 2f * p)
+            val wAlpha = 0.44f + 0.56f * eased
+            withStyle(SpanStyle(color = fg.copy(alpha = wAlpha))) {
+                append(w.text)
+                if (w.spaceAfter && wi < lastIdx) append(' ')
+            }
+        }
+    }
+    Text(
+        text = annotated,
+        fontFamily = fontFamily,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        lineHeight = lineHeight,
+        textAlign = textAlign,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -1953,7 +2010,7 @@ private fun LyricsPanel(
         return
     }
 
-    val posMs by rememberInterpolatedLyricMs(
+    val posMsState = rememberInterpolatedLyricMs(
         positionFlow = positionFlow,
         playing = playing,
         loading = trackLoading,
@@ -1979,16 +2036,19 @@ private fun LyricsPanel(
     }
     val hasCountIn = lyrics.synced && firstVocalMs > 3000L
 
-    val activeIdx = remember(lyrics, posMs) {
-        if (!lyrics.synced) -1
-        else {
-            val leadPos = posMs + 250L
-            var idx = -1
-            for (i in lyrics.lines.indices) {
-                val t = lyrics.lines[i].timeMs?.toLong() ?: continue
-                if (t <= leadPos) idx = i else break
+    val activeIdx by remember(lyrics) {
+        derivedStateOf {
+            if (!lyrics.synced) {
+                -1
+            } else {
+                val leadPos = posMsState.value + 250L
+                var idx = -1
+                for (i in lyrics.lines.indices) {
+                    val t = lyrics.lines[i].timeMs?.toLong() ?: continue
+                    if (t <= leadPos) idx = i else break
+                }
+                idx
             }
-            idx
         }
     }
 
@@ -2004,7 +2064,6 @@ private fun LyricsPanel(
     }
     val isSerif = lyricFont == 1
     val lyricFontFamily = if (isSerif) CormorantFontFamily else OnestFontFamily
-
     val lyricWeight = if (isSerif) FontWeight.Medium else FontWeight.SemiBold
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -2013,7 +2072,6 @@ private fun LyricsPanel(
         val vpHeightPx = with(density) { vpHeight.toPx() }.coerceAtLeast(1f)
         val topPad = vpHeight * 0.38f
         val topPadPx = with(density) { topPad.toPx() }
-
         val restCenterY = vpHeightPx * 0.42f
 
         val winScale = remember(maxWidth) {
@@ -2038,7 +2096,6 @@ private fun LyricsPanel(
             val itemIndex = if (activeIdx < 0) 0 else (activeIdx + if (hasCountIn) 1 else 0)
             if (!snappedForTrack) {
                 snappedForTrack = true
-
                 val estOffset = (topPadPx - restCenterY + with(density) { 26.dp.toPx() }).roundToInt()
                 listState.scrollToItem(itemIndex, scrollOffset = estOffset.coerceAtLeast(0))
                 return@LaunchedEffect
@@ -2058,7 +2115,7 @@ private fun LyricsPanel(
                             value = deltaPx,
                             animationSpec = spring(
                                 dampingRatio = 1f,
-                                stiffness = 115f,
+                                stiffness = 85f,
                             ),
                         )
                     }
@@ -2095,7 +2152,7 @@ private fun LyricsPanel(
             if (hasCountIn) {
                 item(key = "ly-count-in-$trackId", contentType = "count_in") {
                     LyricsCountInDots(
-                        posMs = posMs,
+                        posMsState = posMsState,
                         firstVocalMs = firstVocalMs,
                         lyricAlign = lyricAlign,
                         reduceMotion = reduceMotion,
@@ -2146,7 +2203,7 @@ private fun LyricsPanel(
                 }
                 val alpha by animateFloatAsState(
                     targetValue = targetAlpha,
-                    animationSpec = if (reduceMotion) tween(1) else spring(dampingRatio = 1f, stiffness = 240f),
+                    animationSpec = if (reduceMotion) tween(1) else spring(dampingRatio = 1f, stiffness = 200f),
                     label = "lyricAlpha",
                 )
 
@@ -2181,22 +2238,10 @@ private fun LyricsPanel(
                         .padding(vertical = 2.dp)
 
                     if (hasWords) {
-                        val annotated = buildAnnotatedString {
-                            val lastIdx = line.words.lastIndex
-                            line.words.forEachIndexed { wi, w ->
-                                val start = w.startMs.toLong()
-                                val end = w.endMs.toLong().coerceAtLeast(start + 1L)
-                                val p = ((posMs - start).toFloat() / (end - start).toFloat()).coerceIn(0f, 1f)
-                                val eased = p * p * (3f - 2f * p)
-                                val wAlpha = 0.44f + 0.56f * eased
-                                withStyle(SpanStyle(color = fg.copy(alpha = wAlpha))) {
-                                    append(w.text)
-                                    if (w.spaceAfter && wi < lastIdx) append(' ')
-                                }
-                            }
-                        }
-                        Text(
-                            text = annotated,
+                        ActiveKaraokeLineText(
+                            words = line.words,
+                            posMsState = posMsState,
+                            fg = fg,
                             fontFamily = lyricFontFamily,
                             fontSize = fontSizeSp,
                             fontWeight = lyricWeight,

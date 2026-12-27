@@ -1205,6 +1205,15 @@ float hash21(float2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+float bayer2(float2 p) {
+    float2 q = floor(mod(p, 2.0));
+    return mod(2.0 * q.x + 3.0 * q.y, 4.0) * 0.25;
+}
+
+float bayer8(float2 p) {
+    return bayer2(p) + bayer2(floor(p * 0.5)) * 0.25 + bayer2(floor(p * 0.25)) * 0.0625 + 0.0078125;
+}
+
 half4 main(float2 fragCoord) {
     float2 size = max(u_res, float2(1.0));
     float k = max(u_k, 1.0);
@@ -1266,7 +1275,11 @@ half4 main(float2 fragCoord) {
     float cell = max(1.0, floor(k * 1.5 + 0.5));
     float2 cp = floor(fragCoord / cell);
     float grain = hash21(cp + float2(u_seed * 7.1, u_seed * 3.3)) - 0.5;
-    col = clamp(col + grain * 0.018, float3(0.0), float3(1.0));
+    col = clamp(col + grain * 0.02, float3(0.0), float3(1.0));
+    float steps = mix(20.0, 6.0, clamp(a * 1.4, 0.0, 1.0));
+    float thr = bayer8(cp);
+    float3 q = col * steps;
+    col = (floor(q) + step(float3(thr), fract(q))) / steps;
     return half4(col, 1.0);
 }
 """

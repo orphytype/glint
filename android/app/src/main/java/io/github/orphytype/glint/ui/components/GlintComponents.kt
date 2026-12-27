@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -368,26 +370,35 @@ fun WaveformSeekBar(
         0f
     }
 
+    val uiDensity = LocalDensity.current
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(24.dp)
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) },
     ) {
 
         if (dragging && durationMs > 0L) {
             val previewMs = (dragFrac * durationMs).toLong().coerceIn(0L, durationMs)
-            val tooltipX = (dragFrac * widthPx).roundToInt().coerceIn(36, (widthPx - 36).coerceAtLeast(36))
+            val liftYPx = with(uiDensity) { (-36).dp.roundToPx() }
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(tooltipX - 34, -42) }
-                    .background(Color(0xEE14151A), RoundedCornerShape(10.dp))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                        layout(0, 0) {
+                            val half = placeable.width / 2
+                            val cx = (dragFrac * widthPx).roundToInt().coerceIn(half, (widthPx - half).coerceAtLeast(half))
+                            placeable.placeRelative(cx - half, liftYPx)
+                        }
+                    }
+                    .background(Color(0xF014151B), RoundedCornerShape(10.dp))
+                    .border(0.7.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = formatTime(previewMs.toULong()),
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -513,18 +524,20 @@ fun CoverImage(
         contentAlignment = Alignment.Center,
     ) {
         if (!url.isNullOrBlank()) {
-            val req = remember(url, decodePx, context) {
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .size(decodePx)
-                    .build()
+            key(url) {
+                val req = remember(url, decodePx, context) {
+                    ImageRequest.Builder(context)
+                        .data(url)
+                        .size(decodePx)
+                        .build()
+                }
+                AsyncImage(
+                    model = req,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            AsyncImage(
-                model = req,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
         } else {
             Icon(
                 imageVector = GlintIcons.Wave,

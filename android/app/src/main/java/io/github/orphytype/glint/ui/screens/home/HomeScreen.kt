@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -158,16 +159,23 @@ fun HomeScreen(
         initialPage = currentIndex,
         pageCount = { pagerCount },
     )
-    LaunchedEffect(currentIndex, pagerCount) {
+    val latestIndex by rememberUpdatedState(currentIndex)
+    val latestQueue by rememberUpdatedState(queue)
+    LaunchedEffect(currentTrack?.id, currentIndex, pagerCount) {
         if (currentIndex in 0 until pagerCount && pagerState.currentPage != currentIndex && !pagerState.isScrollInProgress) {
-            pagerState.animateScrollToPage(currentIndex)
+            if (abs(pagerState.currentPage - currentIndex) <= 1) {
+                pagerState.animateScrollToPage(currentIndex)
+            } else {
+                pagerState.scrollToPage(currentIndex)
+            }
         }
     }
-    LaunchedEffect(pagerState, queue.size) {
+    LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { settled ->
-                if (queue.isNotEmpty() && settled != currentIndex && settled in queue.indices) {
+                val q = latestQueue
+                if (q.isNotEmpty() && settled != latestIndex && settled in q.indices) {
                     Haptics.medium()
                     controller.playIndex(settled)
                 }

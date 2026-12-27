@@ -277,16 +277,16 @@ fun WaveBannerMobile(
             Spacer(Modifier.height(2.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 if (loading) {
-                    RuneSpinner(color = Color.White, size = 14.dp, strokeWidth = 1.8.dp)
+                    RuneSpinner(color = Color.White, size = 18.dp, strokeWidth = 2.0.dp)
                 } else {
                     Icon(
                         imageVector = if (playing) GlintIcons.Pause else GlintIcons.Play,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 Text(
