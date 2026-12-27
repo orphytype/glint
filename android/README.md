@@ -1,37 +1,30 @@
-# Glint for Android (Kotlin + Jetpack Compose)
+# Glint for Android (Kotlin)
 
-Native Android frontend for Glint built with Kotlin, Jetpack Compose, AGSL shaders, Haze backdrop blur, AndroidX Media3, and Navigation 3 on top of the shared Rust `glint-core` engine (`crates/glint-ffi` via UniFFI).
+Experimental native Android client for Glint written in Kotlin with Jetpack Compose, AGSL shaders, Haze backdrop blur, AndroidX Media3 ExoPlayer, and Navigation 3.
+
+It does not use Rust or JNI. The Yandex Music API, AES-128-CTR stream decryption, offline downloads, lyrics sync, and hardware audio playback all run directly in Kotlin and Media3, keeping the release APK under 5 MB. It uses the `io.github.orphytype.glint.experimental` package ID (`Glint Exp`) so it installs alongside the RUNE Android build.
 
 ## Prerequisites
 
 - JDK 17+ (`JAVA_HOME`)
-- Android SDK (`ANDROID_HOME`) with API 37.2 platform and NDK 27+ or 30+
-- Rust toolchain with Android targets:
-  ```bash
-  rustup target add aarch64-linux-android armv7-linux-androideabi
-  cargo install cargo-ndk --locked
-  ```
+- Android SDK (`ANDROID_HOME`) with API 37.2 platform (`platforms;android-37.2`) and `build-tools;37.0.0`
 
-## Build steps
+## Building
 
-1. Compile `libglint_ffi.so` for `arm64-v8a` and `armeabi-v7a` and generate Kotlin UniFFI bindings:
-   - Windows PowerShell:
-     ```powershell
-     .\scripts\build-android-rust.ps1 -Profile release
-     ```
-   - macOS / Linux:
-     ```bash
-     ./scripts/build-android-rust.sh release
-     ```
-   For faster local iteration, pass `debug` instead of `release`. For an `x86_64` emulator, add `x86_64` to the ABI list and pass `-Pglint.abis=x86_64` to Gradle.
+Debug APK:
 
-2. Build the APK with Gradle:
-   ```powershell
-   cd android
-   .\gradlew.bat assembleDebug
-   ```
-   Or for a signed release build (requires `GLINT_ANDROID_KEYSTORE`, `GLINT_ANDROID_STORE_PASS`, `GLINT_ANDROID_KEY_ALIAS`, `GLINT_ANDROID_KEY_PASS`):
-   ```powershell
-   cd android
-   .\gradlew.bat assembleRelease
-   ```
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+```
+
+Release APK (outputs `android/app/build/outputs/apk/release/app-release.apk`):
+
+```powershell
+cd android
+.\gradlew.bat assembleRelease
+```
+
+On Linux or macOS, run `./gradlew assembleRelease` instead.
+
+To sign a release build, set `GLINT_ANDROID_KEYSTORE`, `GLINT_ANDROID_STORE_PASS`, `GLINT_ANDROID_KEY_ALIAS`, and `GLINT_ANDROID_KEY_PASS` in the environment before running Gradle. Without them, Gradle falls back to the debug keystore.
