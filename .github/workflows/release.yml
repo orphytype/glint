@@ -143,10 +143,10 @@ jobs:
           # frequently unavailable and cancels queued jobs after 15 minutes.
           - label: aarch64
             target: aarch64-apple-darwin
-            runner: macos-15-intel
+            runner: macos-15
           - label: x86_64
             target: x86_64-apple-darwin
-            runner: macos-15-intel
+            runner: macos-15
     steps:
       - uses: actions/checkout@v7
       - name: Add Rust target
@@ -166,7 +166,7 @@ jobs:
   macos:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
     needs: [macos-build]
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
