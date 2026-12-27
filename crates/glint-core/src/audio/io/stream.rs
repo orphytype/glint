@@ -17,6 +17,7 @@ struct StreamState {
     eof_at: Option<u64>,
     seekable: bool,
     writer_pos: u64,
+    writer_idle: bool,
     seek_req: Option<u64>,
     done: bool,
     cancelled: bool,
@@ -89,6 +90,7 @@ impl StreamBuf {
                 eof_at: None,
                 seekable: seekable && len.is_some_and(|n| n > 0),
                 writer_pos: 0,
+                writer_idle: false,
                 seek_req: None,
                 done: false,
                 cancelled: false,
@@ -217,6 +219,7 @@ impl StreamWriter {
         let mut st = self.buf.lock();
         let req = st.seek_req.take()?;
         st.writer_pos = req;
+        st.writer_idle = false;
         Some(req)
     }
 
@@ -261,6 +264,8 @@ impl StreamWriter {
         let complete = st.is_complete();
         if complete {
             st.done = true;
+        } else {
+            st.writer_idle = true;
         }
         drop(st);
         self.buf.cv.notify_all();
@@ -333,13 +338,16 @@ impl StreamReader {
             if st.seekable && st.len.is_none_or(|len| offset < len) {
                 let far_ahead = offset > st.writer_pos.saturating_add(RANGE_JUMP_THRESHOLD);
                 let behind = offset < st.writer_pos;
-                if (far_ahead || behind) && st.seek_req != Some(offset) {
+                if (st.writer_idle || far_ahead || behind) && st.seek_req != Some(offset) {
                     st.seek_req = Some(offset);
+                    st.writer_idle = false;
                     drop(st);
                     self.buf.notify_writer();
                     st = self.buf.lock();
                     continue;
                 }
+            } else if st.writer_idle {
+                return Ok(0);
             }
             let (next, timed_out) = self.buf.cv.wait_timeout(st, STALL_TIMEOUT).unwrap_or_else(PoisonError::into_inner);
             st = next;

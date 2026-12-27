@@ -441,10 +441,16 @@ fn run(
     #[cfg(not(target_os = "android"))]
     let mut current_device = device_name;
     #[cfg(target_os = "android")]
-    let mut output = match android::Output::new(wake_tx.clone()) {
-        Ok(sink) => sink,
-        Err(e) => {
+    let mut output = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| android::Output::new(wake_tx.clone()))) {
+        Ok(Ok(sink)) => sink,
+        Ok(Err(e)) => {
             let _ = ready.send(Err(e));
+            return;
+        }
+        Err(payload) => {
+            let msg =
+                payload.downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "panic in audio init".to_owned());
+            let _ = ready.send(Err(AudioError::Device(format!("audio init panic: {msg}"))));
             return;
         }
     };
