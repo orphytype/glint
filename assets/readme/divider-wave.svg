@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 44" width="860" height="44" fill="none" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="waveInk" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A93A5" stop-opacity="0"/>
+      <stop offset="14%" stop-color="#8A93A5" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#A0ACC2" stop-opacity="0.82"/>
+      <stop offset="86%" stop-color="#8A93A5" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#8A93A5" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="waveEcho" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A93A5" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#8A93A5" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#A0ACC2" stop-opacity="0.38"/>
+      <stop offset="78%" stop-color="#8A93A5" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#8A93A5" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Primary hand-drawn acoustic wave -->
+  <path d="M24 23.2 C92 21.8, 152 25.4, 218 22.6 C272 20.3, 306 24.8, 342 22.1 C364 20.4, 376 11.8, 390 12.2 C405 12.6, 412 31.6, 428 31.4 C444 31.2, 452 12.8, 468 13.4 C482 14.0, 492 23.8, 514 23.2 C558 22.0, 616 25.1, 682 22.2 C740 19.8, 790 24.2, 836 22.8"
+        stroke="url(#waveInk)" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Secondary looser pencil echo -->
+  <path d="M68 25.0 C142 26.8, 224 20.2, 314 23.8 C354 25.4, 378 16.5, 396 17.6 C414 18.8, 424 27.6, 444 26.8 C464 26.0, 480 18.6, 518 21.0 C586 25.2, 694 21.2, 792 24.4"
+        stroke="url(#waveEcho)" stroke-width="0.95" stroke-linecap="round"/>
+  <!-- Tiny hand-drawn glint dots -->
+  <circle cx="389" cy="8.2" r="1.25" fill="#A0ACC2" fill-opacity="0.65"/>
+  <circle cx="468" cy="9.4" r="1.1" fill="#A0ACC2" fill-opacity="0.55"/>
+  <circle cx="428" cy="35.6" r="1.2" fill="#A0ACC2" fill-opacity="0.6"/>
+</svg>

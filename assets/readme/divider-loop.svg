@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 36" width="860" height="36" fill="none" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="loopInk" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A93A5" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#8A93A5" stop-opacity="0.44"/>
+      <stop offset="50%" stop-color="#A0ACC2" stop-opacity="0.82"/>
+      <stop offset="82%" stop-color="#8A93A5" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#8A93A5" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Continuous calligraphic hand-drawn loop -->
+  <path d="M42 19.8 C144 17.4, 266 21.8, 396 19.2 C416 18.8, 424 10.6, 434 11.4 C443 12.1, 444 25.4, 431 25.6 C418 25.8, 419 16.4, 444 18.2 C548 25.4, 686 16.6, 818 19.6"
+        stroke="url(#loopInk)" stroke-width="1.35" stroke-linecap="round"/>
+  <path d="M120 22.0 C236 19.8, 324 23.0, 392 20.9"
+        stroke="url(#loopInk)" stroke-opacity="0.34" stroke-width="0.9" stroke-linecap="round"/>
+  <path d="M468 20.2 C558 17.6, 654 22.2, 742 20.6"
+        stroke="url(#loopInk)" stroke-opacity="0.34" stroke-width="0.9" stroke-linecap="round"/>
+</svg>

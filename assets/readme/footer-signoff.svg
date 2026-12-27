@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 36" width="860" height="36" fill="none" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="footInk" x1="0" y1="0" x2="860" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8A93A5" stop-opacity="0"/>
+      <stop offset="26%" stop-color="#8A93A5" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#A0ACC2" stop-opacity="0.78"/>
+      <stop offset="74%" stop-color="#8A93A5" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#8A93A5" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M180 18.8 C264 16.6, 338 20.6, 412 18.2" stroke="url(#footInk)" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M448 18.2 C522 20.4, 598 16.8, 680 18.9" stroke="url(#footInk)" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M430 10.5 C430.7 15.2, 432.5 17.2, 437.8 18.3 C432.5 19.3, 430.7 21.4, 429.9 26.2 C429.2 21.4, 427.3 19.4, 422.1 18.3 C427.4 17.2, 429.2 15.2, 430 10.5 Z"
+        stroke="#9AA6BA" stroke-width="1.2" fill="#9AA6BA" fill-opacity="0.16"/>
+  <circle cx="417" cy="18.2" r="1.0" fill="#9AA6BA" fill-opacity="0.5"/>
+  <circle cx="443" cy="18.2" r="1.0" fill="#9AA6BA" fill-opacity="0.5"/>
+</svg>

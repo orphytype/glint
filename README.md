@@ -1,54 +1,107 @@
 <div align="center">
 
-<img src="assets/glint.png" width="112" alt="Glint">
+<img src="assets/glint.png" width="108" alt="Glint">
 
 # Glint
 
-An unofficial Yandex Music client for Windows, macOS, Linux and Android, written in Rust.
+An unofficial Yandex Music client for Windows, macOS, Linux and Android.
+
+<img src="assets/readme/header-flourish.svg" width="760" alt="">
 
 <p>
-<a href="https://discord.gg/HGjrXNT9F2"><img src="https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white" alt="Discord community"></a>
-<a href="https://pay.cloudtips.ru/p/4516ec71"><img src="https://img.shields.io/badge/Support-CloudTips-2B7FFF?logo=githubsponsors&logoColor=white" alt="Support on CloudTips"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest"><img src="https://img.shields.io/github/v/release/orphytype/glint?style=for-the-badge&label=release&color=1f232b&labelColor=14171d" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-1f232b?style=for-the-badge&labelColor=14171d" alt="GPL-3.0 license"></a>
+  <a href="https://discord.gg/HGjrXNT9F2"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=14171d" alt="Discord community"></a>
+  <a href="https://pay.cloudtips.ru/p/4516ec71"><img src="https://img.shields.io/badge/Support-CloudTips-2B7FFF?style=for-the-badge&logo=githubsponsors&logoColor=white&labelColor=14171d" alt="Support on CloudTips"></a>
 </p>
 
-<img src="assets/home.jpg" width="860" alt="The home screen">
+<p>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.19.3-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=14171d" alt="Download for Windows"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.19.3-macos.dmg"><img src="https://img.shields.io/badge/macOS-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%2F%20deb%20%2F%20rpm-D99B00?style=for-the-badge&logo=linux&logoColor=white&labelColor=14171d" alt="Download for Linux"></a>
+</p>
+
+<p>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.19.3-android-arm64-v8a.apk"><img src="https://img.shields.io/badge/Android%20(RUNE)-Download%20.apk-2E9E5B?style=for-the-badge&logo=android&logoColor=white&labelColor=14171d" alt="Download Android RUNE APK"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.19.3-android-native.apk"><img src="https://img.shields.io/badge/Android%20Native%20(Exp)-3.7%20MB%20.apk-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=14171d" alt="Download Experimental Native Android APK"></a>
+</p>
+
+<br>
+
+<img src="assets/readme/home.webp" width="880" alt="Glint home screen with the fluted-glass My Wave stage">
+
+<p><sub>Home stage with the fluted-glass wave shader, quick station wheel and frosted transport controls.</sub></p>
 
 </div>
 
+<p align="center"><img src="assets/readme/divider-wave.svg" width="820" alt=""></p>
+
+## Focus player and synced lyrics
+
+<div align="center">
+
+<img src="assets/readme/player.webp" width="880" alt="Focus player with word-synced lyrics and floating glass dock">
+
+<p><sub>Word-by-word and line-synced lyrics over a cover-tinted stage with a floating glass dock and waveform seek bar.</sub></p>
+
+</div>
+
+<p align="center"><img src="assets/readme/divider-fluted.svg" width="820" alt=""></p>
+
 ## What it does
 
-- Plays tracks, albums, playlists, charts and My Wave stations with mood and seed tuning.
-- Displays line-synced and word-synced lyrics from Yandex Music, LRCLIB and optional lrc.red.
-- Downloads tracks for offline playback with embedded ID3 or FLAC metadata and cover art.
-- Includes a 10-band equaliser, dark and light themes, custom player backdrops, responsive phone/tablet layouts and rebindable desktop shortcuts.
-- Integrates with system media controls (Windows SMTC, Linux MPRIS, macOS Now Playing, Android media session), the system share sheet, the desktop tray and optional FckCensor clean-track replacement.
+- **Playback and My Wave**: plays tracks, albums, playlists, editorial charts, and My Wave stations by track, artist, release, mood, or collection.
+- **Synced lyrics**: shows line-synced and word-synced lyrics from Yandex Music, LRCLIB, and optional lrc.red, with intro count-in dots and lyricist credits.
+- **Offline downloads**: saves tracks in Saver, Balanced, or Lossless (FLAC) quality with embedded ID3 or Vorbis/FLAC tags and cover art. Includes a dedicated downloads manager with search, sort, genre chips, album and artist grouping, and queue retry controls.
+- **Audio engine**: runs a custom Rust audio pipeline (`glint-core`) on desktop and RUNE Android with AES-128-CTR stream decryption, a 10-band equaliser, gapless preloading, and a real-time waveform seek bar.
+- **Interface and visual modes**: switches between Focus (default) and Classic player layouts, dark and light themes, frosted glass surfaces, fluted-glass wave backgrounds, optional seasonal icons, and responsive phone or tablet layouts.
+- **Content controls**: lets you like or dislike tracks and artists, filter out AI-generated tracks, and optionally swap censored tracks via FckCensor.
+- **System integration**: connects to Windows SMTC, macOS Now Playing, Linux MPRIS, Android media sessions, desktop tray controls, system share sheets, rebindable keyboard shortcuts, and built-in release updates.
 
-## Download
+<p align="center"><img src="assets/readme/divider-loop.svg" width="820" alt=""></p>
 
-Get a build from the [releases page](https://github.com/orphytype/glint/releases).
+## Platforms and downloads
 
-- Android 8.0 and newer (ARM64): `.apk`.
-- Windows 10 and 11: `setup.exe` (per-user install, no admin rights) or portable `.zip`.
-- macOS 11 and newer: `.dmg`. The app is not signed, so right-click it on first launch and choose Open.
-- Linux x86_64 and ARM64: AppImage, `.deb`, `.rpm` or `.tar.gz`. Requires a Vulkan driver and glibc 2.31 or newer.
+Get the latest builds from the [releases page](https://github.com/orphytype/glint/releases/latest) or use the badges at the top of this page.
+
+| Platform | Files | Notes |
+|---|---|---|
+| **Windows 10 / 11** | `setup.exe` or `portable.zip` (x64, ARM64) | Per-user installer, no admin rights required. |
+| **macOS 11+** | `.dmg` (Universal Apple Silicon + Intel) | App is unsigned. On first launch, right-click Glint and choose Open. |
+| **Linux** | `.AppImage`, `.deb`, `.rpm`, `.tar.gz` (x86_64, ARM64) | Requires a Vulkan driver and glibc 2.31 or newer. |
+| **Android (RUNE)** | `android-arm64-v8a.apk` | Android 8.0+ (ARM64). Full Rust + RUNE client. |
+| **Android (Native Exp)** | `android-native.apk` (~3.7 MB) | Experimental Kotlin + Jetpack Compose + Media3 build (`Glint Exp`). Installs alongside the RUNE build. See [android/README.md](android/README.md). |
+
+<p align="center"><img src="assets/readme/divider-wave.svg" width="820" alt=""></p>
 
 ## Sign in
 
 Glint never asks for your Yandex password. It authenticates with an OAuth token from your browser.
 
-1. Click "Open Yandex sign-in" and sign in on Yandex.
-2. Copy the URL you land on, or just the `access_token` value.
-3. Paste it into Glint and click "Sign in".
+1. Click **Open Yandex sign-in** and sign in on Yandex.
+2. Copy the redirect URL or just the `access_token` value.
+3. Paste it into Glint and click **Sign in**.
 
-On Windows, the token is encrypted with DPAPI in your user data folder. On macOS, Linux and Android, it is written to a private app-only file (`0600`).
+On Windows, the token is stored with DPAPI in your user data folder. On macOS, Linux, and Android, it is written to a private app-only file (`0600`).
 
-## Build from source
+<p align="center"><img src="assets/readme/divider-fluted.svg" width="820" alt=""></p>
 
-Install [rustup](https://rustup.rs); it picks the exact toolchain from `rust-toolchain.toml`.
+## Architecture and building from source
 
-- Windows: install Visual Studio Build Tools with the "Desktop development with C++" workload.
-- macOS: install Xcode Command Line Tools (`xcode-select --install`).
-- Debian and Ubuntu:
+The repository is split into three Rust crates plus an experimental pure-Kotlin Android client:
+
+- `crates/glint-core`: UI-free Yandex Music API client, lyrics providers, FckCensor, AES-128-CTR decryption, audio decoder and 10-band EQ, caching, tags, fuzzy search, and palette extraction.
+- `crates/glint-update`: GitHub release checks and platform installers.
+- `crates/glint`: RUNE UI, shaders, desktop shell, and Android RUNE shell.
+- `android/`: standalone Kotlin + Jetpack Compose + Media3 experimental Android client (`Glint Exp`).
+
+### Desktop (Rust)
+
+Install [rustup](https://rustup.rs); it picks the exact toolchain from `rust-toolchain.toml` (Rust 1.101.0).
+
+- **Windows**: install Visual Studio Build Tools with the "Desktop development with C++" workload.
+- **macOS**: install Xcode Command Line Tools (`xcode-select --install`).
+- **Debian and Ubuntu**:
   ```bash
   sudo apt install build-essential pkg-config libasound2-dev libfontconfig1-dev libwayland-dev libxkbcommon-dev
   ```
@@ -61,8 +114,13 @@ cd glint
 cargo build --release --no-default-features
 ```
 
-The binary lands at `target/release/glint` (`target\release\glint.exe` on Windows). For Android builds, repository layout and file naming rules, read [CONTRIBUTING.md](CONTRIBUTING.md).
+The binary lands at `target/release/glint` (`target\release\glint.exe` on Windows). For Android builds, workspace conventions, and contributing guidelines, read [CONTRIBUTING.md](CONTRIBUTING.md) and [android/README.md](android/README.md).
 
-## License
+<p align="center"><img src="assets/readme/footer-signoff.svg" width="760" alt=""></p>
 
-Licensed under [GPL-3.0-only](LICENSE). Third-party notices and bundled font licences are in [NOTICE.md](NOTICE.md). Glint is not affiliated with Yandex.
+<div align="center">
+
+Licensed under [GPL-3.0-only](LICENSE). Third-party notices and bundled font licences are in [NOTICE.md](NOTICE.md).  
+Glint is an independent project and is not affiliated with Yandex.
+
+</div>
