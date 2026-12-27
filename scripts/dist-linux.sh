@@ -51,7 +51,7 @@ if want tar; then
     install -Dm644 LICENSE "$stage/LICENSE"
     install -Dm644 README.md "$stage/README.md"
     install -Dm644 NOTICE.md "$stage/NOTICE.md"
-    tar -C "$dist" -czf "$dist/glint-$version-linux-$arch.tar.gz" "glint-$version"
+    GZIP=-9 tar -C "$dist" -czf "$dist/glint-$version-linux-$arch.tar.gz" "glint-$version"
     rm -rf "$stage"
     echo "tar: $dist/glint-$version-linux-$arch.tar.gz"
 fi
@@ -99,7 +99,7 @@ exec "$here/usr/bin/glint" "$@"
 EOF
     chmod +x "$app/AppRun"
     # Without FUSE (a container, CI) the tool unpacks itself instead of mounting.
-    ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$app" "$dist/Glint-$version-$arch.AppImage"
+    ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --comp xz --no-appstream "$app" "$dist/Glint-$version-$arch.AppImage"
     rm -rf "$app"
 fi
 

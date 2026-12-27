@@ -19,7 +19,11 @@ on:
         type: boolean
         default: true
       android:
-        description: Build Android (arm64-v8a APK)
+        description: Build Android RUNE (arm64-v8a APK)
+        type: boolean
+        default: true
+      android_native:
+        description: Build Android Native Kotlin (experimental APK)
         type: boolean
         default: true
 
@@ -31,13 +35,8 @@ permissions:
   contents: read
 
 env:
-  GLINT_SANTA_ENDPOINT: ${{ secrets.GLINT_SANTA_ENDPOINT }}
-  GLINT_SANTA_KEY: ${{ secrets.GLINT_SANTA_KEY }}
-  GLINT_SANTA_FIELD: ${{ secrets.GLINT_SANTA_FIELD }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  # libgit2 cannot reach github.com on the runners; the git CLI can.
-  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
   KOTLIN_VERSION: "2.5.0"
 
 jobs:
@@ -294,6 +293,29 @@ jobs:
             echo "::error::No APK produced under target/"
             exit 1
           fi
+
+          # Ensure native libraries inside the APK are DEFLATE-compressed (`extractNativeLibs="true"`),
+          # re-aligning and re-signing if rune-cli packed `lib/*.so` uncompressed.
+          build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -x "$build_tools/zipalign" ] && [ -x "$build_tools/apksigner" ]; then
+            repack_dir="$RUNNER_TEMP/apk_repack"
+            rm -rf "$repack_dir"
+            mkdir -p "$repack_dir"
+            unzip -q "$apk" -d "$repack_dir"
+            rm -rf "$repack_dir/META-INF"
+            (cd "$repack_dir" && zip -q -r -9 "$RUNNER_TEMP/repacked.apk" .)
+            "$build_tools/zipalign" -f -v 4 "$RUNNER_TEMP/repacked.apk" "$RUNNER_TEMP/aligned.apk" >/dev/null
+            "$build_tools/apksigner" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS:-glint}" \
+              --ks-pass "pass:${ANDROID_STORE_PASS}" \
+              --key-pass "pass:${ANDROID_KEY_PASS:-$ANDROID_STORE_PASS}" \
+              --out "$RUNNER_TEMP/signed.apk" \
+              "$RUNNER_TEMP/aligned.apk"
+            apk="$RUNNER_TEMP/signed.apk"
+            rm -rf "$repack_dir" "$RUNNER_TEMP/repacked.apk" "$RUNNER_TEMP/aligned.apk"
+          fi
+
           mkdir -p dist
           cp "$apk" "dist/Glint-${{ steps.meta.outputs.version }}-android-arm64-v8a.apk"
           ls -lh dist/*.apk
@@ -303,9 +325,75 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
+  android-native:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.android_native }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read workspace version
+        id: meta
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Configure Android SDK
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0"
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+      - name: Build Native APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/glint-release.jks"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+            export GLINT_ANDROID_KEYSTORE="$KEYSTORE_PATH"
+            export GLINT_ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS:-glint}"
+            export GLINT_ANDROID_STORE_PASS="${ANDROID_STORE_PASS:?ANDROID_STORE_PASS secret is required}"
+            export GLINT_ANDROID_KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_STORE_PASS}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is required to publish a signed release APK."
+            exit 1
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set; building debug-signed APK."
+          fi
+
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --console=plain
+          cd ..
+
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$apk" ]; then
+            echo "::error::Native APK not found at $apk"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" "dist/Glint-${{ steps.meta.outputs.version }}-android-native.apk"
+          ls -lh dist/*.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-native
+          path: dist/*.apk
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, macos, android]
+    needs: [windows, linux, macos, android, android-native]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

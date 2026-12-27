@@ -30,7 +30,10 @@ trap 'rm -rf "$work"' EXIT
 app="$work/Glint.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-# One binary for both kinds of Mac.
+# Strip each arch slice and merge into one universal binary.
+for t in "${targets[@]}"; do
+    strip -x "target/$t/release/glint"
+done
 lipo -create -output "$app/Contents/MacOS/glint" $(for t in "${targets[@]}"; do echo "target/$t/release/glint"; done)
 sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"
@@ -51,7 +54,7 @@ out="$dist/Glint-$version-macos.dmg"
 # the staging folder and trigger `hdiutil: create failed - Resource busy`.
 for attempt in 1 2 3 4 5; do
     rm -f "$out"
-    if hdiutil create -volname "Glint $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$out"; then
+    if hdiutil create -volname "Glint $version" -srcfolder "$stage" -fs HFS+ -format ULMO -ov "$out"; then
         break
     fi
     if [ "$attempt" -eq 5 ]; then

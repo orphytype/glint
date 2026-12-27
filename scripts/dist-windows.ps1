@@ -54,7 +54,7 @@ if ($Only -in "all", "portable") {
     $suffix = if ($Dev) { "-dev" } else { "" }
     $zip = Join-Path $dist "Glint-$version$suffix-windows-$Arch-portable.zip"
     Remove-Item -Force $zip -ErrorAction SilentlyContinue
-    Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
+    Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
     Remove-Item -Recurse -Force $stage
     Write-Host "portable: $zip"
 }
