@@ -161,6 +161,7 @@ impl EqFilter {
     }
 
     #[inline]
+    #[optimize(speed)]
     pub fn process(&mut self, ch: usize, x: f32) -> f32 {
         if self.bypass {
             return x;

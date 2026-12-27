@@ -118,6 +118,7 @@ impl Analyzer {
         self.step(tap, playing, out, dt.clamp(0.001, 0.25));
     }
 
+    #[optimize(speed)]
     pub(crate) fn step(&mut self, tap: &TapShared, playing: bool, out: &mut [f32], dt: f32) {
         let n = out.len();
         if n == 0 {

@@ -44,6 +44,7 @@ impl Aes128Ctr {
         Self { rk }
     }
 
+    #[optimize(speed)]
     fn encrypt_block(&self, block: [u8; 16]) -> [u8; 16] {
         let mut s = block;
         add_round_key(&mut s, &self.rk[0]);
@@ -59,6 +60,7 @@ impl Aes128Ctr {
         s
     }
 
+    #[optimize(speed)]
     pub(crate) fn apply_at(&self, byte_offset: u64, mut buf: &mut [u8]) {
         let mut pos = byte_offset;
         while !buf.is_empty() {
