@@ -455,6 +455,29 @@ jobs:
           else
             gh release create "$tag" dist/* --title "Glint ${tag#v}" --notes-file packaging/release-notes.md --latest --verify-tag
           fi
+      - name: Update README download links
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$version" == *-* ]]; then
+            echo "Skipping README update for pre-release ${version}."
+            exit 0
+          fi
+          git fetch origin main
+          git checkout -B main origin/main
+          sed -i -E \
+            -e "s|releases/latest/download/Glint-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-|releases/latest/download/Glint-${version}-|g" \
+            -e "s|Download-Glint--[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?--android--native\.apk|Download-Glint--${version}--android--native.apk|g" \
+            README.md android/README.md
+          if git diff --quiet -- README.md android/README.md; then
+            echo "README download links already point to ${version}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md android/README.md
+          git commit -m "docs(readme): point download links to v${version}"
+          git push origin main
       - name: Release summary
         run: |
           {
