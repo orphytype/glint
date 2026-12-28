@@ -543,6 +543,8 @@ fun TrackActionsBottomSheet(
     onGoToArtist: (() -> Unit)?,
     onGoToAlbum: (() -> Unit)?,
     onShare: () -> Unit,
+    onOpenArtist: ((String) -> Unit)? = null,
+    inPlaylistCount: Int = 0,
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
@@ -627,7 +629,17 @@ fun TrackActionsBottomSheet(
         }
 
         GlintSheetGroup {
-            GlintSheetRow(GlintIcons.Library, strings.addToPlaylist) { onDismiss(); onAddToPlaylist() }
+            GlintSheetRow(
+                icon = if (inPlaylistCount > 0) GlintIcons.Check else GlintIcons.Library,
+                label = strings.addToPlaylist,
+                subtitle = if (inPlaylistCount > 0) {
+                    if (strings.isEn) "In $inPlaylistCount playlist${if (inPlaylistCount == 1) "" else "s"}"
+                    else "В $inPlaylistCount ${if (inPlaylistCount % 10 == 1 && inPlaylistCount % 100 != 11) "плейлисте" else "плейлистах"}"
+                } else {
+                    null
+                },
+                iconTint = if (inPlaylistCount > 0) Color(0xFF3DD27F) else null,
+            ) { onDismiss(); onAddToPlaylist() }
             GlintSheetDivider()
             GlintSheetRow(
                 icon = if (isDownloaded) GlintIcons.Check else GlintIcons.Download,
@@ -644,7 +656,17 @@ fun TrackActionsBottomSheet(
 
         GlintSheetGroup {
             var hasAbove = false
-            if (onGoToArtist != null) {
+            val linkedArtists = track.artistNames.mapIndexedNotNull { idx, name ->
+                val id = track.artistIds.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+                id to name
+            }
+            if (onOpenArtist != null && linkedArtists.isNotEmpty()) {
+                linkedArtists.take(3).forEach { (id, name) ->
+                    if (hasAbove) GlintSheetDivider()
+                    GlintSheetRow(GlintIcons.User, strings.goToArtist, subtitle = name) { onDismiss(); onOpenArtist(id) }
+                    hasAbove = true
+                }
+            } else if (onGoToArtist != null) {
                 GlintSheetRow(GlintIcons.User, strings.goToArtist, subtitle = track.artistsLine) { onDismiss(); onGoToArtist() }
                 hasAbove = true
             }
@@ -904,6 +926,10 @@ fun WaveBottomSheet(
 @Composable
 fun AddToPlaylistBottomSheet(
     playlists: List<FfiPlaylist>,
+    containedKinds: Set<Long> = emptySet(),
+    loadingMembership: Boolean = false,
+    busyKinds: Set<Long> = emptySet(),
+    onCreatePlaylist: (() -> Unit)? = null,
     onSelect: (FfiPlaylist) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -911,10 +937,26 @@ fun AddToPlaylistBottomSheet(
     val colors = GlintTheme.colors
 
     GlintBottomSheet(onDismiss = onDismiss, scrollable = true) {
-        GlintSheetHeader(title = strings.addToPlaylist)
+        GlintSheetHeader(
+            title = strings.addToPlaylist,
+            subtitle = if (loadingMembership) {
+                if (strings.isEn) "Checking playlists…" else "Проверяем плейлисты…"
+            } else {
+                null
+            },
+        )
+        if (onCreatePlaylist != null) {
+            GlintSheetGroup {
+                GlintSheetRow(
+                    icon = GlintIcons.Add,
+                    label = strings.createPlaylist,
+                    onClick = onCreatePlaylist,
+                )
+            }
+        }
         if (playlists.isEmpty()) {
             Text(
-                text = strings.nothingFound,
+                text = if (strings.isEn) "No playlists yet" else "Плейлистов пока нет",
                 fontSize = 14.sp,
                 color = colors.text3,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
@@ -923,13 +965,15 @@ fun AddToPlaylistBottomSheet(
             GlintSheetGroup {
                 playlists.forEachIndexed { idx, pl ->
                     if (idx > 0) GlintSheetDivider()
+                    val contained = pl.kind in containedKinds
+                    val busy = pl.kind in busyKinds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .background(if (contained) Color(0xFF3DD27F).copy(alpha = if (colors.isLight) 0.10f else 0.13f) else Color.Transparent)
+                            .clickable(enabled = !busy) {
                                 Haptics.light()
                                 onSelect(pl)
-                                onDismiss()
                             }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -937,12 +981,23 @@ fun AddToPlaylistBottomSheet(
                     ) {
                         CoverImage(pl.coverUrl, pl.title, RoundedCornerShape(10.dp), Modifier.size(44.dp), decodePx = 128)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(pl.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                pl.title,
+                                fontSize = 15.sp,
+                                fontWeight = if (contained) FontWeight.SemiBold else FontWeight.Medium,
+                                color = colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             pl.trackCount?.let { count ->
                                 Text(strings.tracksCount(count.toInt()), fontSize = 12.5.sp, color = colors.text2)
                             }
                         }
-                        Icon(GlintIcons.Add, null, tint = colors.text3, modifier = Modifier.size(18.dp))
+                        when {
+                            busy -> RuneSpinner(color = Color(0xFF3DD27F), size = 18.dp, strokeWidth = 2.dp)
+                            contained -> Icon(GlintIcons.Check, null, tint = Color(0xFF3DD27F), modifier = Modifier.size(19.dp))
+                            else -> Icon(GlintIcons.Add, null, tint = colors.text3, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }

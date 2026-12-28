@@ -31,13 +31,16 @@ import io.github.orphytype.glint.data.SavedPlaybackSnapshot
 import io.github.orphytype.glint.data.YandexAesDataSource
 import io.github.orphytype.glint.data.YandexMusicApi
 import io.github.orphytype.glint.model.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -108,6 +111,7 @@ data class ToastMessage(
     val kind: ToastKind = if (isError) ToastKind.ERROR else ToastKind.INFO,
     val undoLabel: String? = null,
     val onUndo: (() -> Unit)? = null,
+    val onTap: (() -> Unit)? = null,
     val id: Long = System.nanoTime(),
 )
 
@@ -223,6 +227,9 @@ class GlintController(
     private val _ownPlaylistsList = MutableStateFlow<List<FfiPlaylist>>(emptyList())
     val ownPlaylistsList: StateFlow<List<FfiPlaylist>> = _ownPlaylistsList.asStateFlow()
 
+    private val _playlistTrackIds = MutableStateFlow<Map<Long, Set<String>>>(emptyMap())
+    val playlistTrackIds: StateFlow<Map<Long, Set<String>>> = _playlistTrackIds.asStateFlow()
+
     private val _likedPlaylistsList = MutableStateFlow<List<FfiPlaylist>>(emptyList())
     val likedPlaylistsList: StateFlow<List<FfiPlaylist>> = _likedPlaylistsList.asStateFlow()
 
@@ -252,6 +259,17 @@ class GlintController(
 
     private val _toasts = MutableSharedFlow<ToastMessage>(extraBufferCapacity = 8)
     val toasts: SharedFlow<ToastMessage> = _toasts.asSharedFlow()
+
+    private val _openSettingsToUpdates = MutableStateFlow(false)
+    val openSettingsToUpdates: StateFlow<Boolean> = _openSettingsToUpdates.asStateFlow()
+
+    fun requestOpenSettingsUpdates() {
+        _openSettingsToUpdates.value = true
+    }
+
+    fun consumeOpenSettingsUpdates() {
+        _openSettingsToUpdates.value = false
+    }
 
     private val _pendingDeepLink = MutableStateFlow<String?>(null)
     val pendingDeepLink: StateFlow<String?> = _pendingDeepLink.asStateFlow()
@@ -298,6 +316,8 @@ class GlintController(
     private var currentTrackPlayedMs: Long = 0L
 
     private var downloadJob: Job? = null
+    private val downloadQueueLock = Any()
+    private var downloadWorkerRunning = false
     private val pendingDownloadTracks = ArrayDeque<Pair<FfiTrack, FfiQuality>>()
 
     init {
@@ -534,6 +554,7 @@ class GlintController(
             _likedTracksList.value = emptyList()
             _topArtistsList.value = emptyList()
             _ownPlaylistsList.value = emptyList()
+            _playlistTrackIds.value = emptyMap()
             _likedPlaylistsList.value = emptyList()
             _likedAlbumsList.value = emptyList()
             _likedArtistsList.value = emptyList()
@@ -564,13 +585,127 @@ class GlintController(
             try {
                 val shelves = api.fetchHome()
                 _homeShelves.value = shelves
-                val wheel = runCatching { api.fetchWheel(emptyList()) }.getOrDefault(emptyList())
-                if (wheel.isNotEmpty()) _wheelItems.value = wheel
+                val seeds = if (isWaveMode && wavePresetKey.isNotBlank() && wavePresetKey != "onyourwave" && wavePresetKey != "user:onyourwave") {
+                    waveExtraSeeds
+                } else {
+                    emptyList()
+                }
+                val wheel = runCatching { api.fetchWheel(seeds) }.getOrDefault(emptyList())
+                if (wheel.isNotEmpty()) {
+                    _wheelItems.value = wheel
+                    syncWaveTitleFromWheel(wheel)
+                }
             } catch (e: Throwable) {
                 emitToast(e.message ?: "Network error", isError = true)
             } finally {
                 _homeLoading.value = false
             }
+        }
+    }
+
+    fun refreshWheel(seeds: List<String> = emptyList()) {
+        scope.launch {
+            val wheel = runCatching { api.fetchWheel(seeds) }.getOrDefault(emptyList())
+            if (wheel.isNotEmpty()) {
+                _wheelItems.value = wheel
+                syncWaveTitleFromWheel(wheel)
+            }
+        }
+    }
+
+    sealed interface WaveSourceTarget {
+        data class Artist(val id: String) : WaveSourceTarget
+        data class Album(val id: String) : WaveSourceTarget
+        data class Playlist(val uid: Long, val kind: Long) : WaveSourceTarget
+        data object Library : WaveSourceTarget
+    }
+
+    fun waveSourceTarget(key: String): WaveSourceTarget? {
+        val k = key.trim()
+        if (k.isEmpty() || k == "onyourwave" || k == "user:onyourwave") return null
+        if (k == "collection" || k == "user:collection") return WaveSourceTarget.Library
+        if (k.startsWith("artist:")) {
+            val id = k.removePrefix("artist:")
+            if (id.isNotEmpty()) return WaveSourceTarget.Artist(id)
+        }
+        if (k.startsWith("artist-tracks:")) {
+            val id = k.removePrefix("artist-tracks:")
+            if (id.isNotEmpty()) return WaveSourceTarget.Artist(id)
+        }
+        if (k.startsWith("album:")) {
+            val id = k.removePrefix("album:")
+            if (id.isNotEmpty()) return WaveSourceTarget.Album(id)
+        }
+        if (k.startsWith("playlist:")) {
+            val parts = k.removePrefix("playlist:").split(':')
+            if (parts.size >= 2) {
+                val uid = parts[0].toLongOrNull()
+                val kind = parts[1].toLongOrNull()
+                if (uid != null && kind != null && uid > 0L && kind > 0L) {
+                    return WaveSourceTarget.Playlist(uid, kind)
+                }
+            }
+        }
+        if (k.startsWith("track:")) {
+            val id = k.removePrefix("track:")
+            if (id.isNotEmpty()) {
+                val track = currentQueue.firstOrNull { it.id == id }
+                    ?: _likedTracksList.value.firstOrNull { it.id == id }
+                    ?: currentTrack()?.takeIf { it.id == id }
+                val albumId = track?.albumId?.takeIf { it.isNotBlank() }
+                if (albumId != null) return WaveSourceTarget.Album(albumId)
+            }
+        }
+        return null
+    }
+
+    private fun builtInWaveLabel(key: String, isEn: Boolean): String? = when (key) {
+        "", "onyourwave", "user:onyourwave", "diversity:default" -> if (isEn) "My Wave" else "Моя волна"
+        "collection", "user:collection" -> if (isEn) "Wave by library" else "Волна по коллекции"
+        "favorite", "diversity:favorite" -> if (isEn) "Favorites" else "Любимое"
+        "discover", "diversity:discover" -> if (isEn) "Discover" else "Незнакомое"
+        "popular", "diversity:popular" -> if (isEn) "Popular" else "Популярное"
+        "energetic", "moodEnergy:active" -> if (isEn) "Energetic" else "Бодрое"
+        "calm", "moodEnergy:calm" -> if (isEn) "Calm" else "Спокойное"
+        "fun", "moodEnergy:fun" -> if (isEn) "Upbeat" else "Весёлое"
+        "sad", "moodEnergy:sad" -> if (isEn) "Melancholy" else "Грустное"
+        "workbackground", "activity:workbackground" -> if (isEn) "Focus" else "Для работы"
+        "without-words", "language:without-words" -> if (isEn) "Instrumental" else "Без слов"
+        "russian", "language:russian" -> if (isEn) "Russian" else "На русском"
+        "not-russian", "language:not-russian" -> if (isEn) "Foreign" else "Иностранное"
+        else -> null
+    }
+
+    private fun isDefaultWaveTitle(title: String): Boolean {
+        val low = title.trim().lowercase()
+        return low.isEmpty() || low == "my wave" || low == "on your wave" || low == "моя волна"
+    }
+
+    private fun syncWaveTitleForLang(isEn: Boolean) {
+        if (!isWaveMode) return
+        val nextTitle = when {
+            wavePresetKey.isBlank() || wavePresetKey == "onyourwave" || wavePresetKey == "user:onyourwave" -> {
+                if (isEn) "My Wave" else "Моя волна"
+            }
+            else -> builtInWaveLabel(wavePresetKey, isEn)
+                ?: if (isDefaultWaveTitle(sourceTitle)) {
+                    if (isEn) "My Wave" else "Моя волна"
+                } else {
+                    null
+                }
+        }
+        if (nextTitle != null && nextTitle != sourceTitle) {
+            sourceTitle = nextTitle
+            publishPlaybackState()
+        }
+    }
+
+    private fun syncWaveTitleFromWheel(items: List<FfiWheelItem>) {
+        if (!isWaveMode || wavePresetKey.isBlank() || wavePresetKey == "onyourwave" || wavePresetKey == "user:onyourwave") return
+        val matched = items.firstOrNull { it.key == wavePresetKey } ?: return
+        if (matched.name.isNotBlank() && matched.name != sourceTitle) {
+            sourceTitle = matched.name
+            publishPlaybackState()
         }
     }
 
@@ -634,10 +769,23 @@ class GlintController(
     }
 
     fun updateSettings(transform: (GlintSettings) -> GlintSettings) {
-        val next = transform(_settings.value)
+        val prev = _settings.value
+        val next = transform(prev)
+        val langChanged = !prev.lang.equals(next.lang, ignoreCase = true)
         _settings.value = next
         api.setLessAi(next.lessAi)
-        api.setLanguage(next.lang ?: "ru")
+        api.setLanguage(next.lang)
+        if (langChanged) {
+            syncWaveTitleForLang(next.lang.equals("en", ignoreCase = true))
+            if (_session.value is SessionState.LoggedIn) {
+                val seeds = if (isWaveMode && wavePresetKey.isNotBlank() && wavePresetKey != "onyourwave" && wavePresetKey != "user:onyourwave") {
+                    waveExtraSeeds
+                } else {
+                    emptyList()
+                }
+                refreshWheel(seeds)
+            }
+        }
         SeasonalIconManager.setEnabled(context, next.seasonalIcon)
         applyVolumeForTrack(currentTrack())
         applyHardwareEq(next.eqEnabled, next.eqPreamp, next.eqGains)
@@ -692,8 +840,9 @@ class GlintController(
         kind: ToastKind = if (isError) ToastKind.ERROR else ToastKind.INFO,
         undoLabel: String? = null,
         onUndo: (() -> Unit)? = null,
+        onTap: (() -> Unit)? = null,
     ) {
-        _toasts.tryEmit(ToastMessage(text, isError, kind, undoLabel, onUndo))
+        _toasts.tryEmit(ToastMessage(text, isError, kind, undoLabel, onUndo, onTap))
     }
 
     fun deliverDeepLink(url: String) {
@@ -1349,6 +1498,17 @@ class GlintController(
         publishPlaybackState()
     }
 
+    fun moveInQueueNext(index: Int) {
+        val cur = currentIndex ?: return
+        if (index !in currentQueue.indices || index == cur) return
+        if (index == cur + 1) {
+            Haptics.tick()
+            return
+        }
+        val target = if (index < cur) cur else (cur + 1).coerceAtMost(currentQueue.lastIndex)
+        queueReorder(index, target)
+    }
+
     fun queueClearUpNext() {
         val cur = currentIndex ?: return
         if (cur + 1 >= currentQueue.size) return
@@ -1476,8 +1636,28 @@ class GlintController(
     }
 
     fun askDownload(tracks: List<FfiTrack>) {
-        val pending = tracks.filter { it.available && !isDownloaded(it.id) && !isDownloading(it.id) }
-        if (pending.isEmpty()) return
+        val unique = tracks.distinctBy { it.id }
+        val notDone = unique.filter { !isDownloaded(it.id) }
+        val pending = notDone.filter { it.available && !isQueuedOrDownloading(it.id) }
+        if (pending.isEmpty()) {
+            val isEn = _settings.value.lang.equals("en", ignoreCase = true)
+            val hasActive = notDone.any { isQueuedOrDownloading(it.id) }
+            val hasUnavailable = notDone.any { !it.available }
+            Haptics.tick()
+            when {
+                hasActive -> emitToast(
+                    if (isEn) "Already in download queue" else "Уже в очереди загрузки",
+                )
+                hasUnavailable -> emitToast(
+                    if (unique.size == 1) {
+                        if (isEn) "Track is unavailable for download" else "Трек недоступен для скачивания"
+                    } else {
+                        if (isEn) "Remaining tracks are unavailable for download" else "Оставшиеся треки недоступны для скачивания"
+                    },
+                )
+            }
+            return
+        }
         Haptics.light()
         _pendingDownloadPrompt.value = pending
     }
@@ -1496,8 +1676,7 @@ class GlintController(
         Haptics.light()
         val seen = HashSet<String>()
         val toQueue = tracks.filter {
-            it.available && seen.add(it.id) && !isDownloaded(it.id) && !isDownloading(it.id) &&
-                _downloads.value[it.id]?.status != FfiDownloadStatus.QUEUED
+            it.available && seen.add(it.id) && !isDownloaded(it.id) && !isQueuedOrDownloading(it.id)
         }
         if (toQueue.isEmpty()) return
         if (_activeDownloadsCount.value == 0) {
@@ -1508,9 +1687,17 @@ class GlintController(
         }
         val metaAdditions = toQueue.associateBy { it.id }
         _queuedDownloadTracks.update { it + metaAdditions }
-        for (t in toQueue) {
-            pendingDownloadTracks.addLast(t to quality)
-            _downloads.update { it + (t.id to FfiDownloadItem(t.id, FfiDownloadStatus.QUEUED)) }
+        synchronized(downloadQueueLock) {
+            for (t in toQueue) {
+                pendingDownloadTracks.addLast(t to quality)
+            }
+        }
+        _downloads.update { map ->
+            val next = map.toMutableMap()
+            for (t in toQueue) {
+                next[t.id] = FfiDownloadItem(t.id, FfiDownloadStatus.QUEUED)
+            }
+            next
         }
         updateActiveDownloadsCount()
         ensureDownloadWorker()
@@ -1518,9 +1705,11 @@ class GlintController(
 
     fun cancelSingleDownload(trackId: String) {
         Haptics.tick()
-        val iter = pendingDownloadTracks.iterator()
-        while (iter.hasNext()) {
-            if (iter.next().first.id == trackId) iter.remove()
+        synchronized(downloadQueueLock) {
+            val iter = pendingDownloadTracks.iterator()
+            while (iter.hasNext()) {
+                if (iter.next().first.id == trackId) iter.remove()
+            }
         }
         _downloads.update { map ->
             if (map[trackId]?.status == FfiDownloadStatus.DONE) map else map - trackId
@@ -1544,42 +1733,63 @@ class GlintController(
     }
 
     private fun ensureDownloadWorker() {
-        if (downloadJob?.isActive == true) return
-        downloadJob = scope.launch(Dispatchers.IO) {
-            while (true) {
-                val next = withContext(Dispatchers.Main) {
-                    if (pendingDownloadTracks.isEmpty()) null else pendingDownloadTracks.removeFirst()
-                } ?: break
-                val (track, q) = next
-                if (_downloads.value[track.id]?.status != FfiDownloadStatus.QUEUED) continue
-                _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.DOWNLOADING)) }
-                updateActiveDownloadsCount()
+        synchronized(downloadQueueLock) {
+            if (downloadWorkerRunning && downloadJob?.isActive == true) return
+            downloadWorkerRunning = true
+            downloadJob = scope.launch(Dispatchers.IO) {
                 try {
-                    val stream = api.resolveAudioStream(track.id, q)
-                    val ext = when {
-                        stream.codec.equals("FLAC", ignoreCase = true) -> "flac"
-                        stream.codec.equals("AAC", ignoreCase = true) -> "m4a"
-                        else -> "mp3"
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val next = synchronized(downloadQueueLock) {
+                            if (pendingDownloadTracks.isEmpty()) {
+                                downloadWorkerRunning = false
+                                null
+                            } else {
+                                pendingDownloadTracks.removeFirst()
+                            }
+                        } ?: break
+                        val (track, q) = next
+                        if (_downloads.value[track.id]?.status != FfiDownloadStatus.QUEUED) continue
+                        _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.DOWNLOADING)) }
+                        updateActiveDownloadsCount()
+                        try {
+                            val stream = api.resolveAudioStream(track.id, q)
+                            currentCoroutineContext().ensureActive()
+                            val ext = when {
+                                stream.codec.equals("FLAC", ignoreCase = true) -> "flac"
+                                stream.codec.equals("AAC", ignoreCase = true) -> "m4a"
+                                else -> "mp3"
+                            }
+                            val fileName = "${track.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.$ext"
+                            val dest = File(storage.downloadsDir, fileName)
+                            val size = api.downloadAudioToFile(stream, dest)
+                            storage.putDownloaded(
+                                DownloadedTrackMeta(
+                                    track = track,
+                                    fileName = fileName,
+                                    codec = stream.codec,
+                                    bitrateKbps = stream.bitrateKbps,
+                                    sizeBytes = size,
+                                ),
+                            )
+                            _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.DONE)) }
+                            _queuedDownloadTracks.update { it - track.id }
+                            _downloadProgressDone.update { it + 1 }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.FAILED, e.message)) }
+                        }
+                        updateActiveDownloadsCount()
                     }
-                    val fileName = "${track.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.$ext"
-                    val dest = File(storage.downloadsDir, fileName)
-                    val size = api.downloadAudioToFile(stream, dest)
-                    storage.putDownloaded(
-                        DownloadedTrackMeta(
-                            track = track,
-                            fileName = fileName,
-                            codec = stream.codec,
-                            bitrateKbps = stream.bitrateKbps,
-                            sizeBytes = size,
-                        ),
-                    )
-                    _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.DONE)) }
-                    _queuedDownloadTracks.update { it - track.id }
-                    _downloadProgressDone.update { it + 1 }
-                } catch (e: Throwable) {
-                    _downloads.update { it + (track.id to FfiDownloadItem(track.id, FfiDownloadStatus.FAILED, e.message)) }
+                } finally {
+                    val myJob = currentCoroutineContext()[Job]
+                    synchronized(downloadQueueLock) {
+                        if (downloadJob === myJob) {
+                            downloadWorkerRunning = false
+                        }
+                    }
                 }
-                updateActiveDownloadsCount()
             }
         }
     }
@@ -1596,8 +1806,12 @@ class GlintController(
     }
 
     fun cancelDownloads() {
-        downloadJob?.cancel()
-        pendingDownloadTracks.clear()
+        synchronized(downloadQueueLock) {
+            downloadJob?.cancel()
+            downloadJob = null
+            downloadWorkerRunning = false
+            pendingDownloadTracks.clear()
+        }
         _downloads.update { map ->
             map.filterValues { it.status == FfiDownloadStatus.DONE }
         }
@@ -1606,6 +1820,13 @@ class GlintController(
     }
 
     fun deleteDownload(trackId: String) {
+        synchronized(downloadQueueLock) {
+            val iter = pendingDownloadTracks.iterator()
+            while (iter.hasNext()) {
+                if (iter.next().first.id == trackId) iter.remove()
+            }
+        }
+        _queuedDownloadTracks.update { it - trackId }
         scope.launch(Dispatchers.IO) {
             storage.removeDownloaded(trackId)
             _downloads.update { it - trackId }
@@ -1617,6 +1838,13 @@ class GlintController(
         if (tracks.isEmpty()) return
         Haptics.light()
         val ids = tracks.mapTo(HashSet()) { it.id }
+        synchronized(downloadQueueLock) {
+            val iter = pendingDownloadTracks.iterator()
+            while (iter.hasNext()) {
+                if (iter.next().first.id in ids) iter.remove()
+            }
+        }
+        _queuedDownloadTracks.update { map -> map.filterKeys { it !in ids } }
         scope.launch(Dispatchers.IO) {
             ids.forEach { storage.removeDownloaded(it) }
             _downloads.update { map -> map.filterKeys { it !in ids } }
@@ -1641,6 +1869,11 @@ class GlintController(
 
     fun isDownloading(trackId: String): Boolean =
         _downloads.value[trackId]?.status == FfiDownloadStatus.DOWNLOADING
+
+    private fun isQueuedOrDownloading(trackId: String): Boolean {
+        val status = _downloads.value[trackId]?.status
+        return status == FfiDownloadStatus.QUEUED || status == FfiDownloadStatus.DOWNLOADING
+    }
 
     fun downloadedTracks(): List<FfiTrack> = storage.downloadedTracks().distinctBy { it.id }
     fun cacheStats(): FfiCacheStats = storage.cacheStats()
@@ -1730,8 +1963,11 @@ class GlintController(
                     if (!notifyIfLatest && toastedUpdateVersion != info.version) {
                         toastedUpdateVersion = info.version
                         emitToast(
-                            if (isEn) "Update v${info.version} is available in Settings"
-                            else "Доступно обновление v${info.version} в настройках",
+                            text = if (isEn) "Update v${info.version} is available"
+                            else "Доступно обновление v${info.version}",
+                            undoLabel = if (isEn) "Open" else "Открыть",
+                            onUndo = { requestOpenSettingsUpdates() },
+                            onTap = { requestOpenSettingsUpdates() },
                         )
                     }
                 } else {
@@ -1830,14 +2066,89 @@ class GlintController(
     }
     suspend fun fetchCredits(track: FfiTrack): List<FfiCredit> = api.fetchCredits(track.id)
 
+    fun ownsPlaylist(pl: FfiPlaylist): Boolean {
+        val uid = accountUid ?: return false
+        return uid != 0L && pl.uid == uid && pl.generatedType.isNullOrBlank()
+    }
+
     suspend fun createPlaylist(title: String): FfiPlaylist {
         val uid = accountUid ?: throw IllegalStateException("Unauthorized")
         return api.createPlaylist(uid, title)
     }
 
+    suspend fun renamePlaylist(kind: Long, title: String) {
+        val uid = accountUid ?: throw IllegalStateException("Unauthorized")
+        api.renamePlaylist(uid, kind, title)
+        _ownPlaylistsList.update { list ->
+            list.map { pl -> if (pl.kind == kind) pl.copy(title = title) else pl }
+        }
+    }
+
+    suspend fun setPlaylistVisibility(kind: Long, private: Boolean) {
+        val uid = accountUid ?: throw IllegalStateException("Unauthorized")
+        api.setPlaylistVisibility(uid, kind, private)
+        val vis = if (private) "private" else "public"
+        _ownPlaylistsList.update { list ->
+            list.map { pl -> if (pl.kind == kind) pl.copy(visibility = vis) else pl }
+        }
+    }
+
+    suspend fun deletePlaylist(kind: Long) {
+        val uid = accountUid ?: throw IllegalStateException("Unauthorized")
+        api.deletePlaylist(uid, kind)
+        _ownPlaylistsList.update { list -> list.filterNot { it.kind == kind } }
+        _playlistTrackIds.update { it - kind }
+    }
+
+    suspend fun refreshPlaylistMembership(playlists: List<FfiPlaylist>): Map<Long, Set<String>> {
+        val uid = accountUid ?: return emptyMap()
+        if (playlists.isEmpty()) return emptyMap()
+        val fetched = coroutineScope {
+            playlists.map { pl ->
+                async(Dispatchers.IO) {
+                    val ids = runCatching { api.fetchPlaylistTrackIds(uid, pl.kind) }.getOrNull()
+                    if (ids != null) pl.kind to ids else null
+                }
+            }.mapNotNull { it.await() }.toMap()
+        }
+        if (fetched.isNotEmpty()) {
+            _playlistTrackIds.update { it + fetched }
+        }
+        return _playlistTrackIds.value
+    }
+
     suspend fun addTrackToPlaylist(kind: Long, track: FfiTrack): Boolean {
         val uid = accountUid ?: throw IllegalStateException("Unauthorized")
-        return api.addTrackToPlaylist(uid, kind, track)
+        val added = api.addTrackToPlaylist(uid, kind, track)
+        _playlistTrackIds.update { map ->
+            val cur = map[kind] ?: emptySet()
+            map + (kind to (cur + track.id))
+        }
+        if (added) {
+            _ownPlaylistsList.update { list ->
+                list.map { pl ->
+                    if (pl.kind == kind) pl.copy(trackCount = ((pl.trackCount ?: 0U) + 1U)) else pl
+                }
+            }
+        }
+        return added
+    }
+
+    suspend fun removeTrackFromPlaylist(kind: Long, track: FfiTrack): Boolean {
+        val uid = accountUid ?: throw IllegalStateException("Unauthorized")
+        val removed = api.removeTrackFromPlaylist(uid, kind, track.id)
+        _playlistTrackIds.update { map ->
+            val cur = map[kind] ?: emptySet()
+            map + (kind to (cur - track.id))
+        }
+        if (removed) {
+            _ownPlaylistsList.update { list ->
+                list.map { pl ->
+                    if (pl.kind == kind && (pl.trackCount ?: 0U) > 0U) pl.copy(trackCount = pl.trackCount!! - 1U) else pl
+                }
+            }
+        }
+        return removed
     }
 
     suspend fun setPresave(albumId: String, add: Boolean) {

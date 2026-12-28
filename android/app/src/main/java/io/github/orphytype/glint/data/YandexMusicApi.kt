@@ -2,10 +2,13 @@ package io.github.orphytype.glint.data
 
 import android.util.Base64
 import io.github.orphytype.glint.model.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -385,16 +388,18 @@ class YandexMusicApi(
         var lastErr: Throwable? = null
         for (url in stream.urls) {
             if (!isTrustedYandexHost(url)) continue
+            val tmp = File(destFile.parentFile, "${destFile.name}.part")
             try {
+                currentCoroutineContext().ensureActive()
                 val req = Request.Builder().url(url).header("User-Agent", CLIENT_ID).get().build()
                 http.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
                     val input = resp.body?.byteStream() ?: throw IllegalStateException("Empty body")
-                    val tmp = File(destFile.parentFile, "${destFile.name}.part")
                     var total = 0L
                     FileOutputStream(tmp).use { out ->
                         val buf = ByteArray(32 * 1024)
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val n = input.read(buf)
                             if (n <= 0) break
                             stream.aesKey?.let { key ->
@@ -405,13 +410,21 @@ class YandexMusicApi(
                         }
                         out.flush()
                     }
+                    if (total <= 0L) {
+                        tmp.delete()
+                        throw IllegalStateException("Empty audio file")
+                    }
                     if (!tmp.renameTo(destFile)) {
                         tmp.copyTo(destFile, overwrite = true)
                         tmp.delete()
                     }
                     return@withContext total
                 }
+            } catch (e: CancellationException) {
+                tmp.delete()
+                throw e
             } catch (e: Throwable) {
+                tmp.delete()
                 lastErr = e
             }
         }
@@ -1138,6 +1151,29 @@ class YandexMusicApi(
         return parsePlaylist(v) ?: throw IllegalStateException("Invalid playlist")
     }
 
+    suspend fun renamePlaylist(uid: Long, kind: Long, title: String) {
+        postForm("/users/$uid/playlists/$kind/name", listOf("value" to title))
+    }
+
+    suspend fun setPlaylistVisibility(uid: Long, kind: Long, private: Boolean) {
+        val value = if (private) "private" else "public"
+        postForm("/users/$uid/playlists/$kind/visibility", listOf("value" to value))
+    }
+
+    suspend fun deletePlaylist(uid: Long, kind: Long) {
+        postForm("/users/$uid/playlists/$kind/delete", emptyList())
+    }
+
+    suspend fun fetchPlaylistTrackIds(uid: Long, kind: Long): Set<String> {
+        val v = getApi("/users/$uid/playlists/$kind", listOf("rich-tracks" to "false")).obj()
+            ?: return emptySet()
+        return v["tracks"].arr().mapNotNullTo(HashSet()) { el ->
+            val o = el.obj() ?: return@mapNotNullTo null
+            val rawId = o["id"]?.idStr() ?: o["track"].obj()?.get("id")?.idStr()
+            rawId?.substringBefore(':')?.takeIf { it.isNotBlank() }
+        }
+    }
+
     suspend fun addTrackToPlaylist(uid: Long, kind: Long, track: FfiTrack): Boolean {
         val pl = fetchPlaylist(uid, kind)
         if (pl.tracks.any { it.id == track.id }) return false
@@ -1155,6 +1191,33 @@ class YandexMusicApi(
         postForm(
             "/users/$uid/playlists/$kind/change",
             listOf("kind" to kind.toString(), "revision" to pl.revision.toString(), "diff" to diff.toString()),
+        )
+        return true
+    }
+
+    suspend fun removeTrackFromPlaylist(uid: Long, kind: Long, trackId: String): Boolean {
+        val v = getApi("/users/$uid/playlists/$kind", listOf("rich-tracks" to "false")).obj()
+            ?: return false
+        val revision = v.long("revision")
+        val indices = v["tracks"].arr().mapIndexedNotNull { idx, el ->
+            val o = el.obj() ?: return@mapIndexedNotNull null
+            val rawId = o["id"]?.idStr() ?: o["track"].obj()?.get("id")?.idStr()
+            val clean = rawId?.substringBefore(':')
+            if (clean == trackId) idx else null
+        }
+        if (indices.isEmpty()) return false
+        val diff = buildJsonArray {
+            for (idx in indices.asReversed()) {
+                add(buildJsonObject {
+                    put("op", "delete")
+                    put("from", idx)
+                    put("to", idx + 1)
+                })
+            }
+        }
+        postForm(
+            "/users/$uid/playlists/$kind/change",
+            listOf("kind" to kind.toString(), "revision" to revision.toString(), "diff" to diff.toString()),
         )
         return true
     }
@@ -1392,13 +1455,16 @@ class YandexMusicApi(
         val version = o.str("version")?.takeIf { it.isNotBlank() }
         val fullTitle = if (version != null && !title.contains(version, ignoreCase = true)) "$title ($version)" else title
 
-        val artists = o["artists"].arr().mapNotNull { it.obj() }
-        val artistIds = artists.mapNotNull { it["id"]?.idStr()?.takeIf { s -> s.isNotBlank() } }
-        val artistNames = artists.mapNotNull { it.str("name")?.takeIf { s -> s.isNotBlank() } }
-        val artistCovers = artists.map { a ->
+        val alignedArtists = o["artists"].arr().mapNotNull { it.obj() }.mapNotNull { a ->
+            val name = a.str("name")?.takeIf { s -> s.isNotBlank() } ?: return@mapNotNull null
+            val artistId = a["id"]?.idStr()?.takeIf { s -> s.isNotBlank() }.orEmpty()
             val uri = a["cover"].obj()?.str("uri") ?: a.str("ogImage")
-            uri?.takeIf { it.isNotBlank() }?.let { coverUrl(it, 100u) }
+            val artistCover = uri?.takeIf { s -> s.isNotBlank() }?.let { coverUrl(it, 100u) }
+            Triple(artistId, name, artistCover)
         }
+        val artistIds = alignedArtists.map { it.first }
+        val artistNames = alignedArtists.map { it.second }
+        val artistCovers = alignedArtists.map { it.third }
         val artistsLine = artistNames.joinToString(", ")
 
         val firstAlbum = o["albums"].arr().firstOrNull()?.obj()

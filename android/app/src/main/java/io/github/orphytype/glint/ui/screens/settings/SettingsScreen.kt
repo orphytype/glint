@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +82,8 @@ fun SettingsScreen(
     controller: GlintController,
     hazeState: HazeState,
     bottomPadding: PaddingValues,
+    scrollToUpdates: Boolean = false,
+    onScrolledToUpdates: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -94,8 +98,18 @@ fun SettingsScreen(
     var cacheStats by remember { mutableStateOf(controller.cacheStats()) }
     var eqSheetOpen by remember { mutableStateOf(false) }
     var lyricsSheetOpen by remember { mutableStateOf(false) }
+    var whatsNewOpen by remember { mutableStateOf(false) }
     var confirmClearStorage by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToUpdates, account != null) {
+        if (scrollToUpdates) {
+            val aboutIndex = if (account != null) 4 else 3
+            listState.animateScrollToItem(aboutIndex)
+            onScrolledToUpdates()
+        }
+    }
 
     fun openUrl(url: String) {
         Haptics.light()
@@ -135,6 +149,15 @@ fun SettingsScreen(
             destructive = true,
             onConfirm = { controller.logout() },
             onDismiss = { confirmSignOut = false },
+        )
+    }
+
+    if (whatsNewOpen) {
+        WhatsNewBottomSheet(
+            onOpenReleasePage = {
+                openUrl("https://github.com/orphytype/glint/releases/tag/v${BuildConfig.VERSION_NAME}")
+            },
+            onDismiss = { whatsNewOpen = false },
         )
     }
 
@@ -284,6 +307,7 @@ fun SettingsScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -508,6 +532,13 @@ fun SettingsScreen(
                         checked = settings.reduceMotion,
                         onCheckedChange = { on -> controller.updateSettings { it.copy(reduceMotion = on) } },
                     )
+                    SettingsSep()
+                    SettingsToggleRow(
+                        title = strings.showFps,
+                        subtitle = strings.showFpsSub,
+                        checked = settings.showFps,
+                        onCheckedChange = { on -> controller.updateSettings { it.copy(showFps = on) } },
+                    )
                 }
             }
 
@@ -661,11 +692,15 @@ fun SettingsScreen(
                                 }
                             }
                             Text(
-                                text = if (strings.isEn) "Native Kotlin Yandex Music client" else "Нативный клиент Яндекс Музыки",
+                                text = if (strings.isEn) "Unofficial Yandex Music client" else "Неофициальный клиент Яндекс Музыки",
                                 fontSize = 13.sp,
                                 color = colors.text2,
                             )
                         }
+                        SettingsPillButton(
+                            label = strings.whatsNew,
+                            onClick = { whatsNewOpen = true },
+                        )
                     }
                     SettingsSep()
 

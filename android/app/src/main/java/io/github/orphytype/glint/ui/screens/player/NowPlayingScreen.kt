@@ -82,8 +82,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -98,6 +101,7 @@ import dev.chrisbanes.haze.hazeSource
 import io.github.orphytype.glint.core.CoverPalette
 import io.github.orphytype.glint.core.GlintController
 import io.github.orphytype.glint.core.Haptics
+import io.github.orphytype.glint.ui.components.ClickableArtistsText
 import io.github.orphytype.glint.ui.components.CoverImage
 import io.github.orphytype.glint.ui.components.GlintGlassIconButton
 import io.github.orphytype.glint.ui.components.GlintGlassSurface
@@ -118,6 +122,7 @@ import io.github.orphytype.glint.ui.theme.OnestFontFamily
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import io.github.orphytype.glint.model.FfiDownloadStatus
 import io.github.orphytype.glint.model.FfiLyrics
 import io.github.orphytype.glint.model.FfiQuality
 import io.github.orphytype.glint.model.FfiRepeat
@@ -148,6 +153,7 @@ fun NowPlayingScreen(
     onOpenQualitySheet: () -> Unit,
     onShareTrack: (FfiTrack) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenAlbum: (String) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
@@ -525,7 +531,18 @@ fun NowPlayingScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Box(modifier = Modifier.weight(1f)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable(enabled = !currentTrack.albumId.isNullOrBlank()) {
+                                                        currentTrack.albumId?.takeIf { it.isNotBlank() }?.let { id ->
+                                                            Haptics.tick()
+                                                            onDismiss()
+                                                            onOpenAlbum(id)
+                                                        }
+                                                    },
+                                            ) {
                                                 InteractiveMarqueeText(
                                                     text = currentTrack.fullTitle,
                                                     style = MaterialTheme.typography.headlineSmall.copy(
@@ -565,7 +582,7 @@ fun NowPlayingScreen(
                                         ) {
                                             val names = if (currentTrack.artistNames.isNotEmpty()) currentTrack.artistNames else listOf(currentTrack.artistsLine)
                                             names.forEachIndexed { idx, name ->
-                                                val artId = currentTrack.artistIds.getOrNull(idx)
+                                                val artId = currentTrack.artistIds.getOrNull(idx)?.takeIf { it.isNotBlank() }
                                                 val artCover = currentTrack.artistCovers.getOrNull(idx)
                                                 Row(
                                                     modifier = Modifier
@@ -757,6 +774,9 @@ fun NowPlayingScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp),
                                 ) {
+                                    val downloadedIds = remember(downloads) {
+                                        downloads.values.filter { it.status == FfiDownloadStatus.DONE }.mapTo(HashSet()) { it.trackId }
+                                    }
                                     QueuePanel(
                                         queue = queue,
                                         currentIndex = currentIndex,
@@ -764,11 +784,12 @@ fun NowPlayingScreen(
                                         shuffle = playback.shuffle,
                                         repeat = playback.repeat,
                                         likedTracks = likedTracks,
-                                        downloads = downloads.keys,
+                                        downloads = downloadedIds,
+                                        reduceMotion = settings.reduceMotion,
                                         fg = fg,
                                         onPlayIndex = { controller.playIndex(it) },
                                         onMoveNext = { idx ->
-                                            controller.queueReorder(idx, (currentIndex + 1).coerceAtMost(queue.lastIndex))
+                                            controller.moveInQueueNext(idx)
                                         },
                                         onRemoveAt = { idx ->
                                             controller.removeFromQueue(idx, strings.undo, strings.removedFromQueue)
@@ -786,6 +807,10 @@ fun NowPlayingScreen(
                                             controller.queueClearUpNext()
                                         },
                                         onMoreTrack = onOpenTrackMenu,
+                                        onOpenArtist = { id ->
+                                            onDismiss()
+                                            onOpenArtist(id)
+                                        },
                                     )
                                 }
                                 MiniPlayerCarousel(
@@ -1085,16 +1110,22 @@ private fun NowPlayingBottomArch(
 }
 
 private data class QueueEntry(
-    val key: String,
+    val uid: Long,
     val track: FfiTrack,
 )
 
-private fun buildStableEntries(tracks: List<FfiTrack>, prefix: String): List<QueueEntry> {
-    val counts = HashMap<String, Int>(tracks.size)
-    return tracks.map { t ->
-        val occ = counts.getOrDefault(t.id, 0)
-        counts[t.id] = occ + 1
-        QueueEntry(key = "$prefix-${t.id}-$occ", track = t)
+private fun reconcileEntries(
+    existing: List<QueueEntry>,
+    tracks: List<FfiTrack>,
+    allocUid: () -> Long,
+): List<QueueEntry> {
+    val buckets = HashMap<String, ArrayDeque<QueueEntry>>(existing.size)
+    for (entry in existing) {
+        buckets.getOrPut(entry.track.id) { ArrayDeque() }.addLast(entry)
+    }
+    return tracks.map { track ->
+        val reused = buckets[track.id]?.removeFirstOrNull()
+        if (reused != null) QueueEntry(uid = reused.uid, track = track) else QueueEntry(uid = allocUid(), track = track)
     }
 }
 
@@ -1107,6 +1138,7 @@ private fun QueuePanel(
     repeat: FfiRepeat,
     likedTracks: Set<String>,
     downloads: Set<String>,
+    reduceMotion: Boolean,
     fg: Color,
     onPlayIndex: (Int) -> Unit,
     onMoveNext: (Int) -> Unit,
@@ -1116,36 +1148,73 @@ private fun QueuePanel(
     onCycleRepeat: () -> Unit,
     onClearUpNext: () -> Unit,
     onMoreTrack: (FfiTrack) -> Unit,
+    onOpenArtist: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
     val density = LocalDensity.current
     val latestCurrentIndex by rememberUpdatedState(currentIndex)
+    val latestOnPlayIndex by rememberUpdatedState(onPlayIndex)
+    val latestOnMoveNext by rememberUpdatedState(onMoveNext)
+    val latestOnRemoveAt by rememberUpdatedState(onRemoveAt)
     val latestOnReorder by rememberUpdatedState(onReorder)
-    val playedEntries = remember(queue, currentIndex) {
-        if (currentIndex > 0) buildStableEntries(queue.subList(0, currentIndex.coerceAtMost(queue.size)), "past") else emptyList()
+
+    val upstreamPlayedTracks = remember(queue, currentIndex) {
+        if (currentIndex > 0) queue.subList(0, currentIndex.coerceAtMost(queue.size)) else emptyList()
     }
-    val upstreamUpcoming = remember(queue, currentIndex) {
-        if (currentIndex + 1 < queue.size) buildStableEntries(queue.subList(currentIndex + 1, queue.size), "up") else emptyList()
+    val upstreamUpcomingTracks = remember(queue, currentIndex) {
+        if (currentIndex + 1 < queue.size) queue.subList(currentIndex + 1, queue.size) else emptyList()
     }
 
-    var localUpcoming by remember { mutableStateOf(upstreamUpcoming) }
-    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var nextUid by remember { mutableLongStateOf(1L) }
+    val allocUid = remember { { val id = nextUid; nextUid = id + 1L; id } }
+    var playedEntries by remember { mutableStateOf(reconcileEntries(emptyList(), upstreamPlayedTracks, allocUid)) }
+    var localUpcoming by remember { mutableStateOf(reconcileEntries(emptyList(), upstreamUpcomingTracks, allocUid)) }
+    val latestLocalUpcoming by rememberUpdatedState(localUpcoming)
+
+    var draggingUid by remember { mutableStateOf<Long?>(null) }
     var dragStartIdx by remember { mutableIntStateOf(-1) }
     var dragCurIdx by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(upstreamUpcoming, draggingKey) {
-        if (draggingKey == null) {
-            localUpcoming = upstreamUpcoming
+    LaunchedEffect(upstreamPlayedTracks) {
+        playedEntries = reconcileEntries(playedEntries, upstreamPlayedTracks, allocUid)
+    }
+    LaunchedEffect(upstreamUpcomingTracks) {
+        if (draggingUid == null) {
+            val sameOrder = localUpcoming.size == upstreamUpcomingTracks.size &&
+                localUpcoming.indices.all { i -> localUpcoming[i].track.id == upstreamUpcomingTracks[i].id }
+            if (!sameOrder) {
+                localUpcoming = reconcileEntries(localUpcoming, upstreamUpcomingTracks, allocUid)
+            }
         }
     }
 
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = playedEntries.size)
+    fun liveQueueIndex(uid: Long): Int? {
+        val upIdx = latestLocalUpcoming.indexOfFirst { it.uid == uid }
+        return if (upIdx >= 0) latestCurrentIndex + 1 + upIdx else null
+    }
+
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0))
+    var queueAnchored by remember { mutableStateOf(false) }
     val rowStepPx = with(density) { 66.dp.toPx() }
     val autoScrollEdgePx = with(density) { 74.dp.toPx() }
 
+    val currentTrackId = queue.getOrNull(currentIndex)?.id
+    LaunchedEffect(currentIndex, currentTrackId) {
+        if (draggingUid != null || queue.isEmpty()) return@LaunchedEffect
+        val targetItem = currentIndex.coerceIn(0, queue.lastIndex)
+        if (!queueAnchored) {
+            listState.scrollToItem(index = targetItem, scrollOffset = 0)
+            queueAnchored = true
+        } else if (reduceMotion) {
+            listState.scrollToItem(index = targetItem, scrollOffset = 0)
+        } else {
+            listState.animateScrollToItem(index = targetItem, scrollOffset = 0)
+        }
+    }
+
     fun applyDragDelta(dy: Float) {
-        if (draggingKey == null || dragCurIdx !in localUpcoming.indices) return
+        if (draggingUid == null || dragCurIdx !in localUpcoming.indices) return
         dragOffsetY += dy
         while (dragOffsetY > rowStepPx * 0.52f && dragCurIdx < localUpcoming.lastIndex) {
             val next = localUpcoming.toMutableList()
@@ -1167,11 +1236,11 @@ private fun QueuePanel(
         }
     }
 
-    fun startDrag(entryKey: String) {
-        val idx = localUpcoming.indexOfFirst { it.key == entryKey }
+    fun startDrag(entryUid: Long) {
+        val idx = latestLocalUpcoming.indexOfFirst { it.uid == entryUid }
         if (idx < 0) return
         Haptics.medium()
-        draggingKey = entryKey
+        draggingUid = entryUid
         dragStartIdx = idx
         dragCurIdx = idx
         dragOffsetY = 0f
@@ -1180,28 +1249,28 @@ private fun QueuePanel(
     fun finishDrag(commit: Boolean) {
         val from = dragStartIdx
         val to = dragCurIdx
-        draggingKey = null
+        draggingUid = null
         dragStartIdx = -1
         dragCurIdx = -1
         dragOffsetY = 0f
         if (commit && from >= 0 && to >= 0 && from != to) {
             latestOnReorder(latestCurrentIndex + 1 + from, latestCurrentIndex + 1 + to)
         } else if (!commit) {
-            localUpcoming = upstreamUpcoming
+            localUpcoming = reconcileEntries(localUpcoming, upstreamUpcomingTracks, allocUid)
         }
     }
 
-    LaunchedEffect(draggingKey) {
-        val activeKey = draggingKey ?: return@LaunchedEffect
+    LaunchedEffect(draggingUid) {
+        val activeUid = draggingUid ?: return@LaunchedEffect
         var lastNs = -1L
-        while (draggingKey == activeKey) {
+        while (draggingUid == activeUid) {
             val dtSec = withFrameNanos { now ->
                 val d = if (lastNs < 0L) 0.016f else ((now - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 lastNs = now
                 d
             }
             val layout = listState.layoutInfo
-            val draggedInfo = layout.visibleItemsInfo.firstOrNull { it.key == activeKey } ?: continue
+            val draggedInfo = layout.visibleItemsInfo.firstOrNull { it.key == "up-$activeUid" } ?: continue
             val itemCenter = draggedInfo.offset + draggedInfo.size * 0.5f + dragOffsetY
             val vpStart = layout.viewportStartOffset.toFloat()
             val vpEnd = layout.viewportEndOffset.toFloat()
@@ -1228,9 +1297,14 @@ private fun QueuePanel(
 
     val upNextCount = localUpcoming.size
 
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // Keep "Now playing" anchored ~34% from the top (~66% remaining below for "Up next").
+        val anchorDp = (maxHeight * 0.34f).coerceIn(110.dp, 260.dp)
+        val bottomPadDp = (maxHeight - anchorDp).coerceAtLeast(180.dp)
+
     LazyColumn(
         state = listState,
-        userScrollEnabled = draggingKey == null,
+        userScrollEnabled = draggingUid == null,
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -1247,13 +1321,13 @@ private fun QueuePanel(
                     blendMode = BlendMode.DstIn,
                 )
             },
-        contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = anchorDp, bottom = bottomPadDp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
 
         itemsIndexed(
             items = playedEntries,
-            key = { _, e -> e.key },
+            key = { _, e -> "past-${e.uid}" },
             contentType = { _, _ -> "past_track" },
         ) { pastIdx, entry ->
             Box(modifier = Modifier.graphicsLayer { alpha = 0.52f }) {
@@ -1265,8 +1339,9 @@ private fun QueuePanel(
                     showGrip = false,
                     isDragging = false,
                     fg = fg,
-                    onClick = { onPlayIndex(pastIdx) },
+                    onClick = { latestOnPlayIndex(pastIdx) },
                     onMoreClick = { onMoreTrack(entry.track) },
+                    onOpenArtist = onOpenArtist,
                 )
             }
         }
@@ -1315,7 +1390,7 @@ private fun QueuePanel(
                 }
             }
             val cur = queue[currentIndex]
-            item(key = "cur-${cur.id}", contentType = "track") {
+            item(key = "cur-track", contentType = "track") {
                 QueueTrackRow(
                     track = cur,
                     isCurrent = true,
@@ -1326,6 +1401,7 @@ private fun QueuePanel(
                     fg = fg,
                     onClick = {},
                     onMoreClick = { onMoreTrack(cur) },
+                    onOpenArtist = onOpenArtist,
                 )
             }
         }
@@ -1371,14 +1447,19 @@ private fun QueuePanel(
 
             itemsIndexed(
                 items = localUpcoming,
-                key = { _, entry -> entry.key },
+                key = { _, entry -> "up-${entry.uid}" },
                 contentType = { _, _ -> "queue_track" },
-            ) { offset, entry ->
-                val isDragging = draggingKey == entry.key
+            ) { _, entry ->
+                val isDragging = draggingUid == entry.uid
                 val liftScale by animateFloatAsState(
-                    targetValue = if (isDragging) 1.012f else 1f,
-                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
+                    targetValue = if (isDragging) 1.02f else 1f,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMedium),
                     label = "qDragScale",
+                )
+                val siblingAlpha by animateFloatAsState(
+                    targetValue = if (draggingUid != null && !isDragging) 0.58f else 1f,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
+                    label = "qDragDim",
                 )
                 Box(
                     modifier = Modifier
@@ -1390,45 +1471,69 @@ private fun QueuePanel(
                                     translationY = dragOffsetY
                                     scaleX = liftScale
                                     scaleY = liftScale
-                                    shadowElevation = 14f
                                     clip = false
                                 }
                             } else {
-                                Modifier.animateItem(
-                                    placementSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMedium),
-                                )
+                                Modifier
+                                    .graphicsLayer { alpha = siblingAlpha }
+                                    .animateItem(
+                                        placementSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMedium),
+                                    )
                             },
                         ),
                 ) {
                     RuneSwipeableQueueRow(
-                        entryKey = entry.key,
+                        entryUid = entry.uid,
                         track = entry.track,
                         isDownloaded = downloads.contains(entry.track.id),
                         isDragging = isDragging,
-                        anyDragging = draggingKey != null,
+                        anyDragging = draggingUid != null,
                         fg = fg,
                         onClick = {
-                            if (draggingKey == null) {
-                                onPlayIndex(currentIndex + 1 + offset)
+                            if (draggingUid == null) {
+                                liveQueueIndex(entry.uid)?.let(latestOnPlayIndex)
                             }
                         },
                         onMoreClick = { onMoreTrack(entry.track) },
-                        onDragStart = { startDrag(entry.key) },
+                        onOpenArtist = onOpenArtist,
+                        onDragStart = { startDrag(entry.uid) },
                         onDragDeltaY = { dy -> applyDragDelta(dy) },
                         onDragEnd = { finishDrag(commit = true) },
                         onDragCancel = { finishDrag(commit = false) },
-                        onSwipeRightPlayNext = { onMoveNext(currentIndex + 1 + offset) },
-                        onSwipeLeftRemove = { onRemoveAt(currentIndex + 1 + offset) },
+                        onSwipeRightPlayNext = {
+                            val upIdx = latestLocalUpcoming.indexOfFirst { it.uid == entry.uid }
+                            if (upIdx >= 0) {
+                                val qIdx = latestCurrentIndex + 1 + upIdx
+                                if (upIdx > 0) {
+                                    val next = latestLocalUpcoming.toMutableList()
+                                    val moved = next.removeAt(upIdx)
+                                    next.add(0, moved)
+                                    localUpcoming = next
+                                }
+                                latestOnMoveNext(qIdx)
+                            }
+                        },
+                        onSwipeLeftRemove = {
+                            val upIdx = latestLocalUpcoming.indexOfFirst { it.uid == entry.uid }
+                            if (upIdx >= 0) {
+                                val qIdx = latestCurrentIndex + 1 + upIdx
+                                val next = latestLocalUpcoming.toMutableList()
+                                next.removeAt(upIdx)
+                                localUpcoming = next
+                                latestOnRemoveAt(qIdx)
+                            }
+                        },
                     )
                 }
             }
         }
     }
+    }
 }
 
 @Composable
 private fun RuneSwipeableQueueRow(
-    entryKey: String,
+    entryUid: Long,
     track: FfiTrack,
     isDownloaded: Boolean,
     isDragging: Boolean,
@@ -1436,6 +1541,7 @@ private fun RuneSwipeableQueueRow(
     fg: Color,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
+    onOpenArtist: (String) -> Unit,
     onDragStart: () -> Unit,
     onDragDeltaY: (Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -1446,17 +1552,153 @@ private fun RuneSwipeableQueueRow(
     val colors = GlintTheme.colors
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val offsetX = remember(entryKey) { Animatable(0f) }
+    val offsetX = remember(entryUid) { Animatable(0f) }
+    var liveDx by remember(entryUid) { mutableFloatStateOf(Float.NaN) }
+    var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val thresholdPx = with(density) { 54.dp.toPx() }
     val maxDragPx = with(density) { 88.dp.toPx() }
-    var armedDir by remember { mutableIntStateOf(0) }
 
+    val latestAnyDragging by rememberUpdatedState(anyDragging)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragDeltaY by rememberUpdatedState(onDragDeltaY)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+    val latestOnDragCancel by rememberUpdatedState(onDragCancel)
+    val latestOnSwipeRight by rememberUpdatedState(onSwipeRightPlayNext)
+    val latestOnSwipeLeft by rememberUpdatedState(onSwipeLeftRemove)
+
+    val dx = when {
+        isDragging -> 0f
+        !liveDx.isNaN() -> liveDx
+        else -> offsetX.value
+    }
+
+    // Gesture surface stays stationary so pointer coordinates never drift with the sliding row.
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp)),
+            .clip(RoundedCornerShape(14.dp))
+            .onGloballyPositioned { rowCoords = it }
+            .pointerInput(entryUid, thresholdPx, maxDragPx) {
+                val slop = viewConfiguration.touchSlop
+                val longPressMs = viewConfiguration.longPressTimeoutMillis
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (latestAnyDragging) return@awaitEachGesture
+                    val pointerId = down.id
+                    val startPos = down.position
+                    var lastPos = startPos
+                    val downTimeMs = down.uptimeMillis
+                    var mode = 0 // 0 = undecided, 1 = horizontal swipe, 2 = vertical reorder
+                    var armedDir = 0
+                    var curDx = 0f
+                    var lastWinY = rowCoords?.localToWindow(startPos)?.y ?: startPos.y
+                    var cancelled = false
+
+                    while (mode == 0) {
+                        val remaining = (longPressMs - (android.os.SystemClock.uptimeMillis() - downTimeMs)).coerceAtLeast(0L)
+                        val event = if (remaining > 0L) {
+                            withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                        } else {
+                            null
+                        }
+                        if (event == null) {
+                            if (latestAnyDragging) return@awaitEachGesture
+                            mode = 2
+                            lastWinY = rowCoords?.localToWindow(lastPos)?.y ?: lastPos.y
+                            latestOnDragStart()
+                            break
+                        }
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: return@awaitEachGesture
+                        if (!change.pressed || change.isConsumed) return@awaitEachGesture
+                        lastPos = change.position
+                        val totalDx = change.position.x - startPos.x
+                        val totalDy = change.position.y - startPos.y
+                        if (abs(totalDx) > slop && abs(totalDx) >= abs(totalDy) * 0.85f) {
+                            mode = 1
+                            scope.launch { offsetX.stop() }
+                            val damped = if (abs(totalDx) <= thresholdPx) {
+                                totalDx
+                            } else {
+                                val over = abs(totalDx) - thresholdPx
+                                (if (totalDx >= 0f) 1f else -1f) * (thresholdPx + over * 0.25f).coerceAtMost(maxDragPx)
+                            }
+                            curDx = damped
+                            liveDx = damped
+                            change.consume()
+                        } else if (abs(totalDy) > slop && abs(totalDy) > abs(totalDx)) {
+                            // Let LazyColumn scroll normally when moving vertically before long press.
+                            return@awaitEachGesture
+                        }
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId }
+                        if (change == null) {
+                            cancelled = true
+                            break
+                        }
+                        if (!change.pressed) {
+                            if (mode != 0) change.consume()
+                            break
+                        }
+                        if (change.isConsumed) {
+                            cancelled = true
+                            break
+                        }
+                        if (mode == 1) {
+                            change.consume()
+                            val raw = change.position.x - startPos.x
+                            val damped = if (abs(raw) <= thresholdPx) {
+                                raw
+                            } else {
+                                val over = abs(raw) - thresholdPx
+                                (if (raw >= 0f) 1f else -1f) * (thresholdPx + over * 0.25f).coerceAtMost(maxDragPx)
+                            }
+                            val nextArmed = when {
+                                damped >= thresholdPx -> 1
+                                damped <= -thresholdPx -> -1
+                                else -> 0
+                            }
+                            if (nextArmed != armedDir) {
+                                armedDir = nextArmed
+                                Haptics.tick()
+                            }
+                            curDx = damped
+                            liveDx = damped
+                        } else if (mode == 2) {
+                            change.consume()
+                            val curWinY = rowCoords?.localToWindow(change.position)?.y ?: change.position.y
+                            val dy = curWinY - lastWinY
+                            lastWinY = curWinY
+                            if (abs(dy) > 0.01f) {
+                                latestOnDragDeltaY(dy)
+                            }
+                        }
+                    }
+
+                    if (mode == 1) {
+                        val finalDx = curDx
+                        val startSnap = finalDx
+                        if (!cancelled && finalDx <= -thresholdPx) {
+                            liveDx = Float.NaN
+                            latestOnSwipeLeft()
+                        } else {
+                            scope.launch {
+                                offsetX.snapTo(startSnap)
+                                liveDx = Float.NaN
+                                offsetX.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
+                            }
+                            if (!cancelled && finalDx >= thresholdPx) {
+                                latestOnSwipeRight()
+                            }
+                        }
+                    } else if (mode == 2) {
+                        if (cancelled) latestOnDragCancel() else latestOnDragEnd()
+                    }
+                }
+            },
     ) {
-        val dx = if (isDragging) 0f else offsetX.value
         if (!isDragging && abs(dx) > 4f) {
             val isRight = dx > 0f
             val progress = (abs(dx) / thresholdPx).coerceIn(0f, 1f)
@@ -1489,62 +1731,7 @@ private fun RuneSwipeableQueueRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(dx.roundToInt(), 0) }
-
-                .pointerInput(entryKey) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { onDragStart() },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            onDragDeltaY(dragAmount.y)
-                        },
-                        onDragEnd = { onDragEnd() },
-                        onDragCancel = { onDragCancel() },
-                    )
-                }
-
-                .pointerInput(entryKey, anyDragging) {
-                    if (anyDragging) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragStart = { armedDir = 0 },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            val raw = offsetX.value + dragAmount
-                            val damped = if (abs(raw) <= thresholdPx) {
-                                raw
-                            } else {
-                                val over = abs(raw) - thresholdPx
-                                (if (raw >= 0f) 1f else -1f) * (thresholdPx + over * 0.25f).coerceAtMost(maxDragPx)
-                            }
-                            val nextArmed = when {
-                                damped >= thresholdPx -> 1
-                                damped <= -thresholdPx -> -1
-                                else -> 0
-                            }
-                            if (nextArmed != armedDir) {
-                                armedDir = nextArmed
-                                Haptics.tick()
-                            }
-                            scope.launch { offsetX.snapTo(damped) }
-                        },
-                        onDragEnd = {
-                            val finalDx = offsetX.value
-                            scope.launch {
-                                offsetX.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
-                            }
-                            if (finalDx >= thresholdPx) {
-                                onSwipeRightPlayNext()
-                            } else if (finalDx <= -thresholdPx) {
-                                onSwipeLeftRemove()
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch {
-                                offsetX.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
-                            }
-                        },
-                    )
-                },
+                .offset { IntOffset(dx.roundToInt(), 0) },
         ) {
             QueueTrackRow(
                 track = track,
@@ -1556,6 +1743,7 @@ private fun RuneSwipeableQueueRow(
                 fg = fg,
                 onClick = onClick,
                 onMoreClick = onMoreClick,
+                onOpenArtist = onOpenArtist,
             )
         }
     }
@@ -1572,27 +1760,17 @@ private fun QueueTrackRow(
     fg: Color,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
+    onOpenArtist: (String) -> Unit,
     gripModifier: Modifier = Modifier,
 ) {
     val colors = GlintTheme.colors
-    val rowBg = when {
-        isDragging -> fg.copy(alpha = if (colors.isLight) 0.13f else 0.17f)
-        isCurrent -> fg.copy(alpha = if (colors.isLight) 0.075f else 0.095f)
-        else -> Color.Transparent
-    }
+    val rowBg = if (isCurrent) fg.copy(alpha = if (colors.isLight) 0.075f else 0.095f) else Color.Transparent
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(rowBg)
-            .then(
-                if (isDragging) {
-                    Modifier.border(0.8.dp, fg.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
-                } else {
-                    Modifier
-                },
-            )
             .clickable(enabled = !isDragging, onClick = onClick)
             .padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1623,8 +1801,8 @@ private fun QueueTrackRow(
                 Text(
                     text = track.fullTitle,
                     fontSize = 15.sp,
-                    fontWeight = if (isCurrent || isDragging) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isCurrent || isDragging) fg else fg.copy(alpha = 0.94f),
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isCurrent) fg else fg.copy(alpha = 0.94f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -1640,10 +1818,13 @@ private fun QueueTrackRow(
                     }
                 }
             }
-            Text(
-                text = track.artistsLine,
-                fontSize = 13.sp,
+            ClickableArtistsText(
+                names = track.artistNames,
+                ids = track.artistIds,
+                fallbackText = track.artistsLine,
                 color = fg.copy(alpha = 0.64f),
+                style = TextStyle(fontSize = 13.sp),
+                onOpenArtist = onOpenArtist,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1679,10 +1860,29 @@ private fun rememberInterpolatedLyricMs(
     val anchor = remember { LyricClockAnchor(rawPosMs, android.os.SystemClock.elapsedRealtime()) }
 
     LaunchedEffect(rawPosMs) {
-        anchor.posMs = rawPosMs
-        anchor.realtimeMs = android.os.SystemClock.elapsedRealtime()
+        val now = android.os.SystemClock.elapsedRealtime()
         if (!playing || loading) {
+            anchor.posMs = rawPosMs
+            anchor.realtimeMs = now
             state.longValue = rawPosMs
+            return@LaunchedEffect
+        }
+        val est = anchor.posMs + (now - anchor.realtimeMs).coerceAtLeast(0L)
+        val drift = rawPosMs - est
+        when {
+            abs(drift) >= 250L -> {
+                anchor.posMs = rawPosMs
+                anchor.realtimeMs = now
+            }
+            drift >= 0L -> {
+                anchor.posMs = est + (drift * 0.45).toLong()
+                anchor.realtimeMs = now
+            }
+            else -> {
+                // Keep word fill monotonic when ExoPlayer reports a slightly lagged position.
+                anchor.posMs = est
+                anchor.realtimeMs = now
+            }
         }
     }
 
@@ -1834,7 +2034,8 @@ private fun ActiveKaraokeLineText(
             val end = w.endMs.toLong().coerceAtLeast(start + 1L)
             val p = ((posMs - start).toFloat() / (end - start).toFloat()).coerceIn(0f, 1f)
             val eased = p * p * (3f - 2f * p)
-            val wAlpha = 0.44f + 0.56f * eased
+            val q = (eased * 48f).roundToInt() / 48f
+            val wAlpha = 0.44f + 0.56f * q
             withStyle(SpanStyle(color = fg.copy(alpha = wAlpha))) {
                 append(w.text)
                 if (w.spaceAfter && wi < lastIdx) append(' ')
@@ -1970,7 +2171,7 @@ private fun LyricsPanel(
         val asideLhSp = ((if (isSerif) 26f else 26f * 0.92f) * winScale).roundToInt().coerceAtLeast(18).sp
         val lineGapDp = (20f * winScale).roundToInt().coerceAtLeast(14).dp
 
-        LaunchedEffect(trackId, activeIdx, hasCountIn, vpHeightPx) {
+        LaunchedEffect(trackId, activeIdx, hasCountIn) {
             if (!lyrics.synced) return@LaunchedEffect
             val itemIndex = if (activeIdx < 0) 0 else (activeIdx + if (hasCountIn) 1 else 0)
             if (!snappedForTrack) {
@@ -1994,7 +2195,7 @@ private fun LyricsPanel(
                             value = deltaPx,
                             animationSpec = spring(
                                 dampingRatio = 1f,
-                                stiffness = 85f,
+                                stiffness = 135f,
                             ),
                         )
                     }
@@ -2082,7 +2283,7 @@ private fun LyricsPanel(
                 }
                 val alpha by animateFloatAsState(
                     targetValue = targetAlpha,
-                    animationSpec = if (reduceMotion) tween(1) else spring(dampingRatio = 1f, stiffness = 200f),
+                    animationSpec = if (reduceMotion) tween(1) else spring(dampingRatio = 1f, stiffness = 180f),
                     label = "lyricAlpha",
                 )
 
@@ -2116,6 +2317,19 @@ private fun LyricsPanel(
                         }
                         .padding(vertical = 2.dp)
 
+                    val plainText = remember(line) {
+                        if (line.words.isNotEmpty()) {
+                            buildString {
+                                val lastIdx = line.words.lastIndex
+                                line.words.forEachIndexed { wi, w ->
+                                    append(w.text)
+                                    if (w.spaceAfter && wi < lastIdx) append(' ')
+                                }
+                            }
+                        } else {
+                            line.text.ifBlank { "•••" }
+                        }
+                    }
                     if (hasWords) {
                         ActiveKaraokeLineText(
                             words = line.words,
@@ -2131,7 +2345,7 @@ private fun LyricsPanel(
                         )
                     } else {
                         Text(
-                            text = line.text.ifBlank { "•••" },
+                            text = plainText,
                             fontFamily = lyricFontFamily,
                             fontSize = fontSizeSp,
                             fontWeight = lyricWeight,

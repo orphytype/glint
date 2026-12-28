@@ -683,6 +683,7 @@ fun DownloadsScreen(
                                 showLikeIcon = false,
                                 onClick = { controller.playQueue(filteredTracks, idx, strings.navDownloads) },
                                 onMoreClick = { onOpenTrackMenu(track) },
+                                onOpenArtist = onOpenArtist,
                                 modifier = Modifier.padding(horizontal = 6.dp),
                             )
                         }

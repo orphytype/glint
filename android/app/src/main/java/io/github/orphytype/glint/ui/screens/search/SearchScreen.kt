@@ -57,6 +57,7 @@ import io.github.orphytype.glint.ui.screens.explore.ExploreShelfSection
 import io.github.orphytype.glint.ui.theme.GlintTheme
 import io.github.orphytype.glint.ui.theme.OnestFontFamily
 import kotlinx.coroutines.delay
+import io.github.orphytype.glint.model.FfiDownloadStatus
 import io.github.orphytype.glint.model.FfiSearchKind
 import io.github.orphytype.glint.model.FfiSearchResult
 import io.github.orphytype.glint.model.FfiShelfKind
@@ -83,6 +84,9 @@ fun SearchScreen(
     val playback by controller.playback.collectAsState()
     val likedTracks by controller.likedTracks.collectAsState()
     val downloads by controller.downloads.collectAsState()
+    val downloadedIds = remember(downloads) {
+        downloads.values.filter { it.status == FfiDownloadStatus.DONE }.mapTo(HashSet()) { it.trackId }
+    }
     val settings by controller.settings.collectAsState()
     val homeShelves by controller.homeShelves.collectAsState()
 
@@ -244,7 +248,7 @@ fun SearchScreen(
                         currentTrackId = playback.current?.id,
                         isPlaying = playback.playing,
                         likedTracks = likedTracks,
-                        downloads = downloads.keys,
+                        downloads = downloadedIds,
                         onPlayTracks = { list, idx, t -> controller.playQueue(list, idx, t) },
                         onOpenAlbum = onOpenAlbum,
                         onOpenArtist = onOpenArtist,
@@ -418,9 +422,10 @@ fun SearchScreen(
                                 isCurrent = playback.current?.id == track.id,
                                 isPlaying = playback.playing,
                                 isLiked = likedTracks.contains(track.id),
-                                isDownloaded = downloads.containsKey(track.id),
+                                isDownloaded = downloadedIds.contains(track.id),
                                 onClick = { controller.playQueue(res.tracks, idx, query) },
                                 onMoreClick = { onOpenTrackMenu(track) },
+                                onOpenArtist = onOpenArtist,
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
                         }

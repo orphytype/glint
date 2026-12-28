@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +87,9 @@ import io.github.orphytype.glint.ui.components.AddToPlaylistBottomSheet
 import io.github.orphytype.glint.ui.components.CoverImage
 import io.github.orphytype.glint.ui.components.DownloadProgressRing
 import io.github.orphytype.glint.ui.components.DownloadQualityBottomSheet
+import io.github.orphytype.glint.ui.components.FpsOverlay
 import io.github.orphytype.glint.ui.components.GlintGlassSurface
+import io.github.orphytype.glint.ui.components.GlintInputModal
 import io.github.orphytype.glint.ui.components.MiniPlayerCarousel
 import io.github.orphytype.glint.ui.components.MorphPlayPauseIcon
 import io.github.orphytype.glint.ui.components.QualityBottomSheet
@@ -112,6 +115,7 @@ import io.github.orphytype.glint.ui.screens.splash.LaunchSplashOverlay
 import io.github.orphytype.glint.ui.shaders.WinterSnowOverlay
 import io.github.orphytype.glint.ui.theme.GlintTheme
 import kotlinx.coroutines.launch
+import io.github.orphytype.glint.model.FfiDownloadStatus
 import io.github.orphytype.glint.model.FfiPlaylist
 import io.github.orphytype.glint.model.FfiTrack
 import kotlin.math.abs
@@ -170,6 +174,14 @@ fun GlintShell(controller: GlintController) {
                 onFinished = { splashActive = false },
             )
         }
+
+        FpsOverlay(
+            enabled = settings.showFps,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 56.dp, end = 12.dp),
+        )
     }
 }
 
@@ -188,9 +200,12 @@ private fun GlintMainShellContent(
     val likedTracks by controller.likedTracks.collectAsState()
     val dislikedTracks by controller.dislikedTracks.collectAsState()
     val downloads by controller.downloads.collectAsState()
+    val playlistTrackIds by controller.playlistTrackIds.collectAsState()
+    val ownPlaylistsState by controller.ownPlaylistsList.collectAsState()
     val settings by controller.settings.collectAsState()
     val deepLink by controller.pendingDeepLink.collectAsState()
     val pendingDownloadTracks by controller.pendingDownloadPrompt.collectAsState()
+    val pendingSettingsUpdates by controller.openSettingsToUpdates.collectAsState()
 
     val backStack = remember { mutableStateListOf<GlintRoute>(GlintRoute.Home) }
     val hazeState = remember { HazeState() }
@@ -204,7 +219,25 @@ private fun GlintMainShellContent(
     var qualitySheetOpen by remember { mutableStateOf(false) }
     var playlistPickerTrack by remember { mutableStateOf<FfiTrack?>(null) }
     var userPlaylists by remember { mutableStateOf<List<FfiPlaylist>>(emptyList()) }
+    var playlistMembershipLoading by remember { mutableStateOf(false) }
+    var playlistBusyKinds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showCreatePlaylistModal by remember { mutableStateOf(false) }
+    var newPlaylistTitle by remember { mutableStateOf("") }
     var lightboxUrl by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(trackMenuTarget?.id) {
+        if (trackMenuTarget != null) {
+            val cached = ownPlaylistsState
+            if (cached.isNotEmpty() && userPlaylists.isEmpty()) {
+                userPlaylists = cached
+            }
+            playlistMembershipLoading = true
+            val fetched = runCatching { controller.fetchUserPlaylists() }.getOrDefault(cached)
+            userPlaylists = fetched
+            runCatching { controller.refreshPlaylistMembership(fetched) }
+            playlistMembershipLoading = false
+        }
+    }
 
     var navDir by remember { mutableStateOf(0) }
 
@@ -287,6 +320,15 @@ private fun GlintMainShellContent(
             putExtra(Intent.EXTRA_TEXT, "${track.artistsLine} — ${track.fullTitle}\n$url")
         }
         runCatching { context.startActivity(Intent.createChooser(intent, strings.share)) }
+    }
+
+    LaunchedEffect(pendingSettingsUpdates) {
+        if (pendingSettingsUpdates) {
+            closeNowPlaying()
+            if (backStack.lastOrNull() != GlintRoute.Settings) {
+                navigate(GlintRoute.Settings)
+            }
+        }
     }
 
     LaunchedEffect(deepLink) {
@@ -390,6 +432,9 @@ private fun GlintMainShellContent(
                             onOpenWaveSheet = { waveSheetOpen = true },
                             onOpenNowPlaying = { openNowPlaying() },
                             onOpenArtist = { navigate(GlintRoute.Artist(it)) },
+                            onOpenAlbum = { navigate(GlintRoute.Album(it)) },
+                            onOpenPlaylist = { u, k -> navigate(GlintRoute.Playlist(u, k)) },
+                            onOpenLibrary = { switchTab(GlintRoute.Library) },
                         )
                     }
                     entry<GlintRoute.Explore> {
@@ -446,6 +491,8 @@ private fun GlintMainShellContent(
                             controller = controller,
                             hazeState = hazeState,
                             bottomPadding = contentBottomPadding,
+                            scrollToUpdates = pendingSettingsUpdates,
+                            onScrolledToUpdates = { controller.consumeOpenSettingsUpdates() },
                             onBack = { popBack() },
                         )
                     }
@@ -469,6 +516,7 @@ private fun GlintMainShellContent(
                             hazeState = hazeState,
                             bottomPadding = contentBottomPadding,
                             onBack = { popBack() },
+                            onOpenArtist = { navigate(GlintRoute.Artist(it)) },
                             onOpenTrackMenu = { trackMenuTarget = it },
                             onOpenLightbox = { lightboxUrl = it },
                         )
@@ -634,6 +682,10 @@ private fun GlintMainShellContent(
                     closeNowPlaying()
                     navigate(GlintRoute.Artist(id))
                 },
+                onOpenAlbum = { id ->
+                    closeNowPlaying()
+                    navigate(GlintRoute.Album(id))
+                },
             )
         }
 
@@ -650,7 +702,6 @@ private fun GlintMainShellContent(
         }
 
         BackHandler(enabled = lightboxUrl != null || nowPlayingOpen) {
-            Haptics.tick()
             when {
                 lightboxUrl != null -> lightboxUrl = null
                 nowPlayingOpen -> closeNowPlaying()
@@ -670,17 +721,20 @@ private fun GlintMainShellContent(
     }
 
     trackMenuTarget?.let { track ->
+        val isTrackDone = downloads[track.id]?.status == FfiDownloadStatus.DONE
+        val inPlaylistCount = playlistTrackIds.values.count { track.id in it }
         TrackActionsBottomSheet(
             track = track,
             isLiked = likedTracks.contains(track.id),
-            isDownloaded = downloads.containsKey(track.id),
+            isDownloaded = isTrackDone,
+            inPlaylistCount = inPlaylistCount,
             onDismiss = { trackMenuTarget = null },
             onPlayNext = { controller.queueInsertNext(track) },
             onAddToQueue = { controller.queuePushLast(track) },
             onToggleLike = { controller.toggleLikeTrack(track) },
             onDislike = { controller.dislikeTrack(track) },
             onToggleDownload = {
-                if (downloads.containsKey(track.id)) {
+                if (isTrackDone) {
                     controller.deleteDownload(track.id)
                 } else {
                     controller.askDownload(listOf(track))
@@ -690,14 +744,22 @@ private fun GlintMainShellContent(
             onAddToPlaylist = {
                 playlistPickerTrack = track
                 scope.launch {
-                    userPlaylists = runCatching { controller.fetchUserPlaylists() }.getOrDefault(emptyList())
+                    playlistMembershipLoading = true
+                    val fetched = runCatching { controller.fetchUserPlaylists() }.getOrDefault(userPlaylists)
+                    userPlaylists = fetched
+                    runCatching { controller.refreshPlaylistMembership(fetched) }
+                    playlistMembershipLoading = false
                 }
             },
-            onGoToArtist = track.artistIds.firstOrNull()?.let { id ->
+            onGoToArtist = track.artistIds.firstOrNull { it.isNotBlank() }?.let { id ->
                 {
                     closeNowPlaying()
                     navigate(GlintRoute.Artist(id))
                 }
+            },
+            onOpenArtist = { id ->
+                closeNowPlaying()
+                navigate(GlintRoute.Artist(id))
             },
             onGoToAlbum = track.albumId?.takeIf { it.isNotBlank() }?.let { id ->
                 {
@@ -746,37 +808,132 @@ private fun GlintMainShellContent(
     }
 
     playlistPickerTrack?.let { track ->
+        val containedKinds = remember(playlistTrackIds, track.id) {
+            playlistTrackIds.filterValues { track.id in it }.keys
+        }
+        val displayedPlaylists = ownPlaylistsState.ifEmpty { userPlaylists }
         AddToPlaylistBottomSheet(
-            playlists = userPlaylists,
+            playlists = displayedPlaylists,
+            containedKinds = containedKinds,
+            loadingMembership = playlistMembershipLoading,
+            busyKinds = playlistBusyKinds,
+            onCreatePlaylist = {
+                newPlaylistTitle = ""
+                showCreatePlaylistModal = true
+            },
             onSelect = { pl ->
+                if (pl.kind in playlistBusyKinds) return@AddToPlaylistBottomSheet
+                val wasIn = pl.kind in containedKinds
+                playlistBusyKinds = playlistBusyKinds + pl.kind
                 scope.launch {
-                    val added = runCatching { controller.addTrackToPlaylist(pl.kind, track) }.getOrNull()
-                    when (added) {
-                        true -> {
-                            Haptics.success()
-                            controller.emitToast(
-                                if (strings.isEn) "Added to «${pl.title}»" else "Добавлено в «${pl.title}»",
-                                kind = ToastKind.SUCCESS,
-                            )
+                    try {
+                        if (wasIn) {
+                            val removed = runCatching { controller.removeTrackFromPlaylist(pl.kind, track) }.getOrNull()
+                            when (removed) {
+                                true -> {
+                                    Haptics.tick()
+                                    controller.emitToast(
+                                        if (strings.isEn) "Removed from «${pl.title}»" else "Удалено из «${pl.title}»",
+                                        kind = ToastKind.INFO,
+                                    )
+                                }
+                                false -> {
+                                    Haptics.tick()
+                                }
+                                null -> {
+                                    Haptics.heavy()
+                                    controller.emitToast(
+                                        if (strings.isEn) "Failed to remove track" else "Не удалось удалить трек",
+                                        isError = true,
+                                    )
+                                }
+                            }
+                        } else {
+                            val added = runCatching { controller.addTrackToPlaylist(pl.kind, track) }.getOrNull()
+                            when (added) {
+                                true -> {
+                                    Haptics.success()
+                                    controller.emitToast(
+                                        if (strings.isEn) "Added to «${pl.title}»" else "Добавлено в «${pl.title}»",
+                                        kind = ToastKind.SUCCESS,
+                                    )
+                                }
+                                false -> {
+                                    Haptics.tick()
+                                }
+                                null -> {
+                                    Haptics.heavy()
+                                    controller.emitToast(
+                                        if (strings.isEn) "Failed to add track" else "Не удалось добавить трек",
+                                        isError = true,
+                                    )
+                                }
+                            }
                         }
-                        false -> {
-                            Haptics.tick()
-                            controller.emitToast(
-                                if (strings.isEn) "Already in «${pl.title}»" else "Трек уже есть в «${pl.title}»",
-                                kind = ToastKind.INFO,
-                            )
-                        }
-                        null -> {
-                            Haptics.heavy()
-                            controller.emitToast(
-                                if (strings.isEn) "Failed to add track" else "Не удалось добавить трек",
-                                isError = true,
-                            )
-                        }
+                    } finally {
+                        playlistBusyKinds = playlistBusyKinds - pl.kind
                     }
                 }
             },
             onDismiss = { playlistPickerTrack = null },
+        )
+    }
+
+    if (showCreatePlaylistModal) {
+        val targetTrack = playlistPickerTrack
+        GlintInputModal(
+            title = strings.createPlaylist,
+            subtitle = if (strings.isEn) "Enter a name for your new playlist" else "Придумайте название для нового плейлиста",
+            value = newPlaylistTitle,
+            onValueChange = { newPlaylistTitle = it },
+            placeholder = strings.playlistNameHint,
+            confirmLabel = strings.create,
+            cancelLabel = strings.cancel,
+            onConfirm = {
+                val title = newPlaylistTitle.trim()
+                if (title.isNotEmpty()) {
+                    showCreatePlaylistModal = false
+                    newPlaylistTitle = ""
+                    scope.launch {
+                        runCatching { controller.createPlaylist(title) }
+                            .onSuccess { created ->
+                                controller.prependCreatedPlaylist(created)
+                                if (targetTrack != null) {
+                                    runCatching { controller.addTrackToPlaylist(created.kind, targetTrack) }
+                                        .onSuccess {
+                                            Haptics.success()
+                                            controller.emitToast(
+                                                if (strings.isEn) "Created «${created.title}» and added track"
+                                                else "Создан «${created.title}» и трек добавлен",
+                                                kind = ToastKind.SUCCESS,
+                                            )
+                                        }
+                                        .onFailure {
+                                            Haptics.success()
+                                            controller.emitToast(
+                                                if (strings.isEn) "Playlist created" else "Плейлист создан",
+                                                kind = ToastKind.SUCCESS,
+                                            )
+                                        }
+                                } else {
+                                    Haptics.success()
+                                    controller.emitToast(
+                                        if (strings.isEn) "Playlist created" else "Плейлист создан",
+                                        kind = ToastKind.SUCCESS,
+                                    )
+                                }
+                            }
+                            .onFailure {
+                                Haptics.heavy()
+                                controller.emitToast(
+                                    if (strings.isEn) "Failed to create playlist" else "Не удалось создать плейлист",
+                                    isError = true,
+                                )
+                            }
+                    }
+                }
+            },
+            onDismiss = { showCreatePlaylistModal = false },
         )
     }
 }
@@ -801,6 +958,10 @@ private fun GlintDynamicIslandHost(
     var lastRenderedToast by remember { mutableStateOf<ToastMessage?>(null) }
     var toastEpoch by remember { mutableIntStateOf(0) }
     var dupShakeCounter by remember { mutableIntStateOf(0) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dismissedDownloadKey by remember { mutableStateOf<String?>(null) }
 
     val pop = remember { Animatable(0f) }
     val dragY = remember { Animatable(0f) }
@@ -837,20 +998,34 @@ private fun GlintDynamicIslandHost(
         }
     }
 
-    LaunchedEffect(toastEpoch, activeToast?.id) {
+    LaunchedEffect(toastEpoch, activeToast?.id, isDragging) {
         val current = activeToast ?: return@LaunchedEffect
-        val holdMs = if (current.undoLabel != null) 4600L else if (current.isError) 3600L else 2800L
+        if (isDragging) return@LaunchedEffect
+        val holdMs = if (current.undoLabel != null || current.onTap != null) 4600L else if (current.isError) 3600L else 2800L
         delay(holdMs)
         if (activeToast?.id == current.id) {
             activeToast = null
         }
     }
 
-    val showingDownload = activeToast == null && activeDlCount > 0 && dlTotal > 0
+    val dlBatchActive = activeDlCount > 0 && dlTotal > 0
+    LaunchedEffect(dlBatchActive) {
+        if (!dlBatchActive) {
+            dismissedDownloadKey = null
+        }
+    }
+    val showingDownload = activeToast == null && dlBatchActive && dismissedDownloadKey != "$dlTotal"
     val visible = activeToast != null || showingDownload
+
+    val currentActiveToast by rememberUpdatedState(activeToast)
+    val currentShowingDownload by rememberUpdatedState(showingDownload)
+    val currentDlTotal by rememberUpdatedState(dlTotal)
 
     LaunchedEffect(visible, reduceMotion) {
         if (visible) {
+            isDragging = false
+            dragOffsetY = 0f
+            dragOffsetX = 0f
             dragY.snapTo(0f)
             dragX.snapTo(0f)
             if (reduceMotion) {
@@ -864,6 +1039,9 @@ private fun GlintDynamicIslandHost(
             } else {
                 pop.animateTo(0f, spring(dampingRatio = 0.92f, stiffness = 440f))
             }
+            isDragging = false
+            dragOffsetY = 0f
+            dragOffsetX = 0f
             dragY.snapTo(0f)
             dragX.snapTo(0f)
         }
@@ -872,9 +1050,11 @@ private fun GlintDynamicIslandHost(
     val p = pop.value
     if (p <= 0.005f) return
 
+    val curDragY = if (isDragging) dragOffsetY else dragY.value
+    val curDragX = if (isDragging) dragOffsetX else dragX.value
     val shownToast = activeToast ?: lastRenderedToast
-    val dragYFade = (1f - (-dragY.value / with(density) { 46.dp.toPx() }).coerceIn(0f, 1f)).coerceIn(0.18f, 1f)
-    val dragXFade = (1f - (abs(dragX.value) / with(density) { 96.dp.toPx() }).coerceIn(0f, 1f)).coerceIn(0.18f, 1f)
+    val dragYFade = (1f - (-curDragY / with(density) { 46.dp.toPx() }).coerceIn(0f, 1f)).coerceIn(0.18f, 1f)
+    val dragXFade = (1f - (abs(curDragX) / with(density) { 96.dp.toPx() }).coerceIn(0f, 1f)).coerceIn(0.18f, 1f)
     val finalAlpha = (p.coerceIn(0f, 1f) * dragYFade * dragXFade).coerceIn(0f, 1f)
     val enterYPx = with(density) { (-28).dp.toPx() } * (1f - p)
     val scale = (0.72f + 0.28f * p).coerceIn(0.70f, 1.08f) * nudgeScale.value
@@ -888,35 +1068,10 @@ private fun GlintDynamicIslandHost(
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
-        GlintGlassSurface(
-            hazeState = hazeState,
-            shape = RoundedCornerShape(22.dp),
-            cornerRadius = 22.dp,
-            frostStrength = frost * 0.55f,
-            seed = 95f,
-            tintOverride = if (colors.isLight) {
-                Color(0xF2FFFFFF)
-            } else {
-                Color(0xE816181F)
-            },
+        Box(
             modifier = Modifier
                 .widthIn(min = 120.dp, max = 360.dp)
-                .defaultMinSize(minHeight = 42.dp)
-                .graphicsLayer {
-                    translationX = shakeX.value + dragX.value
-                    translationY = enterYPx + dragY.value
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = finalAlpha
-                }
-                .shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(22.dp),
-                    ambientColor = Color.Black.copy(alpha = if (colors.isLight) 0.16f else 0.48f),
-                    spotColor = Color.Black.copy(alpha = if (colors.isLight) 0.16f else 0.48f),
-                )
-                .animateContentSize(spring(dampingRatio = 0.78f, stiffness = 360f))
-                .pointerInput(activeToast?.id) {
+                .pointerInput(Unit) {
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -925,35 +1080,107 @@ private fun GlintDynamicIslandHost(
                         var axis = 0
                         var curDx = 0f
                         var curDy = 0f
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                            if (!change.pressed) break
-                            val dx = change.position.x - startPos.x
-                            val dy = change.position.y - startPos.y
-                            if (axis == 0 && (abs(dx) > slop || abs(dy) > slop)) {
-                                axis = if (abs(dy) >= abs(dx)) 1 else 2
+                        var completed = false
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    completed = true
+                                    break
+                                }
+                                val dx = change.position.x - startPos.x
+                                val dy = change.position.y - startPos.y
+                                if (axis == 0 && (abs(dx) > slop || abs(dy) > slop)) {
+                                    axis = if (abs(dy) >= abs(dx)) 1 else 2
+                                    isDragging = true
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    scope.launch {
+                                        dragX.stop()
+                                        dragY.stop()
+                                    }
+                                }
+                                if (axis == 1) {
+                                    change.consume()
+                                    curDy = if (dy > 0f) dy * 0.22f else dy.coerceIn(maxDragUpPx, 0f)
+                                    dragOffsetY = curDy
+                                } else if (axis == 2) {
+                                    change.consume()
+                                    curDx = dx.coerceIn(-dismissSidePx * 1.8f, dismissSidePx * 1.8f)
+                                    dragOffsetX = curDx
+                                }
                             }
-                            if (axis == 1) {
-                                change.consume()
-                                curDy = if (dy > 0f) dy * 0.22f else dy.coerceIn(maxDragUpPx, 0f)
-                                scope.launch { dragY.snapTo(curDy) }
-                            } else if (axis == 2) {
-                                change.consume()
-                                curDx = dx.coerceIn(-dismissSidePx * 1.8f, dismissSidePx * 1.8f)
-                                scope.launch { dragX.snapTo(curDx) }
+                        } finally {
+                            if (axis != 0) {
+                                val finalX = curDx
+                                val finalY = curDy
+                                val shouldDismiss = completed && (
+                                    (axis == 1 && finalY <= dismissUpPx) ||
+                                        (axis == 2 && abs(finalX) >= dismissSidePx)
+                                    )
+                                scope.launch {
+                                    dragX.snapTo(finalX)
+                                    dragY.snapTo(finalY)
+                                    isDragging = false
+                                    if (shouldDismiss) {
+                                        Haptics.tick()
+                                        if (currentActiveToast != null) {
+                                            activeToast = null
+                                        } else if (currentShowingDownload) {
+                                            dismissedDownloadKey = "$currentDlTotal"
+                                        }
+                                    } else {
+                                        launch { dragY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+                                        launch { dragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+                                    }
+                                }
                             }
-                        }
-                        if ((axis == 1 && curDy <= dismissUpPx) || (axis == 2 && abs(curDx) >= dismissSidePx)) {
-                            Haptics.tick()
-                            activeToast = null
-                        } else {
-                            scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
-                            scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
                         }
                     }
                 },
         ) {
+            GlintGlassSurface(
+                hazeState = hazeState,
+                shape = RoundedCornerShape(22.dp),
+                cornerRadius = 22.dp,
+                frostStrength = frost * 0.55f,
+                seed = 95f,
+                tintOverride = if (colors.isLight) {
+                    Color(0xF2FFFFFF)
+                } else {
+                    Color(0xE816181F)
+                },
+                modifier = Modifier
+                    .widthIn(min = 120.dp, max = 360.dp)
+                    .defaultMinSize(minHeight = 42.dp)
+                    .graphicsLayer {
+                        translationX = shakeX.value + curDragX
+                        translationY = enterYPx + curDragY
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = finalAlpha
+                    }
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        ambientColor = Color.Black.copy(alpha = if (colors.isLight) 0.16f else 0.48f),
+                        spotColor = Color.Black.copy(alpha = if (colors.isLight) 0.16f else 0.48f),
+                    )
+                    .animateContentSize(spring(dampingRatio = 0.78f, stiffness = 360f))
+                    .then(
+                        if (!showingDownload && shownToast?.onTap != null) {
+                            Modifier.clickable {
+                                Haptics.light()
+                                val cb = shownToast.onTap
+                                activeToast = null
+                                cb?.invoke()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
             if (showingDownload) {
                 val frac = (dlDone.toFloat() / dlTotal.coerceAtLeast(1).toFloat()).coerceIn(0.04f, 1f)
                 val dlLabel = if (strings.isEn) "Downloading $dlDone/$dlTotal" else "Загрузка $dlDone/$dlTotal"
@@ -1034,6 +1261,7 @@ private fun GlintDynamicIslandHost(
                         }
                     }
                 }
+            }
             }
         }
     }

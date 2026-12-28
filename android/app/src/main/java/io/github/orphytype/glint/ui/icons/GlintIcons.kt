@@ -469,5 +469,12 @@ object GlintIcons {
         }
     }
 
+    val Edit: ImageVector by lazy {
+        svg("edit") {
+            strokePath("M4 20H8L18.5 9.5A2.1 2.1 0 0 0 15.5 6.5L5 17V20Z", 1.9f)
+            strokePath("M13.5 8.5L16.5 11.5", 1.9f)
+        }
+    }
+
     val Artist: ImageVector get() = User
 }

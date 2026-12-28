@@ -88,6 +88,7 @@ import io.github.orphytype.glint.ui.components.MediaCard
 import io.github.orphytype.glint.ui.components.PlayingBarsIndicator
 import io.github.orphytype.glint.ui.components.SortChoice
 import io.github.orphytype.glint.ui.components.TrackBones
+import io.github.orphytype.glint.ui.components.ClickableArtistsText
 import io.github.orphytype.glint.ui.components.TrackRow
 import io.github.orphytype.glint.ui.components.WaveBannerMobile
 import io.github.orphytype.glint.ui.i18n.LocalStrings
@@ -180,7 +181,6 @@ fun LibraryScreen(
     }
 
     BackHandler(enabled = tab != LibraryTab.Overview) {
-        Haptics.tick()
         tab = LibraryTab.Overview
     }
 
@@ -232,7 +232,9 @@ fun LibraryScreen(
                 downloadedTracks = downloadedList,
                 activeDlCount = activeDlCount,
                 likedIds = likedIds,
-                downloadedIds = downloads.keys,
+                downloadedIds = remember(downloads) {
+                    downloads.values.filter { it.status == FfiDownloadStatus.DONE }.mapTo(HashSet()) { it.trackId }
+                },
                 currentTrackId = playback.current?.id,
                 isPlaying = playback.playing,
                 isWaveCollectionPlaying = playback.isWave && playback.wavePreset == "collection" && playback.current != null,
@@ -252,6 +254,7 @@ fun LibraryScreen(
                 onOpenAlbum = onOpenAlbum,
                 onOpenArtist = onOpenArtist,
                 onOpenPlaylist = onOpenPlaylist,
+                onOpenTrackMenu = onOpenTrackMenu,
             )
         }
 
@@ -276,6 +279,7 @@ fun LibraryScreen(
                 },
                 onOpenTrackMenu = onOpenTrackMenu,
                 onOpenLightbox = onOpenLightbox,
+                onOpenArtist = onOpenArtist,
             )
         }
 
@@ -288,7 +292,9 @@ fun LibraryScreen(
                 tracks = dislikedTracks,
                 artists = dislikedArtists,
                 currentTrackId = playback.current?.id,
-                downloadedIds = downloads.keys,
+                downloadedIds = remember(downloads) {
+                    downloads.values.filter { it.status == FfiDownloadStatus.DONE }.mapTo(HashSet()) { it.trackId }
+                },
                 onBack = {
                     Haptics.tick()
                     tab = LibraryTab.Overview
@@ -360,9 +366,20 @@ private fun LibraryOverviewContent(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (Long, Long) -> Unit,
+    onOpenTrackMenu: (FfiTrack) -> Unit,
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
+    var pinnedLiked by remember { mutableStateOf(likedTracks.take(4)) }
+    LaunchedEffect(likedTracks) {
+        if (pinnedLiked.isEmpty() && likedTracks.isNotEmpty()) {
+            pinnedLiked = likedTracks.take(4)
+        }
+    }
+    val likedPlayList = remember(pinnedLiked, likedTracks) {
+        val pinnedIds = pinnedLiked.mapTo(HashSet()) { it.id }
+        pinnedLiked + likedTracks.filterNot { it.id in pinnedIds }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -492,19 +509,20 @@ private fun LibraryOverviewContent(
                     Icon(GlintIcons.ChevronRight, null, tint = colors.text3, modifier = Modifier.size(19.dp))
                 }
 
-                if (showSkeletons && likedTracks.isEmpty()) {
+                if (showSkeletons && pinnedLiked.isEmpty()) {
                     TrackBones(count = 4, compact = true)
-                } else if (likedTracks.isNotEmpty()) {
+                } else if (pinnedLiked.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        likedTracks.take(4).forEachIndexed { idx, track ->
+                        pinnedLiked.forEachIndexed { idx, track ->
                             CompactOverviewTrackRow(
                                 track = track,
                                 isCurrent = currentTrackId == track.id,
                                 isPlaying = isPlaying,
                                 isLiked = likedIds.contains(track.id),
                                 isDownloaded = downloadedIds.contains(track.id),
-                                onPlay = { controller.playQueue(likedTracks, idx, strings.likedTracks) },
-                                onToggleLike = { controller.toggleLikeTrack(track) },
+                                onPlay = { controller.playQueue(likedPlayList, idx, strings.likedTracks) },
+                                onMoreClick = { onOpenTrackMenu(track) },
+                                onOpenArtist = onOpenArtist,
                             )
                         }
                     }
@@ -739,6 +757,7 @@ private fun LibraryOverviewContent(
                                 isDownloaded = true,
                                 onPlay = { controller.playQueue(downloadedTracks, idx, strings.navDownloads) },
                                 onToggleLike = { controller.toggleLikeTrack(track) },
+                                onOpenArtist = onOpenArtist,
                             )
                         }
                     }
@@ -851,7 +870,9 @@ private fun CompactOverviewTrackRow(
     isLiked: Boolean,
     isDownloaded: Boolean,
     onPlay: () -> Unit,
-    onToggleLike: () -> Unit,
+    onToggleLike: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null,
+    onOpenArtist: ((String) -> Unit)? = null,
 ) {
     val colors = GlintTheme.colors
     Row(
@@ -915,28 +936,47 @@ private fun CompactOverviewTrackRow(
                     }
                 }
             }
-            Text(
-                text = track.artistsLine,
-                fontSize = 12.5.sp,
-                lineHeight = 16.sp,
+            ClickableArtistsText(
+                names = track.artistNames,
+                ids = track.artistIds,
+                fallbackText = track.artistsLine,
                 color = colors.text2,
+                style = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp),
+                onOpenArtist = onOpenArtist,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onToggleLike),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (isLiked) GlintIcons.HeartFilled else GlintIcons.HeartOutline,
-                contentDescription = null,
-                tint = if (isLiked) colors.likeRed else colors.text3,
-                modifier = Modifier.size(18.dp),
-            )
+        if (onMoreClick != null) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GlintIcons.MoreVert,
+                    contentDescription = null,
+                    tint = colors.text3,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else if (onToggleLike != null) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleLike),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isLiked) GlintIcons.HeartFilled else GlintIcons.HeartOutline,
+                    contentDescription = null,
+                    tint = if (isLiked) colors.likeRed else colors.text3,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -966,6 +1006,7 @@ private fun LikedTracksSubView(
     onBack: () -> Unit,
     onOpenTrackMenu: (FfiTrack) -> Unit,
     onOpenLightbox: (String) -> Unit,
+    onOpenArtist: ((String) -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
@@ -997,14 +1038,19 @@ private fun LikedTracksSubView(
     val (dlDone, dlActive, dlTotal) = remember(tracks, downloads) {
         var done = 0
         var active = 0
-        for (t in tracks) {
-            when (downloads[t.id]?.status) {
+        var total = 0
+        for (t in tracks.distinctBy { it.id }) {
+            val st = downloads[t.id]?.status
+            if (t.available || st == FfiDownloadStatus.DONE) {
+                total++
+            }
+            when (st) {
                 FfiDownloadStatus.DONE -> done++
                 FfiDownloadStatus.QUEUED, FfiDownloadStatus.DOWNLOADING -> active++
                 else -> {}
             }
         }
-        Triple(done, active, tracks.size)
+        Triple(done, active, total)
     }
     val allDownloaded = dlTotal > 0 && dlDone >= dlTotal && dlActive == 0
     val dlFrac = if (dlTotal > 0) dlDone.toFloat() / dlTotal.toFloat() else 0f
@@ -1403,6 +1449,7 @@ private fun LikedTracksSubView(
                         showLikeIcon = false,
                         onClick = { controller.playQueue(filteredTracks, idx, strings.likedTracks) },
                         onMoreClick = { onOpenTrackMenu(track) },
+                        onOpenArtist = onOpenArtist,
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
@@ -1628,10 +1675,13 @@ private fun DislikesSubView(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = track.artistsLine,
-                                fontSize = 13.sp,
+                            ClickableArtistsText(
+                                names = track.artistNames,
+                                ids = track.artistIds,
+                                fallbackText = track.artistsLine,
                                 color = colors.text2,
+                                style = TextStyle(fontSize = 13.sp),
+                                onOpenArtist = onOpenArtist,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

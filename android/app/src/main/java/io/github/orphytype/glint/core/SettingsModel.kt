@@ -39,6 +39,7 @@ data class GlintSettings(
     @SerialName("snow_style") val snowStyle: String = "Mixed",
     @SerialName("snow_density") val snowDensity: String = "Normal",
     @SerialName("reduce_motion") val reduceMotion: Boolean = false,
+    @SerialName("show_fps") val showFps: Boolean = false,
     @SerialName("lyric_font") val lyricFont: Int = 0,
     @SerialName("lyric_size") val lyricSize: Int = 1,
     @SerialName("lyric_align") val lyricAlign: Int = 1,

@@ -48,6 +48,7 @@ import io.github.orphytype.glint.ui.components.TrackRow
 import io.github.orphytype.glint.ui.i18n.LocalStrings
 import io.github.orphytype.glint.ui.icons.GlintIcons
 import io.github.orphytype.glint.ui.theme.GlintTheme
+import io.github.orphytype.glint.model.FfiDownloadStatus
 import io.github.orphytype.glint.model.FfiShelf
 import io.github.orphytype.glint.model.FfiShelfItem
 import io.github.orphytype.glint.model.FfiShelfKind
@@ -74,6 +75,9 @@ fun ExploreScreen(
     val wheelItems by controller.wheelItems.collectAsState()
     val likedTracks by controller.likedTracks.collectAsState()
     val downloads by controller.downloads.collectAsState()
+    val downloadedIds = remember(downloads) {
+        downloads.values.filter { it.status == FfiDownloadStatus.DONE }.mapTo(HashSet()) { it.trackId }
+    }
     val settings by controller.settings.collectAsState()
     val frost = if (settings.winterFx) 0.85f else 0f
 
@@ -149,7 +153,7 @@ fun ExploreScreen(
                     currentTrackId = playback.current?.id,
                     isPlaying = playback.playing,
                     likedTracks = likedTracks,
-                    downloads = downloads.keys,
+                    downloads = downloadedIds,
                     onPlayTracks = { list, i, t -> controller.playQueue(list, i, t) },
                     onOpenAlbum = onOpenAlbum,
                     onOpenArtist = onOpenArtist,
@@ -325,6 +329,7 @@ fun ExploreShelfSection(
                         isDownloaded = downloads.contains(track.id),
                         onClick = { onPlayTracks(allTracks, idx, title) },
                         onMoreClick = { onOpenTrackMenu(track) },
+                        onOpenArtist = onOpenArtist,
                     )
                 }
             }

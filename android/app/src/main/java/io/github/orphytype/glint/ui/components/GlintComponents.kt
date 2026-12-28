@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -66,10 +67,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -645,6 +651,75 @@ fun PlayingBarsIndicator(
 }
 
 @Composable
+fun ClickableArtistsText(
+    names: List<String>,
+    ids: List<String>,
+    fallbackText: String,
+    color: Color,
+    style: TextStyle,
+    onOpenArtist: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    suffix: String? = null,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign = TextAlign.Unspecified,
+) {
+    val latestOnOpenArtist by rememberUpdatedState(onOpenArtist)
+    val canLink = onOpenArtist != null && names.isNotEmpty() && ids.any { it.isNotBlank() }
+    if (!canLink) {
+        val plain = buildString {
+            append(fallbackText)
+            if (!suffix.isNullOrBlank()) append(suffix)
+        }
+        Text(
+            text = plain,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = overflow,
+            textAlign = textAlign,
+            modifier = modifier,
+        )
+        return
+    }
+    val annotated = remember(names, ids, color, suffix) {
+        buildAnnotatedString {
+            names.forEachIndexed { idx, name ->
+                if (idx > 0) append(", ")
+                val id = ids.getOrNull(idx)?.takeIf { it.isNotBlank() }
+                if (id != null) {
+                    withLink(
+                        LinkAnnotation.Clickable(
+                            tag = "artist_$id",
+                            styles = TextLinkStyles(style = SpanStyle(color = color)),
+                            linkInteractionListener = {
+                                Haptics.tick()
+                                latestOnOpenArtist?.invoke(id)
+                            },
+                        ),
+                    ) {
+                        append(name)
+                    }
+                } else {
+                    append(name)
+                }
+            }
+            if (!suffix.isNullOrBlank()) {
+                append(suffix)
+            }
+        }
+    }
+    Text(
+        text = annotated,
+        style = style.copy(color = color),
+        maxLines = maxLines,
+        overflow = overflow,
+        textAlign = textAlign,
+        modifier = modifier,
+    )
+}
+
+@Composable
 fun TrackRow(
     track: FfiTrack,
     isCurrent: Boolean,
@@ -656,6 +731,7 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     showLikeIcon: Boolean = false,
     trackNumber: Int? = null,
+    onOpenArtist: ((String) -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = GlintTheme.colors
@@ -743,12 +819,17 @@ fun TrackRow(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = track.artistsLine,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 17.5.sp,
+                ClickableArtistsText(
+                    names = track.artistNames,
+                    ids = track.artistIds,
+                    fallbackText = track.artistsLine,
                     color = colors.text2,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 17.5.sp,
+                    ),
+                    onOpenArtist = onOpenArtist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -55,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +68,7 @@ import io.github.orphytype.glint.core.DevicePerf
 import io.github.orphytype.glint.core.GlintController
 import io.github.orphytype.glint.core.Haptics
 import io.github.orphytype.glint.core.SessionState
+import io.github.orphytype.glint.ui.components.ClickableArtistsText
 import io.github.orphytype.glint.ui.components.CoverImage
 import io.github.orphytype.glint.ui.components.GlintGlassIconButton
 import io.github.orphytype.glint.ui.components.GlintGlassSurface
@@ -105,6 +107,9 @@ fun HomeScreen(
     onOpenWaveSheet: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenAlbum: (String) -> Unit = {},
+    onOpenPlaylist: (Long, Long) -> Unit = { _, _ -> },
+    onOpenLibrary: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
@@ -236,11 +241,17 @@ fun HomeScreen(
     }
     val waveDisplay = playback.isWave || currentTrack == null
     val isCustomWave = waveDisplay && activeWaveKey.isNotBlank() && activeWaveKey != "onyourwave" && activeWaveKey != "user:onyourwave"
+    val waveTarget = remember(isCustomWave, activeWaveKey, queue, currentTrack?.id, likedTracks) {
+        if (isCustomWave) controller.waveSourceTarget(activeWaveKey) else null
+    }
     val pillLabel = remember(waveDisplay, activeWaveKey, playback.sourceTitle, wheelItems, strings.isEn, currentTrack?.albumTitle) {
         if (waveDisplay) {
-            wheelItems.firstOrNull { it.key == activeWaveKey }?.name
-                ?: playback.sourceTitle.takeIf { it.isNotBlank() && !it.contains(':') }
-                ?: wavePresetLabel(activeWaveKey, strings.isEn)
+            when (activeWaveKey) {
+                "", "onyourwave", "user:onyourwave", "collection", "user:collection" -> wavePresetLabel(activeWaveKey, strings.isEn)
+                else -> wheelItems.firstOrNull { it.key == activeWaveKey }?.name
+                    ?: playback.sourceTitle.takeIf { it.isNotBlank() && !it.contains(':') }
+                    ?: wavePresetLabel(activeWaveKey, strings.isEn)
+            }
         } else {
             playback.sourceTitle.takeIf { it.isNotBlank() && !it.contains(':') }
                 ?: currentTrack?.albumTitle?.takeIf { it.isNotBlank() }
@@ -325,37 +336,51 @@ fun HomeScreen(
                         cornerRadius = 19.dp,
                         frostStrength = frost,
                         seed = 102f,
-                        modifier = Modifier
-                            .height(38.dp)
-                            .clickable {
-                                Haptics.light()
-                                onOpenWaveSheet()
-                            },
+                        modifier = Modifier.height(38.dp),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .padding(start = 13.dp, end = if (isCustomWave) 9.dp else 13.dp),
+                                .padding(end = if (isCustomWave) 9.dp else 0.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
-                            if (!isCustomWave) {
-                                Icon(
-                                    imageVector = if (waveDisplay) GlintIcons.Wave else GlintIcons.Disc,
-                                    contentDescription = null,
-                                    tint = colors.text.copy(alpha = 0.86f),
-                                    modifier = Modifier.size(14.dp),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .weight(1f, fill = false)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        Haptics.light()
+                                        when (val target = waveTarget) {
+                                            is GlintController.WaveSourceTarget.Artist -> onOpenArtist(target.id)
+                                            is GlintController.WaveSourceTarget.Album -> onOpenAlbum(target.id)
+                                            is GlintController.WaveSourceTarget.Playlist -> onOpenPlaylist(target.uid, target.kind)
+                                            GlintController.WaveSourceTarget.Library -> onOpenLibrary()
+                                            null -> onOpenWaveSheet()
+                                        }
+                                    }
+                                    .padding(start = 13.dp, end = if (isCustomWave) 7.dp else 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                if (!isCustomWave) {
+                                    Icon(
+                                        imageVector = if (waveDisplay) GlintIcons.Wave else GlintIcons.Disc,
+                                        contentDescription = null,
+                                        tint = colors.text.copy(alpha = 0.86f),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                                Text(
+                                    text = pillLabel,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.text.copy(alpha = 0.94f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                             }
-                            Text(
-                                text = pillLabel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.text.copy(alpha = 0.94f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
                             if (isCustomWave) {
                                 Box(
                                     modifier = Modifier
@@ -442,22 +467,21 @@ fun HomeScreen(
                                             .fillMaxWidth()
                                             .height(72.dp)
                                             .graphicsLayer { alpha = slideAlpha }
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable(enabled = isCur && track.artistIds.isNotEmpty()) {
-                                                track.artistIds.firstOrNull()?.let {
-                                                    Haptics.tick()
-                                                    onOpenArtist(it)
-                                                }
-                                            },
+                                            .clip(RoundedCornerShape(12.dp)),
                                         contentAlignment = Alignment.BottomCenter,
                                     ) {
-                                        Text(
-                                            text = artistName,
-                                            fontSize = fontSp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = (-0.6).sp,
-                                            lineHeight = (fontSp.value + 5f).sp,
+                                        ClickableArtistsText(
+                                            names = track.artistNames,
+                                            ids = track.artistIds,
+                                            fallbackText = artistName,
                                             color = colors.text,
+                                            style = TextStyle(
+                                                fontSize = fontSp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = (-0.6).sp,
+                                                lineHeight = (fontSp.value + 5f).sp,
+                                            ),
+                                            onOpenArtist = if (isCur) onOpenArtist else null,
                                             textAlign = TextAlign.Center,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
