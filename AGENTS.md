@@ -85,8 +85,11 @@ Keep history readable and reviewable. Never dump an entire release into one comm
 
 ## Release notes
 
-Release notes and every other Markdown file are in English. The interface is the one place with
-Russian text, in `i18n.rs`.
+GitHub release notes (`packaging/release-notes.md`) and every other Markdown file are in English.
+The interface is the one place with Russian text, in `i18n.rs` and the in-app What's New dialog
+(`crates/glint/src/ui/settings/whats_new.rs`).
+
+GitHub (`packaging/release-notes.md`):
 
 - Open `packaging/release-notes.md` with one plain sentence naming the release and its main theme.
 - Group user-visible changes under clear sections: `New:`, `Changed:`, and `Fixed:` (omit any
@@ -99,3 +102,15 @@ Russian text, in `i18n.rs`.
   support.
 - Keep the `Which file to download:` section at the end with updated version numbers and file
   names.
+
+In-app What's New (`crates/glint/src/ui/settings/whats_new.rs` and
+`android/app/src/main/java/io/github/orphytype/glint/ui/screens/settings/WhatsNewDialog.kt`):
+
+- Update `RELEASE_SECTIONS` (RUNE) and `CURRENT_WHATS_NEW` (native Kotlin Android) on every release
+  to match `Cargo.toml` and `packaging/release-notes.md`.
+- Keep both `ru` and `en` arrays up to date: Russian is shown when the app language is Russian,
+  English when it is English.
+- Keep it short: include only the most important points under `WhatsNewNew` ("Добавили"),
+  `WhatsNewChanged` ("Изменили"), and `WhatsNewFixed` ("Исправили"), and omit empty sections.
+- Follow the same plain-language rules above: name the screen or feature, describe what changed,
+  and avoid filler.
