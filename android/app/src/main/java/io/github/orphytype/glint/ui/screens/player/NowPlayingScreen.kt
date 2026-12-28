@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -102,6 +103,7 @@ import io.github.orphytype.glint.ui.components.GlintGlassIconButton
 import io.github.orphytype.glint.ui.components.GlintGlassSurface
 import io.github.orphytype.glint.ui.components.InteractiveMarqueeText
 import io.github.orphytype.glint.ui.components.LyricsBones
+import io.github.orphytype.glint.ui.components.MiniPlayerCarousel
 import io.github.orphytype.glint.ui.components.MorphPlayPauseIcon
 import io.github.orphytype.glint.ui.components.PlayingBarsIndicator
 import io.github.orphytype.glint.ui.components.RuneSpinner
@@ -135,6 +137,11 @@ enum class PlayerPanel {
 @Composable
 fun NowPlayingScreen(
     controller: GlintController,
+    openProgress: Float,
+    screenHeightPx: Float,
+    onDragProgress: (Float) -> Unit,
+    onSettleOpen: (velocityProgress: Float) -> Unit,
+    onSettleClose: (velocityProgress: Float) -> Unit,
     onDismiss: () -> Unit,
     onOpenTrackMenu: (FfiTrack) -> Unit,
     onOpenWaveSheet: () -> Unit,
@@ -175,26 +182,73 @@ fun NowPlayingScreen(
         initialPage = currentIndex,
         pageCount = { pagerCount },
     )
+    val isUserDragging by pagerState.interactionSource.collectIsDraggedAsState()
+    var userSwipeActive by remember { mutableStateOf(false) }
+    var lastPanelWasCover by remember { mutableStateOf(panel == PlayerPanel.Cover) }
     val latestIndex by rememberUpdatedState(currentIndex)
     val latestQueue by rememberUpdatedState(queue)
-    LaunchedEffect(currentTrack.id, currentIndex, pagerCount) {
-        if (currentIndex in 0 until pagerCount && pagerState.currentPage != currentIndex && !pagerState.isScrollInProgress) {
-            if (abs(pagerState.currentPage - currentIndex) <= 1) {
-                pagerState.animateScrollToPage(currentIndex)
+    val latestIsUserDragging by rememberUpdatedState(isUserDragging)
+    val latestOpenProgress by rememberUpdatedState(openProgress)
+    val latestOnDragProgress by rememberUpdatedState(onDragProgress)
+    val latestOnSettleOpen by rememberUpdatedState(onSettleOpen)
+    val latestOnSettleClose by rememberUpdatedState(onSettleClose)
+
+    LaunchedEffect(isUserDragging) {
+        if (isUserDragging) {
+            userSwipeActive = true
+        }
+    }
+    LaunchedEffect(currentTrack.id, currentIndex, pagerCount, panel) {
+        if (panel != PlayerPanel.Cover) {
+            lastPanelWasCover = false
+            return@LaunchedEffect
+        }
+        val justReturnedToCover = !lastPanelWasCover
+        lastPanelWasCover = true
+        if (latestIsUserDragging) return@LaunchedEffect
+        val target = currentIndex.coerceIn(0, (pagerCount - 1).coerceAtLeast(0))
+        val pageMismatch = pagerState.currentPage != target
+        val offsetStuck = abs(pagerState.currentPageOffsetFraction) > 0.002f
+        if (pageMismatch || offsetStuck) {
+            if (!justReturnedToCover && abs(pagerState.currentPage - target) == 1 && !offsetStuck) {
+                pagerState.animateScrollToPage(target)
+                if (abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+                    pagerState.scrollToPage(target, 0f)
+                }
             } else {
-                pagerState.scrollToPage(currentIndex)
+                pagerState.scrollToPage(target, 0f)
             }
         }
     }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { settled ->
+    LaunchedEffect(pagerState, panel) {
+        if (panel != PlayerPanel.Cover) return@LaunchedEffect
+        snapshotFlow {
+            Triple(
+                pagerState.isScrollInProgress,
+                pagerState.currentPage,
+                pagerState.currentPageOffsetFraction,
+            )
+        }.collect { (scrolling, page, frac) ->
+            if (!scrolling && !latestIsUserDragging) {
                 val q = latestQueue
-                if (settled != latestIndex && settled in q.indices) {
-                    controller.playIndex(settled)
+                val target = latestIndex.coerceIn(0, (q.size - 1).coerceAtLeast(0))
+                if (userSwipeActive) {
+                    userSwipeActive = false
+                    val settled = pagerState.settledPage
+                    if (settled != latestIndex && settled in q.indices) {
+                        controller.playIndex(settled)
+                    } else if (abs(frac) > 0.002f) {
+                        pagerState.scrollToPage(target, 0f)
+                    }
+                } else if (page != target || abs(frac) > 0.002f) {
+                    pagerState.scrollToPage(target, 0f)
                 }
             }
+        }
+    }
+
+    val (prevTrack, nextTrack) = remember(queue, currentIndex, playback.repeat, dislikedTracks) {
+        controller.adjacentTracks(queue, currentIndex, playback.repeat, dislikedTracks)
     }
 
     val pageOffset = pagerState.currentPageOffsetFraction
@@ -204,37 +258,60 @@ fun NowPlayingScreen(
     val palA = remember(baseTrack.coverUrl, paletteMap) { controller.paletteFor(baseTrack.coverUrl) }
     val palB = remember(targetTrack.coverUrl, paletteMap) { controller.paletteFor(targetTrack.coverUrl) }
 
-    val dismissOffsetY = remember { Animatable(0f) }
-    val dismissDragModifier = Modifier.pointerInput(panel) {
+    // Stationary outer gesture layer drives the shell's openProgress directly so
+    // releasing a downward swipe continues smoothly to 0 without snapping back up.
+    val dismissDragModifier = Modifier.pointerInput(panel, screenHeightPx) {
         if (panel != PlayerPanel.Cover) return@pointerInput
-        detectVerticalDragGestures(
-            onDragEnd = {
-                scope.launch {
-                    if (dismissOffsetY.value > 200f) {
-                        Haptics.light()
-                        onDismiss()
-                        dismissOffsetY.snapTo(0f)
-                    } else {
-                        dismissOffsetY.animateTo(
-                            0f,
-                            spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
-                        )
+        val slop = viewConfiguration.touchSlop
+        val h = screenHeightPx.coerceAtLeast(1f)
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val pointerId = down.id
+            val startPos = down.position
+            val startProgress = latestOpenProgress.coerceIn(0f, 1f)
+            val tracker = VelocityTracker()
+            tracker.addPosition(down.uptimeMillis, down.position)
+            var draggingDown = false
+            var curProgress = startProgress
+            var cancelled = false
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!change.pressed) break
+                val totalDx = change.position.x - startPos.x
+                val totalDy = change.position.y - startPos.y
+                if (!draggingDown) {
+                    if (change.isConsumed) {
+                        cancelled = true
+                        break
+                    }
+                    if (totalDy > slop && totalDy > abs(totalDx) * 1.15f) {
+                        draggingDown = true
+                    } else if (abs(totalDx) > slop * 1.2f || totalDy < -slop * 1.2f) {
+                        cancelled = true
+                        break
                     }
                 }
-            },
-            onDragCancel = {
-                scope.launch {
-                    dismissOffsetY.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium))
-                }
-            },
-            onVerticalDrag = { change, dragAmount ->
-                val next = (dismissOffsetY.value + dragAmount).coerceAtLeast(0f)
-                if (next > 0f) {
+                if (draggingDown) {
                     change.consume()
-                    scope.launch { dismissOffsetY.snapTo(next) }
+                    curProgress = (startProgress - totalDy / h).coerceIn(0f, 1f)
+                    latestOnDragProgress(curProgress)
                 }
-            },
-        )
+            }
+
+            if (draggingDown) {
+                val vyPx = tracker.calculateVelocity().y
+                val vProgress = (-vyPx / h).coerceIn(-12f, 12f)
+                if (!cancelled && (curProgress < 0.84f || vyPx > 650f)) {
+                    Haptics.light()
+                    latestOnSettleClose(vProgress.coerceAtMost(0f))
+                } else {
+                    latestOnSettleOpen(vProgress.coerceAtLeast(0f))
+                }
+            }
+        }
     }
 
     val frostStrength = if (settings.winterFx) 0.82f else 0f
@@ -243,9 +320,15 @@ fun NowPlayingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .offset { IntOffset(0, dismissOffsetY.value.roundToInt()) }
             .then(dismissDragModifier),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = (1f - openProgress.coerceIn(0f, 1f)) * screenHeightPx
+                },
+        ) {
 
         AmbientStageBackground(
             deepA = palA.deep,
@@ -371,9 +454,9 @@ fun NowPlayingScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = 2.dp),
+                                    .padding(bottom = 14.dp),
                             ) {
-                                Spacer(Modifier.weight(1.15f))
+                                Spacer(Modifier.weight(0.65f))
 
                                 val pauseScale by animateFloatAsState(
                                     targetValue = if (playback.playing) 1f else 0.955f,
@@ -425,7 +508,7 @@ fun NowPlayingScreen(
                                     }
                                 }
 
-                                Spacer(Modifier.weight(0.65f))
+                                Spacer(Modifier.weight(0.58f))
 
                                 Column(
                                     modifier = Modifier
@@ -588,19 +671,12 @@ fun NowPlayingScreen(
                                                     .clickable { controller.togglePlay() },
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                if (playback.loading) {
-                                                    RuneSpinner(
-                                                        color = fg,
-                                                        size = 26.dp,
-                                                        strokeWidth = 2.4.dp,
-                                                    )
-                                                } else {
-                                                    MorphPlayPauseIcon(
-                                                        playing = playback.playing,
-                                                        tint = fg,
-                                                        modifier = Modifier.size(34.dp),
-                                                    )
-                                                }
+                                                MorphPlayPauseIcon(
+                                                    playing = playback.playing,
+                                                    loading = playback.loading,
+                                                    tint = fg,
+                                                    modifier = Modifier.size(34.dp),
+                                                )
                                             }
                                             Box(
                                                 modifier = Modifier
@@ -712,23 +788,28 @@ fun NowPlayingScreen(
                                         onMoreTrack = onOpenTrackMenu,
                                     )
                                 }
-                                NowPlayingMiniBar(
-                                    track = currentTrack,
+                                MiniPlayerCarousel(
+                                    currentTrack = currentTrack,
+                                    prevTrack = prevTrack,
+                                    nextTrack = nextTrack,
                                     playing = playback.playing,
-                                    liked = likedTracks.contains(currentTrack.id),
+                                    loading = playback.loading,
+                                    likedTracks = likedTracks,
                                     positionFlow = controller.positionMs,
                                     durationMs = playback.durationMs.toLong(),
-                                    palette = palA,
+                                    paletteFor = { url -> controller.paletteFor(url) },
                                     hazeState = hazeState,
                                     frost = frostStrength,
-                                    onExpandCover = {
+                                    inNowPlayingTab = true,
+                                    onTap = {
                                         Haptics.tick()
                                         panel = PlayerPanel.Cover
                                     },
                                     onNext = { controller.next() },
-                                    onPrev = { controller.prev() },
-                                    onToggleLike = { controller.toggleLikeTrack(currentTrack) },
+                                    onPrev = { controller.prevTrackForced() },
+                                    onToggleLike = { t -> controller.toggleLikeTrack(t) },
                                     onTogglePlay = { controller.togglePlay() },
+                                    modifier = Modifier.padding(bottom = 4.dp),
                                 )
                             }
                         }
@@ -760,29 +841,35 @@ fun NowPlayingScreen(
                                         },
                                     )
                                 }
-                                NowPlayingMiniBar(
-                                    track = currentTrack,
+                                MiniPlayerCarousel(
+                                    currentTrack = currentTrack,
+                                    prevTrack = prevTrack,
+                                    nextTrack = nextTrack,
                                     playing = playback.playing,
-                                    liked = likedTracks.contains(currentTrack.id),
+                                    loading = playback.loading,
+                                    likedTracks = likedTracks,
                                     positionFlow = controller.positionMs,
                                     durationMs = playback.durationMs.toLong(),
-                                    palette = palA,
+                                    paletteFor = { url -> controller.paletteFor(url) },
                                     hazeState = hazeState,
                                     frost = frostStrength,
-                                    onExpandCover = {
+                                    inNowPlayingTab = true,
+                                    onTap = {
                                         Haptics.tick()
                                         panel = PlayerPanel.Cover
                                     },
                                     onNext = { controller.next() },
-                                    onPrev = { controller.prev() },
-                                    onToggleLike = { controller.toggleLikeTrack(currentTrack) },
+                                    onPrev = { controller.prevTrackForced() },
+                                    onToggleLike = { t -> controller.toggleLikeTrack(t) },
                                     onTogglePlay = { controller.togglePlay() },
+                                    modifier = Modifier.padding(bottom = 4.dp),
                                 )
                             }
                         }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -994,214 +1081,6 @@ private fun NowPlayingBottomArch(
                 modifier = Modifier.size(18.5.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun NowPlayingMiniBar(
-    track: FfiTrack,
-    playing: Boolean,
-    liked: Boolean,
-    positionFlow: StateFlow<Long>,
-    durationMs: Long,
-    palette: CoverPalette,
-    hazeState: HazeState,
-    frost: Float,
-    onExpandCover: () -> Unit,
-    onNext: () -> Unit,
-    onPrev: () -> Unit,
-    onToggleLike: () -> Unit,
-    onTogglePlay: () -> Unit,
-) {
-    val colors = GlintTheme.colors
-    val fg = if (colors.isLight) colors.text else Color.White
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val swipeX = remember(track.id) { Animatable(0f) }
-    val swipeY = remember(track.id) { Animatable(0f) }
-    val hThresholdPx = with(density) { 56.dp.toPx() }
-    val hMaxPx = with(density) { 128.dp.toPx() }
-    val vThresholdPx = with(density) { 28.dp.toPx() }
-    val vMaxPx = with(density) { 54.dp.toPx() }
-    GlintGlassSurface(
-        hazeState = hazeState,
-        shape = RoundedCornerShape(16.dp),
-        cornerRadius = 16.dp,
-        frostStrength = frost,
-        seed = 21f,
-        tintOverride = if (colors.isLight) {
-            Color(0xFFF7F7FA).copy(alpha = 0.56f)
-        } else {
-            Color(
-                red = (0.07f + palette.mid.red * 0.14f).coerceIn(0f, 1f),
-                green = (0.07f + palette.mid.green * 0.14f).coerceIn(0f, 1f),
-                blue = (0.09f + palette.mid.blue * 0.14f).coerceIn(0f, 1f),
-                alpha = 0.46f,
-            )
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .offset { IntOffset(swipeX.value.roundToInt(), swipeY.value.roundToInt()) }
-            .pointerInput(track.id) {
-                val slop = viewConfiguration.touchSlop
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val pointerId = down.id
-                    val startPos = down.position
-                    var axis = 0
-                    var armedDir = 0
-                    var curDx = 0f
-                    var curDy = 0f
-                    var cancelled = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (!change.pressed) {
-                            if (axis == 0 && !change.isConsumed) {
-                                change.consume()
-                                onExpandCover()
-                            }
-                            break
-                        }
-                        val totalDx = change.position.x - startPos.x
-                        val totalDy = change.position.y - startPos.y
-                        if (axis == 0) {
-                            if (abs(totalDx) > slop && abs(totalDx) >= abs(totalDy)) {
-                                axis = 1
-                            } else if (totalDy < -slop && abs(totalDy) > abs(totalDx)) {
-                                axis = 2
-                            } else if (totalDy > slop * 1.4f && abs(totalDy) > abs(totalDx)) {
-                                cancelled = true
-                                break
-                            }
-                        }
-                        if (axis == 1) {
-                            change.consume()
-                            curDx = totalDx.coerceIn(-hMaxPx, hMaxPx)
-                            val nextArmed = when {
-                                curDx <= -hThresholdPx -> -1
-                                curDx >= hThresholdPx -> 1
-                                else -> 0
-                            }
-                            if (nextArmed != armedDir) {
-                                armedDir = nextArmed
-                                Haptics.tick()
-                            }
-                            scope.launch { swipeX.snapTo(curDx) }
-                        } else if (axis == 2) {
-                            change.consume()
-                            curDy = totalDy.coerceIn(-vMaxPx, 0f)
-                            scope.launch { swipeY.snapTo(curDy) }
-                        }
-                    }
-                    if (!cancelled) {
-                        when (axis) {
-                            1 -> {
-                                if (curDx <= -hThresholdPx) onNext()
-                                else if (curDx >= hThresholdPx) onPrev()
-                            }
-                            2 -> {
-                                if (curDy <= -vThresholdPx) onExpandCover()
-                            }
-                        }
-                    }
-                    scope.launch {
-                        swipeX.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
-                    }
-                    scope.launch {
-                        swipeY.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
-                    }
-                }
-            },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp),
-        ) {
-            MiniBarProgressSweep(positionFlow = positionFlow, durationMs = durationMs, fg = fg)
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 9.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CoverImage(
-                    url = track.coverUrl,
-                    contentDescription = track.fullTitle,
-                    shape = RoundedCornerShape(10.dp),
-                    decodePx = 128,
-                    modifier = Modifier.size(44.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
-                    Text(
-                        text = track.fullTitle,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = fg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artistsLine,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = fg.copy(alpha = 0.68f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable { onToggleLike() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (liked) GlintIcons.HeartFilled else GlintIcons.HeartOutline,
-                        contentDescription = null,
-                        tint = if (liked) colors.likeRed else fg.copy(alpha = 0.72f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(colors.solid)
-                        .clickable { onTogglePlay() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MorphPlayPauseIcon(
-                        playing = playing,
-                        tint = colors.onSolid,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniBarProgressSweep(
-    positionFlow: StateFlow<Long>,
-    durationMs: Long,
-    fg: Color,
-) {
-    val posMs by positionFlow.collectAsState()
-    val progress = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-    if (progress > 0.002f) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress)
-                .height(62.dp)
-                .background(fg.copy(alpha = 0.085f)),
-        )
     }
 }
 

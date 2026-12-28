@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -86,6 +87,7 @@ import io.github.orphytype.glint.ui.components.CoverImage
 import io.github.orphytype.glint.ui.components.DownloadProgressRing
 import io.github.orphytype.glint.ui.components.DownloadQualityBottomSheet
 import io.github.orphytype.glint.ui.components.GlintGlassSurface
+import io.github.orphytype.glint.ui.components.MiniPlayerCarousel
 import io.github.orphytype.glint.ui.components.MorphPlayPauseIcon
 import io.github.orphytype.glint.ui.components.QualityBottomSheet
 import io.github.orphytype.glint.ui.components.TrackActionsBottomSheet
@@ -182,7 +184,9 @@ private fun GlintMainShellContent(
     val scope = rememberCoroutineScope()
 
     val playback by controller.playback.collectAsState()
+    val queue by controller.queue.collectAsState()
     val likedTracks by controller.likedTracks.collectAsState()
+    val dislikedTracks by controller.dislikedTracks.collectAsState()
     val downloads by controller.downloads.collectAsState()
     val settings by controller.settings.collectAsState()
     val deepLink by controller.pendingDeepLink.collectAsState()
@@ -192,6 +196,9 @@ private fun GlintMainShellContent(
     val hazeState = remember { HazeState() }
 
     var nowPlayingOpen by remember { mutableStateOf(false) }
+    var nowPlayingDragging by remember { mutableStateOf(false) }
+    var liveNpDrag by remember { mutableFloatStateOf(Float.NaN) }
+    val nowPlayingProgress = remember { Animatable(0f) }
     var trackMenuTarget by remember { mutableStateOf<FfiTrack?>(null) }
     var waveSheetOpen by remember { mutableStateOf(false) }
     var qualitySheetOpen by remember { mutableStateOf(false) }
@@ -200,6 +207,54 @@ private fun GlintMainShellContent(
     var lightboxUrl by remember { mutableStateOf<String?>(null) }
 
     var navDir by remember { mutableStateOf(0) }
+
+    fun openNowPlaying(initialVelocityProgress: Float = 0f) {
+        if (playback.current == null) return
+        val start = if (!liveNpDrag.isNaN()) liveNpDrag else nowPlayingProgress.value
+        liveNpDrag = Float.NaN
+        nowPlayingOpen = true
+        nowPlayingDragging = false
+        scope.launch {
+            nowPlayingProgress.snapTo(start)
+            if (settings.reduceMotion) {
+                nowPlayingProgress.snapTo(1f)
+            } else {
+                nowPlayingProgress.animateTo(
+                    targetValue = 1f,
+                    initialVelocity = initialVelocityProgress,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                )
+            }
+        }
+    }
+
+    fun closeNowPlaying(initialVelocityProgress: Float = 0f) {
+        val start = if (!liveNpDrag.isNaN()) liveNpDrag else nowPlayingProgress.value
+        liveNpDrag = Float.NaN
+        nowPlayingOpen = false
+        nowPlayingDragging = false
+        scope.launch {
+            nowPlayingProgress.snapTo(start)
+            if (settings.reduceMotion) {
+                nowPlayingProgress.snapTo(0f)
+            } else {
+                nowPlayingProgress.animateTo(
+                    targetValue = 0f,
+                    initialVelocity = initialVelocityProgress,
+                    animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMedium),
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(playback.current == null) {
+        if (playback.current == null) {
+            liveNpDrag = Float.NaN
+            nowPlayingOpen = false
+            nowPlayingDragging = false
+            nowPlayingProgress.snapTo(0f)
+        }
+    }
 
     fun navigate(route: GlintRoute) {
         if (backStack.lastOrNull() != route) {
@@ -210,7 +265,7 @@ private fun GlintMainShellContent(
 
     fun switchTab(tab: GlintRoute) {
         Haptics.tick()
-        nowPlayingOpen = false
+        closeNowPlaying()
         navDir = 0
         backStack.clear()
         backStack.add(tab)
@@ -264,22 +319,17 @@ private fun GlintMainShellContent(
     val density = LocalDensity.current
     val frost = if (settings.winterFx) 0.85f else 0f
     val runeEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val bgScale by animateFloatAsState(
-        targetValue = if (nowPlayingOpen && !settings.reduceMotion) 0.945f else 1f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
-        label = "bg_scale",
-    )
-    val bgCornerDp by animateFloatAsState(
-        targetValue = if (nowPlayingOpen && !settings.reduceMotion) 20f else 0f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
-        label = "bg_corner",
-    )
+    val npT = (if (!liveNpDrag.isNaN()) liveNpDrag else nowPlayingProgress.value).coerceIn(0f, 1f)
+    val bgScale = if (settings.reduceMotion) 1f else 1f - 0.055f * npT
+    val bgCornerDp = if (settings.reduceMotion) 0f else 20f * npT
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg),
     ) {
+        val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val miniDragHeightPx = (screenHeightPx * 0.72f).coerceAtLeast(with(density) { 340.dp.toPx() })
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -335,10 +385,10 @@ private fun GlintMainShellContent(
                     entry<GlintRoute.Home> {
                         HomeScreen(
                             controller = controller,
-                            isActiveOnScreen = activeRoute == GlintRoute.Home && (!nowPlayingOpen || bgScale > 0.955f),
+                            isActiveOnScreen = activeRoute == GlintRoute.Home && npT < 0.85f,
                             onOpenSettings = { navigate(GlintRoute.Settings) },
                             onOpenWaveSheet = { waveSheetOpen = true },
-                            onOpenNowPlaying = { nowPlayingOpen = true },
+                            onOpenNowPlaying = { openNowPlaying() },
                             onOpenArtist = { navigate(GlintRoute.Artist(it)) },
                         )
                     }
@@ -456,10 +506,18 @@ private fun GlintMainShellContent(
         }
 
         if (showBottomNav) {
+            val chromeOut = ((npT / 0.55f).coerceIn(0f, 1f)).let { x -> x * x * (3f - 2f * x) }
+            val chromeAlpha = (1f - chromeOut).coerceIn(0f, 1f)
+            val chromeShiftY = with(density) { (44.dp.toPx()) } * chromeOut
+
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeAlpha
+                        translationY = chromeShiftY
+                    }
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -471,187 +529,51 @@ private fun GlintMainShellContent(
             ) {
                 val curTrack = playback.current
                 if (showMiniBar && curTrack != null) {
-                    val liked = likedTracks.contains(curTrack.id)
-                    val curPal = remember(curTrack.coverUrl) { controller.paletteFor(curTrack.coverUrl) }
-                    val swipeX = remember(curTrack.id) { Animatable(0f) }
-                    val swipeY = remember(curTrack.id) { Animatable(0f) }
-                    val hThresholdPx = with(density) { 56.dp.toPx() }
-                    val hMaxPx = with(density) { 128.dp.toPx() }
-                    val vThresholdPx = with(density) { 28.dp.toPx() }
-                    val vMaxPx = with(density) { 54.dp.toPx() }
-
-                    GlintGlassSurface(
-                        hazeState = hazeState,
-                        shape = RoundedCornerShape(16.dp),
-                        cornerRadius = 16.dp,
-                        frostStrength = frost,
-                        seed = 81f,
-                        tintOverride = if (colors.isLight) {
-                            Color(0xFFF7F7FA).copy(alpha = 0.62f)
-                        } else {
-                            Color(
-                                red = (0.067f + curPal.mid.red * 0.14f).coerceIn(0f, 1f),
-                                green = (0.071f + curPal.mid.green * 0.14f).coerceIn(0f, 1f),
-                                blue = (0.090f + curPal.mid.blue * 0.14f).coerceIn(0f, 1f),
-                                alpha = 0.48f,
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                            .offset { IntOffset(swipeX.value.roundToInt(), swipeY.value.roundToInt()) }
-                            .pointerInput(curTrack.id) {
-                                val slop = viewConfiguration.touchSlop
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    val pointerId = down.id
-                                    val startPos = down.position
-                                    var axis = 0
-                                    var armedDir = 0
-                                    var curDx = 0f
-                                    var curDy = 0f
-                                    var cancelled = false
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                        if (!change.pressed) {
-                                            if (axis == 0 && !change.isConsumed) {
-                                                change.consume()
-                                                Haptics.light()
-                                                nowPlayingOpen = true
-                                            }
-                                            break
-                                        }
-                                        val totalDx = change.position.x - startPos.x
-                                        val totalDy = change.position.y - startPos.y
-                                        if (axis == 0) {
-                                            if (abs(totalDx) > slop && abs(totalDx) >= abs(totalDy)) {
-                                                axis = 1
-                                            } else if (totalDy < -slop && abs(totalDy) > abs(totalDx)) {
-                                                axis = 2
-                                            } else if (totalDy > slop * 1.4f && abs(totalDy) > abs(totalDx)) {
-                                                cancelled = true
-                                                break
-                                            }
-                                        }
-                                        if (axis == 1) {
-                                            change.consume()
-                                            curDx = totalDx.coerceIn(-hMaxPx, hMaxPx)
-                                            val nextArmed = when {
-                                                curDx <= -hThresholdPx -> -1
-                                                curDx >= hThresholdPx -> 1
-                                                else -> 0
-                                            }
-                                            if (nextArmed != armedDir) {
-                                                armedDir = nextArmed
-                                                Haptics.tick()
-                                            }
-                                            scope.launch { swipeX.snapTo(curDx) }
-                                        } else if (axis == 2) {
-                                            change.consume()
-                                            curDy = totalDy.coerceIn(-vMaxPx, 0f)
-                                            scope.launch { swipeY.snapTo(curDy) }
-                                        }
-                                    }
-                                    if (!cancelled) {
-                                        when (axis) {
-                                            1 -> {
-                                                if (curDx <= -hThresholdPx) {
-                                                    controller.next()
-                                                } else if (curDx >= hThresholdPx) {
-                                                    controller.prev()
-                                                }
-                                            }
-                                            2 -> {
-                                                if (curDy <= -vThresholdPx) {
-                                                    Haptics.light()
-                                                    nowPlayingOpen = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                    scope.launch {
-                                        swipeX.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
-                                    }
-                                    scope.launch {
-                                        swipeY.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium))
-                                    }
-                                }
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(62.dp),
-                        ) {
-                            ShellMiniProgressSweep(
-                                positionFlow = controller.positionMs,
-                                durationMs = playback.durationMs.toLong(),
-                                tint = colors.text.copy(alpha = 0.08f),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(start = 9.dp, end = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CoverImage(
-                                    url = curTrack.coverUrl,
-                                    contentDescription = curTrack.fullTitle,
-                                    shape = RoundedCornerShape(10.dp),
-                                    decodePx = 128,
-                                    modifier = Modifier.size(44.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
-                                    Text(
-                                        text = curTrack.fullTitle,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = curTrack.artistsLine,
-                                        fontSize = 12.5.sp,
-                                        color = colors.text2,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .clickable { controller.toggleLikeTrack(curTrack) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = if (liked) GlintIcons.HeartFilled else GlintIcons.HeartOutline,
-                                        contentDescription = strings.like,
-                                        tint = if (liked) colors.likeRed else colors.text2,
-                                        modifier = Modifier.size(20.5.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(2.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.solid)
-                                        .clickable { controller.togglePlay() },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    MorphPlayPauseIcon(
-                                        playing = playback.playing,
-                                        tint = colors.onSolid,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
-                            }
-                        }
+                    val curIdx = playback.queueIndex?.toInt()
+                    val (prevTrack, nextTrack) = remember(queue, curIdx, playback.repeat, dislikedTracks) {
+                        controller.adjacentTracks(queue, curIdx, playback.repeat, dislikedTracks)
                     }
+
+                    MiniPlayerCarousel(
+                        currentTrack = curTrack,
+                        prevTrack = prevTrack,
+                        nextTrack = nextTrack,
+                        playing = playback.playing,
+                        loading = playback.loading,
+                        likedTracks = likedTracks,
+                        positionFlow = controller.positionMs,
+                        durationMs = playback.durationMs.toLong(),
+                        paletteFor = { url -> controller.paletteFor(url) },
+                        hazeState = hazeState,
+                        frost = frost,
+                        inNowPlayingTab = false,
+                        verticalDragHeightPx = miniDragHeightPx,
+                        onTap = { openNowPlaying() },
+                        onNext = { controller.next() },
+                        onPrev = { controller.prevTrackForced() },
+                        onToggleLike = { t -> controller.toggleLikeTrack(t) },
+                        onTogglePlay = { controller.togglePlay() },
+                        onVerticalDragStart = {
+                            nowPlayingDragging = true
+                            liveNpDrag = nowPlayingProgress.value
+                            scope.launch { nowPlayingProgress.stop() }
+                        },
+                        onVerticalDragProgress = { progress ->
+                            liveNpDrag = progress
+                        },
+                        onVerticalDragEnd = { progress, velocityYPx ->
+                            val vProgress = (-velocityYPx / miniDragHeightPx).coerceIn(-12f, 12f)
+                            if (progress > 0.16f || velocityYPx < -600f) {
+                                Haptics.light()
+                                openNowPlaying(vProgress.coerceAtLeast(0f))
+                            } else {
+                                closeNowPlaying(vProgress.coerceAtMost(0f))
+                            }
+                        },
+                        onVerticalDragCancel = {
+                            closeNowPlaying()
+                        },
+                    )
                 }
 
                 Row(
@@ -689,25 +611,29 @@ private fun GlintMainShellContent(
             }
         }
 
-        AnimatedVisibility(
-            visible = nowPlayingOpen && playback.current != null,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-            ) + fadeIn(),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium),
-            ) + fadeOut(),
-        ) {
+        if ((nowPlayingOpen || nowPlayingDragging || npT > 0.001f) && playback.current != null) {
             NowPlayingScreen(
                 controller = controller,
-                onDismiss = { nowPlayingOpen = false },
+                openProgress = npT,
+                screenHeightPx = screenHeightPx,
+                onDragProgress = { next ->
+                    if (!nowPlayingDragging) {
+                        nowPlayingDragging = true
+                        scope.launch { nowPlayingProgress.stop() }
+                    }
+                    liveNpDrag = next
+                },
+                onSettleOpen = { v -> openNowPlaying(v) },
+                onSettleClose = { v -> closeNowPlaying(v) },
+                onDismiss = { closeNowPlaying() },
                 onOpenTrackMenu = { trackMenuTarget = it },
                 onOpenWaveSheet = { waveSheetOpen = true },
                 onOpenQualitySheet = { qualitySheetOpen = true },
                 onShareTrack = ::shareTrack,
-                onOpenArtist = { id -> navigate(GlintRoute.Artist(id)) },
+                onOpenArtist = { id ->
+                    closeNowPlaying()
+                    navigate(GlintRoute.Artist(id))
+                },
             )
         }
 
@@ -727,7 +653,7 @@ private fun GlintMainShellContent(
             Haptics.tick()
             when {
                 lightboxUrl != null -> lightboxUrl = null
-                nowPlayingOpen -> nowPlayingOpen = false
+                nowPlayingOpen -> closeNowPlaying()
             }
         }
 
@@ -769,13 +695,13 @@ private fun GlintMainShellContent(
             },
             onGoToArtist = track.artistIds.firstOrNull()?.let { id ->
                 {
-                    nowPlayingOpen = false
+                    closeNowPlaying()
                     navigate(GlintRoute.Artist(id))
                 }
             },
             onGoToAlbum = track.albumId?.takeIf { it.isNotBlank() }?.let { id ->
                 {
-                    nowPlayingOpen = false
+                    closeNowPlaying()
                     navigate(GlintRoute.Album(id))
                 }
             },
@@ -1113,20 +1039,4 @@ private fun GlintDynamicIslandHost(
     }
 }
 
-@Composable
-private fun ShellMiniProgressSweep(
-    positionFlow: StateFlow<Long>,
-    durationMs: Long,
-    tint: Color,
-) {
-    val posMs by positionFlow.collectAsState()
-    val progress = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-    if (progress > 0.002f) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress)
-                .height(62.dp)
-                .background(tint),
-        )
-    }
-}
+

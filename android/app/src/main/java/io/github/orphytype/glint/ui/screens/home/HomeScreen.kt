@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -159,27 +160,66 @@ fun HomeScreen(
         initialPage = currentIndex,
         pageCount = { pagerCount },
     )
+    val isUserDragging by pagerState.interactionSource.collectIsDraggedAsState()
+    var userSwipeActive by remember { mutableStateOf(false) }
+    var wasActiveOnScreen by remember { mutableStateOf(isActiveOnScreen) }
     val latestIndex by rememberUpdatedState(currentIndex)
     val latestQueue by rememberUpdatedState(queue)
-    LaunchedEffect(currentTrack?.id, currentIndex, pagerCount) {
-        if (currentIndex in 0 until pagerCount && pagerState.currentPage != currentIndex && !pagerState.isScrollInProgress) {
-            if (abs(pagerState.currentPage - currentIndex) <= 1) {
-                pagerState.animateScrollToPage(currentIndex)
+    val latestIsUserDragging by rememberUpdatedState(isUserDragging)
+
+    LaunchedEffect(isUserDragging) {
+        if (isUserDragging) {
+            userSwipeActive = true
+        }
+    }
+    LaunchedEffect(currentTrack?.id, currentIndex, pagerCount, isActiveOnScreen) {
+        if (!isActiveOnScreen) {
+            wasActiveOnScreen = false
+            return@LaunchedEffect
+        }
+        val justBecameActive = !wasActiveOnScreen
+        wasActiveOnScreen = true
+        if (latestIsUserDragging) return@LaunchedEffect
+        val target = currentIndex.coerceIn(0, (pagerCount - 1).coerceAtLeast(0))
+        val pageMismatch = pagerState.currentPage != target
+        val offsetStuck = abs(pagerState.currentPageOffsetFraction) > 0.002f
+        if (pageMismatch || offsetStuck) {
+            if (!justBecameActive && abs(pagerState.currentPage - target) == 1 && !offsetStuck) {
+                pagerState.animateScrollToPage(target)
+                if (abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+                    pagerState.scrollToPage(target, 0f)
+                }
             } else {
-                pagerState.scrollToPage(currentIndex)
+                pagerState.scrollToPage(target, 0f)
             }
         }
     }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { settled ->
+    LaunchedEffect(pagerState, isActiveOnScreen) {
+        if (!isActiveOnScreen) return@LaunchedEffect
+        snapshotFlow {
+            Triple(
+                pagerState.isScrollInProgress,
+                pagerState.currentPage,
+                pagerState.currentPageOffsetFraction,
+            )
+        }.collect { (scrolling, page, frac) ->
+            if (!scrolling && !latestIsUserDragging) {
                 val q = latestQueue
-                if (q.isNotEmpty() && settled != latestIndex && settled in q.indices) {
-                    Haptics.medium()
-                    controller.playIndex(settled)
+                val target = latestIndex.coerceIn(0, (q.size - 1).coerceAtLeast(0))
+                if (userSwipeActive) {
+                    userSwipeActive = false
+                    val settled = pagerState.settledPage
+                    if (q.isNotEmpty() && settled != latestIndex && settled in q.indices) {
+                        Haptics.medium()
+                        controller.playIndex(settled)
+                    } else if (abs(frac) > 0.002f) {
+                        pagerState.scrollToPage(target, 0f)
+                    }
+                } else if (page != target || abs(frac) > 0.002f) {
+                    pagerState.scrollToPage(target, 0f)
                 }
             }
+        }
     }
 
     val pageOffset = if (currentTrack != null) pagerState.currentPageOffsetFraction else 0f
@@ -496,15 +536,12 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (playback.loading) {
-                            RuneSpinner(
-                                color = colors.text,
-                                size = 30.dp,
-                                strokeWidth = 2.4.dp,
-                            )
-                        } else {
-                            Icon(GlintIcons.Play, null, tint = colors.text, modifier = Modifier.size(39.dp))
-                        }
+                        MorphPlayPauseIcon(
+                            playing = false,
+                            loading = playback.loading,
+                            tint = colors.text,
+                            modifier = Modifier.size(36.dp),
+                        )
                         Text(
                             text = strings.myWave,
                             fontSize = 32.sp,
@@ -568,22 +605,14 @@ private fun HomeTriadControls(
                 .size(46.dp)
                 .clickable(enabled = isCur) { onTogglePlay() },
         ) {
-            if (loading) {
-                RuneSpinner(
-                    color = colors.text,
-                    size = 18.dp,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            } else {
-                MorphPlayPauseIcon(
-                    playing = playing,
-                    tint = colors.text,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .align(Alignment.Center),
-                )
-            }
+            MorphPlayPauseIcon(
+                playing = playing,
+                loading = loading,
+                tint = colors.text,
+                modifier = Modifier
+                    .size(20.dp)
+                    .align(Alignment.Center),
+            )
         }
 
         GlintGlassSurface(

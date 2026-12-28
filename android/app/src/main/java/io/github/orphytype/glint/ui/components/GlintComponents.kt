@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -188,6 +191,7 @@ fun MorphPlayPauseIcon(
     playing: Boolean,
     tint: Color,
     modifier: Modifier = Modifier.size(28.dp),
+    loading: Boolean = false,
 ) {
     val t by animateFloatAsState(
         targetValue = if (playing) 1f else 0f,
@@ -198,33 +202,96 @@ fun MorphPlayPauseIcon(
         label = "playPauseMorph",
     )
 
+    // Hold off showing the spinner during fast track switches (< 280ms) so the button does not flicker.
+    var showLoader by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            kotlinx.coroutines.delay(280L)
+            showLoader = true
+        } else {
+            showLoader = false
+        }
+    }
+
+    val loadT by animateFloatAsState(
+        targetValue = if (showLoader) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.86f,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "playLoadMorph",
+    )
+
+    var spinDeg by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(loadT > 0.01f) {
+        if (loadT <= 0.01f) return@LaunchedEffect
+        var lastNs = withFrameNanos { it }
+        while (true) {
+            val nowNs = withFrameNanos { it }
+            val dtSec = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNs = nowNs
+            spinDeg = (spinDeg + dtSec * 360f) % 360f
+        }
+    }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
+        val s = minOf(w, h)
         fun lerp(a: Float, b: Float) = a + (b - a) * t
 
-        val strokeW = minOf(w, h) * 0.085f
-        val roundStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        val left = Path().apply {
-            moveTo(lerp(w * 0.28f, w * 0.25f), lerp(h * 0.19f, h * 0.21f))
-            lineTo(lerp(w * 0.56f, w * 0.39f), lerp(h * 0.35f, h * 0.21f))
-            lineTo(lerp(w * 0.56f, w * 0.39f), lerp(h * 0.65f, h * 0.79f))
-            lineTo(lerp(w * 0.28f, w * 0.25f), lerp(h * 0.81f, h * 0.79f))
-            close()
+        val playAlpha = (1f - loadT * 1.35f).coerceIn(0f, 1f)
+        if (playAlpha > 0.01f) {
+            val playScale = 1f - 0.36f * loadT
+            val playTint = tint.copy(alpha = tint.alpha * playAlpha)
+            val strokeW = s * 0.085f
+            val roundStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            scale(scaleX = playScale, scaleY = playScale, pivot = center) {
+                val left = Path().apply {
+                    moveTo(lerp(w * 0.28f, w * 0.25f), lerp(h * 0.19f, h * 0.21f))
+                    lineTo(lerp(w * 0.56f, w * 0.39f), lerp(h * 0.35f, h * 0.21f))
+                    lineTo(lerp(w * 0.56f, w * 0.39f), lerp(h * 0.65f, h * 0.79f))
+                    lineTo(lerp(w * 0.28f, w * 0.25f), lerp(h * 0.81f, h * 0.79f))
+                    close()
+                }
+                val right = Path().apply {
+                    moveTo(lerp(w * 0.54f, w * 0.61f), lerp(h * 0.34f, h * 0.21f))
+                    lineTo(lerp(w * 0.82f, w * 0.75f), lerp(h * 0.50f, h * 0.21f))
+                    lineTo(lerp(w * 0.82f, w * 0.75f), lerp(h * 0.50f, h * 0.79f))
+                    lineTo(lerp(w * 0.54f, w * 0.61f), lerp(h * 0.66f, h * 0.79f))
+                    close()
+                }
+                drawPath(left, playTint, style = Fill)
+                drawPath(left, playTint, style = roundStroke)
+                drawPath(right, playTint, style = Fill)
+                drawPath(right, playTint, style = roundStroke)
+            }
         }
 
-        val right = Path().apply {
-            moveTo(lerp(w * 0.54f, w * 0.61f), lerp(h * 0.34f, h * 0.21f))
-            lineTo(lerp(w * 0.82f, w * 0.75f), lerp(h * 0.50f, h * 0.21f))
-            lineTo(lerp(w * 0.82f, w * 0.75f), lerp(h * 0.50f, h * 0.79f))
-            lineTo(lerp(w * 0.54f, w * 0.61f), lerp(h * 0.66f, h * 0.79f))
-            close()
+        val spinAlpha = ((loadT - 0.14f) / 0.86f).coerceIn(0f, 1f)
+        if (spinAlpha > 0.01f) {
+            val spinScale = 0.62f + 0.38f * loadT
+            val outerR = s * 0.40f
+            val innerR = s * 0.21f
+            val spokeW = (s * 0.095f).coerceAtLeast(1.8.dp.toPx())
+            scale(scaleX = spinScale, scaleY = spinScale, pivot = center) {
+                rotate(degrees = spinDeg, pivot = center) {
+                    for (i in 0 until 8) {
+                        val angleRad = (i * 45.0) * (kotlin.math.PI / 180.0)
+                        val cosA = kotlin.math.cos(angleRad).toFloat()
+                        val sinA = kotlin.math.sin(angleRad).toFloat()
+                        val spokeAlpha = (0.30f + 0.70f * ((i + 1) / 8f)) * spinAlpha
+                        drawLine(
+                            color = tint.copy(alpha = tint.alpha * spokeAlpha),
+                            start = Offset(center.x + cosA * innerR, center.y + sinA * innerR),
+                            end = Offset(center.x + cosA * outerR, center.y + sinA * outerR),
+                            strokeWidth = spokeW,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            }
         }
-        drawPath(left, tint, style = Fill)
-        drawPath(left, tint, style = roundStroke)
-        drawPath(right, tint, style = Fill)
-        drawPath(right, tint, style = roundStroke)
     }
 }
 
