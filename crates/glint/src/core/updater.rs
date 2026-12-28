@@ -17,6 +17,8 @@ pub enum Ui {
     },
     #[cfg_attr(target_os = "android", allow(dead_code))]
     Ready(ReleaseInfo),
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    NeedsPermission(ReleaseInfo),
     #[cfg_attr(target_os = "android", allow(dead_code))]
     Installing,
     Failed(S),
@@ -25,6 +27,19 @@ pub enum Ui {
 impl Ui {
     pub fn busy(&self) -> bool {
         matches!(self, Ui::Checking | Ui::Downloading { .. } | Ui::Installing)
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+impl crate::app::State {
+    pub fn open_update_permission_settings(&mut self) {}
+
+    pub fn retry_update(&mut self) {
+        self.check_updates(true);
+    }
+
+    pub fn last_update_page_url(&self) -> Option<String> {
+        self.updater.as_ref().and_then(Updater::last_page_url)
     }
 }
 
@@ -61,6 +76,10 @@ mod desktop {
             let waker: Arc<dyn Fn() + Send + Sync> = Arc::new(move || app.wake());
             let service = Service::start(env!("CARGO_PKG_VERSION"), state.store.updates_dir(), state.settings.auto_update, Some(waker));
             Some(Self { service, manual_ticket: None, last_progress_rev: 0, toasted_version: None, saw_ready_once: false })
+        }
+
+        pub fn last_page_url(&self) -> Option<String> {
+            self.service.release_info().map(|r| r.page_url)
         }
     }
 
@@ -255,6 +274,7 @@ mod mobile {
 
     pub struct Updater {
         pending_asset: Option<Asset>,
+        last_release: Option<ReleaseInfo>,
     }
 
     fn failure(e: &glint_update::Error) -> S {
@@ -285,8 +305,50 @@ mod mobile {
 
         pub fn quitting_updater(&mut self) {}
 
+        pub fn open_update_permission_settings(&mut self) {
+            crate::platform::android::open_install_permission_settings();
+        }
+
+        pub fn retry_update(&mut self) {
+            if self.updater.as_ref().and_then(|u| u.pending_asset.as_ref()).is_some() {
+                self.install_update();
+            } else {
+                self.check_updates(true);
+            }
+        }
+
+        pub fn last_update_page_url(&self) -> Option<String> {
+            self.updater.as_ref().and_then(|u| u.last_release.as_ref()).map(|r| r.page_url.clone())
+        }
+
         pub fn poll_updater(&mut self, _tx: &mut Tx) -> bool {
-            false
+            let Some(ev) = crate::platform::android::take_install_event() else {
+                return false;
+            };
+            let rel = self.updater.as_ref().and_then(|u| u.last_release.clone());
+            match ev {
+                crate::platform::android::ApkInstallEvent::Succeeded => {
+                    self.update = Ui::Latest;
+                }
+                crate::platform::android::ApkInstallEvent::Resumed => {
+                    self.update = Ui::Installing;
+                }
+                crate::platform::android::ApkInstallEvent::Aborted => {
+                    if let Some(info) = rel {
+                        self.update = Ui::Ready(info);
+                    } else {
+                        self.update = Ui::Idle;
+                    }
+                    let msg = self.tr(S::UpdateCancelled);
+                    self.toast(msg);
+                }
+                crate::platform::android::ApkInstallEvent::Failed => {
+                    self.update = Ui::Failed(S::UpdateFailed);
+                    let msg = self.tr(S::UpdateFailed);
+                    self.toast(msg);
+                }
+            }
+            true
         }
 
         pub fn check_updates(&mut self, by_hand: bool) {
@@ -310,7 +372,7 @@ mod mobile {
                         Ok((Some(release), ready)) => {
                             crate::diag_log::event("update", &format!("available version={}", release.version));
                             let info = to_info(&release);
-                            s.updater = Some(Updater { pending_asset: release.asset });
+                            s.updater = Some(Updater { pending_asset: release.asset, last_release: Some(info.clone()) });
                             if !by_hand {
                                 let text = s.tr(S::UpdateToast);
                                 s.toast(text);
@@ -333,12 +395,19 @@ mod mobile {
                 return;
             }
             let info = match self.update.clone() {
-                Ui::Available(info) | Ui::Ready(info) => info,
+                Ui::Available(info) | Ui::Ready(info) | Ui::NeedsPermission(info) => info,
+                Ui::Failed(_) => match self.updater.as_ref().and_then(|u| u.last_release.clone()) {
+                    Some(info) => info,
+                    None => {
+                        self.check_updates(true);
+                        return;
+                    }
+                },
                 _ => return,
             };
             let asset = self.updater.as_ref().and_then(|u| u.pending_asset.clone());
             let (Some(asset), Some(app)) = (asset, self.app.clone()) else { return };
-            let ready = matches!(self.update, Ui::Ready(_));
+            let ready = matches!(self.update, Ui::Ready(_) | Ui::NeedsPermission(_));
             self.update = if ready { Ui::Installing } else { Ui::Downloading { release: info.clone(), done: 0, total: asset.size, verifying: false } };
             let progress_app = app.clone();
             let updates_dir = self.store.updates_dir();
@@ -370,19 +439,31 @@ mod mobile {
                             }
                         })
                         .await?;
+                        let verify_info = info.clone();
+                        let total_sz = asset.size;
+                        app.update(move |s, _| {
+                            if matches!(s.update, Ui::Downloading { .. }) {
+                                s.update = Ui::Downloading { release: verify_info, done: total_sz, total: total_sz, verifying: true };
+                            }
+                        });
                     }
                     let install_path = dest.clone();
-                    let installed = tokio::task::spawn_blocking(move || crate::platform::android::install_apk(&install_path)).await.unwrap_or(false);
-                    Ok::<(bool, ReleaseInfo), glint_update::Error>((installed, info))
+                    let start = tokio::task::spawn_blocking(move || crate::platform::android::install_apk(&install_path))
+                        .await
+                        .unwrap_or(crate::platform::android::ApkInstallStart::Failed);
+                    Ok::<(crate::platform::android::ApkInstallStart, ReleaseInfo), glint_update::Error>((start, info))
                 },
-                move |s, tx, res| match res {
-                    Ok((installed, rel)) => {
-                        if installed {
-                            s.update = Ui::Ready(rel);
-                        } else {
-                            let _ = tx.open_url(&rel.page_url);
-                            s.update = Ui::Available(rel);
-                        }
+                move |s, _tx, res| match res {
+                    Ok((crate::platform::android::ApkInstallStart::Launched, _rel)) => {
+                        s.update = Ui::Installing;
+                    }
+                    Ok((crate::platform::android::ApkInstallStart::NeedsPermission, rel)) => {
+                        s.update = Ui::NeedsPermission(rel);
+                        let msg = s.tr(S::UpdateNeedsPermSub);
+                        s.toast(msg);
+                    }
+                    Ok((crate::platform::android::ApkInstallStart::Failed, _rel)) => {
+                        s.update = Ui::Failed(S::UpdateFailed);
                     }
                     Err(e) => s.update = Ui::Failed(failure(&e)),
                 },

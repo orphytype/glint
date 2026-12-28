@@ -177,54 +177,137 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
         })
     };
     let installable = s.update_method.can_install();
-    let (status, note, control): (String, Option<&str>, El) = match &s.update {
+    let mut progress_frac: Option<f32> = None;
+    let mut notes_preview: Option<String> = None;
+    let mut is_error = false;
+    let (status, note, control): (String, Option<String>, El) = match &s.update {
         Ui::Idle => (S::UpdateIdleNote.get(lang).to_owned(), None, check()),
-        Ui::Checking => (S::UpdateChecking.get(lang).to_owned(), None, kit::btn_small_disabled("update-check", S::CheckNow.get(lang), None)),
+        Ui::Checking => (
+            S::UpdateChecking.get(lang).to_owned(),
+            None,
+            row().h(crate::ui::design::btn_sm_h()).px(6.0).items_center().child(kit::spin(rune::icon(&icons::SPINNER, 17.0).color(th::text2()))),
+        ),
         Ui::Latest => (S::UpToDate.get(lang).to_owned(), None, check()),
-        Ui::Failed(why) => (why.get(lang).to_owned(), None, check()),
+        Ui::Failed(why) => {
+            is_error = true;
+            let mut buttons = row()
+                .gap(8.0)
+                .items_center()
+                .flex_wrap()
+                .child(kit::btn_small_primary("update-retry", S::UpdateRetry.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.retry_update()));
+            if let Some(url) = s.last_update_page_url() {
+                buttons = buttons.child(page(url));
+            }
+            (why.get(lang).to_owned(), None, buttons)
+        }
         Ui::Available(r) => {
+            if !r.notes.is_empty() {
+                notes_preview = Some(r.notes.clone());
+            }
             let mut buttons = row().gap(8.0).items_center().flex_wrap();
             if cfg!(target_os = "android") && installable {
                 buttons = buttons
-                    .child(page(r.page_url.clone()))
-                    .child(kit::btn_small("update-install", S::UpdateDownload.get(lang), Some(&icons::DOWNLOAD)).on_press(|s: &mut State| s.install_update()));
+                    .child(kit::btn_small_primary("update-install", S::UpdateDownload.get(lang), Some(&icons::DOWNLOAD)).on_press(|s: &mut State| s.install_update()))
+                    .child(page(r.page_url.clone()));
             } else {
                 buttons = buttons.child(page(r.page_url.clone()));
             }
-            let note = (!cfg!(target_os = "android") || !installable).then(|| S::UpdateManual.get(lang));
+            let note = (!cfg!(target_os = "android") || !installable).then(|| S::UpdateManual.get(lang).to_owned());
             (format!("{} {}", S::UpdateAvailable.get(lang), r.version), note, buttons)
         }
+        Ui::NeedsPermission(r) => {
+            let buttons = row()
+                .gap(8.0)
+                .items_center()
+                .flex_wrap()
+                .child(kit::btn_small_primary("update-perm", S::UpdateOpenSettings.get(lang), Some(&icons::EXTERNAL)).on_press(|s: &mut State| s.open_update_permission_settings()))
+                .child(kit::btn_small("update-install", S::UpdateInstallApk.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()))
+                .child(page(r.page_url.clone()));
+            (S::UpdateNeedsPermTitle.get(lang).to_owned(), Some(S::UpdateNeedsPermSub.get(lang).to_owned()), buttons)
+        }
         Ui::Ready(r) => {
-            let mut buttons = row().gap(8.0).items_center().child(page(r.page_url.clone()));
+            if !r.notes.is_empty() {
+                notes_preview = Some(r.notes.clone());
+            }
+            let mut buttons = row().gap(8.0).items_center().flex_wrap();
             if cfg!(target_os = "android") && installable {
-                buttons = buttons.child(kit::btn_small("update-install", S::UpdateInstallApk.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()));
-                (format!("{} {}", S::UpdateDownloaded.get(lang), r.version), None, buttons)
+                buttons = buttons
+                    .child(kit::btn_small_primary("update-install", S::UpdateInstallApk.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()))
+                    .child(page(r.page_url.clone()));
+                (format!("{} {}", S::UpdateDownloaded.get(lang), r.version), Some(S::UpdateDownloadedSub.get(lang).to_owned()), buttons)
             } else {
-                buttons = buttons.child(kit::btn_small("update-install", S::UpdateRestart.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()));
-                (format!("{} {}", S::UpdateReady.get(lang), r.version), Some(S::UpdateReadySub.get(lang)), buttons)
+                buttons = buttons
+                    .child(kit::btn_small_primary("update-install", S::UpdateRestart.get(lang), Some(&icons::UPDATE_RING)).on_press(|s: &mut State| s.install_update()))
+                    .child(page(r.page_url.clone()));
+                (format!("{} {}", S::UpdateReady.get(lang), r.version), Some(S::UpdateReadySub.get(lang).to_owned()), buttons)
             }
         }
         Ui::Downloading { release, done, total, verifying } => {
-            let text = if *verifying {
-                format!("{} {} · {}", S::UpdateDownloading.get(lang), release.version, S::UpdateVerifying.get(lang))
+            let frac = if *verifying {
+                1.0
+            } else if *total > 0 {
+                (*done as f32 / *total as f32).clamp(0.0, 1.0)
             } else {
-                let pct = if *total > 0 { (done * 100 / total).min(100) } else { 0 };
-                format!("{} {} · {pct}%", S::UpdateDownloading.get(lang), release.version)
+                0.0
             };
-            (text, None, kit::btn_small_disabled("update-wait", S::UpdateRestart.get(lang), None))
+            progress_frac = Some(frac);
+            let sub = if *verifying {
+                S::UpdateVerifying.get(lang).to_owned()
+            } else if *total > 0 {
+                let pct = (frac * 100.0).round() as u32;
+                format!("{} / {} · {pct}%", size(*done, lang), size(*total, lang))
+            } else {
+                size(*done, lang)
+            };
+            let title = format!("{} {}", S::UpdateDownloading.get(lang), release.version);
+            let spin = row().h(crate::ui::design::btn_sm_h()).px(6.0).items_center().child(kit::spin(rune::icon(&icons::SPINNER, 17.0).color(th::text2())));
+            (title, Some(sub), spin)
         }
-        Ui::Installing => (S::UpdateInstalling.get(lang).to_owned(), None, el()),
+        Ui::Installing => {
+            let sub = cfg!(target_os = "android").then(|| S::UpdateConfirmAndroid.get(lang).to_owned());
+            let spin = row().h(crate::ui::design::btn_sm_h()).px(6.0).items_center().child(kit::spin(rune::icon(&icons::SPINNER, 17.0).color(th::text2())));
+            (S::UpdateInstalling.get(lang).to_owned(), sub, spin)
+        }
     };
-    let mut says = col().min_w(0.0).gap(2.5).child(label(status, crate::ui::design::row_title(), th::text()).wrap().align(Align::Start));
+    let title_col = if is_error { th::rgb(if th::light() { 0xd93a2b } else { 0xff6b5e }) } else { th::text() };
+    let mut says = col().min_w(0.0).gap(3.0).child(label(status, crate::ui::design::row_title(), title_col).wrap().align(Align::Start));
     if !mobile {
         says = says.grow(1.0);
     }
     if let Some(n) = note {
-        says = says.child(label(n.to_owned(), crate::ui::design::row_sub(), th::text2()).wrap().align(Align::Start));
+        says = says.child(label(n, crate::ui::design::row_sub(), th::text2()).wrap().align(Align::Start));
     }
+    let progress_bar = progress_frac.map(|frac| {
+        let pct = frac.clamp(0.03, 1.0);
+        row()
+            .key("update-progress-bar")
+            .w_full()
+            .h(6.0)
+            .radius(3.0)
+            .fill(veil(0.10))
+            .child(el().h_full().grow(pct).radius(3.0).fill(th::solid()))
+            .children((pct < 0.999).then(|| el().h_full().grow((1.0 - pct).max(0.001))))
+    });
+    let notes_box = notes_preview.map(|txt| {
+        col()
+            .key("update-notes")
+            .w_full()
+            .px(11.0)
+            .py(8.0)
+            .radius(10.0)
+            .continuous_corners()
+            .fill(veil(0.045))
+            .child(label(txt, crate::ui::design::row_sub(), th::text2()).wrap().max_lines(4).align(Align::Start))
+    });
     let pad_y = if crate::ui::design::is_touch() { 11.0 } else { 8.0 };
-    let now = if mobile {
-        col().key("set-version").w_full().px(2.0).py(pad_y).gap(10.0).children(found_mark("set-version")).child(says).child(row().w_full().min_w(0.0).child(control))
+    let now = if mobile || progress_bar.is_some() || notes_box.is_some() {
+        let mut block = col().key("set-version").w_full().px(2.0).py(pad_y).gap(10.0).children(found_mark("set-version"));
+        if !mobile && progress_bar.is_some() {
+            block = block.child(row().w_full().gap(16.0).items_center().child(says).child(control)).children(progress_bar);
+        } else {
+            block = block.child(says).children(progress_bar).children(notes_box).child(row().w_full().min_w(0.0).child(control));
+        }
+        block
     } else {
         row().key("set-version").w_full().min_h(48.0).px(2.0).py(pad_y).gap(16.0).items_center().children(found_mark("set-version")).child(says).child(control)
     };

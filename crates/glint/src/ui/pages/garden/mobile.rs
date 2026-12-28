@@ -283,10 +283,8 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
                 cover = cover.child(el().absolute(0.0, 0.0).w(cover_side).h(cover_side).radius(cover_r).fill(dim_col).transition(Transition::none()));
             }
 
-            let play_glyph_raw = if is_cur && s.player.loading {
-                kit::spin(icon(&icons::SPINNER, 20.0).color(th::text().alpha(ctl_alpha)))
-            } else if is_cur {
-                kit::play_pause_morph(s.play_morph.t, 20.0, th::text().alpha(ctl_alpha))
+            let play_glyph_raw = if is_cur {
+                kit::play_load_morph(s.play_morph.t, s.load_morph.t, 20.0, th::text().alpha(ctl_alpha))
             } else {
                 icon(&ni::PLAY, 20.0).color(th::text().alpha(ctl_alpha))
             };
@@ -492,7 +490,7 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
         let idle_sz = 32.0;
         let idle_ic = 39.0;
         let idle_style = TextStyle::new(idle_sz, 740.0).family(th::SANS).tracking(-0.7).lh(idle_sz + 6.0);
-        let idle_glyph = if s.player.loading { kit::spin(icon(&icons::SPINNER, idle_ic * 0.78).color(th::text())) } else { icon(&ni::PLAY, idle_ic).color(th::text()) };
+        let idle_glyph = kit::play_load_morph(0.0, s.load_morph.t, idle_ic, th::text());
         let wave_btn = row()
             .key("hero-go")
             .role("button")

@@ -160,22 +160,54 @@ pub fn play_pause_morph(p: f32, size: f32, color: Color) -> El {
     canvas(Shape::new().fill(left_pts, color).fill(right_pts, color).view_box(24.0, 24.0)).w(size).h(size).transition(Transition::none())
 }
 
+/// Morphs smoothly between the Play/Pause icon (`load_t = 0`) and the loading spinner (`load_t = 1`).
+pub fn play_load_morph(play_t: f32, load_t: f32, size: f32, color: Color) -> El {
+    let load_t = load_t.clamp(0.0, 1.0);
+    let side = ((size * 0.82).round() * 0.5).round().max(6.0) * 2.0;
+    if load_t <= 0.005 {
+        return play_pause_morph(play_t, size, color);
+    }
+    if load_t >= 0.995 {
+        return super::spin(icon(&icons::SPINNER, side).color(color));
+    }
+    let play_alpha = (1.0 - load_t * 1.35).clamp(0.0, 1.0);
+    let play_size = (size * (1.0 - 0.36 * load_t)).max(4.0);
+    let spin_alpha = ((load_t - 0.14) / 0.86).clamp(0.0, 1.0);
+    let spin_size = (side * (0.62 + 0.38 * load_t)).max(4.0);
+    let mut stack = el().w(size).h(size).transition(Transition::none());
+    if play_alpha > 0.01 {
+        stack = stack.child(row().absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_pause_morph(
+            play_t,
+            play_size,
+            color.alpha(color.a * play_alpha),
+        )));
+    }
+    if spin_alpha > 0.01 {
+        stack = stack.child(
+            row()
+                .absolute(0.0, 0.0)
+                .w(size)
+                .h(size)
+                .center()
+                .transition(Transition::none())
+                .child(super::spin(icon(&icons::SPINNER, spin_size).color(color.alpha(color.a * spin_alpha)))),
+        );
+    }
+    stack
+}
+
 pub fn np_play_btn_quiet(s: &State, size: f32, glyph: f32) -> El {
     play_btn_with(s, size, glyph, "np-play", true, false)
 }
 
 pub fn bar_play_btn(s: &State, size: f32, glyph: f32) -> El {
     let ink = th::on_solid();
-    let g = if s.player.loading {
-        let side = ((glyph * 0.8).round() * 0.5).round() * 2.0;
-        row().key(format!("play-{}-load", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().child(super::spin(icon(&icons::SPINNER, side).color(ink)))
-    } else {
-        row().key(format!("play-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_pause_morph(
-            s.play_morph.t,
-            glyph,
-            ink,
-        ))
-    };
+    let g = row().key(format!("play-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_load_morph(
+        s.play_morph.t,
+        s.load_morph.t,
+        glyph,
+        ink,
+    ));
     let label_str = if s.player.playing { S::Pause.get(s.lang) } else { S::Play.get(s.lang) };
     row()
         .key(format!("play-{}", size as u32))
@@ -195,16 +227,12 @@ pub fn bar_play_btn(s: &State, size: f32, glyph: f32) -> El {
 }
 
 fn play_btn_with(s: &State, size: f32, glyph: f32, key: &str, quiet: bool, obsidian: bool) -> El {
-    let g = if s.player.loading {
-        let side = ((glyph * 0.8).round() * 0.5).round() * 2.0;
-        row().key(format!("{key}-{}-load", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().child(super::spin(icon(&icons::SPINNER, side).color(th::text())))
-    } else {
-        row().key(format!("{key}-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_pause_morph(
-            s.play_morph.t,
-            glyph,
-            th::text(),
-        ))
-    };
+    let g = row().key(format!("{key}-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_load_morph(
+        s.play_morph.t,
+        s.load_morph.t,
+        glyph,
+        th::text(),
+    ));
     let label_str = if s.player.playing { S::Pause.get(s.lang) } else { S::Play.get(s.lang) };
     let b = row().key(format!("{key}-{}", size as u32)).role("button").label(label_str).help(label_str).w(size).h(size).radius(size * 0.5).center().cursor(Cursor::Pointer);
     let b = if obsidian {
@@ -376,7 +404,7 @@ pub fn btn_small(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) 
     r.child(text(name.to_owned()).font(st).color(th::text()))
 }
 
-pub fn btn_small_disabled(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
+pub fn btn_small_primary(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
     let key: String = key.into();
     let h = crate::ui::design::btn_sm_h();
     let st = crate::ui::design::btn_sm_text();
@@ -384,8 +412,22 @@ pub fn btn_small_disabled(key: impl Into<String>, name: &str, ic: Option<&'stati
     let tw = super::measure_w(name, st).ceil();
     let w = if ic.is_some() { (pad - 2.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
     let radius = ctl_radius(h);
-    let ink = th::text().alpha(0.42);
-    let mut r = row().key(key).role("button").label(name).disabled(true).w(w + 2.0).h(h).gap(7.0).center().radius(radius).fill(veil(0.03));
+    let ink = th::on_solid();
+    let bg = th::solid();
+    let mut r = row()
+        .key(key)
+        .role("button")
+        .label(name)
+        .w(w + 2.0)
+        .h(h)
+        .gap(7.0)
+        .center()
+        .radius(radius)
+        .continuous_corners()
+        .cursor(Cursor::Pointer)
+        .fill(bg)
+        .hov(bg.alpha(0.88))
+        .press(bg.alpha(0.76));
     r = if ic.is_some() { r.pl(pad - 2.0).pr(pad) } else { r.px(pad) };
     if let Some(i) = ic {
         r = r.child(icon(i, 15.0).color(ink));

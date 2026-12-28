@@ -78,6 +78,23 @@ impl State {
         } else {
             self.play_morph.settle(play_target, 0.24, 0.78, dt)
         };
+        if self.player.loading {
+            if self.loading_since.is_none() {
+                self.loading_since = Some(self.now);
+            }
+        } else {
+            self.loading_since = None;
+        }
+        let load_target = if self.show_play_loader() { 1.0 } else { 0.0 };
+        let load_morph_moved = if instant {
+            let diff = (self.load_morph.t - load_target).abs() > 0.0005 || self.load_morph.v != 0.0;
+            if diff {
+                self.load_morph = Pop { t: load_target, v: 0.0 };
+            }
+            diff
+        } else {
+            self.load_morph.settle(load_target, 0.22, 0.86, dt)
+        };
         let focus_thumb_target = if self.np_open && self.np_panel() != NpTab::Closed { 1.0 } else { 0.0 };
         let focus_thumb_moved = if instant {
             let diff = (self.focus_thumb.t - focus_thumb_target).abs() > 0.0005 || self.focus_thumb.v != 0.0;
@@ -176,6 +193,7 @@ impl State {
             | np_swipe_moved
             | cover_scale_moved
             | play_morph_moved
+            | load_morph_moved
             | focus_thumb_moved
             | marquee_moved
             | island_moved
@@ -252,6 +270,11 @@ impl State {
         want || (active && (self.bar_pop.t > 0.001 || self.bar_pop.v != 0.0))
     }
 
+    /// Returns true once playback has been loading continuously past the 280 ms grace window.
+    pub fn show_play_loader(&self) -> bool {
+        self.player.loading && self.loading_since.is_some_and(|at| self.now - at >= 0.28)
+    }
+
     pub fn menu_moving(&self) -> bool {
         let bar_target = self.session != super::Session::LoggedOut && self.bar_active() && self.page != super::Page::Home;
         self.menu.moving(self.menu_open)
@@ -277,6 +300,8 @@ impl State {
             || self.cover_scale.v.abs() > 0.001
             || (self.play_morph.t - if self.player.playing { 1.0 } else { 0.0 }).abs() > 0.0005
             || self.play_morph.v.abs() > 0.001
+            || (self.load_morph.t - if self.show_play_loader() { 1.0 } else { 0.0 }).abs() > 0.0005
+            || self.load_morph.v.abs() > 0.001
             || (self.focus_thumb.t - if self.np_open && self.np_panel() != NpTab::Closed { 1.0 } else { 0.0 }).abs() > 0.0005
             || self.focus_thumb.v.abs() > 0.001
             || self.marquee_scrub.as_ref().is_some_and(|ms| !ms.dragging && (ms.vel.abs() > 2.0 || ms.offset > 0.2 || ms.offset < -ms.max_scroll - 0.2))

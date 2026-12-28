@@ -148,6 +148,13 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         }
         changed = true;
     }
+    if s.player.loading
+        && !s.show_play_loader()
+        && let Some(at) = s.loading_since
+    {
+        let left = (0.28 - (s.now - at)).max(0.01);
+        tx.wake_after(Duration::from_secs_f64(left));
+    }
     s.ui_animating = visible && (splash_moving || menu_moving || s.scroll_restore.is_some());
 
     let fx_on = visible && fx::wants_tick();
@@ -271,7 +278,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             None if counted => "ly-note".to_owned(),
             None => "ly-0".to_owned(),
         };
-        tx.scroll_center_in("np-lyrics", target);
+        tx.scroll_center_in_instant("np-lyrics", target);
         if s.lyrics_snap > 0 {
             tx.wake_after(Duration::from_millis(16));
         }

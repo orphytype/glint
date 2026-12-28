@@ -1,5 +1,6 @@
 use std::ffi::{CString, c_void};
 use std::os::raw::c_char;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use glint_core::api::Track;
@@ -21,6 +22,37 @@ type CommandSink = Arc<dyn Fn(Command) + Send + Sync>;
 
 static SINK: OnceLock<Mutex<Option<CommandSink>>> = OnceLock::new();
 static PENDING_DEEP_LINK: Mutex<Option<String>> = Mutex::new(None);
+static INSTALL_RESULT: AtomicI32 = AtomicI32::new(0);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ApkInstallStart {
+    Failed,
+    Launched,
+    NeedsPermission,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ApkInstallEvent {
+    Succeeded,
+    Aborted,
+    Failed,
+    Resumed,
+}
+
+pub(crate) fn take_install_event() -> Option<ApkInstallEvent> {
+    match INSTALL_RESULT.swap(0, Ordering::AcqRel) {
+        1 => Some(ApkInstallEvent::Succeeded),
+        2 => Some(ApkInstallEvent::Aborted),
+        3 => Some(ApkInstallEvent::Failed),
+        4 => Some(ApkInstallEvent::Resumed),
+        _ => None,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_orphytype_glint_GlintApp_nativeOnInstallResult(_env: *mut jni_sys::JNIEnv, _obj: jni_sys::jobject, code: i32) {
+    INSTALL_RESULT.store(code, Ordering::Release);
+}
 
 pub(crate) fn take_pending_deep_link() -> Option<String> {
     PENDING_DEEP_LINK.lock().ok().and_then(|mut slot| slot.take())
@@ -268,27 +300,42 @@ impl AndroidSession {
     }
 }
 
-pub(crate) fn install_apk(path: &std::path::Path) -> bool {
+pub(crate) fn install_apk(path: &std::path::Path) -> ApkInstallStart {
     let Some(path_str) = path.to_str() else {
-        return false;
+        return ApkInstallStart::Failed;
     };
-    let mut launched = false;
+    let mut code: i32 = 0;
     with_app_jni(|env, app, cls| unsafe {
         let Some(get_mid) = (**env).GetMethodID else { return };
-        let Some(call_bool) = (**env).CallBooleanMethod else { return };
-        let mid = get_mid(env, cls, b"installApk\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;)Z\0".as_ptr().cast::<c_char>());
+        let Some(call_int) = (**env).CallIntMethod else { return };
+        let mid = get_mid(env, cls, b"installApk\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;)I\0".as_ptr().cast::<c_char>());
         if mid.is_null() {
             return;
         }
         let j_path = to_jstring(env, path_str);
         if !j_path.is_null() {
-            launched = call_bool(env, app, mid, j_path) != 0;
+            code = call_int(env, app, mid, j_path);
             if let Some(del_local) = (**env).DeleteLocalRef {
                 del_local(env, j_path as jni_sys::jobject);
             }
         }
     });
-    launched
+    match code {
+        1 => ApkInstallStart::Launched,
+        2 => ApkInstallStart::NeedsPermission,
+        _ => ApkInstallStart::Failed,
+    }
+}
+
+pub(crate) fn open_install_permission_settings() {
+    with_app_jni(|env, app, cls| unsafe {
+        let Some(get_mid) = (**env).GetMethodID else { return };
+        let Some(call_void) = (**env).CallVoidMethod else { return };
+        let mid = get_mid(env, cls, b"openInstallPermissionSettings\0".as_ptr().cast::<c_char>(), b"()V\0".as_ptr().cast::<c_char>());
+        if !mid.is_null() {
+            call_void(env, app, mid);
+        }
+    });
 }
 
 pub(crate) fn set_seasonal_icon(enabled: bool) {

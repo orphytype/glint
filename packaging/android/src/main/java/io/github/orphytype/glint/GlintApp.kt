@@ -25,9 +25,12 @@ class GlintApp : Application() {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var lastHandledDeepLink: String? = null
+    @Volatile
+    private var pendingInstallApkPath: String? = null
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         System.loadLibrary("glint")
         nativeInitAndroidContext(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -36,6 +39,16 @@ class GlintApp : Application() {
             }
             override fun onActivityResumed(activity: Activity) {
                 deliverIntentUrl(activity.intent)
+                val pending = pendingInstallApkPath
+                if (pending != null && packageManager.canRequestPackageInstalls()) {
+                    pendingInstallApkPath = null
+                    val res = installApk(pending)
+                    if (res == INSTALL_START_LAUNCHED) {
+                        notifyInstallResult(INSTALL_RESULT_RESUMED)
+                    } else if (res == INSTALL_START_FAILED) {
+                        notifyInstallResult(INSTALL_RESULT_FAILED)
+                    }
+                }
                 if (GlintMediaService.cachedPlaying) {
                     syncMediaService(startIfStopped = GlintMediaService.cachedTitle.isNotEmpty())
                     GlintMediaService.nativeOnCommand(GlintMediaService.CMD_ENSURE_OUTPUT, 0L)
@@ -107,6 +120,25 @@ class GlintApp : Application() {
     }
 
     companion object {
+        const val INSTALL_START_FAILED = 0
+        const val INSTALL_START_LAUNCHED = 1
+        const val INSTALL_START_NEEDS_PERMISSION = 2
+
+        const val INSTALL_RESULT_SUCCESS = 1
+        const val INSTALL_RESULT_ABORTED = 2
+        const val INSTALL_RESULT_FAILED = 3
+        const val INSTALL_RESULT_RESUMED = 4
+
+        @Volatile
+        private var instance: GlintApp? = null
+
+        fun notifyInstallResult(code: Int) {
+            try {
+                instance?.nativeOnInstallResult(code)
+            } catch (_: Throwable) {
+            }
+        }
+
         private const val PREFS_NAME = "glint_launcher"
         private const val KEY_SEASONAL_ICON = "seasonal_icon"
         private const val ALIAS_DEFAULT = "io.github.orphytype.glint.LauncherDefault"
@@ -128,22 +160,28 @@ class GlintApp : Application() {
         }
     }
 
-    fun installApk(apkPath: String): Boolean {
-        val file = File(apkPath)
-        if (!file.isFile) return false
-        if (!packageManager.canRequestPackageInstalls()) {
-            mainHandler.post {
-                try {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:$packageName"),
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
-                } catch (_: Throwable) {
-                }
+    fun openInstallPermissionSettings() {
+        mainHandler.post {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+            } catch (_: Throwable) {
             }
-            return true
         }
+    }
+
+    fun installApk(apkPath: String): Int {
+        val file = File(apkPath)
+        if (!file.isFile) return INSTALL_START_FAILED
+        if (!packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkPath = apkPath
+            openInstallPermissionSettings()
+            return INSTALL_START_NEEDS_PERMISSION
+        }
+        pendingInstallApkPath = null
         var session: PackageInstaller.Session? = null
         return try {
             val installer = packageManager.packageInstaller
@@ -170,13 +208,13 @@ class GlintApp : Application() {
             session.commit(pending.intentSender)
             session.close()
             session = null
-            true
+            INSTALL_START_LAUNCHED
         } catch (_: Throwable) {
             try {
                 session?.abandon()
             } catch (_: Throwable) {
             }
-            false
+            INSTALL_START_FAILED
         }
     }
 
@@ -319,4 +357,5 @@ class GlintApp : Application() {
 
     private external fun nativeInitAndroidContext(context: Context)
     private external fun nativeOnDeepLink(url: String)
+    private external fun nativeOnInstallResult(code: Int)
 }

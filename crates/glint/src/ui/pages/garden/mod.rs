@@ -16,7 +16,7 @@ use crate::ui::blobs::{self, Fill, Look, Rng};
 use crate::ui::np::icons as ni;
 use crate::ui::pages::shared::{start_wave_with, wave_hue};
 use crate::ui::{
-    dock, icons,
+    dock,
     kit::{self, GlowPress as _, Hover as _, label},
 };
 
@@ -239,14 +239,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let play_fg = if light { th::rgb(0xffffff) } else { th::rgb(0x101218) };
     let glyph_ink = if has_track { th::text() } else { play_fg };
     let glyph_sz = if has_track { play_ic } else { ic_md };
-    let (play_glyph_raw, play_state) = if has_track && s.player.loading {
-        (kit::spin(icon(&icons::SPINNER, glyph_sz).color(glyph_ink)), "load")
-    } else if playing {
-        (icon(&ni::PAUSE, glyph_sz).color(glyph_ink), "pause")
-    } else {
-        (icon(&ni::PLAY, glyph_sz).color(glyph_ink), "play")
-    };
-    let play_glyph = if has_track { kit::swap_glyph(format!("hm-play-{}-{play_state}", play_s as u32), play_glyph_raw, play_s, glyph_sz, false) } else { play_glyph_raw };
+    let play_glyph = if has_track { kit::play_load_morph(s.play_morph.t, s.load_morph.t, glyph_sz, glyph_ink) } else { icon(&ni::PLAY, glyph_sz).color(glyph_ink) };
 
     let divider = || el().w(1.0).h((16.0 * u).clamp(12.0, 18.0).round()).mx(div_mx).fill(div_col);
 
@@ -512,7 +505,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         let idle_ic = (idle_sz * 1.22).round();
         let idle_gap = (10.0 * u).clamp(8.0, 14.0).round();
         let idle_style = TextStyle::new(idle_sz, 740.0).family(th::SANS).tracking(-0.7).lh(idle_sz + 6.0);
-        let idle_glyph = if s.player.loading { kit::spin(icon(&icons::SPINNER, idle_ic * 0.78).color(th::text())) } else { icon(&ni::PLAY, idle_ic).color(th::text()) };
+        let idle_glyph = kit::play_load_morph(0.0, s.load_morph.t, idle_ic, th::text());
         let wave_btn = row()
             .key("hero-go")
             .role("button")

@@ -223,6 +223,7 @@ pub fn update_pill(s: &State) -> Option<El> {
             let label = if cfg!(target_os = "android") { S::UpdateDownloaded } else { S::UpdateReady };
             format!("{} {}", label.get(lang), r.version.trim_start_matches('v'))
         }
+        Ui::NeedsPermission(_) => S::UpdateNeedsPermTitle.get(lang).to_owned(),
         Ui::Downloading { done, total, verifying, .. } => {
             if *verifying {
                 S::UpdateVerifying.get(lang).to_owned()

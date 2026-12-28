@@ -301,9 +301,10 @@ pub(in crate::ui::menus) fn update_entries(s: &State) -> Vec<Entry> {
     let (release, status, progress): (Option<&glint_update::ReleaseInfo>, String, Option<f32>) = match &s.update {
         Ui::Available(r) => (Some(r), S::UpdateMenuSub.get(lang).to_owned(), None),
         Ui::Ready(r) => {
-            let status = if cfg!(target_os = "android") { S::UpdateDownloaded } else { S::UpdateReadySub };
+            let status = if cfg!(target_os = "android") { S::UpdateDownloadedSub } else { S::UpdateReadySub };
             (Some(r), status.get(lang).to_owned(), None)
         }
+        Ui::NeedsPermission(r) => (Some(r), S::UpdateNeedsPermTitle.get(lang).to_owned(), None),
         Ui::Downloading { release, done, total, verifying } => {
             if *verifying {
                 (Some(release), S::UpdateVerifying.get(lang).to_owned(), Some(1.0))
@@ -313,7 +314,10 @@ pub(in crate::ui::menus) fn update_entries(s: &State) -> Vec<Entry> {
                 (Some(release), format!("{} · {pct}%", S::UpdateDownloading.get(lang)), Some(frac))
             }
         }
-        Ui::Installing => (None, S::UpdateInstalling.get(lang).to_owned(), Some(1.0)),
+        Ui::Installing => {
+            let status = if cfg!(target_os = "android") { S::UpdateConfirmAndroid } else { S::UpdateInstalling };
+            (None, status.get(lang).to_owned(), Some(1.0))
+        }
         _ => return Vec::new(),
     };
     let ver = release.map_or_else(|| env!("CARGO_PKG_VERSION").to_owned(), |r| r.version.trim_start_matches('v').to_owned());
@@ -350,11 +354,18 @@ pub(in crate::ui::menus) fn update_entries(s: &State) -> Vec<Entry> {
     }
     if let Some(r) = release {
         let ready = matches!(s.update, Ui::Ready(_));
+        let needs_perm = matches!(s.update, Ui::NeedsPermission(_));
         let android_install = cfg!(target_os = "android") && matches!(s.update, Ui::Available(_)) && s.update_method.can_install();
         out.push(Entry::Divider);
-        if ready || android_install {
-            let lbl = if ready { if cfg!(target_os = "android") { S::UpdateInstallApk } else { S::UpdateRestart } } else { S::UpdateDownload };
-            let ic = if ready { &icons::UPDATE_RING } else { &icons::DOWNLOAD };
+        if needs_perm {
+            out.push(Entry::Row(menu_row("upd-perm", &icons::EXTERNAL, S::UpdateOpenSettings.get(lang), false).on_press(|s: &mut State| {
+                s.close_popover();
+                s.open_update_permission_settings();
+            })));
+        }
+        if ready || needs_perm || android_install {
+            let lbl = if ready || needs_perm { if cfg!(target_os = "android") { S::UpdateInstallApk } else { S::UpdateRestart } } else { S::UpdateDownload };
+            let ic = if ready || needs_perm { &icons::UPDATE_RING } else { &icons::DOWNLOAD };
             out.push(Entry::Row(menu_row("upd-install", ic, lbl.get(lang), false).on_press(move |s: &mut State| {
                 s.close_popover();
                 s.install_update();

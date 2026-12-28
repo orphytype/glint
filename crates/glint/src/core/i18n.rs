@@ -334,6 +334,13 @@ strings! {
     UpdateDownloading => "Downloading", "Загрузка";
     UpdateVerifying => "Verifying…", "Проверка…";
     UpdateInstalling => "Installing…", "Установка…";
+    UpdateConfirmAndroid => "Tap Update in the Android dialog.", "Нажмите «Обновить» в системном окне Android.";
+    UpdateDownloadedSub => "APK downloaded and verified. Tap Install to open Android installer.", "APK скачан и проверен. Нажмите «Установить», чтобы открыть установщик Android.";
+    UpdateNeedsPermTitle => "Allow app installs", "Нужно разрешение Android";
+    UpdateNeedsPermSub => "Enable installs from Glint in Android settings, then return here.", "Включите «Разрешить установку» для Glint в настройках Android и вернитесь сюда.";
+    UpdateOpenSettings => "Open settings", "Открыть настройки";
+    UpdateRetry => "Try again", "Повторить";
+    UpdateCancelled => "Install cancelled. Tap Install to try again.", "Установка отменена. Нажмите «Установить», чтобы повторить.";
     UpdateMenuSub => "New version available", "Доступна новая версия";
     UpdateReadySub => "Downloaded and ready to restart", "Скачано и готово к перезапуску";
     UpdateShort => "Update", "Обновление";

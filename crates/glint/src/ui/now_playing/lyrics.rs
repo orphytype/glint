@@ -14,7 +14,7 @@ pub const REST: f32 = 0.46;
 const FOCUS_REST: f32 = 0.495;
 
 const UNSUNG: f32 = 0.44;
-const WORD_STEPS: f32 = 8.0;
+const WORD_STEPS: f32 = 48.0;
 
 #[inline]
 fn word_step(w: &LyricWord, pos_ms: u32) -> u8 {
@@ -255,7 +255,7 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     let main = if timed { join_words(&line.words) } else { line.text.clone() };
     let target_opacity = if !ctx.synced { 0.95 } else { stepped_opacity(delta, ctx.hover, ctx.user_scrolling) };
     let animate = near && !ctx.reduce && !ctx.resizing;
-    let anim: rune::Anim = if animate { rune::Spring::new(0.22, 0.0).into() } else { rune::Anim::INSTANT };
+    let anim: rune::Anim = if animate { rune::Spring::new(0.32, 0.0).into() } else { rune::Anim::INSTANT };
     let quote_line = main.trim().to_owned();
 
     let mut text = if animate || active {
@@ -414,26 +414,30 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                     Some(a) => i as isize - a as isize,
                     None => i as isize + 1,
                 };
+                let is_active = l.synced && active == Some(i);
+                let near = active.is_none_or(|a| i.abs_diff(a) <= 6);
                 if l.synced
                     && let Some(part) = line.part.as_deref()
                 {
                     let name = part_name(part, lang);
                     let part_op = stepped_opacity(delta, hover, user_scrolling);
-                    let caps = kit::caps(name.as_str(), th::text3().alpha(part_op)).w_full().align(match look.align {
-                        1 => rune::Align::Center,
-                        2 => rune::Align::End,
-                        _ => rune::Align::Start,
-                    });
+                    let part_anim: rune::Anim = if near && !ctx.reduce && !ctx.resizing { rune::Spring::new(0.32, 0.0).into() } else { rune::Anim::INSTANT };
+                    let caps =
+                        kit::caps(name.as_str(), th::text3()).key(format!("ly-part-{i}")).w_full().opacity(part_op).opacity_motion(part_anim).motion(rune::Spring::NONE).align(
+                            match look.align {
+                                1 => rune::Align::Center,
+                                2 => rune::Align::End,
+                                _ => rune::Align::Start,
+                            },
+                        );
                     lines = lines.child(caps.mt(if i == 0 { 0.0 } else { 18.0 }));
                 }
-                let is_active = l.synced && active == Some(i);
-                let near = active.is_none_or(|a| i.abs_diff(a) <= 3);
                 let row_el = if is_active && !ctx.reduce && (!line.words.is_empty() || !line.backing.is_empty()) {
                     let word_hash = words_hash(&line.words, pos) ^ words_hash(&line.backing, pos).rotate_left(13);
                     let version = (s.lyrics_gen, word_hash, look.size, look.align, look.font, scale_key, ctx.resizing, th::light());
                     rune::memo(format!("ly-memo-{i}"), version, || lyric_line(i, line, true, 0, true, &ctx))
                 } else {
-                    let delta_bucket = delta.clamp(-5, 5);
+                    let delta_bucket = delta.clamp(-7, 7);
                     let flags = u16::from(is_active)
                         | (u16::from(hover) << 1)
                         | (u16::from(near) << 2)
