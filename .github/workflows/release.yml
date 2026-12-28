@@ -295,15 +295,22 @@ jobs:
           fi
 
           # Ensure native libraries inside the APK are DEFLATE-compressed (`extractNativeLibs="true"`),
-          # re-aligning and re-signing if rune-cli packed `lib/*.so` uncompressed.
+          # while keeping `resources.arsc` (required uncompressed and 4-byte aligned on Android 11+
+          # for targetSdk >= 30) and already-compressed media stored uncompressed.
           build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n1)
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -x "$build_tools/zipalign" ] && [ -x "$build_tools/apksigner" ]; then
             repack_dir="$RUNNER_TEMP/apk_repack"
-            rm -rf "$repack_dir"
+            rm -rf "$repack_dir" "$RUNNER_TEMP/repacked.apk" "$RUNNER_TEMP/aligned.apk" "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/resources.arsc"
             mkdir -p "$repack_dir"
             unzip -q "$apk" -d "$repack_dir"
             rm -rf "$repack_dir/META-INF"
-            (cd "$repack_dir" && zip -q -r -9 "$RUNNER_TEMP/repacked.apk" .)
+            (
+              cd "$repack_dir"
+              mv resources.arsc "$RUNNER_TEMP/resources.arsc"
+              zip -q -r -D -9 -X -n .webp:.png:.jpg:.jpeg:.gif:.ogg:.mp3:.mp4 "$RUNNER_TEMP/repacked.apk" .
+              mv "$RUNNER_TEMP/resources.arsc" resources.arsc
+              zip -q -0 -X "$RUNNER_TEMP/repacked.apk" resources.arsc
+            )
             "$build_tools/zipalign" -f -v 4 "$RUNNER_TEMP/repacked.apk" "$RUNNER_TEMP/aligned.apk" >/dev/null
             "$build_tools/apksigner" sign \
               --ks "$KEYSTORE_PATH" \
@@ -314,6 +321,19 @@ jobs:
               "$RUNNER_TEMP/aligned.apk"
             apk="$RUNNER_TEMP/signed.apk"
             rm -rf "$repack_dir" "$RUNNER_TEMP/repacked.apk" "$RUNNER_TEMP/aligned.apk"
+          fi
+
+          # Verify alignment (including uncompressed resources.arsc for API 30+) and APK signature.
+          if [ -x "$build_tools/zipalign" ]; then
+            zipalign_out=$("$build_tools/zipalign" -c -v 4 "$apk")
+            if ! printf '%s\n' "$zipalign_out" | grep -Eq 'resources\.arsc \(OK\)[[:space:]]*$'; then
+              echo "::error::resources.arsc must be stored uncompressed and 4-byte aligned"
+              printf '%s\n' "$zipalign_out" | grep 'resources\.arsc' || true
+              exit 1
+            fi
+          fi
+          if [ -x "$build_tools/apksigner" ]; then
+            "$build_tools/apksigner" verify "$apk"
           fi
 
           mkdir -p dist
