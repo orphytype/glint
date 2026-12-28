@@ -107,6 +107,7 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
     let mut shake_x = 0.0f32;
     let morph_spring = rune::Spring::new(0.30, 0.14);
     let mut inner = row().key("notif-m-row").items_center().gap(8.0).px(14.0).py(10.0).max_w(max_w).animated_changes().motion(morph_spring);
+    let is_open_updates = matches!(&content, Content::Toast(t) if matches!(t.action, Some(ToastAction::OpenUpdates)));
     match content {
         Content::Toast(t) => {
             shake_x = shake_offset(s, t.shake_at);
@@ -152,7 +153,6 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
         }
     }
 
-    let is_open_updates = matches!(&content, Content::Toast(t) if matches!(t.action, Some(ToastAction::OpenUpdates)));
     let pill = el()
         .key("notif-m-pill")
         .min_h(40.0)
@@ -165,7 +165,7 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
         .opacity(final_alpha)
         .animated_changes()
         .motion(morph_spring)
-        .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+        .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
             Phase::Down => {
                 s.toast_dragging = true;
                 d.data = s.toast_drag_y.t;

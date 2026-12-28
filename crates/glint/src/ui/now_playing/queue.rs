@@ -88,13 +88,7 @@ pub(super) fn queue_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
         .on_scroll_offset(|p: rune::ScrollPos| crate::app::report_scroll("np-queue", p))
         .scroll_edge_fade(if mobile { 32.0 } else { 44.0 })
         .child(
-            col()
-                .w_full()
-                .pt(top_pad)
-                .pb(bot_pad)
-                .animated_changes()
-                .motion(if s.row_drag.as_ref().is_some_and(|d| d.queue) { th::SLIDE } else { rune::Spring::NONE })
-                .child(rows),
+            col().w_full().pt(top_pad).pb(bot_pad).animated_changes().motion(if s.row_drag.as_ref().is_some_and(|d| d.queue) { th::SLIDE } else { rune::Spring::NONE }).child(rows),
         )
 }
 

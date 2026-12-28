@@ -92,13 +92,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     let ch = if mobile { h } else { (h - 72.0).clamp(280.0, 560.0) };
     let pad_x = if mobile { 16.0 } else { 24.0 };
 
-    let ver_badge = row()
-        .h(20.0)
-        .px(8.0)
-        .radius(10.0)
-        .center()
-        .fill(veil(0.07))
-        .child(label(format!("v{}", env!("CARGO_PKG_VERSION")), th::MONO, th::text2()));
+    let ver_badge = row().h(20.0).px(8.0).radius(10.0).center().fill(veil(0.07)).child(label(format!("v{}", env!("CARGO_PKG_VERSION")), th::MONO, th::text2()));
 
     let close_sz = if mobile { ds::btn_sm_h() } else { 34.0 };
     let close_btn = row()
@@ -159,39 +153,19 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                     .child(label(entry.to_owned(), line_style, th::text2()).grow(1.0).min_w(0.0).wrap().align(Align::Start)),
             );
         }
-        sections_col = sections_col.child(
-            col()
-                .w_full()
-                .gap(8.0)
-                .child(label(section.kind.get(lang).to_owned(), ds::section_cap(), th::text3()).pl(2.0))
-                .child(list),
-        );
+        sections_col = sections_col.child(col().w_full().gap(8.0).child(label(section.kind.get(lang).to_owned(), ds::section_cap(), th::text3()).pl(2.0)).child(list));
     }
 
-    let scroll = col()
-        .key("wn-scroll")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec { stick_bottom: false })
-        .child(col().w_full().px(pad_x).pt(2.0).pb(18.0).child(sections_col));
+    let scroll =
+        col().key("wn-scroll").w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().w_full().px(pad_x).pt(2.0).pb(18.0).child(sections_col));
 
     let tag_url = format!("{APP_URL}/releases/tag/v{}", env!("CARGO_PKG_VERSION"));
     let release_btn = kit::btn_small("wn-release-page", S::UpdateReleasePage.get(lang), Some(&icons::EXTERNAL)).on_press(move |_s: &mut State, tx: &mut Tx| {
         let _ = tx.open_url(&tag_url);
     });
     let ok_btn = kit::btn_small_primary("wn-ok", S::Close.get(lang), None).on_press(|s: &mut State| s.close_whats_new());
-    let foot = row()
-        .key("wn-foot")
-        .w_full()
-        .px(pad_x)
-        .pt(12.0)
-        .pb(if mobile { 16.0 } else { 18.0 })
-        .gap(10.0)
-        .items_center()
-        .child(release_btn)
-        .child(el().grow(1.0))
-        .child(ok_btn);
+    let foot =
+        row().key("wn-foot").w_full().px(pad_x).pt(12.0).pb(if mobile { 16.0 } else { 18.0 }).gap(10.0).items_center().child(release_btn).child(el().grow(1.0)).child(ok_btn);
 
     let mut card = if mobile {
         col()

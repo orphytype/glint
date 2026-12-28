@@ -285,14 +285,18 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
                     let mut item = row().key(format!("hm-mobile-art-{}-{ai}", track.id)).radius(8.0).child(lbl);
                     if !artist.id.is_empty() {
                         let aid = artist.id.clone();
-                        item = item.role("link").label(artist.name.as_str()).cursor(Cursor::Pointer).hov(th::veil(0.06)).on_press(move |s: &mut State| s.go(Page::Artist(aid.clone())));
+                        item = item
+                            .role("link")
+                            .label(artist.name.as_str())
+                            .cursor(Cursor::Pointer)
+                            .hov(th::veil(0.06))
+                            .on_press(move |s: &mut State| s.go(Page::Artist(aid.clone())));
                     }
                     links = links.child(item);
                 }
                 artist_el = recede_el(artist_el.child(links), stay, -12.0);
             } else {
-                artist_el = artist_el
-                    .child(label(artist_text, hero_style, th::text().alpha(alpha)).w(slot_w - 12.0).max_w(slot_w - 12.0).wrap().max_lines(2).align(Align::Center));
+                artist_el = artist_el.child(label(artist_text, hero_style, th::text().alpha(alpha)).w(slot_w - 12.0).max_w(slot_w - 12.0).wrap().max_lines(2).align(Align::Center));
                 if is_cur {
                     artist_el = recede_el(artist_el, stay, -12.0);
                 }

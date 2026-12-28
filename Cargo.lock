@@ -2149,6 +2149,7 @@ dependencies = [
  "rune-present",
  "rune-render-core",
  "rune-runtime",
+ "rune-svg",
  "rune-text",
 ]
 
