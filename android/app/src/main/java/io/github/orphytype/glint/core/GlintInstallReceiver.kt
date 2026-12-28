@@ -8,44 +8,90 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import java.io.File
 import java.io.FileInputStream
+
+enum class ApkInstallStart {
+    LAUNCHED,
+    NEEDS_PERMISSION,
+    FAILED,
+}
+
+sealed interface ApkInstallOutcome {
+    data object Succeeded : ApkInstallOutcome
+    data object Aborted : ApkInstallOutcome
+    data class Failed(val status: Int, val message: String?) : ApkInstallOutcome
+}
 
 class GlintInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirmIntent: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra(Intent.EXTRA_INTENT)
-            }
-            if (confirmIntent != null) {
-                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                try {
-                    context.startActivity(confirmIntent)
-                } catch (_: Throwable) {
+        val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(confirmIntent)
+                    } catch (e: Throwable) {
+                        ApkInstaller.emitOutcome(ApkInstallOutcome.Failed(status, e.message))
+                    }
+                } else {
+                    ApkInstaller.emitOutcome(ApkInstallOutcome.Failed(status, msg))
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                ApkInstaller.emitOutcome(ApkInstallOutcome.Succeeded)
+            }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                ApkInstaller.emitOutcome(ApkInstallOutcome.Aborted)
+            }
+            else -> {
+                ApkInstaller.emitOutcome(ApkInstallOutcome.Failed(status, msg))
             }
         }
     }
 }
 
 object ApkInstaller {
-    fun install(context: Context, apkPath: String): Boolean {
+    private val _outcomes = MutableSharedFlow<ApkInstallOutcome>(extraBufferCapacity = 4)
+    val outcomes: SharedFlow<ApkInstallOutcome> = _outcomes.asSharedFlow()
+
+    internal fun emitOutcome(outcome: ApkInstallOutcome) {
+        _outcomes.tryEmit(outcome)
+    }
+
+    fun canInstall(context: Context): Boolean =
+        context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermissionSettings(context: Context): Boolean {
+        return try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun install(context: Context, apkPath: String): ApkInstallStart {
         val file = File(apkPath)
-        if (!file.isFile) return false
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            try {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}"),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-            } catch (_: Throwable) {
-            }
-            return true
+        if (!file.isFile) return ApkInstallStart.FAILED
+        if (!canInstall(context)) {
+            openInstallPermissionSettings(context)
+            return ApkInstallStart.NEEDS_PERMISSION
         }
         var session: PackageInstaller.Session? = null
         return try {
@@ -74,13 +120,13 @@ object ApkInstaller {
             session.commit(pending.intentSender)
             session.close()
             session = null
-            true
+            ApkInstallStart.LAUNCHED
         } catch (_: Throwable) {
             try {
                 session?.abandon()
             } catch (_: Throwable) {
             }
-            false
+            ApkInstallStart.FAILED
         }
     }
 }

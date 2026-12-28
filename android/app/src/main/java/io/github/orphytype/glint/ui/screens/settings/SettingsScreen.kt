@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import io.github.orphytype.glint.BuildConfig
+import io.github.orphytype.glint.core.AppUpdateState
 import io.github.orphytype.glint.core.GlintController
 import io.github.orphytype.glint.core.Haptics
 import io.github.orphytype.glint.core.SessionState
@@ -86,8 +87,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val settings by controller.settings.collectAsState()
     val session by controller.session.collectAsState()
-    val updateInfo by controller.updateInfo.collectAsState()
-    val checkingUpdates by controller.checkingUpdates.collectAsState()
+    val updateState by controller.updateState.collectAsState()
     val account = (session as? SessionState.LoggedIn)?.account
 
     var revealLogin by remember { mutableStateOf(false) }
@@ -636,7 +636,6 @@ fun SettingsScreen(
             }
 
             item(key = "set-about") {
-                val info = updateInfo
                 SettingsGroupCard(title = if (strings.isEn) "About" else "О приложении") {
                     Row(
                         modifier = Modifier
@@ -670,56 +669,22 @@ fun SettingsScreen(
                     }
                     SettingsSep()
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = if (info != null) {
-                                    "${strings.updateAvailable}: v${info.version}"
-                                } else {
-                                    if (strings.isEn) "App updates" else "Обновления"
-                                },
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.text,
-                            )
-                            Text(
-                                text = if (info != null) {
-                                    if (strings.isEn) "Ready to download and install" else "Готово к загрузке и установке"
-                                } else {
-                                    if (strings.isEn) "Current version: v${BuildConfig.VERSION_NAME}" else "Текущая версия: v${BuildConfig.VERSION_NAME}"
-                                },
-                                fontSize = 12.5.sp,
-                                color = colors.text3,
-                            )
-                        }
-                        if (checkingUpdates) {
-                            Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                                RuneSpinner(color = colors.text2, size = 18.dp, strokeWidth = 2.dp)
+                    NativeUpdateSection(
+                        state = updateState,
+                        isEn = strings.isEn,
+                        upToDateLabel = strings.upToDate,
+                        onCheck = { controller.checkForUpdates(notifyIfLatest = true, latestMsg = strings.upToDate) },
+                        onDownloadOrInstall = { info -> controller.downloadAndInstallUpdate(info) },
+                        onOpenPermissionSettings = { controller.openInstallPermissionSettings() },
+                        onOpenReleasePage = { version ->
+                            val url = if (!version.isNullOrBlank()) {
+                                "https://github.com/orphytype/glint/releases/tag/v${version.removePrefix("v")}"
+                            } else {
+                                "https://github.com/orphytype/glint/releases/latest"
                             }
-                        } else {
-                            SettingsPillButton(
-                                label = if (info != null) {
-                                    if (strings.isEn) "Install" else "Установить"
-                                } else {
-                                    if (strings.isEn) "Check" else "Проверить"
-                                },
-                                primary = info != null,
-                                onClick = {
-                                    if (info != null) {
-                                        controller.downloadAndInstallUpdate(info)
-                                    } else {
-                                        controller.checkForUpdates(notifyIfLatest = true, latestMsg = strings.upToDate)
-                                    }
-                                },
-                            )
-                        }
-                    }
+                            openUrl(url)
+                        },
+                    )
                     SettingsSep()
                     SettingsToggleRow(
                         title = if (strings.isEn) "Auto-check updates" else "Автопроверка обновлений",
@@ -771,6 +736,227 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NativeUpdateSection(
+    state: AppUpdateState,
+    isEn: Boolean,
+    upToDateLabel: String,
+    onCheck: () -> Unit,
+    onDownloadOrInstall: (io.github.orphytype.glint.model.FfiUpdateInfo) -> Unit,
+    onOpenPermissionSettings: () -> Unit,
+    onOpenReleasePage: (String?) -> Unit,
+) {
+    val colors = GlintTheme.colors
+    val releaseInfo = when (state) {
+        is AppUpdateState.Available -> state.info
+        is AppUpdateState.Downloading -> state.info
+        is AppUpdateState.Ready -> state.info
+        is AppUpdateState.NeedsPermission -> state.info
+        is AppUpdateState.Installing -> state.info
+        is AppUpdateState.Failed -> state.info
+        else -> null
+    }
+    val title = when (state) {
+        AppUpdateState.Idle -> if (isEn) "App updates" else "Обновления"
+        AppUpdateState.Checking -> if (isEn) "Checking for updates..." else "Проверяем обновления..."
+        AppUpdateState.UpToDate -> upToDateLabel
+        is AppUpdateState.Available -> if (isEn) "Update v${state.info.version} available" else "Доступна версия v${state.info.version}"
+        is AppUpdateState.Downloading -> if (isEn) "Downloading v${state.info.version}" else "Скачивается v${state.info.version}"
+        is AppUpdateState.Ready -> if (isEn) "Ready to install v${state.info.version}" else "Готово к установке v${state.info.version}"
+        is AppUpdateState.NeedsPermission -> if (isEn) "Allow app installs" else "Нужно разрешение Android"
+        is AppUpdateState.Installing -> if (isEn) "Confirm installation" else "Подтвердите установку"
+        is AppUpdateState.Failed -> if (isEn) "Update failed" else "Не удалось обновить"
+    }
+    val subtitle = when (state) {
+        AppUpdateState.Idle -> if (isEn) "Current version: v${BuildConfig.VERSION_NAME}" else "Текущая версия: v${BuildConfig.VERSION_NAME}"
+        AppUpdateState.Checking -> if (isEn) "Checking GitHub Releases" else "Проверяем релизы на GitHub"
+        AppUpdateState.UpToDate -> if (isEn) "Current version: v${BuildConfig.VERSION_NAME}" else "Текущая версия: v${BuildConfig.VERSION_NAME}"
+        is AppUpdateState.Available -> {
+            val sz = state.info.sizeBytes.toLong()
+            if (sz > 0L) {
+                if (isEn) "APK size: ${formatStorageBytes(sz, true)}" else "Размер APK: ${formatStorageBytes(sz, false)}"
+            } else {
+                if (isEn) "Tap Download to fetch the APK." else "Нажмите «Скачать», чтобы загрузить APK."
+            }
+        }
+        is AppUpdateState.Downloading -> {
+            val pct = if (state.totalBytes > 0L) ((state.doneBytes * 100L) / state.totalBytes).coerceIn(0L, 100L) else 0L
+            if (state.totalBytes > 0L) {
+                "${formatStorageBytes(state.doneBytes, isEn)} / ${formatStorageBytes(state.totalBytes, isEn)} · $pct%"
+            } else {
+                formatStorageBytes(state.doneBytes, isEn)
+            }
+        }
+        is AppUpdateState.Ready -> if (isEn) {
+            "APK downloaded and verified. Tap Install to open Android installer."
+        } else {
+            "APK скачан и проверен. Нажмите «Установить», чтобы открыть установщик Android."
+        }
+        is AppUpdateState.NeedsPermission -> if (isEn) {
+            "Enable \"Allow from this source\" for Glint in Android settings, then return here."
+        } else {
+            "Включите «Разрешить установку» для Glint в настройках Android и вернитесь сюда — установка продолжится сама."
+        }
+        is AppUpdateState.Installing -> if (isEn) {
+            "Tap Update in the Android dialog that appeared."
+        } else {
+            "Нажмите «Обновить» в системном окне Android."
+        }
+        is AppUpdateState.Failed -> state.message
+    }
+
+    val cleanNotes = remember(releaseInfo?.notes) {
+        val raw = releaseInfo?.notes.orEmpty()
+        raw.lineSequence()
+            .map { it.trim().removePrefix("- ").removePrefix("* ").replace("**", "") }
+            .filter {
+                it.isNotBlank() &&
+                    !it.startsWith("#") &&
+                    !it.startsWith("Which file to download", ignoreCase = true) &&
+                    !it.contains(".exe") &&
+                    !it.contains(".dmg") &&
+                    !it.contains(".AppImage")
+            }
+            .take(4)
+            .joinToString("\n")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (state is AppUpdateState.Failed) Color(0xFFFF6B5E) else colors.text,
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = colors.text2,
+                )
+            }
+            if (state is AppUpdateState.Checking || state is AppUpdateState.Installing) {
+                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    RuneSpinner(color = colors.text2, size = 18.dp, strokeWidth = 2.dp)
+                }
+            } else if (state is AppUpdateState.Idle || state is AppUpdateState.UpToDate) {
+                SettingsPillButton(
+                    label = if (isEn) "Check" else "Проверить",
+                    onClick = onCheck,
+                )
+            }
+        }
+
+        if (state is AppUpdateState.Downloading) {
+            val frac = if (state.totalBytes > 0L) (state.doneBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(colors.chipFill),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(frac.coerceAtLeast(0.03f))
+                        .clip(CircleShape)
+                        .background(colors.solid),
+                )
+            }
+        }
+
+        if (cleanNotes.isNotBlank() && (state is AppUpdateState.Available || state is AppUpdateState.Ready)) {
+            Text(
+                text = cleanNotes,
+                fontSize = 12.5.sp,
+                lineHeight = 17.5.sp,
+                color = colors.text3,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.chipFill.copy(alpha = 0.55f))
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
+            )
+        }
+
+        when (state) {
+            is AppUpdateState.Available -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPillButton(
+                        label = if (isEn) "Download update" else "Скачать обновление",
+                        primary = true,
+                        onClick = { onDownloadOrInstall(state.info) },
+                    )
+                    SettingsPillButton(
+                        label = "GitHub",
+                        onClick = { onOpenReleasePage(state.info.version) },
+                    )
+                }
+            }
+            is AppUpdateState.Ready -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPillButton(
+                        label = if (isEn) "Install update" else "Установить обновление",
+                        primary = true,
+                        onClick = { onDownloadOrInstall(state.info) },
+                    )
+                    SettingsPillButton(
+                        label = "GitHub",
+                        onClick = { onOpenReleasePage(state.info.version) },
+                    )
+                }
+            }
+            is AppUpdateState.NeedsPermission -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPillButton(
+                        label = if (isEn) "Open settings" else "Открыть настройки",
+                        primary = true,
+                        onClick = onOpenPermissionSettings,
+                    )
+                    SettingsPillButton(
+                        label = if (isEn) "Install" else "Установить",
+                        onClick = { onDownloadOrInstall(state.info) },
+                    )
+                }
+            }
+            is AppUpdateState.Failed -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPillButton(
+                        label = if (isEn) "Try again" else "Повторить",
+                        primary = true,
+                        onClick = {
+                            if (state.info != null) {
+                                onDownloadOrInstall(state.info)
+                            } else {
+                                onCheck()
+                            }
+                        },
+                    )
+                    SettingsPillButton(
+                        label = "GitHub",
+                        onClick = { onOpenReleasePage(state.info?.version) },
+                    )
+                }
+            }
+            else -> Unit
         }
     }
 }

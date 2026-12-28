@@ -59,6 +59,18 @@ sealed interface SessionState {
     data class LoggedIn(val account: FfiAccount) : SessionState
 }
 
+sealed interface AppUpdateState {
+    data object Idle : AppUpdateState
+    data object Checking : AppUpdateState
+    data object UpToDate : AppUpdateState
+    data class Available(val info: FfiUpdateInfo) : AppUpdateState
+    data class Downloading(val info: FfiUpdateInfo, val doneBytes: Long, val totalBytes: Long) : AppUpdateState
+    data class Ready(val info: FfiUpdateInfo, val apkPath: String) : AppUpdateState
+    data class NeedsPermission(val info: FfiUpdateInfo, val apkPath: String) : AppUpdateState
+    data class Installing(val info: FfiUpdateInfo, val apkPath: String) : AppUpdateState
+    data class Failed(val message: String, val info: FfiUpdateInfo? = null, val apkPath: String? = null) : AppUpdateState
+}
+
 data class CoverPalette(
     val deep: Color,
     val mid: Color,
@@ -246,6 +258,12 @@ class GlintController(
 
     private val _updateInfo = MutableStateFlow<FfiUpdateInfo?>(null)
     val updateInfo: StateFlow<FfiUpdateInfo?> = _updateInfo.asStateFlow()
+
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+
+    private var updateJob: Job? = null
+    private var toastedUpdateVersion: String? = null
 
     private val paletteCache = LruCache<String, CoverPalette>(64)
 
@@ -1115,6 +1133,11 @@ class GlintController(
             seekMs(0L)
             return
         }
+        prevTrackForced()
+    }
+
+    fun prevTrackForced() {
+        Haptics.light()
         val idx = currentIndex ?: return
         val prevIdx = prevPlayableIndex(idx, wrap = repeatMode == FfiRepeat.ALL)
         if (prevIdx != null) {
@@ -1123,6 +1146,59 @@ class GlintController(
         } else {
             seekMs(0L)
         }
+    }
+
+    fun adjacentTracks(
+        queue: List<FfiTrack>,
+        index: Int?,
+        repeat: FfiRepeat,
+        disliked: Set<String>,
+    ): Pair<FfiTrack?, FfiTrack?> {
+        if (queue.isEmpty() || index == null || index !in queue.indices) return null to null
+        val wrap = repeat == FfiRepeat.ALL
+        var prev: FfiTrack? = null
+        var i = index - 1
+        while (i >= 0) {
+            val t = queue[i]
+            if (t.available && t.id !in disliked) {
+                prev = t
+                break
+            }
+            i--
+        }
+        if (prev == null && wrap) {
+            i = queue.lastIndex
+            while (i > index) {
+                val t = queue[i]
+                if (t.available && t.id !in disliked) {
+                    prev = t
+                    break
+                }
+                i--
+            }
+        }
+        var next: FfiTrack? = null
+        i = index + 1
+        while (i < queue.size) {
+            val t = queue[i]
+            if (t.available && t.id !in disliked) {
+                next = t
+                break
+            }
+            i++
+        }
+        if (next == null && wrap) {
+            i = 0
+            while (i < index) {
+                val t = queue[i]
+                if (t.available && t.id !in disliked) {
+                    next = t
+                    break
+                }
+                i++
+            }
+        }
+        return prev to next
     }
 
     fun seekMs(ms: Long) {
@@ -1579,15 +1655,102 @@ class GlintController(
     private val _checkingUpdates = MutableStateFlow(false)
     val checkingUpdates: StateFlow<Boolean> = _checkingUpdates.asStateFlow()
 
+    init {
+        scope.launch {
+            ApkInstaller.outcomes.collect { outcome ->
+                val cur = _updateState.value
+                val (info, apkPath) = when (cur) {
+                    is AppUpdateState.Installing -> cur.info to cur.apkPath
+                    is AppUpdateState.Ready -> cur.info to cur.apkPath
+                    is AppUpdateState.NeedsPermission -> cur.info to cur.apkPath
+                    else -> (_updateInfo.value to null)
+                }
+                val isEn = _settings.value.lang.equals("en", ignoreCase = true)
+                when (outcome) {
+                    ApkInstallOutcome.Succeeded -> {
+                        _updateState.value = AppUpdateState.UpToDate
+                    }
+                    ApkInstallOutcome.Aborted -> {
+                        if (info != null && apkPath != null) {
+                            _updateState.value = AppUpdateState.Ready(info, apkPath)
+                        }
+                        emitToast(
+                            if (isEn) "Install cancelled. Tap Install to try again."
+                            else "Установка отменена. Нажмите «Установить», чтобы повторить.",
+                        )
+                    }
+                    is ApkInstallOutcome.Failed -> {
+                        val reason = when (outcome.status) {
+                            android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT ->
+                                if (isEn) "Installed app has a different signature. Remove it first or install from GitHub."
+                                else "Подпись установленного приложения отличается. Удалите старую версию или скачайте APK с GitHub."
+                            android.content.pm.PackageInstaller.STATUS_FAILURE_STORAGE ->
+                                if (isEn) "Not enough free storage space to install the update."
+                                else "Недостаточно свободного места для установки обновления."
+                            android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                                if (isEn) "This update package is not compatible with this device."
+                                else "Этот пакет обновления не совместим с устройством."
+                            else ->
+                                if (isEn) "Android could not install the update. Try again or download it from GitHub."
+                                else "Android не смог установить обновление. Попробуйте ещё раз или скачайте APK с GitHub."
+                        }
+                        _updateState.value = AppUpdateState.Failed(reason, info, apkPath)
+                        emitToast(reason, isError = true)
+                    }
+                }
+            }
+        }
+    }
+
+    fun onAppResumed() {
+        val cur = _updateState.value
+        if (cur is AppUpdateState.NeedsPermission && ApkInstaller.canInstall(context)) {
+            launchApkInstall(cur.info, cur.apkPath)
+        }
+    }
+
     fun checkForUpdates(notifyIfLatest: Boolean = false, latestMsg: String = "") {
-        if (_checkingUpdates.value) return
+        if (_checkingUpdates.value || _updateState.value is AppUpdateState.Downloading) return
         scope.launch {
             _checkingUpdates.value = true
+            _updateState.value = AppUpdateState.Checking
+            val isEn = _settings.value.lang.equals("en", ignoreCase = true)
             try {
-                val info = runCatching { api.checkGithubUpdate(BuildConfig.VERSION_NAME) }.getOrNull()
+                val info = api.checkGithubUpdate(BuildConfig.VERSION_NAME)
                 _updateInfo.value = info
-                if (info == null && notifyIfLatest && latestMsg.isNotEmpty()) {
-                    emitToast(latestMsg)
+                if (info != null) {
+                    val readyFile = withContext(Dispatchers.IO) {
+                        api.isUpdateApkReady(info, storage.updatesDir)
+                    }
+                    _updateState.value = if (readyFile != null) {
+                        AppUpdateState.Ready(info, readyFile.absolutePath)
+                    } else {
+                        AppUpdateState.Available(info)
+                    }
+                    if (!notifyIfLatest && toastedUpdateVersion != info.version) {
+                        toastedUpdateVersion = info.version
+                        emitToast(
+                            if (isEn) "Update v${info.version} is available in Settings"
+                            else "Доступно обновление v${info.version} в настройках",
+                        )
+                    }
+                } else {
+                    _updateState.value = AppUpdateState.UpToDate
+                    if (notifyIfLatest && latestMsg.isNotEmpty()) {
+                        emitToast(latestMsg)
+                    }
+                }
+            } catch (e: Throwable) {
+                if (notifyIfLatest) {
+                    val msg = if (isEn) {
+                        "Could not check for updates. Check your connection and try again."
+                    } else {
+                        "Не удалось проверить обновления. Проверьте сеть и попробуйте снова."
+                    }
+                    _updateState.value = AppUpdateState.Failed(msg, _updateInfo.value, null)
+                    emitToast(msg, isError = true)
+                } else {
+                    _updateState.value = _updateInfo.value?.let { AppUpdateState.Available(it) } ?: AppUpdateState.Idle
                 }
             } finally {
                 _checkingUpdates.value = false
@@ -1596,12 +1759,61 @@ class GlintController(
     }
 
     fun downloadAndInstallUpdate(info: FfiUpdateInfo) {
-        scope.launch {
+        if (updateJob?.isActive == true) return
+        val cur = _updateState.value
+        if (cur is AppUpdateState.Ready && cur.info.version == info.version) {
+            launchApkInstall(info, cur.apkPath)
+            return
+        }
+        if (cur is AppUpdateState.NeedsPermission && cur.info.version == info.version) {
+            launchApkInstall(info, cur.apkPath)
+            return
+        }
+        val isEn = _settings.value.lang.equals("en", ignoreCase = true)
+        updateJob = scope.launch {
+            _updateState.value = AppUpdateState.Downloading(info, 0L, info.sizeBytes.toLong())
             try {
-                val apkFile = api.downloadUpdateApk(info, storage.updatesDir)
-                ApkInstaller.install(context, apkFile.absolutePath)
+                val apkFile = api.downloadUpdateApk(info, storage.updatesDir) { done, total ->
+                    _updateState.value = AppUpdateState.Downloading(info, done, total)
+                }
+                launchApkInstall(info, apkFile.absolutePath)
             } catch (e: Throwable) {
-                emitToast(e.message ?: "Update download failed", isError = true)
+                val msg = if (isEn) {
+                    "Download failed. Check your connection or get the APK on GitHub."
+                } else {
+                    "Не удалось скачать обновление. Проверьте сеть или скачайте APK на GitHub."
+                }
+                _updateState.value = AppUpdateState.Failed(msg, info, null)
+                emitToast(msg, isError = true)
+            }
+        }
+    }
+
+    fun openInstallPermissionSettings() {
+        ApkInstaller.openInstallPermissionSettings(context)
+    }
+
+    private fun launchApkInstall(info: FfiUpdateInfo, apkPath: String) {
+        val isEn = _settings.value.lang.equals("en", ignoreCase = true)
+        when (ApkInstaller.install(context, apkPath)) {
+            ApkInstallStart.LAUNCHED -> {
+                _updateState.value = AppUpdateState.Installing(info, apkPath)
+            }
+            ApkInstallStart.NEEDS_PERMISSION -> {
+                _updateState.value = AppUpdateState.NeedsPermission(info, apkPath)
+                emitToast(
+                    if (isEn) "Allow installing apps from Glint, then come back."
+                    else "Разрешите установку из Glint в настройках и вернитесь.",
+                )
+            }
+            ApkInstallStart.FAILED -> {
+                val msg = if (isEn) {
+                    "Could not start Android installer. Try again or download the APK from GitHub."
+                } else {
+                    "Не удалось запустить установщик Android. Попробуйте снова или скачайте APK с GitHub."
+                }
+                _updateState.value = AppUpdateState.Failed(msg, info, apkPath)
+                emitToast(msg, isError = true)
             }
         }
     }

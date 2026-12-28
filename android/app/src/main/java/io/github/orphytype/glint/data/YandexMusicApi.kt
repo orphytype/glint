@@ -1253,7 +1253,7 @@ class YandexMusicApi(
             .get()
             .build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@use null
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             val obj = json.parseToJsonElement(resp.body?.string().orEmpty()).obj() ?: return@use null
             val tag = obj.str("tag_name")?.removePrefix("v")?.trim().orEmpty()
             if (tag.isEmpty() || !isNewerVersion(tag, currentVersion)) return@use null
@@ -1263,27 +1263,101 @@ class YandexMusicApi(
                 n.contains("native") && n.endsWith(".apk")
             } ?: return@use null
             val dlUrl = apk.str("browser_download_url") ?: return@use null
+            val sha256 = apk.str("digest")?.removePrefix("sha256:")?.trim()?.lowercase().orEmpty()
             FfiUpdateInfo(
                 version = tag,
                 notes = obj.str("body").orEmpty(),
                 assetName = apk.str("name").orEmpty(),
                 apkUrl = dlUrl,
-                sha256 = "",
+                sha256 = sha256,
                 sizeBytes = apk.long("size").coerceAtLeast(0L).toULong(),
             )
         }
     }
 
-    suspend fun downloadUpdateApk(info: FfiUpdateInfo, destDir: File): File = withContext(Dispatchers.IO) {
-        destDir.mkdirs()
+    fun isUpdateApkReady(info: FfiUpdateInfo, destDir: File): File? {
         val dest = File(destDir, info.assetName.ifBlank { "glint-${info.version}.apk" })
-        val req = Request.Builder().url(info.apkUrl).header("User-Agent", APP_UA).get().build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-            val input = resp.body?.byteStream() ?: throw IllegalStateException("Empty APK stream")
-            FileOutputStream(dest).use { out -> input.copyTo(out) }
+        if (!dest.isFile) return null
+        val expectedSize = info.sizeBytes.toLong()
+        if (expectedSize > 0L && dest.length() != expectedSize) return null
+        if (info.sha256.length == 64) {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            dest.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    digest.update(buf, 0, n)
+                }
+            }
+            val hex = digest.digest().joinToString("") { "%02x".format(it) }
+            if (hex != info.sha256) return null
         }
-        dest
+        return dest
+    }
+
+    suspend fun downloadUpdateApk(
+        info: FfiUpdateInfo,
+        destDir: File,
+        onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+    ): File = withContext(Dispatchers.IO) {
+        destDir.mkdirs()
+        isUpdateApkReady(info, destDir)?.let { existing ->
+            val len = existing.length()
+            onProgress(len, len)
+            return@withContext existing
+        }
+        val dest = File(destDir, info.assetName.ifBlank { "glint-${info.version}.apk" })
+        destDir.listFiles()?.forEach { f ->
+            if (f != dest && (f.name.endsWith(".apk", ignoreCase = true) || f.name.endsWith(".part", ignoreCase = true))) {
+                runCatching { f.delete() }
+            }
+        }
+        val part = File(destDir, "${dest.name}.part")
+        val req = Request.Builder().url(info.apkUrl).header("User-Agent", APP_UA).get().build()
+        try {
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+                val body = resp.body ?: throw IllegalStateException("Empty APK stream")
+                val total = body.contentLength().takeIf { it > 0L } ?: info.sizeBytes.toLong()
+                val digest = if (info.sha256.length == 64) java.security.MessageDigest.getInstance("SHA-256") else null
+                var done = 0L
+                var lastReport = 0L
+                body.byteStream().use { input ->
+                    FileOutputStream(part).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            out.write(buf, 0, read)
+                            digest?.update(buf, 0, read)
+                            done += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastReport >= 120L || (total > 0L && done >= total)) {
+                                lastReport = now
+                                onProgress(done, total)
+                            }
+                        }
+                        out.flush()
+                    }
+                }
+                if (digest != null) {
+                    val hex = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (hex != info.sha256) {
+                        throw IllegalStateException("Checksum mismatch")
+                    }
+                }
+            }
+            if (dest.exists()) dest.delete()
+            if (!part.renameTo(dest)) {
+                part.copyTo(dest, overwrite = true)
+                part.delete()
+            }
+            dest
+        } catch (e: Throwable) {
+            runCatching { part.delete() }
+            throw e
+        }
     }
 
     private fun extractLandingEntities(v: JsonObject): List<JsonObject> {
