@@ -151,7 +151,8 @@ impl State {
 
     pub fn refresh_wheel_waves(&mut self) {
         let show_bones = self.wheel_waves.is_empty();
-        self.refresh_wheel_waves_for(&[], show_bones);
+        let seeds = if self.wave_choice == "onyourwave" { Vec::new() } else { self.wave_seeds(&self.wave_choice) };
+        self.refresh_wheel_waves_for(&seeds, show_bones);
     }
 
     pub fn refresh_wheel_waves_for(&mut self, seeds: &[String], show_bones: bool) {
@@ -259,6 +260,7 @@ impl State {
                         filtered = out;
                     }
                     s.wheel_waves = filtered;
+                    s.sync_wave_name_from_wheel();
                     s.save_home_snapshot();
                 }
             }

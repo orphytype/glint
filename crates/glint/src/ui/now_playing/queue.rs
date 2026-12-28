@@ -12,7 +12,7 @@ use crate::ui::kit::{self, GlowPress as _, Hover as _, TITLE_H, label};
 use crate::ui::shapes::Ill;
 
 pub fn queue_offset(cur: usize) -> f32 {
-    cur.saturating_sub(1) as f32 * kit::queue_row_h()
+    cur as f32 * kit::queue_row_h()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,16 +74,10 @@ pub(super) fn queue_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
     let top_y = if mobile { kit::safe_top() + 58.0 } else { TITLE_H };
     let bot_res = if mobile { kit::MOBILE_BAR_H + kit::safe_bottom() + 14.0 } else { 0.0 };
     let vp_h = (h - top_y - bot_res).max(140.0);
-    let visible_rows = total.saturating_sub(cur);
-    let content_h = visible_rows as f32 * rh;
-    let (top_pad, bot_pad) = if mobile {
-        (10.0, 36.0)
-    } else if cur == 0 && content_h < vp_h - 48.0 {
-        let center_pad = ((vp_h - content_h) * 0.44 - 18.0).max(8.0).round();
-        (center_pad, 28.0)
-    } else {
-        (8.0, 36.0)
-    };
+    // Keep "Now playing" anchored ~34% from the top (~66% remaining below for "Up next").
+    let anchor_y = (vp_h * 0.34).round().clamp(110.0, 260.0);
+    let top_pad = anchor_y;
+    let bot_pad = (vp_h - anchor_y).round().max(180.0);
     col()
         .key("np-queue")
         .absolute(x, top_y)
@@ -99,16 +93,12 @@ pub(super) fn queue_view(s: &State, p: &Pal, x: f32, w: f32, h: f32) -> El {
                 .pt(top_pad)
                 .pb(bot_pad)
                 .animated_changes()
-                .motion(if s.queue_passing.is_some() || s.row_drag.as_ref().is_some_and(|d| d.queue) { th::SLIDE } else { rune::Spring::NONE })
+                .motion(if s.row_drag.as_ref().is_some_and(|d| d.queue) { th::SLIDE } else { rune::Spring::NONE })
                 .child(rows),
         )
 }
 
 const HEAD_END: f32 = kit::ROW_TIME_INSET;
-
-fn passing(s: &State, head: El) -> El {
-    head.opacity(if s.queue_passing.is_some() { 0.0 } else { 1.0 }).opacity_motion(rune::Spring::new(0.14, 0.0))
-}
 
 fn now_heading(s: &State) -> El {
     let mobile = kit::is_mobile();
@@ -140,7 +130,7 @@ fn now_heading(s: &State) -> El {
             .child(mode_btn("q-shuffle", &np_icons::SHUFFLE, s.player.shuffle, S::Shuffle.get(lang)).on_press(|s: &mut State| s.toggle_shuffle()))
             .child(mode_btn("q-repeat", rep_ic, s.player.repeat != Repeat::Off, S::Repeat.get(lang)).on_press(|s: &mut State| s.cycle_repeat()));
     }
-    col().key("q-now-h").w_full().h(kit::queue_row_h()).px(pad_x).justify_end().pb(10.0).child(passing(s, head_row))
+    col().key("q-now-h").w_full().h(kit::queue_row_h()).px(pad_x).justify_end().pb(10.0).child(head_row)
 }
 
 fn next_heading(s: &State, after: usize) -> El {
@@ -191,8 +181,7 @@ fn next_heading(s: &State, after: usize) -> El {
                     .child(row().absolute(0.0, 0.0).w_full().h_full().items_center().justify_end().child(label(clear_text, count_style, th::text()).gop(0.0, 1.0))),
             )
     };
-    col().key("q-next-h").w_full().h(kit::queue_row_h()).px(pad_x).justify_end().pb(10.0).child(passing(
-        s,
+    col().key("q-next-h").w_full().h(kit::queue_row_h()).px(pad_x).justify_end().pb(10.0).child(
         row().w_full().h(28.0).pr(HEAD_END).gap(8.0).items_center().child(label(S::UpNext.get(lang), th::H2, th::text().alpha(0.84))).child(el().grow(1.0)).child(morph_clear),
-    ))
+    )
 }

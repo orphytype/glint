@@ -243,7 +243,6 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
                     tx.animated();
                 }
                 tx.scroll_to_with("np-queue", 0.0, y, theme::SLIDE);
-                s.queue_passing = Some(s.now + 0.26);
                 s.queue_placed = Some(cur);
                 changed = true;
             }

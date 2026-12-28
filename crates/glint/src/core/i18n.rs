@@ -348,6 +348,11 @@ strings! {
     UpdateManual => "Download the new version from the release page.", "Скачайте новую версию на странице релиза.";
     UpdateToast => "A new version is available", "Доступна новая версия";
     UpdateReadyToast => "Update ready. Restart to apply.", "Обновление готово. Перезапустите, чтобы применить.";
+    Open => "Open", "Открыть";
+    WhatsNew => "What's new", "Что нового";
+    WhatsNewNew => "New", "Добавили";
+    WhatsNewChanged => "Changed", "Изменили";
+    WhatsNewFixed => "Fixed", "Исправили";
     SourceCode => "Source code", "Исходный код";
     EqPreset => "Preset", "Пресет";
     License => "GPL-3.0 licence", "Лицензия GPL-3.0";
@@ -561,6 +566,7 @@ strings! {
     KeepUnlikedInLiked => "Keep unliked tracks until refresh", "Не убирать снятый лайк сразу";
     KeepUnlikedNote => "Tracks stay in Liked with an empty heart until you leave the tab or refresh", "Трек остаётся в «Мне нравится» с пустым сердцем до выхода или обновления";
     VolumeControl => "Volume control", "Громкость в панели";
+    DockSeekAlways => "Always show seek bar", "Всегда показывать полосу трека";
     VolumeVertical => "Hover", "По наведению";
     VolumeInline => "Slider", "Ползунок";
     PlayerCardStyle => "Card layout", "Карточка плеера";

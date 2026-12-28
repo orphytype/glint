@@ -255,10 +255,10 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     let main = if timed { join_words(&line.words) } else { line.text.clone() };
     let target_opacity = if !ctx.synced { 0.95 } else { stepped_opacity(delta, ctx.hover, ctx.user_scrolling) };
     let animate = near && !ctx.reduce && !ctx.resizing;
-    let anim: rune::Anim = if animate { rune::Spring::new(0.32, 0.0).into() } else { rune::Anim::INSTANT };
+    let anim: rune::Anim = if animate { rune::Spring::new(0.44, 0.0).into() } else { rune::Anim::INSTANT };
     let quote_line = main.trim().to_owned();
 
-    let mut text = if animate || active {
+    let mut text = if ctx.synced {
         label(main, ctx.style, th::veil(1.0)).key(format!("ly-{i}")).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE)
     } else {
         label(main, ctx.style, th::veil(target_opacity)).key(format!("ly-{i}")).w_full().wrap().align(side).motion(rune::Spring::NONE)
@@ -268,7 +268,7 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
     }
     let mut block = col().key(format!("ly-row-{i}")).w_full().gap(6.0).transition(rune::Transition::none()).motion(rune::Spring::NONE).child(text);
     if !line.backing.is_empty() {
-        let mut back = if animate || active {
+        let mut back = if ctx.synced {
             label(line.backing_text(), ctx.aside_style, th::veil(0.64)).w_full().wrap().align(side).opacity(target_opacity).opacity_motion(anim).motion(rune::Spring::NONE)
         } else {
             label(line.backing_text(), ctx.aside_style, th::veil(0.64 * target_opacity)).w_full().wrap().align(side).motion(rune::Spring::NONE)
@@ -385,7 +385,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                 rune::Transition::none()
             } else {
                 rune::Transition::asymmetric(rune::Transition::opacity().combined(rune::Transition::offset(0.0, 10.0)), rune::Transition::opacity())
-                    .springs(rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.16, 0.0)))
+                    .springs(rune::SpringPair::new(rune::Spring::new(0.32, 0.0), rune::Spring::new(0.20, 0.0)))
             };
             let mut lines =
                 col().key(format!("np-lyrics-body-{track_key}")).w_full().px(hpad).gap(line_gap).pt(vp_h * 0.5).pb(vp_h * 0.5).transition(track_tr).motion(rune::Spring::NONE);
@@ -415,13 +415,13 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                     None => i as isize + 1,
                 };
                 let is_active = l.synced && active == Some(i);
-                let near = active.is_none_or(|a| i.abs_diff(a) <= 6);
+                let near = active.is_none_or(|a| i.abs_diff(a) <= 8);
                 if l.synced
                     && let Some(part) = line.part.as_deref()
                 {
                     let name = part_name(part, lang);
                     let part_op = stepped_opacity(delta, hover, user_scrolling);
-                    let part_anim: rune::Anim = if near && !ctx.reduce && !ctx.resizing { rune::Spring::new(0.32, 0.0).into() } else { rune::Anim::INSTANT };
+                    let part_anim: rune::Anim = if near && !ctx.reduce && !ctx.resizing { rune::Spring::new(0.44, 0.0).into() } else { rune::Anim::INSTANT };
                     let caps =
                         kit::caps(name.as_str(), th::text3()).key(format!("ly-part-{i}")).w_full().opacity(part_op).opacity_motion(part_anim).motion(rune::Spring::NONE).align(
                             match look.align {

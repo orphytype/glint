@@ -22,6 +22,11 @@ pub enum FromName {
     Word(S),
 }
 
+pub(crate) fn matches_word(text: &str, word: S) -> bool {
+    let text = text.trim();
+    text.eq_ignore_ascii_case(word.get(Lang::En)) || text.to_lowercase() == word.get(Lang::Ru).to_lowercase()
+}
+
 impl PlayingFrom {
     pub fn line(&self, lang: Lang) -> String {
         let name = match &self.name {
@@ -31,7 +36,7 @@ impl PlayingFrom {
         if self.wave {
             if self.kind == S::WaveTitle {
                 let title = S::WaveTitle.get(lang);
-                if name.is_empty() || name.eq_ignore_ascii_case(title) || name == S::WaveOnYour.get(lang) {
+                if name.is_empty() || matches_word(name, S::WaveTitle) || matches_word(name, S::WaveOnYour) {
                     return title.to_owned();
                 }
                 return name.to_owned();
@@ -182,12 +187,14 @@ pub enum ToastKind {
 pub enum ToastAction {
     UndoDislike(Box<Track>),
     UndoRemoveQueue { track: Box<Track>, index: usize },
+    OpenUpdates,
 }
 
 impl ToastAction {
     pub fn label(&self) -> S {
         match self {
             ToastAction::UndoDislike(_) | ToastAction::UndoRemoveQueue { .. } => S::Undo,
+            ToastAction::OpenUpdates => S::Open,
         }
     }
 }

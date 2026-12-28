@@ -81,7 +81,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
                 .fill(th::veil(if light { 0.08 } else { 0.12 }))
                 .child(glyph)
                 .child(label(src_text.clone(), TextStyle::new(11.5, 600.0).family(th::SANS).lh(14.5), th::text().alpha(0.88)).truncate().min_w(0.0));
-            if let Some(target) = from.page.clone()
+            if let Some(target) = from.page.clone().or_else(|| from.wave.then(|| s.wave_source_page()).flatten())
                 && front
             {
                 pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(12.0).on_press(move |s: &mut State| {

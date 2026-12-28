@@ -159,6 +159,7 @@ impl State {
             || self.name_dialog.is_some()
             || self.delete_playlist_confirm.is_some()
             || self.lightbox_open
+            || self.whats_new_open
             || self.settings_open
             || self.sheet_open
             || self.popover_open
@@ -194,6 +195,10 @@ impl State {
         }
         if self.lightbox_open {
             self.close_lightbox();
+            return true;
+        }
+        if self.whats_new_open {
+            self.close_whats_new();
             return true;
         }
         if self.popover_open && self.settings_open {

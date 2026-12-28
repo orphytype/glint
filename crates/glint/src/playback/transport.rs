@@ -20,7 +20,8 @@ impl State {
             Some(name) => FromName::Text(name),
             None => FromName::Word(crate::ui::wave_title(preset)),
         };
-        self.wave_label = Some((S::WaveTitle, label, Some(Page::Home)));
+        let page = self.wave_target_page(preset).or(Some(Page::Home));
+        self.wave_label = Some((S::WaveTitle, label, page));
         self.run_wave(preset);
         self.refresh_wheel_waves_for(&seeds, true);
     }
@@ -29,7 +30,7 @@ impl State {
         crate::haptic::medium();
         let id = station.id();
         let (kind, page) = match station {
-            Station::Track(_) => (S::WaveByTrack, None),
+            Station::Track(tid) => (S::WaveByTrack, self.track_album_page(tid)),
             Station::Artist(a) => (S::WaveByArtist, Some(Page::Artist(a.clone()))),
             Station::Album(a) => (S::WaveByRelease, Some(Page::Album(a.clone()))),
             Station::Collection => (S::WaveByCollection, Some(Page::Library)),
@@ -68,8 +69,111 @@ impl State {
         WaveTune::applies(id).then(|| self.wave_tune(id).knobs())
     }
 
-    fn wave_seeds(&self, id: &str) -> Vec<String> {
+    pub(crate) fn wave_seeds(&self, id: &str) -> Vec<String> {
         self.wheel_wave(id).map(|w| w.seeds.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn wave_target_page(&self, preset: &str) -> Option<Page> {
+        let preset = preset.trim();
+        if preset.is_empty() || preset == "onyourwave" || preset == "user:onyourwave" {
+            return None;
+        }
+        if preset == "collection" || preset == "user:collection" {
+            return Some(Page::Library);
+        }
+        if let Some(id) = preset.strip_prefix("artist:").or_else(|| preset.strip_prefix("artist-tracks:")).filter(|id| !id.is_empty()) {
+            return Some(Page::Artist(id.to_owned()));
+        }
+        if let Some(id) = preset.strip_prefix("album:").filter(|id| !id.is_empty()) {
+            return Some(Page::Album(id.to_owned()));
+        }
+        if let Some(rest) = preset.strip_prefix("playlist:") {
+            let mut parts = rest.split(':');
+            let uid = parts.next()?.parse::<i64>().ok()?;
+            let kind = parts.next()?.parse::<i64>().ok()?;
+            return (uid > 0 && kind > 0).then_some(Page::Playlist(uid, kind));
+        }
+        if let Some(id) = preset.strip_prefix("track:").filter(|id| !id.is_empty()) {
+            return self.track_album_page(id);
+        }
+        None
+    }
+
+    pub(crate) fn wave_source_page(&self) -> Option<Page> {
+        if let Source::Wave { preset, .. } = &self.player.source
+            && let Some(page) = self.wave_target_page(preset)
+        {
+            return Some(page);
+        }
+        if self.wave_choice != "onyourwave" {
+            return self.wave_target_page(&self.wave_choice);
+        }
+        None
+    }
+
+    fn track_album_page(&self, track_id: &str) -> Option<Page> {
+        let from_track = |t: &Track| t.albums.first().filter(|a| !a.id.is_empty()).map(|a| Page::Album(a.id.clone()));
+        self.current()
+            .filter(|t| t.id == track_id)
+            .and_then(from_track)
+            .or_else(|| self.player.queue.iter().find(|t| t.id == track_id).and_then(from_track))
+            .or_else(|| self.detail.tracks.iter().find(|t| t.id == track_id).and_then(from_track))
+            .or_else(|| self.library.tracks.get().and_then(|v| v.iter().find(|t| t.id == track_id)).and_then(from_track))
+            .or_else(|| self.search.results.get().and_then(|r| r.tracks.results.iter().find(|t| t.id == track_id)).and_then(from_track))
+            .or_else(|| self.downloaded_tracks.get(track_id).and_then(from_track))
+    }
+
+    pub(crate) fn sync_wave_name_for_lang(&mut self) {
+        let set_wave_text = |s: &mut Self, name: FromName| {
+            if let Some(pf) = s.playing_from.as_mut()
+                && pf.wave
+                && pf.kind == S::WaveTitle
+            {
+                pf.name = name.clone();
+            }
+            if let Some((kind, label, _)) = s.wave_label.as_mut()
+                && *kind == S::WaveTitle
+            {
+                *label = name;
+            }
+        };
+        if self.wave_choice == "onyourwave" {
+            self.wave_name = None;
+            set_wave_text(self, FromName::Word(S::WaveTitle));
+            return;
+        }
+        let preset_word = crate::ui::wave_title(&self.wave_choice);
+        if preset_word != S::WaveOnYour && self.wave_name.as_deref().is_none_or(|n| crate::app::matches_word(n, preset_word)) {
+            self.wave_name = None;
+            set_wave_text(self, FromName::Word(preset_word));
+            return;
+        }
+        let stale_default = self.wave_name.as_deref().is_some_and(|n| crate::app::matches_word(n, S::WaveTitle) || crate::app::matches_word(n, S::WaveOnYour));
+        if stale_default {
+            self.wave_name = None;
+            set_wave_text(self, FromName::Word(S::WaveTitle));
+        }
+    }
+
+    pub(crate) fn sync_wave_name_from_wheel(&mut self) {
+        if self.wave_choice == "onyourwave" {
+            return;
+        }
+        let Some(name) = self.wheel_wave(&self.wave_choice).map(|w| w.name.clone()) else {
+            return;
+        };
+        self.wave_name = Some(name.clone());
+        if let Some(pf) = self.playing_from.as_mut()
+            && pf.wave
+            && pf.kind == S::WaveTitle
+        {
+            pf.name = FromName::Text(name.clone());
+        }
+        if let Some((kind, label, _)) = self.wave_label.as_mut()
+            && *kind == S::WaveTitle
+        {
+            *label = FromName::Text(name);
+        }
     }
 
     fn run_wave(&mut self, preset: &str) {
@@ -179,12 +283,17 @@ impl State {
             let fresh_count = fresh.len();
             if was_manual && matches!(s.player.source, Source::Manual) {
                 if fresh_count > 0 {
-                    let seed_name = s.player.queue.iter().find(|t| asked == Station::Track(t.id.clone()).id()).map(Track::full_title);
+                    let seed_info = s
+                        .player
+                        .queue
+                        .iter()
+                        .find(|t| asked == Station::Track(t.id.clone()).id())
+                        .map(|t| (t.full_title(), t.albums.first().filter(|a| !a.id.is_empty()).map(|a| Page::Album(a.id.clone()))));
                     s.player.source = Source::Wave { preset: asked, batch: wb.batch.batch_id, session: wb.session, round: 1 };
                     if s.playing_from.is_none()
-                        && let Some(name) = seed_name
+                        && let Some((name, page)) = seed_info
                     {
-                        s.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page: None });
+                        s.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page });
                     }
                 }
             } else if let Source::Wave { batch: b, session: sid, round, .. } = &mut s.player.source {

@@ -225,7 +225,7 @@ mod desktop {
             self.update = next_ui;
             if let Some(msg) = toast_msg {
                 let text = self.tr(msg);
-                self.toast(text);
+                self.toast_with_action(text, crate::app::ToastKind::Info, crate::app::ToastAction::OpenUpdates);
             }
             changed
         }
@@ -375,7 +375,7 @@ mod mobile {
                             s.updater = Some(Updater { pending_asset: release.asset, last_release: Some(info.clone()) });
                             if !by_hand {
                                 let text = s.tr(S::UpdateToast);
-                                s.toast(text);
+                                s.toast_with_action(text, crate::app::ToastKind::Info, crate::app::ToastAction::OpenUpdates);
                             }
                             if ready { Ui::Ready(info) } else { Ui::Available(info) }
                         }

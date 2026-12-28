@@ -154,14 +154,18 @@ impl State {
         self.player.original = snap.queue.clone();
         self.player.queue = snap.queue;
         self.player.index = Some(snap.index);
-        let restored_wave =
-            snap.wave.as_deref().and_then(|preset| preset.strip_prefix("track:")).and_then(|id| self.player.queue.iter().find(|t| t.id == id)).map(Track::full_title);
+        let restored_wave = snap
+            .wave
+            .as_deref()
+            .and_then(|preset| preset.strip_prefix("track:"))
+            .and_then(|id| self.player.queue.iter().find(|t| t.id == id))
+            .map(|t| (t.full_title(), t.albums.first().filter(|a| !a.id.is_empty()).map(|a| Page::Album(a.id.clone()))));
         self.player.source = match snap.wave {
             Some(preset) => Source::Wave { preset, batch: None, session: None, round: 0 },
             None => Source::Manual,
         };
-        if let Some(name) = restored_wave {
-            self.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page: None });
+        if let Some((name, page)) = restored_wave {
+            self.playing_from = Some(PlayingFrom { wave: true, kind: S::WaveByTrack, name: FromName::Text(name), page });
         }
         self.player.playing = false;
         self.player.loading = false;

@@ -346,15 +346,9 @@ fn link_row(key: &str, ic: &'static Icon, name: &str, url: &'static str) -> El {
 pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let version = row().h(20.0).px(8.0).radius(10.0).center().fill(veil(0.07)).child(label(format!("v{}", env!("CARGO_PKG_VERSION")), th::MONO, th::text2()));
-    let hero = row()
-        .key("set-about")
-        .w_full()
-        .px(16.0)
-        .py(16.0)
+    let whats_new_btn = kit::btn_small("set-whats-new", S::WhatsNew.get(lang), None).on_press(|s: &mut State| s.open_whats_new());
+    let hero_main = row()
         .gap(14.0)
-        .radius(crate::ui::design::card_r())
-        .continuous_corners()
-        .fill(th::glass_fill())
         .items_center()
         .child(app_mark(48.0))
         .child(
@@ -365,6 +359,34 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 .child(row().gap(8.0).items_center().child(label("Glint".to_owned(), crate::ui::design::row_title(), th::text())).child(version))
                 .child(label(S::AboutText.get(lang).to_owned(), crate::ui::design::row_sub(), th::text2()).truncate()),
         );
+    let hero = if kit::is_mobile() {
+        col()
+            .key("set-about")
+            .w_full()
+            .px(16.0)
+            .py(16.0)
+            .gap(12.0)
+            .radius(crate::ui::design::card_r())
+            .continuous_corners()
+            .fill(th::glass_fill())
+            .children(found_mark("set-about"))
+            .child(hero_main.w_full())
+            .child(row().w_full().child(whats_new_btn))
+    } else {
+        row()
+            .key("set-about")
+            .w_full()
+            .px(16.0)
+            .py(16.0)
+            .gap(14.0)
+            .radius(crate::ui::design::card_r())
+            .continuous_corners()
+            .fill(th::glass_fill())
+            .items_center()
+            .children(found_mark("set-about"))
+            .child(hero_main.grow(1.0).min_w(0.0))
+            .child(whats_new_btn)
+    };
     let fps_toggle = toggle(k, s.settings.show_fps, S::ShowFps.get(lang), |s| {
         s.settings.show_fps = !s.settings.show_fps;
         if s.settings.show_fps {

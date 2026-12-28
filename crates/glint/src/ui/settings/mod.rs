@@ -3,6 +3,9 @@ mod dev;
 mod general;
 mod playback;
 mod storage;
+mod whats_new;
+
+pub use whats_new::modal as whats_new_modal;
 
 use std::sync::Mutex;
 
@@ -88,10 +91,19 @@ impl State {
         self.log_mem("settings:open");
     }
 
+    pub fn open_settings_updates(&mut self) {
+        self.np_open = false;
+        self.settings_tab = SetTab::About;
+        self.open_settings();
+        self.settings_found = Some(("set-about".into(), self.now + 1.6));
+    }
+
     pub fn close_settings(&mut self) {
         self.settings_open = false;
+        self.whats_new_open = false;
         if self.settings.reduce_motion {
             self.settings_pop = crate::app::Pop::default();
+            self.whats_new_pop = crate::app::Pop::default();
         }
         self.settings_find.clear();
         self.settings_find.focused = false;
@@ -499,6 +511,7 @@ fn entries(s: &State) -> Vec<Entry> {
     v.push(page(SetTab::Player));
     if desktop {
         v.push(set(SetTab::Player, S::PlayerLayout, Some(S::SetPlayerScreen)));
+        v.push(set(SetTab::Player, S::DockSeekAlways, Some(S::SetPlayerScreen)));
     }
     v.extend([
         set(SetTab::Player, S::LyricsFont, Some(S::SetLyrics)),
@@ -528,6 +541,7 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::Storage, S::ListeningHistory, Some(S::SetHistory)),
         page(SetTab::About),
         at(SetTab::About, S::Updates, "set-version"),
+        at(SetTab::About, S::WhatsNew, "set-about"),
         set(SetTab::About, S::AutoUpdate, Some(S::Updates)),
         set(SetTab::About, S::ShowFps, Some(S::Diagnostics)),
         set(SetTab::About, S::DiagLogs, Some(S::Diagnostics)),
@@ -831,6 +845,7 @@ fn player_changed(s: &State) -> bool {
         || st.home_look != d.home_look
         || st.wave_look != d.wave_look
         || st.player_layout != d.player_layout
+        || st.dock_seek_always != d.dock_seek_always
         || st.mini_style != d.mini_style
         || st.mini_always_on_top != d.mini_always_on_top
         || (st.mini_opacity - d.mini_opacity).abs() > 0.001
@@ -844,6 +859,7 @@ fn reset_player(s: &mut State) {
     s.settings.home_look = d.home_look;
     s.settings.wave_look = d.wave_look;
     s.settings.player_layout = d.player_layout;
+    s.settings.dock_seek_always = d.dock_seek_always;
     s.settings.mini_style = d.mini_style;
     s.settings.mini_always_on_top = d.mini_always_on_top;
     s.settings.mini_opacity = d.mini_opacity;

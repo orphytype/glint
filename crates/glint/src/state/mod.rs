@@ -30,6 +30,7 @@ use crate::platform::Desktop;
 use crate::store::{DownloadStore, QualityPref, Settings, Store};
 
 pub use content::playlist_owner_display;
+pub(crate) use model::matches_word;
 pub use model::{
     CardMenu, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, ToastAction, ToastKind,
     TrackMenu, WaveChoice,
@@ -209,6 +210,8 @@ pub struct State {
     pub sheet_credits: (Option<String>, Load<Vec<glint_core::api::Credit>>),
     pub settings_open: bool,
     pub settings_pop: Pop,
+    pub whats_new_open: bool,
+    pub whats_new_pop: Pop,
     pub bar_pop: Pop,
     pub page_pop: Pop,
     pub page_dir: f32,
@@ -515,6 +518,8 @@ impl State {
             sheet_credits: (None, Load::Idle),
             settings_open: false,
             settings_pop: Pop::default(),
+            whats_new_open: false,
+            whats_new_pop: Pop::default(),
             bar_pop: Pop::default(),
             page_pop: Pop { t: 1.0, v: 0.0 },
             page_dir: 0.0,

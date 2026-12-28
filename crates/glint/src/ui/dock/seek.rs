@@ -8,9 +8,9 @@ use crate::theme as th;
 use crate::ui::kit::{self, Hover as _, label};
 
 pub(super) fn dock_top_seek(s: &State, _t: &glint_core::api::Track, width: f32, show_a: f32, bar_vis: f32) -> (El, El) {
-    let inset = 16.0;
-    let w = (width - 2.0 * inset).max(60.0);
+    let w = width.max(60.0);
     let a = show_a.clamp(0.0, 1.0);
+    let dock_r = crate::ui::design::dock_r();
     let frac = if s.player.dur_ms > 0 { (s.player.pos_ms as f32 / s.player.dur_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
     let buf_frac = if s.player.loading { 0.0 } else { s.player.buffered_frac.clamp(0.0, 1.0).max(frac) };
     let buf_w = (w * buf_frac).round();
@@ -23,7 +23,7 @@ pub(super) fn dock_top_seek(s: &State, _t: &glint_core::api::Track, width: f32, 
     let fill_col = th::text().alpha(a);
     let (glow_blur, glow_col) = if light { (4.0, th::rgba(0x1c1c1b, 0.16 * a)) } else { (8.0, th::rgba(0xffffff, 0.45 * a)) };
 
-    let mut line = el().key("dock-seek-line").absolute(inset, 0.0).w(w).h(2.0).fill(th::veil(if light { 0.11 } else { 0.13 } * a)).transition(Transition::none());
+    let mut line = el().key("dock-seek-line").absolute(0.0, 0.0).w(w).h(2.0).fill(th::veil(if light { 0.11 } else { 0.13 } * a)).transition(Transition::none());
     if buf_w > 1.0 && a > 0.01 {
         line = line.child(el().key("dock-seek-buf").absolute(0.0, 0.0).w(buf_w).h(2.0).fill(th::veil(if light { 0.14 } else { 0.17 } * a)).transition(Transition::none()));
     }
@@ -36,7 +36,8 @@ pub(super) fn dock_top_seek(s: &State, _t: &glint_core::api::Track, width: f32, 
     if a > 0.01 {
         line = line.child(el().key("dock-seek-fill").fill(fill_col).shadow(0.0, glow_blur, glow_col).live_rect(live).transition(Transition::none()));
     }
-    let clipped_track = el().key("bar-top-seek-clip").absolute(0.0, 0.0).w(width).h(BAR_H).clip_rounded(crate::ui::design::dock_r()).transition(Transition::none()).child(line);
+    let clipped_track =
+        el().key("bar-top-seek-clip").absolute(0.0, 0.0).w(width).h(BAR_H).radius(dock_r).continuous_corners().clip_rounded(dock_r).transition(Transition::none()).child(line);
 
     let drag = move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
         let f = if d.w > 0.0 { (d.x / d.w).clamp(0.0, 1.0) } else { 0.0 };
@@ -72,7 +73,7 @@ pub(super) fn dock_top_seek(s: &State, _t: &glint_core::api::Track, width: f32, 
     let hit = el()
         .key("seek")
         .role("slider")
-        .absolute(inset, -5.0)
+        .absolute(0.0, -5.0)
         .w(w)
         .h(14.0)
         .cursor(Cursor::Pointer)

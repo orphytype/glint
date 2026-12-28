@@ -85,10 +85,18 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 s.close_volume();
                 s.mark_settings_dirty();
             });
+        let dock_seek_always = toggle(k, s.settings.dock_seek_always, S::DockSeekAlways.get(lang), |s| {
+            s.settings.dock_seek_always = !s.settings.dock_seek_always;
+            s.mark_settings_dirty();
+        });
         out.push(group(
             "set-screen",
             Some(S::SetPlayerScreen.get(lang)),
-            vec![item_responsive(S::PlayerLayout.get(lang), None, layout), item_responsive(S::VolumeControl.get(lang), None, vol_style)],
+            vec![
+                item_responsive(S::PlayerLayout.get(lang), None, layout),
+                item_responsive(S::VolumeControl.get(lang), None, vol_style),
+                item(S::DockSeekAlways.get(lang), None, dock_seek_always),
+            ],
             None,
         ));
     }

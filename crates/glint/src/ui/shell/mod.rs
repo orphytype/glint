@@ -250,6 +250,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if logged_in && s.settings_visible() {
         app = app.child(super::settings::modal(s, w, h));
     }
+    if logged_in && s.whats_new_visible() {
+        app = app.child(super::settings::whats_new_modal(s, w, h));
+    }
     if logged_in && s.popover_visible() && over_settings {
         app = app.child(super::menu::popover(s, cx, w, h));
     }

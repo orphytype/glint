@@ -1,6 +1,6 @@
 use rune::{Color, Cursor, Drag, El, Phase, TextStyle, Transition, Tx, col, el, icon, row};
 
-use crate::app::{DownloadActivity, State, Toast, ToastKind};
+use crate::app::{DownloadActivity, State, Toast, ToastAction, ToastKind};
 use crate::fx::{self, Glass};
 use crate::i18n::Lang;
 use crate::theme as th;
@@ -152,6 +152,7 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
         }
     }
 
+    let is_open_updates = matches!(&content, Content::Toast(t) if matches!(t.action, Some(ToastAction::OpenUpdates)));
     let pill = el()
         .key("notif-m-pill")
         .min_h(40.0)
@@ -175,9 +176,12 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
                 s.toast_drag_y.t = if raw > 0.0 { raw * 0.22 } else { raw.clamp(-72.0, 0.0) };
             }
             Phase::Up => {
+                let moved = (s.toast_drag_y.t - d.data).abs();
                 s.toast_dragging = false;
                 if s.toast_drag_y.t < -18.0 {
                     s.dismiss_toast();
+                } else if is_open_updates && moved < 6.0 {
+                    s.run_toast_action();
                 }
             }
         })
@@ -319,6 +323,7 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
             r_row = r_row.child(btn);
         }
 
+        let is_open_updates = matches!(t.action, Some(ToastAction::OpenUpdates));
         let card = el()
             .key(format!("notif-d-{id}"))
             .min_h(44.0)
@@ -336,7 +341,11 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
                 s.toast_hover = on;
             })
             .on_press(move |s: &mut State| {
-                s.dismiss_toast_by_id(id);
+                if is_open_updates {
+                    s.run_toast_action_by_id(id);
+                } else {
+                    s.dismiss_toast_by_id(id);
+                }
             })
             .child(glass_capsule_bg(format!("notif-d-bg-{id}"), r, alpha, light))
             .child(r_row);

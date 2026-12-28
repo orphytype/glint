@@ -316,6 +316,9 @@ impl State {
                 ToastAction::UndoRemoveQueue { track, index } => {
                     self.restore_to_queue(*track, index);
                 }
+                ToastAction::OpenUpdates => {
+                    self.open_settings_updates();
+                }
             }
         }
     }

@@ -72,15 +72,30 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&glint_core::api::Track>, wave_o
         )
     };
 
-    let custom_wave_pill = |text: String| {
+    let custom_wave_pill = |text: String, target: Option<Page>| {
         let fg = eyebrow_col.alpha(stay);
         let style = TextStyle::new(font_sz, 620.0).family(th::SANS).tracking(0.05).lh(pill_h - 8.0);
         let pl = pill_px + 1.0;
         let pr = ((pill_h - close_sz) * 0.5).max(5.0).round();
-        let overhead = pl + pr + close_sz + 8.0;
+        let text_pr = 6.0;
+        let gap = 2.0;
+        let overhead = pl + text_pr + gap + pr + close_sz;
         let max_tw = (max_pill - overhead).max(20.0);
         let tw = kit::measure_w(&text, style).ceil().min(max_tw);
         let pw = (overhead + tw + 4.0).min(max_pill);
+        let mut link = row()
+            .key("hm-source-link")
+            .grow(1.0)
+            .min_w(0.0)
+            .h(pill_h)
+            .pl(pl)
+            .pr(text_pr)
+            .radius(pill_r)
+            .items_center()
+            .child(label(text.clone(), style, fg).truncate().grow(1.0).min_w(0.0));
+        if let Some(page) = target.filter(|p| *p != Page::Home) {
+            link = link.role("link").label(text).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(pill_r).on_press(move |s: &mut State| s.go(page.clone()));
+        }
         let reset_btn = row()
             .key("hm-source-clear")
             .role("button")
@@ -96,10 +111,7 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&glint_core::api::Track>, wave_o
             .glow_press_solid(close_sz * 0.5)
             .on_press(|s: &mut State| start_wave_with(s, "onyourwave"))
             .child(icon(&icons::CLOSE, (close_sz * 0.58).round()).color(close_ink.alpha(stay)));
-        glass_pill(
-            pw,
-            row().w(pw).max_w(max_pill).min_w(0.0).h(pill_h).pl(pl).pr(pr).gap(8.0).items_center().child(label(text, style, fg).truncate().grow(1.0).min_w(0.0)).child(reset_btn),
-        )
+        glass_pill(pw, row().w(pw).max_w(max_pill).min_w(0.0).h(pill_h).pr(pr).gap(gap).items_center().child(link).child(reset_btn))
     };
 
     let Some(track) = cur else {
@@ -107,14 +119,14 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&glint_core::api::Track>, wave_o
             return (default_wave_pill(S::WaveTitle.get(lang).to_owned()), pill_h);
         }
         let name = s.wave_name.clone().or_else(|| s.wheel_wave(&s.wave_choice).map(|w| w.name.clone())).unwrap_or_else(|| wave_title(&s.wave_choice).get(lang).to_owned());
-        return (custom_wave_pill(name), pill_h);
+        return (custom_wave_pill(name, s.wave_target_page(&s.wave_choice)), pill_h);
     };
     if wave_on && s.playing_from.as_ref().is_none_or(|f| f.kind == S::WaveTitle) {
         if s.wave_choice == "onyourwave" {
             return (default_wave_pill(S::WaveTitle.get(lang).to_owned()), pill_h);
         }
         let title = s.wave_name.clone().or_else(|| s.wheel_wave(&s.wave_choice).map(|w| w.name.clone())).unwrap_or_else(|| wave_title(&s.wave_choice).get(lang).to_owned());
-        return (custom_wave_pill(title), pill_h);
+        return (custom_wave_pill(title, s.wave_target_page(&s.wave_choice)), pill_h);
     }
     let fallback = || match track.albums.first() {
         Some(al) => {
@@ -128,7 +140,8 @@ fn stage_eyebrow_bounded(s: &State, cur: Option<&glint_core::api::Track>, wave_o
     };
     let from = s.playing_from.clone().unwrap_or_else(fallback);
     if from.wave {
-        return (custom_wave_pill(from.line_for_track(lang, Some(track))), pill_h);
+        let target = from.page.clone().filter(|p| *p != Page::Home).or_else(|| s.wave_source_page());
+        return (custom_wave_pill(from.line_for_track(lang, Some(track)), target), pill_h);
     }
     let text = from.line_for_track(lang, Some(track));
     let ink = th::text().alpha(0.92 * stay);
@@ -258,13 +271,31 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
                 .radius(12.0)
                 .items_end()
                 .justify_center()
-                .pb(2.0)
-                .child(label(artist_text, hero_style, th::text().alpha(alpha)).w(slot_w - 12.0).max_w(slot_w - 12.0).wrap().max_lines(2).align(Align::Center));
-            if is_cur {
-                if let Some(aid) = track.artists.first().map(|a| a.id.clone()) {
-                    artist_el = artist_el.role("link").cursor(Cursor::Pointer).hov(th::veil(0.06)).on_press(move |s: &mut State| s.go(Page::Artist(aid.clone())));
+                .pb(2.0);
+            if is_cur && !track.artists.is_empty() {
+                let mut links = row().max_w(slot_w - 12.0).flex_wrap().justify_center().items_center();
+                let count = track.artists.len();
+                for (ai, artist) in track.artists.iter().enumerate() {
+                    let display = if ai + 1 < count { format!("{}, ", artist.name) } else { artist.name.clone() };
+                    let lbl = if count == 1 {
+                        label(display, hero_style, th::text().alpha(alpha)).max_w(slot_w - 12.0).wrap().max_lines(2).align(Align::Center)
+                    } else {
+                        label(display, hero_style, th::text().alpha(alpha)).max_w(slot_w - 12.0).truncate()
+                    };
+                    let mut item = row().key(format!("hm-mobile-art-{}-{ai}", track.id)).radius(8.0).child(lbl);
+                    if !artist.id.is_empty() {
+                        let aid = artist.id.clone();
+                        item = item.role("link").label(artist.name.as_str()).cursor(Cursor::Pointer).hov(th::veil(0.06)).on_press(move |s: &mut State| s.go(Page::Artist(aid.clone())));
+                    }
+                    links = links.child(item);
                 }
-                artist_el = recede_el(artist_el, stay, -12.0);
+                artist_el = recede_el(artist_el.child(links), stay, -12.0);
+            } else {
+                artist_el = artist_el
+                    .child(label(artist_text, hero_style, th::text().alpha(alpha)).w(slot_w - 12.0).max_w(slot_w - 12.0).wrap().max_lines(2).align(Align::Center));
+                if is_cur {
+                    artist_el = recede_el(artist_el, stay, -12.0);
+                }
             }
 
             let mut cover = el()

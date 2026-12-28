@@ -100,7 +100,7 @@ pub fn source_header_pill(s: &State, lead: f32, t: f32, interactive: bool, win_w
         .motion(rune::Spring::NONE);
     pill = if use_glass { pill.child(kit::glass_alpha(crate::fx::Glass::Chip, r, t)) } else { pill.fill(th::chip_fill(t)) };
     pill = pill.child(glyph).child(label(src_text.clone(), src_style, th::text().alpha(0.88 * t)).truncate().min_w(0.0));
-    if let Some(target) = from.page.clone()
+    if let Some(target) = from.page.clone().or_else(|| from.wave.then(|| s.wave_source_page()).flatten())
         && interactive
     {
         pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).glow_press(r).on_press(move |s: &mut State| {

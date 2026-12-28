@@ -278,6 +278,7 @@ impl State {
         if let Backend::Live(c) = &self.backend {
             c.set_language(lang.code());
         }
+        self.sync_wave_name_for_lang();
         self.mark_settings_dirty();
         if self.session != Session::LoggedOut {
             self.reload_content();

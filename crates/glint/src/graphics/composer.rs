@@ -173,6 +173,7 @@ impl Gfx {
         } else {
             let on_home = st.page == Page::Home && !st.np_open && st.np.t <= 0.001;
             let overlay = st.settings_open
+                || st.whats_new_open
                 || st.np_settings_open
                 || st.menu_open
                 || st.vol_open

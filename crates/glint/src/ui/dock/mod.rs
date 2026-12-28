@@ -309,7 +309,7 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
     let np_out = if np_open { smooth(np_t / 0.55) } else { smooth((np_t - 0.12) / 0.65) };
     let vis = (bar_e * (1.0 - np_out)).clamp(0.0, 1.0);
     let dy = (1.0 - bar_e) * (BAR_H + BAR_GAP + 8.0) + if np_open { 38.0 * np_out } else { 0.0 };
-    let seek_active = s.over_bar || s.scrubbing || s.seek_hover.is_some_and(|(k, _, _)| k == "seek");
+    let seek_active = s.settings.dock_seek_always || s.over_bar || s.scrubbing || s.seek_hover.is_some_and(|(k, _, _)| k == "seek");
     let seek_vis = if seek_active { vis } else { 0.0 };
     let dock_seek = s.current().map(|t| dock_top_seek(s, t, width, seek_vis, vis));
     let (seek_track, seek_hit) = match dock_seek {

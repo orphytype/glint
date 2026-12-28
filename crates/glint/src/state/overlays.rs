@@ -184,6 +184,7 @@ impl State {
             | lightbox_dy_moved
             | lightbox_dx_moved
             | self.settings_pop.step(self.settings_open, dt, instant)
+            | self.whats_new_pop.step(self.whats_new_open, dt, instant)
             | self.np_settings_pop.step(self.np_settings_open, dt, instant)
             | self.bar_pop.step(bar_target, dt, instant)
             | self.page_pop.nav(dt, instant)
@@ -245,6 +246,10 @@ impl State {
         self.settings_open || self.settings_pop.t > 0.001 || self.settings_pop.v != 0.0
     }
 
+    pub fn whats_new_visible(&self) -> bool {
+        self.whats_new_open || self.whats_new_pop.t > 0.001 || self.whats_new_pop.v != 0.0
+    }
+
     pub fn np_settings_visible(&self) -> bool {
         self.np_open && (self.np_settings_open || self.np_settings_pop.t > 0.001 || self.np_settings_pop.v != 0.0)
     }
@@ -289,6 +294,7 @@ impl State {
                 && !self.lightbox_dragging
                 && (self.lightbox_drag_y.t != 0.0 || self.lightbox_drag_y.v != 0.0 || self.lightbox_drag_x.t != 0.0 || self.lightbox_drag_x.v != 0.0))
             || self.settings_pop.moving(self.settings_open)
+            || self.whats_new_pop.moving(self.whats_new_open)
             || self.np_settings_pop.moving(self.np_settings_open)
             || self.bar_pop.moving(bar_target)
             || self.page_pop.moving(true)
