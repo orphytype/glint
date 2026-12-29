@@ -84,6 +84,8 @@ pub struct Gpu {
     warm: Vec<std::sync::mpsc::Receiver<((wgpu::TextureFormat, Pipe), wgpu::RenderPipeline)>>,
     queued: HashSet<(wgpu::TextureFormat, Pipe)>,
     sampler: wgpu::Sampler,
+    noise_smp: wgpu::Sampler,
+    noise_lut: Option<wgpu::TextureView>,
     dummy: wgpu::TextureView,
     art: Option<wgpu::TextureView>,
     art_tex: Option<(wgpu::Texture, u32, u32)>,
@@ -143,7 +145,7 @@ impl Gpu {
             }],
         });
         let (ubuf, ubind) = make_ubuf(device, &u_layout, ustride, INITIAL_U_SLOTS);
-        let t_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("glint textures"), entries: &[tex(0), tex(1), smp(2)] });
+        let t_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("glint textures"), entries: &[tex(0), tex(1), smp(2), tex(3), smp(4)] });
         let down_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("glint pyramid"), entries: &[tex(0), smp(1)] });
         let gfx_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("glint gfx"), bind_group_layouts: &[Some(&u_layout), Some(&t_layout)], immediate_size: 0 });
@@ -157,6 +159,15 @@ impl Gpu {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        let noise_smp = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("glint noise repeat"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
         let dummy = device
@@ -182,6 +193,8 @@ impl Gpu {
             warm: Vec::new(),
             queued: HashSet::new(),
             sampler,
+            noise_smp,
+            noise_lut: None,
             dummy,
             art: None,
             art_tex: None,
@@ -404,10 +417,17 @@ impl Gpu {
             idx
         } else {
             let view = |binding, v| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(v) };
+            let lut = self.noise_lut.as_ref().unwrap_or(&self.dummy);
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("glint textures"),
                 layout: &self.t_layout,
-                entries: &[view(0, bd), view(1, pyr), wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) }],
+                entries: &[
+                    view(0, bd),
+                    view(1, pyr),
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    view(3, lut),
+                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.noise_smp) },
+                ],
             });
             self.binds.push((bd.clone(), pyr.clone(), group, self.frame));
             self.binds.len() - 1

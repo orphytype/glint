@@ -1,42 +1,112 @@
 const WAVE_REF_ASPECT: f32 = 752.0 / 700.0;
 
+struct WaveVOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) f_a: vec4<f32>, // (tilt_a, drift_a, inv_w_a2, oct_y)
+    @location(1) f_b: vec4<f32>, // (tilt_b, drift_b, inv_w_b2, bass_inv)
+    @location(2) c_r01: vec4<f32>, // (r0.xy, r1.xy)
+    @location(3) c_r2z: vec4<f32>, // (r2_cs.xy, lz, env_core_k)
+    @location(4) c_wrp: vec4<f32>, // (wrp.xyz, zoom)
+    @location(5) c_m: vec4<f32>, // (m.xyz, print3_ang)
+    @location(6) c_l12: vec4<f32>, // (l1.xy, l2.xy)
+    @location(7) c_l3: vec4<f32>, // (l3.xy, print3_cos, print3_sin)
+};
+
+@vertex
+fn vs_wave(@builtin(vertex_index) vi: u32) -> WaveVOut {
+    let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
+    let p = mix(u.bounds.xy, u.bounds.zw, corner);
+    let inv_view = 1.0 / max(u.view.xy, vec2<f32>(1.0));
+
+    let t0 = u.p0.x;
+    let t1 = u.p0.y;
+    let t2 = u.p0.z;
+    let bpm_ph = u.p0.w;
+    let bass = u.p1.x;
+    let mids = u.p1.y;
+    let highs = u.p1.z;
+    let octave = u.p1.w;
+    let energy = clamp(u.p2.y, 0.0, 1.0);
+    let seed = u.p2.z;
+
+    let oct_y = (0.48 - octave) * 0.28;
+    let bass_inv = 1.0 / (1.0 + 0.18 * bass);
+    let tilt_a = 0.62 + 0.16 * mids + 0.08 * sin(t1 * 0.42 + seed);
+    let drift_a = 0.22 * sin(t0 * 0.34 - seed * 0.7);
+    let w_a = 0.25 + 0.12 * bass;
+    let tilt_b = -0.52 - 0.14 * mids;
+    let drift_b = 0.24 * cos(t2 * 0.48 + seed * 0.5);
+    let w_b = 0.20 + 0.09 * mids;
+    let env_core_k = 2.20 - 0.48 * bass;
+
+    let a0 = t0 * 0.42 + seed * 1.1;
+    let a1 = -t1 * 0.56 + seed * 2.3;
+    let a2 = t2 * 0.74 - seed * 1.7;
+    let r0 = vec2<f32>(cos(a0), sin(a0));
+    let r1 = vec2<f32>(cos(a1), sin(a1));
+    let r2_cs = vec2<f32>(cos(a2), sin(a2));
+
+    let wrp = vec3<f32>(
+        t0 * 0.65 + bpm_ph * 0.18 + seed,
+        t1 * 0.58 - bpm_ph * 0.14 - seed * 0.7,
+        t2 * 0.72 + seed * 1.3,
+    );
+    let m = vec3<f32>(
+        sin(t0 * 0.70 + seed) * (0.55 + 0.45 * bass),
+        cos(t1 * 0.62 - seed * 0.8) * (0.55 + 0.45 * mids),
+        sin(t2 * 0.85 + seed * 1.2) * (0.55 + 0.45 * highs),
+    );
+    let la = t1 * 0.36 + seed * 0.5;
+    let l1 = vec2<f32>(cos(la), sin(la));
+    let l2 = vec2<f32>(-0.5 * l1.x - 0.8660254 * l1.y, 0.8660254 * l1.x - 0.5 * l1.y);
+    let l3 = vec2<f32>(-0.5 * l1.x + 0.8660254 * l1.y, -0.8660254 * l1.x - 0.5 * l1.y);
+    let lz = sin(t2 * 0.44 + seed);
+    let zoom = 2.48 - 0.08 * energy;
+
+    let print3_ang = 0.7 + sh_h(u.p4.w, 34.0) * 1.2;
+
+    var out: WaveVOut;
+    out.pos = vec4<f32>(p.x * inv_view.x * 2.0 - 1.0, 1.0 - p.y * inv_view.y * 2.0, 0.0, 1.0);
+    out.f_a = vec4<f32>(tilt_a, drift_a, 1.0 / (w_a * w_a), oct_y);
+    out.f_b = vec4<f32>(tilt_b, drift_b, 1.0 / (w_b * w_b), bass_inv);
+    out.c_r01 = vec4<f32>(r0, r1);
+    out.c_r2z = vec4<f32>(r2_cs, lz, env_core_k);
+    out.c_wrp = vec4<f32>(wrp, zoom);
+    out.c_m = vec4<f32>(m, print3_ang);
+    out.c_l12 = vec4<f32>(l1, l2);
+    out.c_l3 = vec4<f32>(l3, cos(print3_ang), sin(print3_ang));
+    return out;
+}
+
 fn fluted_field(
     p: vec2<f32>,
     t0: f32,
     t1: f32,
-    t2: f32,
     bpm_ph: f32,
     seed: f32,
     bass: f32,
-    mids: f32,
-    octave: f32,
     is_active: f32,
+    f_a: vec4<f32>,
+    f_b: vec4<f32>,
+    env_core_k: f32,
 ) -> vec4<f32> {
-    let oct_y = (0.48 - octave) * 0.28;
-    let bass_inv = 1.0 / (1.0 + 0.18 * bass);
-    let q = vec2<f32>(p.x, p.y - oct_y) * bass_inv;
+    let q = vec2<f32>(p.x, p.y - f_a.w) * f_b.w;
     let r2 = dot(q, q);
 
-    let tilt_a = 0.62 + 0.16 * mids + 0.08 * sin(t1 * 0.42 + seed);
     let curve_a = 0.30 * sin(q.x * 1.45 - t0 * 0.46 + bpm_ph * 0.24 + seed);
-    let drift_a = 0.22 * sin(t0 * 0.34 - seed * 0.7);
-    let d_a = q.y - q.x * tilt_a + curve_a + drift_a;
-    let w_a = 0.25 + 0.12 * bass;
-    let beam_a = 1.0 / (1.0 + (d_a * d_a) / (w_a * w_a));
+    let d_a = q.y - q.x * f_a.x + curve_a + f_a.y;
+    let beam_a = 1.0 / (1.0 + d_a * d_a * f_a.z);
 
-    let tilt_b = -0.52 - 0.14 * mids;
     let curve_b = 0.24 * cos(q.x * 1.25 + t1 * 0.52 - bpm_ph * 0.30 - seed * 1.1);
-    let drift_b = 0.24 * cos(t2 * 0.48 + seed * 0.5);
-    let d_b = q.y - q.x * tilt_b + curve_b + drift_b;
-    let w_b = 0.20 + 0.09 * mids;
-    let beam_b = 1.0 / (1.0 + (d_b * d_b) / (w_b * w_b));
+    let d_b = q.y - q.x * f_b.x + curve_b + f_b.y;
+    let beam_b = 1.0 / (1.0 + d_b * d_b * f_b.z);
 
     let tide_a = 0.52 + 0.48 * sin(q.x * 1.65 - bpm_ph * 0.46 - t0 * 0.32 + seed);
     let tide_b = 0.48 + 0.52 * cos(q.x * 1.30 + q.y * 0.90 + bpm_ph * 0.34 + t1 * 0.40 - seed * 0.8);
 
     let eq = q * vec2<f32>(0.88, 1.16);
     let env_wide = exp2(-dot(eq, eq) * 1.52);
-    let env_core = exp2(-r2 * (2.20 - 0.48 * bass));
+    let env_core = exp2(-r2 * env_core_k);
 
     let a_lit = beam_a * tide_a;
     let b_lit = beam_b * tide_b;
@@ -46,7 +116,7 @@ fn fluted_field(
     let body = (0.10 + 0.68 * a_lit + 0.44 * b_lit + pulse) * env_wide;
     let mid = (a_lit * a_lit * 0.64 + b_lit * b_lit * 0.52) * env_wide;
     let crest = (cross_glow * 0.95 + a_lit * a_lit * 0.30 + env_core * (0.42 + 0.26 * bass)) * env_wide;
-    let tone = clamp(0.18 + 0.62 * b_lit + 0.20 * octave - q.y * 0.14, 0.0, 1.0);
+    let tone = clamp(0.18 + 0.62 * b_lit + 0.20 * u.p1.w - q.y * 0.14, 0.0, 1.0);
     return vec4<f32>(body, mid, crest, tone);
 }
 
@@ -93,38 +163,25 @@ fn petal_field_w(
 fn classic_wave_material(
     uv: vec2<f32>,
     dp_inv: vec2<f32>,
-    t0: f32,
-    t1: f32,
-    t2: f32,
-    bpm_ph: f32,
-    bass: f32,
-    mids: f32,
-    highs: f32,
     energy: f32,
-    seed: f32,
+    c_r01: vec4<f32>,
+    c_r2z: vec4<f32>,
+    c_wrp: vec4<f32>,
+    c_m: vec4<f32>,
+    c_l12: vec4<f32>,
+    c_l3: vec4<f32>,
 ) -> vec2<f32> {
-    let a0 = t0 * 0.42 + seed * 1.1;
-    let a1 = -t1 * 0.56 + seed * 2.3;
-    let a2 = t2 * 0.74 - seed * 1.7;
-    let r0 = vec2<f32>(cos(a0), sin(a0));
-    let r1 = vec2<f32>(cos(a1), sin(a1));
-    let r2_cs = vec2<f32>(cos(a2), sin(a2));
+    let r0 = c_r01.xy;
+    let r1 = c_r01.zw;
+    let r2_cs = c_r2z.xy;
+    let lz = c_r2z.z;
+    let wrp = c_wrp.xyz;
+    let zoom = c_wrp.w;
+    let m = c_m.xyz;
+    let l1 = c_l12.xy;
+    let l2 = c_l12.zw;
+    let l3 = c_l3.xy;
 
-    let wrp = vec3<f32>(
-        t0 * 0.65 + bpm_ph * 0.18 + seed,
-        t1 * 0.58 - bpm_ph * 0.14 - seed * 0.7,
-        t2 * 0.72 + seed * 1.3,
-    );
-    let m = vec3<f32>(
-        sin(t0 * 0.70 + seed) * (0.55 + 0.45 * bass),
-        cos(t1 * 0.62 - seed * 0.8) * (0.55 + 0.45 * mids),
-        sin(t2 * 0.85 + seed * 1.2) * (0.55 + 0.45 * highs),
-    );
-    let la = t1 * 0.36 + seed * 0.5;
-    let l1 = vec2<f32>(cos(la), sin(la));
-    let lz = sin(t2 * 0.44 + seed);
-
-    let zoom = 2.48 - 0.08 * energy;
     let p = (uv - vec2<f32>(0.50, 0.48)) * zoom;
     let rad2 = dot(p, p);
     let rad = sqrt(rad2 + 1e-6);
@@ -173,9 +230,6 @@ fn classic_wave_material(
     let inner_body = smoothstep(0.20, -0.24, d3);
     let core_halo = exp2(-rad2 * 2.135);
 
-    let l2 = vec2<f32>(-0.5 * l1.x - 0.8660254 * l1.y, 0.8660254 * l1.x - 0.5 * l1.y);
-    let l3 = vec2<f32>(-0.5 * l1.x + 0.8660254 * l1.y, -0.8660254 * l1.x - 0.5 * l1.y);
-
     let vis1 = smoothstep(-0.18, 0.60, dot(n1, l1) + 0.42 * sin(p.x * 2.1 - p.y * 1.7 + wrp.x));
     let vis2 = smoothstep(-0.16, 0.58, dot(n2, l2) + 0.42 * cos(p.x * 2.0 + p.y * 1.9 - wrp.y));
     let vis3 = smoothstep(-0.16, 0.56, dot(n3, l3) + 0.28 * lz + 0.36 * sin(p.y * 2.2 - p.x * 1.6 + wrp.z));
@@ -217,7 +271,7 @@ fn classic_wave_material(
     return vec2<f32>(density, sheen);
 }
 
-fn wave_print(print: i32, col: vec3<f32>, p: vec2<f32>, k: f32, size: f32, seed: f32, light: bool) -> vec3<f32> {
+fn wave_print(print: i32, col: vec3<f32>, p: vec2<f32>, k: f32, size: f32, p3_cs: vec2<f32>, light: bool) -> vec3<f32> {
     let cell = max(1.0, round(k * clamp(size / k / 150.0, 1.25, 2.2)));
     let lp = p - u.rect.xy;
     if (print == 1) {
@@ -236,16 +290,16 @@ fn wave_print(print: i32, col: vec3<f32>, p: vec2<f32>, k: f32, size: f32, seed:
         m = clamp(sqrt(amount) * 0.60 * pitch - dd + 0.5, 0.0, 1.0);
     } else {
         let pitch = cell * 2.4;
-        let gp = sh_rot(lp, 0.7 + sh_h(seed, 34.0) * 1.2).y / pitch;
-        let dd = abs(fract(gp) - 0.5) * pitch;
+        let gp_y = (p3_cs.y * lp.x + p3_cs.x * lp.y) / pitch;
+        let dd = abs(fract(gp_y) - 0.5) * pitch;
         m = clamp(amount * 0.52 * pitch - dd + 0.5, 0.0, 1.0);
     }
     return mix(paper, dots, m);
 }
 
 @fragment
-fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let p_px = frag.xy;
+fn fs_wave_stage(in: WaveVOut) -> @location(0) vec4<f32> {
+    let p_px = in.pos.xy;
     let size = max(u.rect.zw, vec2<f32>(1.0));
     let suv = (p_px - u.rect.xy) / size;
     let portrait = size.y > size.x;
@@ -277,13 +331,11 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 
     let t0 = u.p0.x;
     let t1 = u.p0.y;
-    let t2 = u.p0.z;
     let bpm_ph = u.p0.w;
 
     let bass = u.p1.x;
     let mids = u.p1.y;
     let highs = u.p1.z;
-    let octave = u.p1.w;
 
     let tempo_n = u.p2.x;
     let energy = clamp(u.p2.y, 0.0, 1.0);
@@ -303,7 +355,7 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     var alpha: f32;
 
     if (wave_form == 1) {
-        let m = classic_wave_material(uv, ref_size * zoom, t0, t1, t2, bpm_ph, bass, mids, highs, energy, seed) * edge_fade;
+        let m = classic_wave_material(uv, ref_size * zoom, energy, in.c_r01, in.c_r2z, in.c_wrp, in.c_m, in.c_l12, in.c_l3) * edge_fade;
         if (outside) {
             discard;
         }
@@ -328,7 +380,7 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             p_norm.y + rib_step * (0.58 + 0.42 * mids) - rib_wave * (0.03 + 0.04 * bass) * is_active,
         );
 
-        let fld = fluted_field(p_sample, t0, t1, t2, bpm_ph, seed, bass, mids, octave, is_active);
+        let fld = fluted_field(p_sample, t0, t1, bpm_ph, seed, bass, is_active, in.f_a, in.f_b, in.c_r2z.w);
         let d_body_x = dpdx(fld.x);
         let d_crest_x = dpdx(fld.z);
         if (outside) {
@@ -387,7 +439,7 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     if (print > 0) {
-        rgb = wave_print(print, rgb, p_px, k, min(size.x, size.y), u.p4.w, light);
+        rgb = wave_print(print, rgb, p_px, k, min(size.x, size.y), in.c_l3.zw, light);
     } else {
         rgb = clamp(rgb + (ign(p_px) - 0.5) * (1.0 / 255.0), vec3<f32>(0.0), vec3<f32>(1.0));
     }

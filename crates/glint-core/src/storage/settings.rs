@@ -274,12 +274,12 @@ impl Default for ShaderQuality {
 }
 
 impl ShaderQuality {
-    pub fn blur_div(self, has_veil: bool, min_glass_sigma: f32) -> u32 {
+    pub fn blur_div(self, _has_veil: bool, min_glass_sigma: f32) -> u32 {
         match self {
             ShaderQuality::Low => 8,
             ShaderQuality::Medium => 4,
             ShaderQuality::High => {
-                if !has_veil && min_glass_sigma >= 12.0 {
+                if min_glass_sigma >= 12.0 {
                     4
                 } else {
                     2
@@ -291,8 +291,7 @@ impl ShaderQuality {
     pub fn veil_div(self) -> u32 {
         match self {
             ShaderQuality::Low => 8,
-            ShaderQuality::Medium => 4,
-            ShaderQuality::High => 2,
+            ShaderQuality::Medium | ShaderQuality::High => 4,
         }
     }
 

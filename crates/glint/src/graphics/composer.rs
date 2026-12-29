@@ -8,7 +8,6 @@ use rune_fx::{FxFrame, FxOptions, FxRenderer};
 
 use super::gpu::{Binds, Gpu, Pipe, SharedPyr};
 use super::slots::{APPEAR_S, BarMem, FrameCtx};
-use super::stage_slots::find_cover_rect;
 use super::{
     BARS, BARS_READY, BUTTERFLY, FLOW_EASE_S, FLOW_S, FPS_RESET_GEN, GLASS_READY, GPU_UP, Gfx, MOOD_READY, MORPH, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAGE_READY,
     STAT_PYR_BYTES, STAT_PYR_COUNT, STAT_UBUFS, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask, publish_fps,
@@ -78,11 +77,8 @@ impl Gfx {
                     let elapsed = prev.elapsed();
                     if elapsed < target {
                         let rem = target - elapsed;
-                        if rem > std::time::Duration::from_millis(2) {
-                            std::thread::sleep(rem - std::time::Duration::from_micros(1_500));
-                        }
-                        while prev.elapsed() < target {
-                            std::hint::spin_loop();
+                        if rem > std::time::Duration::from_millis(1) {
+                            std::thread::sleep(rem - std::time::Duration::from_micros(500));
                         }
                     }
                 }
@@ -169,7 +165,7 @@ impl Gfx {
             }
         };
         if st.session != Session::Live {
-            gpu.ensure_pipes(device, f.format, &[Pipe::Field, Pipe::Glass, Pipe::Veil]);
+            gpu.ensure_pipes(device, f.format, &[Pipe::Glass, Pipe::Veil]);
         } else {
             let on_home = st.page == Page::Home && !st.np_open && st.np.t <= 0.001;
             let overlay = st.settings_open
@@ -199,7 +195,7 @@ impl Gfx {
             }
             let np_wanted = st.np_open || st.np.t > 0.001 || (!launching && st.current().is_some() && (st.page != Page::Home || wave_up));
             if np_wanted {
-                gpu.ensure_pipes(device, f.format, &[Pipe::Stage, Pipe::Bars, Pipe::Ribbon, Pipe::Morph]);
+                gpu.ensure_pipes(device, f.format, &[Pipe::Bars, Pipe::Ribbon, Pipe::Morph]);
             }
             if !on_home || overlay {
                 gpu.ensure_glass(device, f.format);
@@ -207,9 +203,7 @@ impl Gfx {
                     gpu.ensure_pipe(device, f.format, Pipe::Bars);
                 }
             }
-            if st.page == Page::Explore {
-                gpu.ensure_pipes(device, f.format, &[Pipe::Mood, Pipe::Ribbon]);
-            } else if st.page == Page::Search {
+            if st.page == Page::Explore || st.page == Page::Search {
                 gpu.ensure_pipe(device, f.format, Pipe::Ribbon);
             }
         }
@@ -249,7 +243,7 @@ impl Gfx {
             self.prof_begin(device, queue, f.encoder);
         }
 
-        let cover_rect = if st.np_open || st.np.t > 0.001 { find_cover_rect(&f.rt.instances, &f.rt.marks) } else { None };
+        let cover_rect = None;
         let ctx = FrameCtx {
             device,
             queue,
@@ -295,13 +289,13 @@ impl Gfx {
         let pyramid_key = if snap_limit > 0 {
             let look = look_of(f, snap_limit) ^ ((pass_size[0] as u64) << 32) ^ (pass_size[1] as u64);
             let ui_dynamic = !reduced
-                && (summary.ribbon_moving || summary.moving)
-                && self
-                    .jobs
-                    .iter()
-                    .take_while(|(n, _)| (*n as usize) < snap_limit)
-                    .any(|(_, job)| matches!(job.pipe, Pipe::Bars | Pipe::Mood | Pipe::Butterfly) || (summary.ribbon_moving && job.pipe == Pipe::Ribbon));
-            let ambient_dynamic = !reduced && summary.moving && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| job.pipe == Pipe::Wave);
+                && (summary.ribbon_moving || summary.bars_moving || summary.butterfly_moving)
+                && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| {
+                    (summary.bars_moving && job.pipe == Pipe::Bars)
+                        || (summary.butterfly_moving && job.pipe == Pipe::Butterfly)
+                        || (summary.ribbon_moving && job.pipe == Pipe::Ribbon)
+                });
+            let ambient_dynamic = !reduced && summary.wave_moving && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| job.pipe == Pipe::Wave);
             let qual_cap = st.settings.shader_quality.max_pyr_hz();
             let sh_hz = f64::from(st.settings.shader_fps.hz());
             let app_hz = st.settings.fps_cap.max_hz().map_or(120.0, f64::from);
@@ -349,8 +343,16 @@ impl Gfx {
         }
         let active_screen = st.active_screen();
         let audio_live = active_screen && !reduced && summary.audio_reactive && (self.smooth.level > 0.002 || self.smooth.beat > 0.01 || self.smooth.stirring());
-        let want_tick = active_screen && (summary.moving || summary.ribbon_moving || summary.morph_moving || audio_live || art_fading);
-        let tick_us = st.settings.fps_cap.step_us().max(st.settings.shader_fps.step_us());
+        let non_morph_moving = summary.moving || summary.ribbon_moving || summary.snow_moving || audio_live || art_fading;
+        let want_tick = active_screen && (non_morph_moving || summary.morph_moving);
+        let base_step = st.settings.fps_cap.step_us().max(st.settings.shader_fps.step_us());
+        let tick_us = if !st.window_focused && !summary.moving && !audio_live && !summary.ribbon_moving && summary.snow_moving {
+            base_step.max(66_666)
+        } else if !non_morph_moving && summary.morph_moving {
+            base_step.max(33_333)
+        } else {
+            base_step
+        };
         TICK_STEP_US.store(tick_us, Ordering::Relaxed);
         WANTS_TICK.store(want_tick, Ordering::Relaxed);
         let need_kick = want_tick && tick_us == 0;
@@ -371,6 +373,7 @@ impl Gfx {
         let clear = f.rt.clear_color();
         let timing = self.prof.as_ref().is_some_and(|p| p.state == 0);
         let mut snap: Option<wgpu::TextureView> = None;
+        gpu.ensure_noise_lut(device, queue);
         gpu.ensure_uniform_capacity(device, gpu.used() + 16);
         if let Some((buf, bytes)) = gpu.uniform_upload() {
             f.write_buffer(buf, 0, bytes);

@@ -19,7 +19,7 @@ fn fs_veil(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         discard;
     }
     let sigma = u.p0.z * m;
-    var col = soften(bd, pyr, p, sigma);
+    var col = soften_fast(bd, pyr, p, sigma);
     let fade = u.p0.w * m * m * m;
     col = mix(col, work(u.tint.rgb), fade);
     col = col + (ign(p) - 0.5) * (1.1 / 255.0);

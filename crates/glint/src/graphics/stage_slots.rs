@@ -1,10 +1,8 @@
 use std::sync::atomic::Ordering;
 
-use rune::render::{Instance, KIND_EFFECT};
-
 use super::gpu::{Gpu, Pipe};
 use super::slots::{FrameCtx, Job, SlotRef, SlotSummary, base, ease_out, rgb4};
-use super::{COVER_MARK, Gfx, WAVE_FRAME};
+use super::{Gfx, WAVE_FRAME};
 
 fn hsl_rgb(h_deg: f32, s: f32, l: f32) -> [f32; 3] {
     let h = h_deg.rem_euclid(360.0) / 60.0;
@@ -61,15 +59,6 @@ fn wave_stops(rgb: [f32; 3], sec: [f32; 3], canvas: [f32; 3], light: bool) -> ([
     let wash = [(rgb[0] * 0.78).clamp(0.0, 1.0), (rgb[1] * 0.78).clamp(0.0, 1.0), (rgb[2] * 0.78).clamp(0.0, 1.0)];
     let crest = [(sec[0] * 0.66 + 0.34).clamp(0.0, 1.0), (sec[1] * 0.66 + 0.34).clamp(0.0, 1.0), (sec[2] * 0.66 + 0.34).clamp(0.0, 1.0)];
     (shadow, wash, crest)
-}
-
-pub(super) fn find_cover_rect(instances: &[Instance], marks: &[u32]) -> Option<[f32; 4]> {
-    instances
-        .iter()
-        .enumerate()
-        .filter(|(n, i)| i.params[1] == KIND_EFFECT && marks.get(*n).copied().unwrap_or(0) & 0xff == COVER_MARK)
-        .map(|(_, i)| i.rect)
-        .max_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3])))
 }
 
 impl Gfx {
@@ -160,6 +149,7 @@ impl Gfx {
                 }
                 if diff > 0.004 {
                     summary.moving = true;
+                    summary.wave_moving = true;
                 }
             }
             let sec_rgb = if has_cover { normalize_cover_rgb(self.smooth.pal[1], is_light) } else { self.wave_rgb };
@@ -205,6 +195,7 @@ impl Gfx {
             u.p3 = rgb4(shadow, appear * wave_alpha);
             if !still && wf < 1.0 {
                 summary.moving = true;
+                summary.wave_moving = true;
             }
             u.tint = rgb4(wash, (print_mode + 8 * wave_form) as f32);
             u.p4 = rgb4(crest, seed as f32);
@@ -219,6 +210,7 @@ impl Gfx {
         } else if fam == 19 {
             let wave_live = ctx.st.headless || ctx.st.player.playing || ctx.flow > 0.0;
             summary.moving |= !still && wave_live;
+            summary.wave_moving |= !still && wave_live;
             summary.audio_reactive |= !still && ctx.st.player.playing;
             summary.flows = true;
         } else {
@@ -237,6 +229,7 @@ impl Gfx {
         u.p2 = [b.heading, b.open, b.bank, b.z];
         u.ink = rgb4(ctx.ink, 1.0);
         let u = gpu.stage(ctx.device, &u);
+        summary.butterfly_moving |= !ctx.reduced;
         self.jobs.push((slot_idx, Job { pipe: Pipe::Butterfly, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
     }
 }

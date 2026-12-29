@@ -12,14 +12,7 @@ fn seg_dist(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
 }
 
 fn blizz_noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let s = f * f * (3.0 - 2.0 * f);
-    let a = hash21(i);
-    let b = hash21(i + vec2<f32>(1.0, 0.0));
-    let c = hash21(i + vec2<f32>(0.0, 1.0));
-    let d = hash21(i + vec2<f32>(1.0, 1.0));
-    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+    return textureSampleLevel(noise_lut, noise_smp, p * (1.0 / 16.0), 0.0).r;
 }
 
 fn blizz_fbm(p_in: vec2<f32>) -> f32 {
@@ -212,7 +205,9 @@ fn squall_layer(
 
         let head_r2 = (q.x * q.x + q.y * q.y * 1.5) / max(width * width * 1.35, 1e-4);
         let core = exp(-head_r2);
-        let twinkle = 0.64 + 0.36 * h1.x + glint_boost * pow(max(sin(t * (7.5 + 6.0 * h2.y) + h1.y * 19.0), 0.0), 6.0);
+        let ts = max(sin(t * (7.5 + 6.0 * h2.y) + h1.y * 19.0), 0.0);
+        let ts2 = ts * ts;
+        let twinkle = 0.64 + 0.36 * h1.x + glint_boost * (ts2 * ts2 * ts2);
         acc = acc + (needle * 0.80 + core * 0.62) * twinkle;
     }
     return clamp(acc, 0.0, 1.25);
@@ -245,7 +240,9 @@ fn squall_hero_flakes(uv: vec2<f32>, t: f32, seed: f32) -> f32 {
         let u_tail = clamp(q.x / (sz * 5.2), 0.0, 1.0);
         let tail_y = q.y / max(sz * (0.72 - 0.48 * u_tail), 0.002);
         let tail = exp(-tail_y * tail_y * 2.6) * smoothstep(-sz * 0.4, sz * 0.4, q.x) * pow(1.0 - u_tail, 1.9) * 0.62;
-        let glint = 0.72 + 0.48 * pow(max(sin(t * (9.0 + 5.0 * h2.y) + h1.x * 23.0), 0.0), 5.0);
+        let gs = max(sin(t * (9.0 + 5.0 * h2.y) + h1.x * 23.0), 0.0);
+        let gs2 = gs * gs;
+        let glint = 0.72 + 0.48 * (gs2 * gs2 * gs);
         acc = acc + (body * 0.92 + tail) * glint;
     }
     return clamp(acc, 0.0, 1.2);
@@ -297,7 +294,7 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     var alpha = snow * select(0.72, 0.44, is_light);
     var col = snow_rgb * alpha;
 
-    if (active_puffs > 0) {
+    if (active_puffs > 0 && frag.xy.x >= u.p3.x && frag.xy.x <= u.p3.z && frag.xy.y >= u.p3.y && frag.xy.y <= u.p3.w) {
         let cap_n = min(active_puffs, 48);
         var puff_a = 0.0;
         let puff_col = select(work(vec3<f32>(0.96, 0.99, 1.0)), work(vec3<f32>(0.50, 0.66, 0.86)), is_light);

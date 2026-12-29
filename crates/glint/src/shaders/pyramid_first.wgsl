@@ -41,6 +41,10 @@ fn fs_down0(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let inv = 1.0 / dims;
     let lo = 0.5 * inv;
     let hi = 1.0 - lo;
+    if (step <= 2.01 && abs(scale.x - 1.0) < 0.01 && abs(scale.y - 1.0) < 0.01) {
+        let col = textureSampleLevel(src, smp, clamp((base + vec2<f32>(1.0, 1.0)) * inv, lo, hi), 0.0).rgb;
+        return vec4<f32>(col, 1.0);
+    }
     let o0 = step * 0.25 * scale;
     let o1 = step * 0.75 * scale;
 

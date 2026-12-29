@@ -1,11 +1,9 @@
-fn sh_butterfly(q0: vec2<f32>, seed: f32, flap: f32) -> f32 {
+fn sh_butterfly(q0: vec2<f32>, flap: f32, ur: vec2<f32>, lr: vec2<f32>, uw_rot: f32, has_tail: bool) -> f32 {
     let f = max(flap, 0.10);
     let q = vec2<f32>(abs(q0.x) / f, q0.y);
-    let ur = vec2<f32>(0.44 + 0.06 * sh_h(seed, 12.0), 0.31 + 0.06 * sh_h(seed, 13.0));
-    let lr = vec2<f32>(0.27 + 0.06 * sh_h(seed, 14.0), 0.25 + 0.06 * sh_h(seed, 15.0));
-    let uw = sh_ell(sh_rot(q - vec2<f32>(0.43, -0.20), -0.50 - 0.2 * sh_h(seed, 16.0)), ur);
+    let uw = sh_ell(sh_rot(q - vec2<f32>(0.43, -0.20), uw_rot), ur);
     var lw = sh_ell(sh_rot(q - vec2<f32>(0.30, 0.30), 0.55), lr);
-    if (sh_h(seed, 17.0) > 0.5) {
+    if (has_tail) {
         lw = sh_smin(lw, sh_seg(q, vec2<f32>(0.32, 0.40), vec2<f32>(0.40, 0.78)) - 0.05, 0.06);
     }
     let w = sh_smin(uw, lw, 0.07);
@@ -32,20 +30,22 @@ fn fs_butterfly(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let qb = sh_rot((p - c) / rad, a);
     let off = vec2<f32>(0.3, 0.75) * rad * (0.12 + 0.6 * alt);
     let qs = sh_rot((p - off - c) / rad, a);
-    if (dot(qb, qb) > 2.6 && dot(qs, qs) > 2.6) {
-        discard;
-    }
+
+    let ur = vec2<f32>(0.44 + 0.06 * sh_h(seed, 12.0), 0.31 + 0.06 * sh_h(seed, 13.0));
+    let lr = vec2<f32>(0.27 + 0.06 * sh_h(seed, 14.0), 0.25 + 0.06 * sh_h(seed, 15.0));
+    let uw_rot = -0.50 - 0.2 * sh_h(seed, 16.0);
+    let has_tail = sh_h(seed, 17.0) > 0.5;
 
     let o = clamp(select(open * (1.0 - 0.45 * bank), open * (1.0 + 0.45 * bank), qb.x < 0.0), 0.06, 1.0);
-    let f = sh_butterfly(qb, seed, o);
+    let f = sh_butterfly(qb, o, ur, lr, uw_rot, has_tail);
     let dpx = f / max(length(vec2<f32>(dpdx(f), dpdy(f))), 1e-5);
     let cov = clamp(0.5 - dpx, 0.0, 1.0);
 
     let os = clamp(select(open * (1.0 - 0.45 * bank), open * (1.0 + 0.45 * bank), qs.x < 0.0), 0.06, 1.0);
-    let fs = sh_butterfly(qs, seed, os);
+    let fs = sh_butterfly(qs, os, ur, lr, uw_rot, has_tail);
     let soft = (1.0 + 7.0 * alt) * k + rad * 0.04 * alt;
     let sh = (1.0 - smoothstep(-soft, soft, fs / max(length(vec2<f32>(dpdx(fs), dpdy(fs))), 1e-5))) * mix(0.30, 0.12, alt);
-    if (cov <= 0.001 && sh <= 0.002) {
+    if ((dot(qb, qb) > 2.6 && dot(qs, qs) > 2.6) || (cov <= 0.001 && sh <= 0.002)) {
         discard;
     }
 

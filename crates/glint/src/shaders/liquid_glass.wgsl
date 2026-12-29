@@ -1,35 +1,37 @@
 fn ice_noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let s = f * f * (3.0 - 2.0 * f);
-    let a = hash21(i);
-    let b = hash21(i + vec2<f32>(1.0, 0.0));
-    let c = hash21(i + vec2<f32>(0.0, 1.0));
-    let d = hash21(i + vec2<f32>(1.0, 1.0));
-    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+    return textureSampleLevel(noise_lut, noise_smp, p * (1.0 / 16.0), 0.0).r;
 }
 
 fn ice_fbm2(p: vec2<f32>) -> f32 {
     let rot = mat2x2<f32>(0.80, 0.60, -0.60, 0.80);
-    return ice_noise(p) * 0.66 + ice_noise(rot * p * 2.07 + vec2<f32>(17.3, 9.2)) * 0.34;
+    return textureSampleLevel(noise_lut, noise_smp, p * (1.0 / 16.0), 0.0).r * 0.66
+        + textureSampleLevel(noise_lut, noise_smp, (rot * p * 2.07 + vec2<f32>(17.3, 9.2)) * (1.0 / 16.0), 0.0).r * 0.34;
 }
 
 fn ice_noise_grad(p: vec2<f32>) -> vec3<f32> {
-    let i = floor(p);
-    let f = fract(p);
-    let s = f * f * (3.0 - 2.0 * f);
-    let ds = 6.0 * f * (1.0 - f);
-    let a = hash21(i);
-    let b = hash21(i + vec2<f32>(1.0, 0.0));
-    let c = hash21(i + vec2<f32>(0.0, 1.0));
-    let d = hash21(i + vec2<f32>(1.0, 1.0));
-    let k0 = a;
-    let k1 = b - a;
-    let k2 = c - a;
-    let k3 = a - b - c + d;
-    let val = k0 + k1 * s.x + k2 * s.y + k3 * s.x * s.y;
-    let grad = ds * vec2<f32>(k1 + k3 * s.y, k2 + k3 * s.x);
-    return vec3<f32>(val, grad.x, grad.y);
+    let s = textureSampleLevel(noise_lut, noise_smp, p * (1.0 / 16.0), 0.0);
+    return vec3<f32>(s.r, s.g * 2.0 - 1.0, s.b * 2.0 - 1.0);
+}
+
+fn pow14(x: f32) -> f32 {
+    let x2 = x * x;
+    let x4 = x2 * x2;
+    let x6 = x4 * x2;
+    return x6 * x6 * x2;
+}
+
+fn pow16(x: f32) -> f32 {
+    let x2 = x * x;
+    let x4 = x2 * x2;
+    let x8 = x4 * x4;
+    return x8 * x8;
+}
+
+fn pow18(x: f32) -> f32 {
+    let x2 = x * x;
+    let x4 = x2 * x2;
+    let x8 = x4 * x4;
+    return x8 * x8 * x2;
 }
 
 fn ice_fbm2_grad(p: vec2<f32>) -> vec3<f32> {
@@ -97,7 +99,7 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let sp = q / k;
         ice_grain = (ice_noise(sp * 0.28 + w1 * 1.4) - 0.5) * 0.09 + (ice_noise(sp * 0.62) - 0.5) * 0.05;
         let spark_n = ice_noise(sp * 0.16 + w1 * 2.2);
-        ice_glint = pow(max(spark_n, 0.0), 18.0) * (0.58 + 0.42 * sin(u.p4.y * 1.6 + sp.x * 0.07 + sp.y * 0.05));
+        ice_glint = pow18(max(spark_n, 0.0)) * (0.58 + 0.42 * sin(u.p4.y * 1.6 + sp.x * 0.07 + sp.y * 0.05));
         disp = disp + ice_nrm * (1.8 * k * ice_surf);
     }
 
@@ -172,7 +174,7 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let edge_thick = smoothstep(0.32, 1.18, radial);
         let surface_n = normalize(vec3<f32>(-ice_nrm.x, -ice_nrm.y, 1.65));
         let key_l = normalize(vec3<f32>(-0.38, -0.78, 0.94));
-        let spec = pow(max(dot(surface_n, key_l), 0.0), 14.0) * 0.16;
+        let spec = pow14(max(dot(surface_n, key_l), 0.0)) * 0.16;
         let diag_band = exp(-pow(ny * 0.72 + nx * 0.46 + 0.18, 2.0) * 3.8) * 0.11;
         let glacier_deep = work(vec3<f32>(0.07, 0.13, 0.22));
         let glacier_mist = work(vec3<f32>(0.68, 0.85, 0.97));
@@ -207,7 +209,7 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             let f_tex = smoothstep(0.20, 0.86, hg.x * 0.65 + fine * 0.35);
             let grain = (ice_noise(sp * 0.28 + w1 * 1.4) - 0.5) * 0.09 + (ice_noise(sp * 0.62) - 0.5) * 0.05;
             let spark_n = ice_noise(sp * 0.16 + w1 * 2.2);
-            let glint = pow(max(spark_n, 0.0), 18.0) * (0.58 + 0.42 * sin(u.p4.y * 1.6 + sp.x * 0.07 + sp.y * 0.05));
+            let glint = pow18(max(spark_n, 0.0)) * (0.58 + 0.42 * sin(u.p4.y * 1.6 + sp.x * 0.07 + sp.y * 0.05));
 
             let corner_bias = 0.68 + 0.42 * corner;
             let top_bias = clamp(0.84 - 0.22 * ny, 0.52, 1.0);
@@ -220,7 +222,7 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             let f_nrm = hg.yz * 0.42;
             let surface_n = normalize(vec3<f32>(-f_nrm.x, -f_nrm.y, 1.65));
             let key_l = normalize(vec3<f32>(-0.38, -0.78, 0.94));
-            let spec = pow(max(dot(surface_n, key_l), 0.0), 14.0) * 0.18 * creep * rime_scale;
+            let spec = pow14(max(dot(surface_n, key_l), 0.0)) * 0.18 * creep * rime_scale;
 
             let glacier_mist = select(work(vec3<f32>(0.68, 0.85, 0.97)), work(vec3<f32>(0.76, 0.89, 0.98)), is_light);
             let glacier_hi = work(vec3<f32>(0.90, 0.96, 1.0));
@@ -247,7 +249,7 @@ fn fs_glass(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
                         let cap_under = select(work(vec3<f32>(0.72, 0.85, 0.96)), work(vec3<f32>(0.68, 0.82, 0.95)), is_light);
                         var s_rgb = mix(cap_top, cap_under, smoothstep(0.25, 1.0, depth_f));
                         let sg = ice_noise(q / (k * 2.0) + elem_seed * 31.7);
-                        let sp = pow(max(sg, 0.0), 16.0) * (0.45 + 0.55 * sin(u.p4.y * 3.4 + sg * 19.0)) * (0.45 + 1.25 * brush_flash);
+                        let sp = pow16(max(sg, 0.0)) * (0.45 + 0.55 * sin(u.p4.y * 3.4 + sg * 19.0)) * (0.45 + 1.25 * brush_flash);
                         s_rgb = s_rgb + white * (sp * 0.45 + brush_flash * 0.22);
                         col = mix(col, s_rgb, cap_cov * select(0.94, 0.88, is_light));
                     }

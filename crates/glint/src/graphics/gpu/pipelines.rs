@@ -89,11 +89,11 @@ fn shader_source(pipe: Pipe) -> String {
         src.push_str(BLUR);
         src.push('\n');
     }
-    if matches!(pipe, Pipe::Mood | Pipe::Butterfly | Pipe::Stage) {
+    if matches!(pipe, Pipe::Mood | Pipe::Butterfly) {
         src.push_str(NOISE);
         src.push('\n');
     }
-    if matches!(pipe, Pipe::Glass | Pipe::Morph | Pipe::Wave | Pipe::Mood | Pipe::Ribbon | Pipe::Butterfly | Pipe::Stage) {
+    if matches!(pipe, Pipe::Glass | Pipe::Morph | Pipe::Wave | Pipe::Mood | Pipe::Ribbon | Pipe::Butterfly) {
         src.push_str(SHAPE_HELPERS);
         src.push('\n');
     }
@@ -141,7 +141,7 @@ impl Gpu {
             }
             let target = if p.is_down() { PYR_FMT } else { format };
             push_one(target, p);
-            if target != LAYER && matches!(p, Pipe::Morph | Pipe::Bars | Pipe::Ribbon | Pipe::Stage | Pipe::Ripple) {
+            if target != LAYER && matches!(p, Pipe::Morph | Pipe::Bars | Pipe::Ribbon) {
                 push_one(LAYER, p);
             }
         }
@@ -184,6 +184,7 @@ impl Gpu {
                     };
                     let (layout, vertex) = match pipe {
                         Pipe::Down0 | Pipe::Down => (&self.down_layout, "vs_full"),
+                        Pipe::Wave => (&self.gfx_layout, "vs_wave"),
                         _ => (&self.gfx_layout, "vs"),
                     };
                     let built = build_pipe(device, module, layout, vertex, pipe, target);
@@ -219,6 +220,7 @@ impl Gpu {
                     };
                     let (layout, vertex) = match pipe {
                         Pipe::Down0 | Pipe::Down => (&down_layout, "vs_full"),
+                        Pipe::Wave => (&gfx_layout, "vs_wave"),
                         _ => (&gfx_layout, "vs"),
                     };
                     let t0 = std::time::Instant::now();

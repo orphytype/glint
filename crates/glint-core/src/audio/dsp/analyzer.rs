@@ -81,6 +81,9 @@ pub struct Analyzer {
     scaled: Vec<f32>,
     felt: Drive,
     last: Option<Instant>,
+    cached_rate: u32,
+    cached_bands: usize,
+    band_edges: Vec<(usize, usize, f32)>,
 }
 
 impl Default for Analyzer {
@@ -109,6 +112,9 @@ impl Analyzer {
             scaled: Vec::new(),
             felt: Drive::default(),
             last: None,
+            cached_rate: 0,
+            cached_bands: 0,
+            band_edges: Vec::new(),
         }
     }
 
@@ -130,15 +136,21 @@ impl Analyzer {
         if self.target.len() != n {
             self.target = vec![0.0; n];
         }
-        let rate = tap.rate.load(Ordering::Relaxed) as f32;
+        let rate_u32 = tap.rate.load(Ordering::Relaxed);
+        let rate = rate_u32 as f32;
 
         if playing {
+            if self.cached_rate != rate_u32 || self.cached_bands != n {
+                rebuild_band_edges(rate, FFT_SIZE / 2, n, &mut self.band_edges);
+                self.cached_rate = rate_u32;
+                self.cached_bands = n;
+            }
             tap.latest(&mut self.samples);
             for ((c, s), w) in self.spectrum.iter_mut().zip(&self.samples).zip(&self.window) {
                 *c = Complex::new(s * w, 0.0);
             }
             self.fft.process_with_scratch(&mut self.spectrum, &mut self.scratch);
-            band_levels(&self.spectrum[..FFT_SIZE / 2], rate, &mut self.target);
+            band_levels(&self.spectrum[..FFT_SIZE / 2], &self.band_edges, &mut self.target);
             self.tone = tone::read_into(&self.spectrum[..FFT_SIZE / 2], rate, FFT_SIZE, &mut self.tone_mag);
             let norm = 4.0 / FFT_SIZE as f32;
             self.scaled.clear();
@@ -173,25 +185,37 @@ impl Analyzer {
     }
 }
 
-fn band_levels(bins: &[Complex<f32>], rate: f32, out: &mut [f32]) {
-    let n = out.len();
+fn rebuild_band_edges(rate: f32, bins_len: usize, n: usize, out: &mut Vec<(usize, usize, f32)>) {
+    out.clear();
+    out.reserve(n);
     let nyquist = rate * 0.5;
     let hi = F_HIGH.min(nyquist * 0.95);
+    let ratio = hi / F_LOW;
     let bin_hz = rate / FFT_SIZE as f32;
-    let norm = 4.0 / FFT_SIZE as f32;
-    for (i, o) in out.iter_mut().enumerate() {
-        let f0 = F_LOW * (hi / F_LOW).powf(i as f32 / n as f32);
-        let f1 = F_LOW * (hi / F_LOW).powf((i + 1) as f32 / n as f32);
+    let inv_n = 1.0 / n as f32;
+    let mut prev_f = F_LOW;
+    for i in 0..n {
+        let f0 = prev_f;
+        let f1 = F_LOW * ratio.powf((i + 1) as f32 * inv_n);
+        prev_f = f1;
         let lo_bin = (f0 / bin_hz).floor() as usize;
-        let hi_bin = ((f1 / bin_hz).ceil() as usize).max(lo_bin + 1).min(bins.len());
+        let hi_bin = ((f1 / bin_hz).ceil() as usize).max(lo_bin + 1).min(bins_len);
         let lo_bin = lo_bin.min(hi_bin.saturating_sub(1));
+        let centre = (f0 * f1).sqrt();
+        let tilt = 3.0 * (centre * 0.001).log2();
+        out.push((lo_bin, hi_bin, tilt));
+    }
+}
+
+fn band_levels(bins: &[Complex<f32>], edges: &[(usize, usize, f32)], out: &mut [f32]) {
+    let norm = 4.0 / FFT_SIZE as f32;
+    let inv_range = 1.0 / (DB_CEIL - DB_FLOOR);
+    for (&(lo_bin, hi_bin, tilt), o) in edges.iter().zip(out.iter_mut()) {
         let slice = &bins[lo_bin..hi_bin];
         let peak = slice.iter().map(|c| c.norm()).fold(0.0f32, f32::max) * norm;
         let energy = (slice.iter().map(Complex::norm_sqr).sum::<f32>() / slice.len().max(1) as f32).sqrt() * norm * 1.8;
         let amplitude = peak.max(energy);
-        let centre = (f0 * f1).sqrt();
-        let tilt = 3.0 * (centre / 1000.0).log2();
         let db = 20.0 * amplitude.max(1e-9).log10() + tilt;
-        *o = ((db - DB_FLOOR) / (DB_CEIL - DB_FLOOR)).clamp(0.0, 1.0);
+        *o = ((db - DB_FLOOR) * inv_range).clamp(0.0, 1.0);
     }
 }

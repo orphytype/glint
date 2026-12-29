@@ -102,6 +102,32 @@ impl SnowSim {
         self.puffs.iter().filter(|p| p.life > 0.0).count()
     }
 
+    pub fn puff_bounds(&self, pass_size: [u32; 2], k: f32) -> [f32; 4] {
+        let w = pass_size[0] as f32;
+        let h = pass_size[1] as f32;
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for p in &self.puffs {
+            if p.life <= 0.0 {
+                continue;
+            }
+            let alpha = (p.life / p.max_life.max(0.01)).clamp(0.0, 1.0);
+            if alpha <= 0.004 {
+                continue;
+            }
+            let rad = (p.r * k * 1.15).max(0.9 * k) * 1.65;
+            let cx = p.x * w;
+            let cy = p.y * h;
+            min_x = min_x.min(cx - rad);
+            min_y = min_y.min(cy - rad);
+            max_x = max_x.max(cx + rad);
+            max_y = max_y.max(cy + rad);
+        }
+        if min_x <= max_x && min_y <= max_y { [min_x.max(0.0), min_y.max(0.0), max_x.min(w), max_y.min(h)] } else { [0.0, 0.0, 0.0, 0.0] }
+    }
+
     pub fn trigger_gust(&mut self, dir: f32) {
         self.gust = 1.0;
         self.gust_dir = if dir < 0.0 { -1.0 } else { 1.0 };
@@ -202,9 +228,12 @@ impl SnowSim {
             }
         }
 
-        if self.frame.is_multiple_of(60) {
+        if self.frame.is_multiple_of(60) || self.caps.len() > MAX_CAPS {
             let cur = self.frame;
             self.caps.retain(|_, c| cur.wrapping_sub(c.last_seen) <= CAP_PRUNE_FRAMES);
+            if self.caps.len() > MAX_CAPS {
+                self.caps.retain(|_, c| cur.wrapping_sub(c.last_seen) <= 10);
+            }
         }
     }
 
@@ -231,16 +260,6 @@ impl SnowSim {
         let h_pt = rect_pt[3].max(1.0);
         let max_depth = cap_max.min(h_pt * 0.20);
         let init_depth = if headless { (if mobile { 2.6 } else { 3.2 } + seed * 1.2).min(max_depth) } else { (0.85 + seed * 0.45).min(max_depth) };
-
-        if !self.caps.contains_key(&cap_id) && self.caps.len() >= MAX_CAPS {
-            let frame = self.frame;
-            self.caps.retain(|_, c| frame.wrapping_sub(c.last_seen) <= 10);
-            if self.caps.len() >= MAX_CAPS
-                && let Some(&oldest) = self.caps.iter().min_by_key(|(_, c)| c.last_seen).map(|(k, _)| k)
-            {
-                self.caps.remove(&oldest);
-            }
-        }
 
         let entry = self.caps.entry(cap_id).or_insert(SnowCap { depth: init_depth, flash: 0.0, last_seen: self.frame, seed });
         entry.last_seen = self.frame;

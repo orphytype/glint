@@ -55,19 +55,22 @@ fn srgb_to_oklab(c: vec3<f32>) -> vec3<f32> {
     );
 }
 
-fn oklab_to_srgb(lab: vec3<f32>) -> vec3<f32> {
+fn oklab_to_lin(lab: vec3<f32>) -> vec3<f32> {
     let l_ = lab.x + 0.39633778 * lab.y + 0.21580376 * lab.z;
     let m_ = lab.x - 0.10556135 * lab.y - 0.06385417 * lab.z;
     let s_ = lab.x - 0.08948418 * lab.y - 1.29148555 * lab.z;
     let l = l_ * l_ * l_;
     let m = m_ * m_ * m_;
     let s = s_ * s_ * s_;
-    let lin = vec3<f32>(
+    return max(vec3<f32>(
         4.07674166 * l - 3.30771159 * m + 0.23096993 * s,
         -1.26843800 * l + 2.60975740 * m - 0.34131940 * s,
         -0.00419609 * l - 0.70341861 * m + 1.70761470 * s,
-    );
-    return clamp(lin_to_srgb(lin), vec3<f32>(0.0), vec3<f32>(1.0));
+    ), vec3<f32>(0.0));
+}
+
+fn oklab_to_srgb(lab: vec3<f32>) -> vec3<f32> {
+    return clamp(lin_to_srgb(oklab_to_lin(lab)), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 fn hash21(p: vec2<f32>) -> f32 {

@@ -49,7 +49,7 @@ fn fs_field(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             + LAB_ROSE * (e2 * 0.72 + ridge * 0.62)
             + LAB_VIOLET * (e2 * 0.28 + ridge * 0.38)
         ) / w_sum;
-        let aurora = work(oklab_to_srgb(lab_mix));
+        let aurora = select(min(oklab_to_lin(lab_mix), vec3<f32>(1.0)), oklab_to_srgb(lab_mix), u.view.z > 0.5);
 
         let raw_lum = clamp((e0 * 0.72 + e1 * 0.78 + e2 * 0.52 + ridge * 0.58) * 0.86, 0.0, 1.0);
         let cell = floor(p / max(2.2 * k, 1.5));

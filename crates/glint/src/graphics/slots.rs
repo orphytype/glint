@@ -103,6 +103,10 @@ pub(super) struct FrameCtx<'a> {
 
 pub(super) struct SlotSummary {
     pub(super) moving: bool,
+    pub(super) wave_moving: bool,
+    pub(super) bars_moving: bool,
+    pub(super) butterfly_moving: bool,
+    pub(super) snow_moving: bool,
     pub(super) ribbon_moving: bool,
     pub(super) morph_moving: bool,
     pub(super) flows: bool,
@@ -170,9 +174,21 @@ impl Gfx {
         self.layers.clear();
         self.placements.clear();
 
-        let mut summary = SlotSummary { moving: false, ribbon_moving: false, morph_moving: false, flows: false, audio_reactive: false, shapes_present: false, bars_n: 0 };
+        let mut summary = SlotSummary {
+            moving: false,
+            wave_moving: false,
+            bars_moving: false,
+            butterfly_moving: false,
+            snow_moving: false,
+            ribbon_moving: false,
+            morph_moving: false,
+            flows: false,
+            audio_reactive: false,
+            shapes_present: false,
+            bars_n: 0,
+        };
         let mut morph_stepped = false;
-        let mut glass_tag_seen: Vec<(u32, u16)> = Vec::new();
+        self.glass_tag_seen.clear();
 
         for (n, i) in instances.iter().enumerate() {
             if i.params[1] != KIND_EFFECT {
@@ -213,7 +229,13 @@ impl Gfx {
                     let has_backdrop = has_snap || prev_pyr.is_some();
                     let is_light = theme::light();
                     let low_q = ctx.st.settings.shader_quality == crate::store::ShaderQuality::Low;
-                    let (refr, chroma, blur) = if has_backdrop { if low_q { (s.refr * 0.65, 0.0, s.blur * 0.75) } else { (s.refr, s.chroma, s.blur) } } else { (0.0, 0.0, 0.0) };
+                    let disable_ca = low_q || ctx.st.settings.shader_quality == crate::store::ShaderQuality::Medium || cfg!(target_os = "android");
+                    let (refr, chroma, blur) = if has_backdrop {
+                        let c = if disable_ca { 0.0 } else { s.chroma };
+                        if low_q { (s.refr * 0.65, 0.0, s.blur * 0.75) } else { (s.refr, c, s.blur) }
+                    } else {
+                        (0.0, 0.0, 0.0)
+                    };
                     let base_tint = if is_light {
                         match variant {
                             0 => 0.68,
@@ -274,14 +296,14 @@ impl Gfx {
                     let rect_pt = [i.rect[0] / k.max(0.5), i.rect[1] / k.max(0.5), w_pt, h_pt];
                     let cap_eligible = winter_on && variant != Glass::Sheet as u32 && ice_surface <= 0.1 && w_pt >= 28.0 && (22.0..=180.0).contains(&h_pt);
                     let tag_key = (variant << 16) | (mark >> 16);
-                    let dup = match glass_tag_seen.iter_mut().find(|(k, _)| *k == tag_key) {
+                    let dup = match self.glass_tag_seen.iter_mut().find(|(k, _)| *k == tag_key) {
                         Some((_, count)) => {
                             let c = *count;
                             *count = count.saturating_add(1);
                             c
                         }
                         None => {
-                            glass_tag_seen.push((tag_key, 1));
+                            self.glass_tag_seen.push((tag_key, 1));
                             0
                         }
                     };
@@ -314,16 +336,21 @@ impl Gfx {
                     let bounds = [x, y, x + w, y + h];
                     let sigma = d[2] * k;
                     let veil_div = ctx.st.settings.shader_quality.veil_div();
-                    let region = Region::plan_scaled(bounds, ctx.pass_size, sigma, veil_div);
-                    if let Some(r) = &region {
-                        u.region = r.rect;
-                    }
+                    let (region, tag) = if !self.snaps.is_empty() {
+                        (None, 0)
+                    } else {
+                        let r = Region::plan_scaled(bounds, ctx.pass_size, sigma, veil_div);
+                        if let Some(ref reg) = r {
+                            u.region = reg.rect;
+                        }
+                        let t = pyramid_tag(n as u32, r.is_some());
+                        (r, t)
+                    };
                     u.p0 = [if d[0] < 0.0 { d[0] } else { d[0] * k }, d[1] * k, sigma, d[3]];
                     u.p3[0] = region.map_or(0.0, |r| r.levels as f32);
                     u.p3[3] = veil_div as f32;
                     u.tint = rgb4(ctx.canvas, 1.0);
                     let u = gpu.stage(ctx.device, &u);
-                    let tag = pyramid_tag(n as u32, region.is_some());
                     self.jobs.push((n as u32, Job { pipe: Pipe::Veil, u, region, tag, shared: false, sigma, bounds }));
                 }
                 MORPH => {
@@ -404,9 +431,13 @@ impl Gfx {
                     u.p0 = [festive * snow_alpha, strength * snow_alpha, mode, density];
                     u.p1 = [bp, if blizzard { 1.0 } else { 0.0 }, 0.0, 0.0];
                     u.p2 = [0.0, 0.0, 0.0, active_puffs as f32];
+                    u.p3 = if active_puffs > 0 { self.snow_sim.puff_bounds(ctx.pass_size, k) } else { [0.0; 4] };
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Snow, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
-                    summary.moving |= !ctx.reduced;
+                    summary.snow_moving |= !ctx.reduced;
+                    if blizzard {
+                        summary.moving = true;
+                    }
                 }
                 SNAP => {
                     self.snaps.push(n as u32);
@@ -523,8 +554,11 @@ impl Gfx {
             m.shown = target;
         } else {
             summary.moving = true;
+            summary.bars_moving = true;
         }
-        summary.moving |= m.swap < 1.0 || m.age < APPEAR_S || self.bars_live > 0.001;
+        let bm = m.swap < 1.0 || m.age < APPEAR_S || self.bars_live > 0.001;
+        summary.moving |= bm;
+        summary.bars_moving |= bm;
         let appear = if still { 1.0 } else { ease_out((m.age / APPEAR_S).clamp(0.0, 1.0)) };
         let alpha = appear * (1.0 - d[3].clamp(0.0, 1.0));
         let wave = ctx.st.current().and_then(|t| ctx.st.waveforms.get(&t.id).map(|w| (t.id.as_str(), w)));
