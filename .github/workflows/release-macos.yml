@@ -55,7 +55,13 @@ jobs:
         env:
           MACOS_TARGETS: aarch64-apple-darwin
           MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg }}
-        run: scripts/dist-macos.sh
+        run: |
+          if ! grep -q 'MACOS_TARGETS' scripts/dist-macos.sh; then
+            git fetch origin main --depth=1
+            git show origin/main:scripts/dist-macos.sh > scripts/dist-macos.sh
+            chmod +x scripts/dist-macos.sh
+          fi
+          scripts/dist-macos.sh
       - uses: actions/upload-artifact@v7
         with:
           name: macos-arm64
@@ -122,7 +128,13 @@ jobs:
         env:
           MACOS_TARGETS: x86_64-apple-darwin
           MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg }}
-        run: scripts/dist-macos.sh
+        run: |
+          if ! grep -q 'MACOS_TARGETS' scripts/dist-macos.sh; then
+            git fetch origin main --depth=1
+            git show origin/main:scripts/dist-macos.sh > scripts/dist-macos.sh
+            chmod +x scripts/dist-macos.sh
+          fi
+          scripts/dist-macos.sh
       - uses: actions/upload-artifact@v7
         with:
           name: macos-x86_64
