@@ -772,11 +772,11 @@ fun PlaylistDetailScreen(
         GlintConfirmModal(
             title = if (strings.isEn) "Delete playlist?" else "Удалить плейлист?",
             message = if (strings.isEn) {
-                "\"${p.title}\" will be deleted permanently."
+                "\"${p.title}\" will be deleted on all devices. You can't undo this."
             } else {
-                "Плейлист «${p.title}» будет удалён без возможности восстановления."
+                "Плейлист «${p.title}» удалится на всех устройствах. Восстановить его не получится."
             },
-            confirmLabel = if (strings.isEn) "Delete" else "Удалить",
+            confirmLabel = if (strings.isEn) "Delete playlist" else "Удалить плейлист",
             cancelLabel = strings.cancel,
             destructive = true,
             onConfirm = {

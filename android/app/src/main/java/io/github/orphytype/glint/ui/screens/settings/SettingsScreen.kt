@@ -120,19 +120,19 @@ fun SettingsScreen(
 
     if (confirmClearStorage) {
         GlintConfirmModal(
-            title = if (strings.isEn) "Clear downloaded audio?" else "Удалить скачанные треки?",
+            title = if (strings.isEn) "Delete all downloaded tracks?" else "Удалить все скачанные треки?",
             message = if (strings.isEn) {
-                "All saved offline tracks will be removed from this device."
+                "All offline tracks will be removed from this device. Your library and playlists stay intact."
             } else {
-                "Все сохранённые для офлайн-прослушивания треки будут удалены с устройства."
+                "Все скачанные треки удалятся с этого устройства. Медиатека и плейлисты останутся."
             },
-            confirmLabel = if (strings.isEn) "Delete" else "Удалить",
+            confirmLabel = if (strings.isEn) "Delete downloads" else "Удалить загрузки",
             cancelLabel = strings.cancel,
             destructive = true,
             onConfirm = {
                 controller.clearDownloads()
                 cacheStats = controller.cacheStats()
-                controller.emitToast(if (strings.isEn) "Downloads cleared" else "Загрузки очищены")
+                controller.emitToast(if (strings.isEn) "Downloads removed" else "Загрузки удалены")
             },
             onDismiss = { confirmClearStorage = false },
         )
@@ -140,11 +140,11 @@ fun SettingsScreen(
 
     if (confirmSignOut) {
         GlintConfirmModal(
-            title = strings.signOut,
+            title = if (strings.isEn) "Sign out?" else "Выйти из аккаунта?",
             message = if (strings.isEn) {
-                "You will need to sign in again to access your Yandex Music library."
+                "Downloaded tracks stay on this device. You will need to sign in again to access your library."
             } else {
-                "Чтобы снова открыть вашу медиатеку, потребуется войти в аккаунт."
+                "Скачанные треки останутся на устройстве. Чтобы снова открыть медиатеку, потребуется войти в аккаунт."
             },
             confirmLabel = strings.signOut,
             cancelLabel = strings.cancel,
@@ -422,7 +422,7 @@ fun SettingsScreen(
                     SettingsSep()
                     SettingsToggleRow(
                         title = strings.normalizeVolume,
-                        subtitle = if (strings.isEn) "Match loudness across tracks (R128)" else "Выравнивать громкость между треками",
+                        subtitle = if (strings.isEn) "Match loudness across tracks" else "Выравнивает громкость между треками",
                         checked = settings.normalizeVolume,
                         onCheckedChange = { on -> controller.updateSettings { it.copy(normalizeVolume = on) } },
                     )
@@ -731,7 +731,7 @@ fun SettingsScreen(
                     )
                     SettingsSep()
                     SettingsToggleRow(
-                        title = if (strings.isEn) "Auto-check updates" else "Автопроверка обновлений",
+                        title = if (strings.isEn) "Check when Glint starts" else "Проверять при запуске",
                         checked = settings.autoUpdate,
                         onCheckedChange = { on -> controller.updateSettings { it.copy(autoUpdate = on) } },
                     )
@@ -841,7 +841,7 @@ private fun NativeUpdateSection(
             "APK скачан и проверен. Нажмите «Установить», чтобы открыть установщик Android."
         }
         is AppUpdateState.NeedsPermission -> if (isEn) {
-            "Enable \"Allow from this source\" for Glint in Android settings, then return here."
+            "Enable \"Allow from this source\" for Glint in Android settings, then return here. The install continues automatically."
         } else {
             "Включите «Разрешить установку» для Glint в настройках Android и вернитесь сюда — установка продолжится сама."
         }
