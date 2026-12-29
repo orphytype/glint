@@ -10,7 +10,7 @@ fn fluted_field(
     bass: f32,
     mids: f32,
     octave: f32,
-    active: f32,
+    is_active: f32,
 ) -> vec4<f32> {
     let oct_y = (0.48 - octave) * 0.28;
     let bass_inv = 1.0 / (1.0 + 0.18 * bass);
@@ -42,7 +42,7 @@ fn fluted_field(
     let b_lit = beam_b * tide_b;
     let cross_glow = a_lit * b_lit;
 
-    let pulse = (0.5 + 0.5 * sin(sqrt(r2 + 0.02) * 2.1 - bpm_ph * 0.48)) * (0.10 + 0.20 * bass) * active;
+    let pulse = (0.5 + 0.5 * sin(sqrt(r2 + 0.02) * 2.1 - bpm_ph * 0.48)) * (0.10 + 0.20 * bass) * is_active;
     let body = (0.10 + 0.68 * a_lit + 0.44 * b_lit + pulse) * env_wide;
     let mid = (a_lit * a_lit * 0.64 + b_lit * b_lit * 0.52) * env_wide;
     let crest = (cross_glow * 0.95 + a_lit * a_lit * 0.30 + env_core * (0.42 + 0.26 * bass)) * env_wide;
@@ -288,7 +288,7 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let tempo_n = u.p2.x;
     let energy = clamp(u.p2.y, 0.0, 1.0);
     let seed = u.p2.z;
-    let active = u.p2.w;
+    let is_active = u.p2.w;
 
     let shadow = u.p3.rgb;
     let wash = u.tint.rgb;
@@ -325,10 +325,10 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let rib_step = (nx * nx - 0.35) * 0.13 + sin(flute_id * 1.618 + seed * 2.1) * 0.055;
         let p_sample = vec2<f32>(
             x_stepped + refr_x,
-            p_norm.y + rib_step * (0.58 + 0.42 * mids) - rib_wave * (0.03 + 0.04 * bass) * active,
+            p_norm.y + rib_step * (0.58 + 0.42 * mids) - rib_wave * (0.03 + 0.04 * bass) * is_active,
         );
 
-        let fld = fluted_field(p_sample, t0, t1, t2, bpm_ph, seed, bass, mids, octave, active);
+        let fld = fluted_field(p_sample, t0, t1, t2, bpm_ph, seed, bass, mids, octave, is_active);
         let d_body_x = dpdx(fld.x);
         let d_crest_x = dpdx(fld.z);
         if (outside) {
