@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag (e.g. v0.20.2) to attach DMGs to
+        description: Existing release tag (e.g. v0.20.3) to attach DMGs to
         type: string
         required: true
       arm64:
@@ -27,11 +27,11 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  macos-arm64:
-    name: macos (arm64)
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.arm64 }}
+  macos:
+    name: macos (arm64 + x86_64)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.arm64 || inputs.x86_64 }}
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,38 +41,52 @@ jobs:
         run: |
           version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
           tag="${{ inputs.tag || github.ref_name }}"
-          dmg="Glint-${version}-macos-arm64.dmg"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
-      - name: Add Rust target
-        run: rustup target add aarch64-apple-darwin
+          echo "dmg_arm64=Glint-${version}-macos-arm64.dmg" >> "$GITHUB_OUTPUT"
+          echo "dmg_x86_64=Glint-${version}-macos-x86_64.dmg" >> "$GITHUB_OUTPUT"
+      - name: Ensure dist-macos.sh supports MACOS_TARGETS
+        run: |
+          if ! grep -q 'MACOS_TARGETS' scripts/dist-macos.sh; then
+            git fetch origin main --depth=1
+            git show origin/main:scripts/dist-macos.sh > scripts/dist-macos.sh
+            chmod +x scripts/dist-macos.sh
+          fi
+      - name: Add Rust targets
+        run: |
+          targets=""
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.arm64 }}" = "true" ]; then
+            targets="$targets aarch64-apple-darwin"
+          fi
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.x86_64 }}" = "true" ]; then
+            targets="$targets x86_64-apple-darwin"
+          fi
+          rustup target add $targets
       - uses: Swatinem/rust-cache@v2
         with:
-          key: macos-aarch64
+          key: macos-universal
           save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.tag != '' }}
-      - name: Build and package DMG
+      - name: Build and package arm64 DMG
+        id: build_arm64
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.arm64 }}
+        continue-on-error: true
         env:
           MACOS_TARGETS: aarch64-apple-darwin
-          MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg }}
-        run: |
-          if ! grep -q 'MACOS_TARGETS' scripts/dist-macos.sh; then
-            git fetch origin main --depth=1
-            git show origin/main:scripts/dist-macos.sh > scripts/dist-macos.sh
-            chmod +x scripts/dist-macos.sh
-          fi
-          scripts/dist-macos.sh
-      - uses: actions/upload-artifact@v7
+          MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg_arm64 }}
+        run: scripts/dist-macos.sh
+      - name: Upload arm64 artifact
+        if: ${{ steps.build_arm64.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
         with:
           name: macos-arm64
-          path: dist/${{ steps.meta.outputs.dmg }}
+          path: dist/${{ steps.meta.outputs.dmg_arm64 }}
           if-no-files-found: error
-      - name: Attach DMG to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+      - name: Attach arm64 DMG to GitHub Release
+        if: ${{ steps.build_arm64.outcome == 'success' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
-          DMG: ${{ steps.meta.outputs.dmg }}
+          DMG: ${{ steps.meta.outputs.dmg_arm64 }}
         run: |
           set -euo pipefail
           deadline=$(( $(date +%s) + 1200 ))
@@ -99,53 +113,27 @@ jobs:
             fi
             sleep 5
           done
-
-  macos-x86_64:
-    name: macos (x86_64)
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.x86_64 }}
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-      - name: Read workspace version
-        id: meta
-        run: |
-          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
-          tag="${{ inputs.tag || github.ref_name }}"
-          dmg="Glint-${version}-macos-x86_64.dmg"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
-      - name: Add Rust target
-        run: rustup target add x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: macos-x86_64
-          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.tag != '' }}
-      - name: Build and package DMG
+      - name: Build and package x86_64 DMG
+        id: build_x86_64
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.x86_64 }}
+        continue-on-error: true
         env:
           MACOS_TARGETS: x86_64-apple-darwin
-          MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg }}
-        run: |
-          if ! grep -q 'MACOS_TARGETS' scripts/dist-macos.sh; then
-            git fetch origin main --depth=1
-            git show origin/main:scripts/dist-macos.sh > scripts/dist-macos.sh
-            chmod +x scripts/dist-macos.sh
-          fi
-          scripts/dist-macos.sh
-      - uses: actions/upload-artifact@v7
+          MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg_x86_64 }}
+        run: scripts/dist-macos.sh
+      - name: Upload x86_64 artifact
+        if: ${{ steps.build_x86_64.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
         with:
           name: macos-x86_64
-          path: dist/${{ steps.meta.outputs.dmg }}
+          path: dist/${{ steps.meta.outputs.dmg_x86_64 }}
           if-no-files-found: error
-      - name: Attach DMG to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+      - name: Attach x86_64 DMG to GitHub Release
+        if: ${{ steps.build_x86_64.outcome == 'success' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
-          DMG: ${{ steps.meta.outputs.dmg }}
+          DMG: ${{ steps.meta.outputs.dmg_x86_64 }}
         run: |
           set -euo pipefail
           deadline=$(( $(date +%s) + 1200 ))
@@ -172,3 +160,8 @@ jobs:
             fi
             sleep 5
           done
+      - name: Report build failures
+        if: ${{ steps.build_arm64.outcome == 'failure' || steps.build_x86_64.outcome == 'failure' }}
+        run: |
+          echo "arm64=${{ steps.build_arm64.outcome }}, x86_64=${{ steps.build_x86_64.outcome }}"
+          exit 1
