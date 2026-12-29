@@ -14,10 +14,6 @@ on:
         description: Build Linux (x86_64, aarch64)
         type: boolean
         default: true
-      macos:
-        description: Build macOS (universal DMG)
-        type: boolean
-        default: true
       android:
         description: Build Android RUNE (arm64-v8a APK)
         type: boolean
@@ -129,62 +125,6 @@ jobs:
             dist/*.deb
             dist/*.rpm
             dist/*.tar.gz
-          if-no-files-found: error
-
-  macos-build:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Both targets build on Intel runners: GitHub's hosted macOS arm64 pool is
-          # frequently unavailable and cancels queued jobs after 15 minutes.
-          - label: aarch64
-            target: aarch64-apple-darwin
-            runner: macos-15
-          - label: x86_64
-            target: x86_64-apple-darwin
-            runner: macos-15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Add Rust target
-        run: rustup target add ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: macos-${{ matrix.label }}
-          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
-      - name: Build
-        run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --locked -p glint --bin glint --no-default-features --target ${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-${{ matrix.label }}
-          path: target/${{ matrix.target }}/release/glint
-          if-no-files-found: error
-
-  macos:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.macos }}
-    needs: [macos-build]
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: macos-*
-          path: artifacts
-      - name: Package DMG
-        run: |
-          mkdir -p target/aarch64-apple-darwin/release target/x86_64-apple-darwin/release
-          cp artifacts/macos-aarch64/glint target/aarch64-apple-darwin/release/glint
-          cp artifacts/macos-x86_64/glint target/x86_64-apple-darwin/release/glint
-          chmod +x target/aarch64-apple-darwin/release/glint target/x86_64-apple-darwin/release/glint
-          NO_BUILD=1 scripts/dist-macos.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos
-          path: dist/*.dmg
           if-no-files-found: error
 
   android:
@@ -413,7 +353,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, macos, android, android-native]
+    needs: [windows, linux, android, android-native]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -432,11 +372,6 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v8
         with:
-          pattern: macos
-          path: dist
-          merge-multiple: true
-      - uses: actions/download-artifact@v8
-        with:
           pattern: android-*
           path: dist
           merge-multiple: true
@@ -449,7 +384,14 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
+          # Preserve any macOS DMG uploaded earlier by release-macos.yml.
           if gh release view "$tag" >/dev/null 2>&1; then
+            work=$(mktemp -d)
+            trap 'rm -rf "$work"' EXIT
+            if gh release download "$tag" -p SHA256SUMS.txt -D "$work" >/dev/null 2>&1; then
+              grep -E '  Glint-.*-macos-.*\.dmg$' "$work/SHA256SUMS.txt" >> dist/SHA256SUMS.txt || true
+              sort -k2 -u dist/SHA256SUMS.txt -o dist/SHA256SUMS.txt
+            fi
             gh release upload "$tag" dist/* --clobber
             gh release edit "$tag" --title "Glint ${tag#v}" --notes-file packaging/release-notes.md --latest
           else

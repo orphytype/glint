@@ -1,0 +1,109 @@
+name: Release macOS
+run-name: Glint macOS ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (e.g. v0.20.2) to attach DMGs to
+        type: string
+        required: true
+      arm64:
+        description: Build macOS Apple Silicon (arm64)
+        type: boolean
+        default: true
+      x86_64:
+        description: Build macOS Intel (x86_64)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  macos-build:
+    name: macos (${{ matrix.label }})
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: arm64
+            target: aarch64-apple-darwin
+            input_key: arm64
+          - label: x86_64
+            target: x86_64-apple-darwin
+            input_key: x86_64
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      (matrix.input_key == 'arm64' && inputs.arm64) ||
+      (matrix.input_key == 'x86_64' && inputs.x86_64)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Read workspace version
+        id: meta
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]+)"/\1/')
+          tag="${{ inputs.tag || github.ref_name }}"
+          dmg="Glint-${version}-macos-${{ matrix.label }}.dmg"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
+      - name: Add Rust target
+        run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-${{ matrix.label }}
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') || inputs.tag != '' }}
+      - name: Build and package DMG
+        env:
+          MACOS_TARGETS: ${{ matrix.target }}
+          MACOS_DMG_NAME: ${{ steps.meta.outputs.dmg }}
+        run: scripts/dist-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.label }}
+          path: dist/${{ steps.meta.outputs.dmg }}
+          if-no-files-found: error
+      - name: Attach DMG to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DMG: ${{ steps.meta.outputs.dmg }}
+        run: |
+          set -euo pipefail
+          # Wait up to 20 minutes for the main release workflow to publish the release.
+          deadline=$(( $(date +%s) + 1200 ))
+          until gh release view "$TAG" >/dev/null 2>&1; do
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::warning::Release $TAG did not appear within 20 minutes; artifact uploaded only."
+              exit 0
+            fi
+            sleep 20
+          done
+          gh release upload "$TAG" "dist/$DMG" --clobber
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          checksum=$(cd dist && shasum -a 256 "$DMG")
+          for attempt in 1 2 3; do
+            rm -f "$work/SHA256SUMS.txt" "$work/SHA256SUMS.new"
+            if gh release download "$TAG" -p SHA256SUMS.txt -D "$work" >/dev/null 2>&1; then
+              grep -v "  ${DMG}$" "$work/SHA256SUMS.txt" > "$work/SHA256SUMS.new" || true
+            fi
+            printf '%s\n' "$checksum" >> "$work/SHA256SUMS.new"
+            sort -k2 "$work/SHA256SUMS.new" > "$work/SHA256SUMS.txt"
+            if gh release upload "$TAG" "$work/SHA256SUMS.txt" --clobber; then
+              break
+            fi
+            sleep 5
+          done

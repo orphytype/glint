@@ -17,7 +17,8 @@ An unofficial Yandex Music client for Windows, macOS, Linux and Android.
 
 <p>
   <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.2-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=14171d" alt="Download for Windows"></a>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.2-macos.dmg"><img src="https://img.shields.io/badge/macOS-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.2-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS%20(ARM64)-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS Apple Silicon"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.2-macos-x86_64.dmg"><img src="https://img.shields.io/badge/macOS%20(Intel)-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS Intel"></a>
   <a href="https://github.com/orphytype/glint/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%2F%20deb%20%2F%20rpm-D99B00?style=for-the-badge&logo=linux&logoColor=white&labelColor=14171d" alt="Download for Linux"></a>
 </p>
 
@@ -67,7 +68,7 @@ Get the latest builds from the [releases page](https://github.com/orphytype/glin
 | Platform | Files | Notes |
 |---|---|---|
 | **Windows 10 / 11** | `setup.exe` or `portable.zip` (x64, ARM64) | Per-user installer, no admin rights required. |
-| **macOS 11+** | `.dmg` (Universal Apple Silicon + Intel) | App is unsigned. On first launch, right-click Glint and choose Open. |
+| **macOS 11+** | `macos-arm64.dmg` (Apple Silicon) or `macos-x86_64.dmg` (Intel) | App is unsigned. On first launch, right-click Glint and choose Open. |
 | **Linux** | `.AppImage`, `.deb`, `.rpm`, `.tar.gz` (x86_64, ARM64) | Requires a Vulkan driver and glibc 2.31 or newer. |
 | **Android (RUNE)** | `android-arm64-v8a.apk` | Android 8.0+ (ARM64). Full Rust + RUNE client. |
 | **Android (Native Exp)** | `android-native.apk` (~3.7 MB) | Experimental Kotlin + Jetpack Compose + Media3 build (`Glint Exp`). Installs alongside the RUNE build. See [android/README.md](android/README.md). |
