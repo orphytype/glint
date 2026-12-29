@@ -2084,6 +2084,72 @@ class GlintController(
         }
     }
 
+    suspend fun setPlaylistDescription(kind: Long, description: String) {
+        val uid = accountUid ?: throw IllegalStateException("Unauthorized")
+        api.setPlaylistDescription(uid, kind, description)
+        _ownPlaylistsList.update { list ->
+            list.map { pl -> if (pl.kind == kind) pl.copy(description = description.ifBlank { null }) else pl }
+        }
+    }
+
+    suspend fun editPlaylist(kind: Long, title: String, description: String, origTitle: String, origDescription: String) {
+        if (title != origTitle.trim()) {
+            renamePlaylist(kind, title)
+        }
+        if (description != origDescription.trim()) {
+            setPlaylistDescription(kind, description)
+        }
+    }
+
+    suspend fun setPlaylistCover(uid: Long, kind: Long, uri: Uri): FfiPlaylist? = withContext(Dispatchers.IO) {
+        val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+        val ext = when {
+            mime.contains("png") -> "png"
+            mime.contains("webp") -> "webp"
+            else -> "jpg"
+        }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val updated = api.uploadPlaylistCover(uid, kind, bytes, ext)
+        if (updated != null) {
+            _ownPlaylistsList.update { list ->
+                list.map { pl ->
+                    if (pl.kind == kind) {
+                        pl.copy(
+                            coverTemplate = updated.coverTemplate,
+                            coverUrl = updated.coverUrl,
+                            customCover = updated.customCover,
+                        )
+                    } else {
+                        pl
+                    }
+                }
+            }
+            updated.coverUrl?.let { ensurePalette(it) }
+        }
+        updated
+    }
+
+    suspend fun clearPlaylistCover(uid: Long, kind: Long): FfiPlaylist? {
+        val updated = api.clearPlaylistCover(uid, kind)
+        if (updated != null) {
+            _ownPlaylistsList.update { list ->
+                list.map { pl ->
+                    if (pl.kind == kind) {
+                        pl.copy(
+                            coverTemplate = updated.coverTemplate,
+                            coverUrl = updated.coverUrl,
+                            customCover = updated.customCover,
+                        )
+                    } else {
+                        pl
+                    }
+                }
+            }
+        }
+        return updated
+    }
+
     suspend fun setPlaylistVisibility(kind: Long, private: Boolean) {
         val uid = accountUid ?: throw IllegalStateException("Unauthorized")
         api.setPlaylistVisibility(uid, kind, private)

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.*
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -1155,6 +1156,28 @@ class YandexMusicApi(
         postForm("/users/$uid/playlists/$kind/name", listOf("value" to title))
     }
 
+    suspend fun setPlaylistDescription(uid: Long, kind: Long, description: String) {
+        postForm("/users/$uid/playlists/$kind/description", listOf("value" to description))
+    }
+
+    suspend fun uploadPlaylistCover(uid: Long, kind: Long, bytes: ByteArray, ext: String): FfiPlaylist? {
+        val (safeExt, mime) = when (ext.lowercase()) {
+            "png" -> "png" to "image/png"
+            "webp" -> "webp" to "image/webp"
+            else -> "jpg" to "image/jpeg"
+        }
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("image", "cover.$safeExt", bytes.toRequestBody(mime.toMediaType()))
+            .build()
+        val req = apiRequest("/users/$uid/playlists/$kind/cover/upload").post(body).build()
+        return executeJson(req).obj()?.let(::parsePlaylist)
+    }
+
+    suspend fun clearPlaylistCover(uid: Long, kind: Long): FfiPlaylist? {
+        return postForm("/users/$uid/playlists/$kind/cover/clear", emptyList()).obj()?.let(::parsePlaylist)
+    }
+
     suspend fun setPlaylistVisibility(uid: Long, kind: Long, private: Boolean) {
         val value = if (private) "private" else "public"
         postForm("/users/$uid/playlists/$kind/visibility", listOf("value" to value))
@@ -1628,6 +1651,7 @@ class YandexMusicApi(
             durationMs = o.long("durationMs").takeIf { it > 0L }?.toULong(),
             coverTemplate = covTpl?.takeIf { it.isNotBlank() },
             coverUrl = covTpl?.takeIf { it.isNotBlank() }?.let { coverUrl(it, 400u) },
+            customCover = covObj?.bool("custom") ?: false,
             ownerName = ownerName,
             tracks = tracks,
             generatedType = o.str("generatedPlaylistType")?.takeIf { it.isNotBlank() },

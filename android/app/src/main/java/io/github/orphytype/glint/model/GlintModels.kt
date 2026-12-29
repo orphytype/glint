@@ -185,6 +185,7 @@ data class FfiPlaylist(
     val durationMs: ULong? = null,
     val coverTemplate: String? = null,
     val coverUrl: String? = null,
+    val customCover: Boolean = false,
     val ownerName: String? = null,
     val tracks: List<FfiTrack> = emptyList(),
     val generatedType: String? = null,

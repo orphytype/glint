@@ -2,7 +2,11 @@ package io.github.orphytype.glint.ui.screens.detail
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -650,9 +656,47 @@ fun PlaylistDetailScreen(
     var trackSort by remember(uid, kind) { mutableStateOf(DetailTrackSort.Original) }
     var sortSheetOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
-    var renameOpen by remember { mutableStateOf(false) }
-    var renameValue by remember { mutableStateOf("") }
+    var editOpen by remember { mutableStateOf(false) }
+    var editTitle by remember { mutableStateOf("") }
+    var editDesc by remember { mutableStateOf("") }
     var confirmDeleteOpen by remember { mutableStateOf(false) }
+
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching { controller.setPlaylistCover(uid, kind, uri) }
+                    .onSuccess { updated ->
+                        if (updated != null) {
+                            playlist = playlist?.copy(
+                                coverTemplate = updated.coverTemplate,
+                                coverUrl = updated.coverUrl,
+                                customCover = updated.customCover,
+                            )
+                            Haptics.success()
+                            controller.emitToast(
+                                if (strings.isEn) "Cover updated" else "Обложка обновлена",
+                                kind = ToastKind.SUCCESS,
+                            )
+                        } else {
+                            Haptics.heavy()
+                            controller.emitToast(
+                                if (strings.isEn) "Couldn't upload cover" else "Не удалось загрузить обложку",
+                                isError = true,
+                            )
+                        }
+                    }
+                    .onFailure {
+                        Haptics.heavy()
+                        controller.emitToast(
+                            if (strings.isEn) "Couldn't upload cover" else "Не удалось загрузить обложку",
+                            isError = true,
+                        )
+                    }
+            }
+        }
+    }
 
     LaunchedEffect(uid, kind) {
         loading = true
@@ -691,7 +735,10 @@ fun PlaylistDetailScreen(
     }
 
     val hiResUrl = p.coverTemplate?.let { coverUrl(it, 1000u) } ?: p.coverUrl
-    val pal = remember(p.coverUrl, paletteMap) { controller.paletteFor(p.coverUrl) }
+    LaunchedEffect(hiResUrl) {
+        if (!hiResUrl.isNullOrBlank()) controller.ensurePalette(hiResUrl)
+    }
+    val pal = remember(hiResUrl, paletteMap) { controller.paletteFor(hiResUrl) }
     val isOwner = controller.ownsPlaylist(p)
     val isPrivate = p.visibility.equals("private", ignoreCase = true)
     val isLiked = likedItems.contains("playlist:${p.key}")
@@ -731,41 +778,228 @@ fun PlaylistDetailScreen(
         )
     }
 
-    if (renameOpen) {
-        GlintInputModal(
-            title = if (strings.isEn) "Rename playlist" else "Переименовать плейлист",
-            subtitle = if (strings.isEn) "Enter a new title" else "Введите новое название",
-            value = renameValue,
-            onValueChange = { renameValue = it },
-            placeholder = strings.playlistNameHint,
-            confirmLabel = if (strings.isEn) "Save" else "Сохранить",
-            cancelLabel = strings.cancel,
-            onConfirm = {
-                val nextTitle = renameValue.trim()
-                if (nextTitle.isNotEmpty()) {
-                    renameOpen = false
-                    scope.launch {
-                        runCatching { controller.renamePlaylist(p.kind, nextTitle) }
-                            .onSuccess {
-                                playlist = playlist?.copy(title = nextTitle)
-                                Haptics.success()
-                                controller.emitToast(
-                                    if (strings.isEn) "Playlist renamed" else "Плейлист переименован",
-                                    kind = ToastKind.SUCCESS,
+    if (editOpen) {
+        val dialogBg = if (colors.isLight) Color(0xFFF8F8FB) else Color(0xFF17181E)
+        val borderCol = if (colors.isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.11f)
+        val canSave = editTitle.trim().isNotEmpty()
+        Dialog(
+            onDismissRequest = { editOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(dialogBg)
+                    .border(0.8.dp, borderCol, RoundedCornerShape(26.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = if (strings.isEn) "Edit playlist" else "Редактировать плейлист",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    color = colors.text,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CoverImage(
+                        url = hiResUrl,
+                        contentDescription = p.title,
+                        shape = RoundedCornerShape(12.dp),
+                        decodePx = 192,
+                        modifier = Modifier.size(64.dp),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.chipFill)
+                                    .clickable {
+                                        Haptics.tick()
+                                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (p.customCover) {
+                                        if (strings.isEn) "Change cover" else "Изменить"
+                                    } else {
+                                        if (strings.isEn) "Add cover" else "Добавить"
+                                    },
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.text,
                                 )
                             }
-                            .onFailure {
-                                Haptics.heavy()
-                                controller.emitToast(
-                                    if (strings.isEn) "Failed to rename playlist" else "Не удалось переименовать плейлист",
-                                    isError = true,
-                                )
+                            if (p.customCover) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.chipFill)
+                                        .clickable {
+                                            Haptics.tick()
+                                            scope.launch {
+                                                runCatching { controller.clearPlaylistCover(uid, kind) }
+                                                    .onSuccess { updated ->
+                                                        if (updated != null) {
+                                                            playlist = playlist?.copy(
+                                                                coverTemplate = updated.coverTemplate,
+                                                                coverUrl = updated.coverUrl,
+                                                                customCover = updated.customCover,
+                                                            )
+                                                        }
+                                                        controller.emitToast(if (strings.isEn) "Cover removed" else "Обложка убрана")
+                                                    }
+                                                    .onFailure {
+                                                        controller.emitToast(
+                                                            if (strings.isEn) "Couldn't remove cover" else "Не удалось убрать обложку",
+                                                            isError = true,
+                                                        )
+                                                    }
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (strings.isEn) "Remove" else "Убрать",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.text2,
+                                    )
+                                }
                             }
+                        }
                     }
                 }
-            },
-            onDismiss = { renameOpen = false },
-        )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.chipFill)
+                        .border(0.8.dp, borderCol, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (editTitle.isEmpty()) {
+                        Text(strings.playlistNameHint, fontSize = 15.sp, color = colors.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    BasicTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        cursorBrush = SolidColor(colors.text),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.chipFill)
+                        .border(0.8.dp, borderCol, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (editDesc.isEmpty()) {
+                        Text(
+                            text = if (strings.isEn) "Add a description" else "Добавьте описание",
+                            fontSize = 15.sp,
+                            color = colors.text3,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = editDesc,
+                        onValueChange = { editDesc = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        cursorBrush = SolidColor(colors.text),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(CircleShape)
+                            .background(colors.chipFill)
+                            .clickable {
+                                Haptics.tick()
+                                editOpen = false
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.cancel, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = colors.text2)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(CircleShape)
+                            .background(if (canSave) colors.solid else colors.chipFill.copy(alpha = 0.6f))
+                            .clickable(enabled = canSave) {
+                                val nextTitle = editTitle.trim()
+                                val nextDesc = editDesc.trim()
+                                editOpen = false
+                                scope.launch {
+                                    runCatching {
+                                        controller.editPlaylist(p.kind, nextTitle, nextDesc, p.title, p.description.orEmpty())
+                                    }.onSuccess {
+                                        playlist = playlist?.copy(
+                                            title = nextTitle,
+                                            description = nextDesc.ifBlank { null },
+                                        )
+                                        Haptics.success()
+                                        controller.emitToast(
+                                            if (strings.isEn) "Playlist saved" else "Плейлист сохранён",
+                                            kind = ToastKind.SUCCESS,
+                                        )
+                                    }.onFailure {
+                                        Haptics.heavy()
+                                        controller.emitToast(
+                                            if (strings.isEn) "Failed to save playlist" else "Не удалось сохранить плейлист",
+                                            isError = true,
+                                        )
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (strings.isEn) "Save" else "Сохранить",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (canSave) colors.onSolid else colors.text3,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (confirmDeleteOpen) {
@@ -846,11 +1080,52 @@ fun PlaylistDetailScreen(
                 GlintSheetGroup {
                     GlintSheetRow(
                         icon = GlintIcons.Edit,
-                        label = if (strings.isEn) "Rename" else "Переименовать",
+                        label = if (strings.isEn) "Edit playlist" else "Редактировать плейлист",
                     ) {
                         moreOpen = false
-                        renameValue = p.title
-                        renameOpen = true
+                        editTitle = p.title
+                        editDesc = p.description.orEmpty()
+                        editOpen = true
+                    }
+                    GlintSheetDivider()
+                    GlintSheetRow(
+                        icon = GlintIcons.Edit,
+                        label = if (p.customCover) {
+                            if (strings.isEn) "Change cover" else "Изменить обложку"
+                        } else {
+                            if (strings.isEn) "Add cover" else "Добавить обложку"
+                        },
+                    ) {
+                        moreOpen = false
+                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    if (p.customCover) {
+                        GlintSheetDivider()
+                        GlintSheetRow(
+                            icon = GlintIcons.Close,
+                            label = if (strings.isEn) "Remove cover" else "Убрать обложку",
+                        ) {
+                            moreOpen = false
+                            scope.launch {
+                                runCatching { controller.clearPlaylistCover(uid, kind) }
+                                    .onSuccess { updated ->
+                                        if (updated != null) {
+                                            playlist = playlist?.copy(
+                                                coverTemplate = updated.coverTemplate,
+                                                coverUrl = updated.coverUrl,
+                                                customCover = updated.customCover,
+                                            )
+                                        }
+                                        controller.emitToast(if (strings.isEn) "Cover removed" else "Обложка убрана")
+                                    }
+                                    .onFailure {
+                                        controller.emitToast(
+                                            if (strings.isEn) "Couldn't remove cover" else "Не удалось убрать обложку",
+                                            isError = true,
+                                        )
+                                    }
+                            }
+                        }
                     }
                     GlintSheetDivider()
                     GlintSheetRow(
@@ -962,7 +1237,17 @@ fun PlaylistDetailScreen(
                                 modifier = Modifier
                                     .size(coverSide)
                                     .clip(RoundedCornerShape(28.dp))
-                                    .background(colors.chipFill),
+                                    .background(colors.chipFill)
+                                    .then(
+                                        if (isOwner) {
+                                            Modifier.clickable {
+                                                Haptics.light()
+                                                coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -971,6 +1256,25 @@ fun PlaylistDetailScreen(
                                     tint = colors.text3.copy(alpha = 0.72f),
                                     modifier = Modifier.size(60.dp),
                                 )
+                                if (isOwner) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 12.dp)
+                                            .height(30.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xD614151A))
+                                            .padding(horizontal = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (strings.isEn) "Add cover" else "Добавить обложку",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
                             }
                         }
                         Column(
@@ -1005,6 +1309,22 @@ fun PlaylistDetailScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (isOwner && p.description.isNullOrBlank()) {
+                                Text(
+                                    text = if (strings.isEn) "Add description..." else "Добавить описание...",
+                                    fontSize = 13.sp,
+                                    color = colors.text3,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            Haptics.tick()
+                                            editTitle = p.title
+                                            editDesc = ""
+                                            editOpen = true
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                                )
+                            }
                         }
 
                         Row(
@@ -1023,12 +1343,13 @@ fun PlaylistDetailScreen(
                             } else if (p.tracks.isEmpty()) {
                                 HeroCircleAction(
                                     icon = GlintIcons.Edit,
-                                    caption = if (strings.isEn) "Rename" else "Изменить",
+                                    caption = if (strings.isEn) "Edit" else "Изменить",
                                     iconTint = colors.text,
                                     bgColor = circleBg,
                                     onClick = {
-                                        renameValue = p.title
-                                        renameOpen = true
+                                        editTitle = p.title
+                                        editDesc = p.description.orEmpty()
+                                        editOpen = true
                                     },
                                 )
                                 HeroCircleAction(
