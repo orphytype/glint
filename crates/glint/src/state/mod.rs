@@ -73,7 +73,8 @@ pub struct State {
     pub delete_download_confirm: Option<Vec<Track>>,
     pub name_dialog: Option<crate::playlists::NamePurpose>,
     pub name_edit: TextEdit,
-    pub delete_playlist_confirm: Option<(i64, i64)>,
+    pub desc_edit: TextEdit,
+    pub delete_playlist_confirm: Option<(i64, i64, String)>,
     pub downloads: HashMap<String, DownloadState>,
     pub clean_tracks: HashSet<String>,
     pub download_titles: HashMap<String, String>,
@@ -342,6 +343,7 @@ impl State {
             delete_download_confirm: None,
             name_dialog: None,
             name_edit: TextEdit::new(""),
+            desc_edit: TextEdit::new(""),
             delete_playlist_confirm: None,
             downloads: HashMap::new(),
             clean_tracks: HashSet::new(),
@@ -647,6 +649,7 @@ impl State {
         self.detail.filter.focused = false;
         self.settings_find.focused = false;
         self.name_edit.focused = false;
+        self.desc_edit.focused = false;
         self.login.token.focused = false;
     }
 

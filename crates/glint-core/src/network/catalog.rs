@@ -257,6 +257,33 @@ impl Backend {
         }
     }
 
+    pub async fn playlist_set_description(&self, uid: i64, kind: i64, text: &str) -> Result<()> {
+        match self {
+            #[cfg(feature = "tooling")]
+            Backend::Fixture(_) => Ok(()),
+            Backend::Live(c) => c.playlist_set_description(uid, kind, text).await.map(drop),
+            Backend::None => Err(no_session()),
+        }
+    }
+
+    pub async fn playlist_upload_cover(&self, uid: i64, kind: i64, filename: &str, image: &[u8]) -> Result<Playlist> {
+        match self {
+            #[cfg(feature = "tooling")]
+            Backend::Fixture(c) => c.playlist(kind).ok_or(crate::api::Error::Api("playlist not found".into())),
+            Backend::Live(c) => c.playlist_upload_cover(uid, kind, filename, image).await,
+            Backend::None => Err(no_session()),
+        }
+    }
+
+    pub async fn playlist_clear_cover(&self, uid: i64, kind: i64) -> Result<Playlist> {
+        match self {
+            #[cfg(feature = "tooling")]
+            Backend::Fixture(c) => c.playlist(kind).ok_or(crate::api::Error::Api("playlist not found".into())),
+            Backend::Live(c) => c.playlist_clear_cover(uid, kind).await,
+            Backend::None => Err(no_session()),
+        }
+    }
+
     pub async fn playlist_set_visibility(&self, uid: i64, kind: i64, private: bool) -> Result<()> {
         match self {
             #[cfg(feature = "tooling")]

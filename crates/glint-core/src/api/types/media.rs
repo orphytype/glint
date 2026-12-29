@@ -69,6 +69,7 @@ pub struct ImageRef {
     pub kind: Option<String>,
     pub uri: Option<String>,
     pub items_uri: Vec<String>,
+    pub custom: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]

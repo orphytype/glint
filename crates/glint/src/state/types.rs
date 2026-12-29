@@ -256,6 +256,8 @@ pub struct Detail {
     pub release_kind: Option<String>,
     pub yandex_playlist: bool,
     pub playlist_private: bool,
+    pub playlist_description: String,
+    pub playlist_cover_custom: bool,
     pub sort: TrackSort,
     pub unsorted: Option<Vec<Track>>,
     pub filter: TextEdit,

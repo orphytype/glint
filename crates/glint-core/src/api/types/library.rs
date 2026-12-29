@@ -65,6 +65,32 @@ impl Client {
         from_value(v, "playlist")
     }
 
+    pub async fn playlist_upload_cover(&self, uid: i64, kind: i64, filename: &str, image: &[u8]) -> Result<Playlist> {
+        let ext = filename.rsplit('.').next().unwrap_or("jpg").to_ascii_lowercase();
+        let (safe_ext, mime) = match ext.as_str() {
+            "png" => ("png", "image/png"),
+            "webp" => ("webp", "image/webp"),
+            _ => ("jpg", "image/jpeg"),
+        };
+        let boundary = format!("----GlintCoverBoundary{}", unix_millis());
+        let mut body = Vec::with_capacity(image.len() + 256);
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"cover.{safe_ext}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
+        body.extend_from_slice(image);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let rb = self
+            .api(Method::POST, &format!("/users/{uid}/playlists/{kind}/cover/upload"))
+            .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+            .body(body)
+            .timeout(std::time::Duration::from_secs(45));
+        let v = self.call(rb).await?;
+        from_value(v, "playlist")
+    }
+
+    pub async fn playlist_clear_cover(&self, uid: i64, kind: i64) -> Result<Playlist> {
+        let v = self.post_form(&format!("/users/{uid}/playlists/{kind}/cover/clear"), &[]).await?;
+        from_value(v, "playlist")
+    }
+
     pub async fn playlist_insert(&self, uid: i64, kind: i64, revision: i64, at: usize, tracks: &[(String, String)]) -> Result<Playlist> {
         let mut list = Vec::with_capacity(tracks.len());
         for (id, album) in tracks {

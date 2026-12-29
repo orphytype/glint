@@ -62,17 +62,20 @@ impl State {
         self.detail.like_key = (!own).then(|| format!("playlist:{}:{}", p.uid, p.kind));
         let owner = p.owner.as_ref().map(|o| o.login.as_str()).filter(|l| !l.is_empty()).map_or_else(|| p.uid.to_string(), str::to_owned);
         self.detail.link = Some(format!("https://music.yandex.ru/users/{owner}/playlists/{}", p.kind));
+        self.detail.playlist_cover_custom = p.cover.as_ref().is_some_and(|c| c.custom);
         self.detail.cover = p.cover_template().map(str::to_owned);
         let mut tracks: Vec<Track> = p.resolved_tracks().cloned().collect();
         if own && p.kind != 3 {
             self.apply_local_playlist(p.uid, p.kind, &mut tracks);
         }
         self.detail.tracks = tracks;
+        let desc = p.description.as_deref().map(str::trim).unwrap_or_default().to_owned();
         let mut facts = self.length_facts();
-        if let Some(d) = p.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
-            facts.push((S::Description, d.to_owned()));
+        if !desc.is_empty() {
+            facts.push((S::Description, desc.clone()));
         }
         self.detail.title = p.title;
+        self.detail.playlist_description = desc;
         self.detail.subtitle = owner_label;
         self.detail.yandex_playlist = is_ym || generated;
         self.detail.playlist_private = p.visibility.as_deref() == Some("private");

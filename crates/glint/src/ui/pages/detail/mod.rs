@@ -29,7 +29,40 @@ pub(super) fn head_picture(s: &State, side: f32) -> El {
         return kit::bone_box(side, side, radius).key("detail-cover-bone").transition(kit::skeleton_transition());
     }
     if d.cover.is_none() {
-        return kit::cover(s, None, side, radius);
+        let base = kit::cover(s, None, side, radius);
+        if let Some((uid, kind)) = s.open_own_playlist() {
+            let pick_label = S::ChooseCover.get(lang);
+            let pill = row()
+                .pin(Some(10.0), None, Some(10.0), Some(10.0))
+                .h(30.0)
+                .px(12.0)
+                .radius(15.0)
+                .center()
+                .fill(th::rgba(0x14151a, 0.84))
+                .child(label(pick_label, th::SMALL, th::rgb(0xffffff)).truncate());
+            return el()
+                .key("detail-cover-pick")
+                .role("button")
+                .label(pick_label)
+                .help(pick_label)
+                .w(side)
+                .h(side)
+                .radius(radius)
+                .continuous_corners()
+                .cursor(Cursor::Pointer)
+                .glow_press(radius)
+                .on_press(move |_s: &mut State, tx: &mut Tx| {
+                    let opts = FileDialogOptions { title: pick_label.to_owned(), ..Default::default() }.filter(S::ImageFiles.get(lang), &["png", "jpg", "jpeg", "webp"]);
+                    tx.pick_file(opts, move |s: &mut State, res, _tx: &mut Tx| {
+                        if let Ok(Some(handle)) = res {
+                            s.set_playlist_cover_handle(uid, kind, handle);
+                        }
+                    });
+                })
+                .child(base)
+                .child(pill);
+        }
+        return base;
     }
     let subtitle = if d.is_artist {
         d.monthly_listeners.map(|n| format!("{} {}", crate::i18n::group_digits(n, lang), S::ListenersPerMonth.get(lang))).unwrap_or_default()
@@ -454,13 +487,26 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                         .on_press(|s: &mut State| s.open_sheet(Sheet::Page))
                         .child(label(desc.to_owned(), th::SMALL, th::text2()).wrap().max_lines(2).min_w(0.0)),
                 );
+            } else if let Some((uid, kind)) = s.open_own_playlist() {
+                meta = meta.child(
+                    el().key("d-desc-add")
+                        .role("button")
+                        .label(S::AddDescription.get(lang))
+                        .cursor(Cursor::Pointer)
+                        .mt(6.0)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.ask_edit_playlist(uid, kind);
+                            tx.focus_when_shown("desc-field", false);
+                        })
+                        .child(label(S::AddDescription.get(lang), th::SMALL, th::text3()).truncate()),
+                );
             }
         } else {
             meta = meta.child(kit::text_bone("d-by-bone", th::BYLINE_M.line_height, 12.0, 200.0).mt(6.0));
         }
         let action_bar = if coming {
             Some(head_button_bones(s))
-        } else if !d.tracks.is_empty() || d.like_key.is_some() || !d.facts.is_empty() {
+        } else if !d.tracks.is_empty() || d.like_key.is_some() || !d.facts.is_empty() || s.open_own_playlist().is_some() {
             Some(head_buttons(s))
         } else {
             None
@@ -740,7 +786,53 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                 );
             }
             if d.tracks.is_empty() && d.albums.is_empty() {
-                body = body.child(kit::empty(&p, Ill::Shelf, S::Nothing.get(lang)));
+                if let Some((uid, kind)) = s.open_own_playlist() {
+                    let hint = if mobile { S::EmptyPlaylistMobile } else { S::EmptyPlaylistDesktop }.get(lang);
+                    let k = ds::kit(s);
+                    let upload_btn = Button::new(S::UploadTrack.get(lang))
+                        .variant(ButtonVariant::Contrast)
+                        .icon(&icons::UPLOAD)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |_s: &mut State, tx: &mut Tx| {
+                            let opts = FileDialogOptions { title: S::UploadTrack.get(lang).to_owned(), ..Default::default() }
+                                .filter(S::AudioFiles.get(lang), &["mp3", "flac", "m4a", "wav", "ogg"]);
+                            tx.pick_file(opts, move |s: &mut State, res, _tx: &mut Tx| {
+                                if let Ok(Some(handle)) = res {
+                                    s.upload_playlist_handles(uid, kind, vec![handle]);
+                                }
+                            });
+                        })
+                        .build(&k)
+                        .key("d-empty-upload");
+                    let edit_btn = Button::new(S::EditPlaylist.get(lang))
+                        .variant(ButtonVariant::Neutral)
+                        .icon(&icons::EDIT)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |s: &mut State, tx: &mut Tx| {
+                            s.ask_edit_playlist(uid, kind);
+                            tx.focus_when_shown("name-field", false);
+                        })
+                        .build(&k)
+                        .key("d-empty-edit");
+                    body = body.child(
+                        col()
+                            .key("d-pl-empty")
+                            .w_full()
+                            .py(36.0)
+                            .px(20.0)
+                            .gap(12.0)
+                            .items_center()
+                            .radius(20.0)
+                            .continuous_corners()
+                            .fill(th::glass_fill())
+                            .child(icon(&icons::NOTE, 32.0).color(th::text3()))
+                            .child(label(S::EmptyPlaylistTitle.get(lang), th::BODY_M, th::text()))
+                            .child(label(hint, th::SMALL, th::text3()).wrap().max_w(380.0).align(rune::Align::Center))
+                            .child(row().mt(4.0).gap(8.0).items_center().flex_wrap().justify_center().child(upload_btn).child(edit_btn)),
+                    );
+                } else {
+                    body = body.child(kit::empty(&p, Ill::Shelf, S::Nothing.get(lang)));
+                }
             }
         }
         Load::Failed(_) => {

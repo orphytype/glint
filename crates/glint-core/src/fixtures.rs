@@ -245,7 +245,7 @@ impl Catalog {
                 description: Some(desc.into()),
                 track_count: Some(items.len() as u32),
                 duration_ms: Some(items.iter().map(|t| t.duration_ms.unwrap_or(0)).sum()),
-                cover: Some(ImageRef { kind: Some("pic".into()), uri: Some(cover_template(hue, style, 90 + kind as u64)), items_uri: vec![] }),
+                cover: Some(ImageRef { kind: Some("pic".into()), uri: Some(cover_template(hue, style, 90 + kind as u64)), items_uri: vec![], custom: false }),
                 owner: Some(Owner { uid: 1, login: "glint".into(), name: Some("Glint".into()) }),
                 tracks: items.into_iter().map(|t| PlaylistTrack { id: t.id.clone(), track: Some(t) }).collect(),
                 ..Playlist::default()
@@ -493,7 +493,7 @@ impl Catalog {
         let donation = (n % 2 == 0).then(|| "https://example.com/support".to_owned());
         let all_covers = std::iter::once(artist.cover.clone())
             .flatten()
-            .chain(albums.iter().filter_map(|a: &Album| a.cover_uri.clone()).map(|uri| ImageRef { kind: Some("pic".into()), uri: Some(uri), items_uri: Vec::new() }))
+            .chain(albums.iter().filter_map(|a: &Album| a.cover_uri.clone()).map(|uri| ImageRef { kind: Some("pic".into()), uri: Some(uri), items_uri: Vec::new(), custom: false }))
             .take(5)
             .collect();
         let bandlink_scanner_link =

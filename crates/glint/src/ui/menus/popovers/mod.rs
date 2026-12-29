@@ -157,6 +157,20 @@ pub(in crate::ui::menus) fn card_entries(s: &State, item: &CardMenu) -> Vec<Entr
         s.close_popover();
         s.toggle_pin_item(pin_item.clone());
     })));
+    if let Page::Playlist(uid, kind) = item.page
+        && s.owns(uid)
+        && kind != 3
+    {
+        group(&mut out);
+        let title_del = item.title.clone();
+        out.push(Entry::Row(menu_row("card-edit", &icons::EDIT, S::EditPlaylist.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.ask_edit_playlist(uid, kind);
+            tx.focus_when_shown("name-field", false);
+        })));
+        out.push(Entry::Row(menu_row("card-delete", &icons::TRASH, S::DeletePlaylist.get(lang), false).on_press(move |s: &mut State| {
+            s.ask_delete_playlist(uid, kind, title_del.clone());
+        })));
+    }
     if let Some(link) = item.link.clone() {
         group(&mut out);
         let share_title = item.title.clone();
@@ -271,10 +285,27 @@ pub(in crate::ui::menus) fn action_entries(s: &State) -> Vec<Entry> {
     }
     if let Some((uid, kind)) = s.open_own_playlist() {
         group(&mut out);
-        out.push(Entry::Row(menu_row("da-rename", &icons::EDIT, S::Rename.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            s.ask_rename_playlist(uid, kind);
+        out.push(Entry::Row(menu_row("da-rename", &icons::EDIT, S::EditPlaylist.get(lang), false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.ask_edit_playlist(uid, kind);
             tx.focus_when_shown("name-field", false);
         })));
+        let has_custom_cover = d.playlist_cover_custom;
+        let cover_lbl = if has_custom_cover { S::ChangeCover } else { S::ChooseCover }.get(lang);
+        out.push(Entry::Row(menu_row("da-cover", &icons::IMAGE, cover_lbl, false).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.close_popover();
+            let opts = rune::FileDialogOptions { title: cover_lbl.to_owned(), ..Default::default() }.filter(S::ImageFiles.get(lang), &["png", "jpg", "jpeg", "webp"]);
+            tx.pick_file(opts, move |s: &mut State, res, _tx: &mut rune::Tx| {
+                if let Ok(Some(handle)) = res {
+                    s.set_playlist_cover_handle(uid, kind, handle);
+                }
+            });
+        })));
+        if has_custom_cover {
+            out.push(Entry::Row(menu_row("da-cover-clear", &icons::CLOSE, S::RemoveCover.get(lang), false).on_press(move |s: &mut State| {
+                s.close_popover();
+                s.clear_playlist_cover(uid, kind);
+            })));
+        }
         let private = d.playlist_private;
         let mobile = kit::is_mobile();
         let accent = s.pal().accent;
@@ -309,7 +340,10 @@ pub(in crate::ui::menus) fn action_entries(s: &State) -> Vec<Entry> {
             .child(label(label_text, label_style, th::text()).grow(1.0).min_w(0.0).truncate())
             .child(switch_track);
         out.push(Entry::Row(toggle_row));
-        out.push(Entry::Row(menu_row("da-delete", &icons::TRASH, S::DeletePlaylist.get(lang), false).on_press(move |s: &mut State| s.ask_delete_playlist(uid, kind))));
+        let del_title = d.title.clone();
+        out.push(Entry::Row(
+            menu_row("da-delete", &icons::TRASH, S::DeletePlaylist.get(lang), false).on_press(move |s: &mut State| s.ask_delete_playlist(uid, kind, del_title.clone())),
+        ));
     }
     let artist_info = d.is_artist && (!d.links.is_empty() || d.donation.is_some());
     if !d.facts.is_empty() || artist_info {

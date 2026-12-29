@@ -301,6 +301,27 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
     };
 
     let mut actions = row().key("d-m-col-actions").w_full().justify_center().gap(12.0).items_start();
+    if d.tracks.is_empty()
+        && let Some((uid, kind)) = s.open_own_playlist()
+    {
+        let edit_cap = match lang {
+            Lang::Ru => "Изменить",
+            Lang::En => "Edit",
+        };
+        let del_cap = match lang {
+            Lang::Ru => "Удалить",
+            Lang::En => "Delete",
+        };
+        let del_title = d.title.clone();
+        actions = actions
+            .child(action_circle("d-m-edit", &icons::EDIT, th::text(), circle_bg, edit_cap).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                s.ask_edit_playlist(uid, kind);
+                tx.focus_when_shown("name-field", false);
+            }))
+            .child(action_circle("d-m-delete", &icons::TRASH, th::like_red(), circle_bg, del_cap).on_press(move |s: &mut State| {
+                s.ask_delete_playlist(uid, kind, del_title.clone());
+            }));
+    }
     if let Some(key) = &d.like_key {
         let liked = s.is_item_liked(key);
         let like_ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
@@ -436,6 +457,30 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         }));
     }
 
+    let desc_el = if !d.playlist_description.trim().is_empty() {
+        Some(
+            label(d.playlist_description.trim().to_owned(), TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.5), th::text2())
+                .align(Align::Center)
+                .wrap()
+                .max_lines(2)
+                .max_w(sub_max_w),
+        )
+    } else if let Some((uid, kind)) = s.open_own_playlist() {
+        Some(
+            el().key("d-m-desc-add")
+                .role("button")
+                .label(S::AddDescription.get(lang))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    s.ask_edit_playlist(uid, kind);
+                    tx.focus_when_shown("desc-field", false);
+                })
+                .child(label(S::AddDescription.get(lang), TextStyle::new(13.0, 460.0).family(th::SANS).lh(17.5), th::text3()).align(Align::Center)),
+        )
+    } else {
+        None
+    };
+
     let content = col()
         .w_full()
         .pt(top_pad)
@@ -444,7 +489,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         .items_center()
         .gap(16.0)
         .child(cover_el)
-        .child(col().w_full().items_center().gap(4.0).child(label(d.title.clone(), title_style, th::text()).align(Align::Center).max_lines(2)).children(sub_el))
+        .child(col().w_full().items_center().gap(4.0).child(label(d.title.clone(), title_style, th::text()).align(Align::Center).max_lines(2)).children(sub_el).children(desc_el))
         .child(actions);
 
     el().key("detail-head")

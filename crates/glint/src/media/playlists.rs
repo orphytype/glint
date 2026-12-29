@@ -7,7 +7,7 @@ use crate::i18n::S;
 #[derive(Clone, Debug)]
 pub enum NamePurpose {
     Create { add: Option<Box<Track>> },
-    Rename { uid: i64, kind: i64 },
+    Edit { uid: i64, kind: i64, orig_title: String, orig_desc: String },
 }
 
 pub type Owned = (i64, i64);
@@ -39,13 +39,24 @@ impl State {
         self.close_track_menu();
         self.close_popover();
         self.name_edit = TextEdit::new("");
+        self.desc_edit = TextEdit::new("");
         self.name_dialog = Some(NamePurpose::Create { add: add.map(Box::new) });
     }
 
-    pub fn ask_rename_playlist(&mut self, uid: i64, kind: i64) {
+    pub fn ask_edit_playlist(&mut self, uid: i64, kind: i64) {
+        let (title, desc) = if self.page == Page::Playlist(uid, kind) {
+            (self.detail.title.clone(), self.detail.playlist_description.clone())
+        } else if let Load::Ready(v) = &self.library.playlists
+            && let Some(p) = v.iter().find(|p| p.owner_uid() == uid && p.kind == kind)
+        {
+            (p.title.clone(), p.description.as_deref().map(str::trim).unwrap_or_default().to_owned())
+        } else {
+            (self.detail.title.clone(), self.detail.playlist_description.clone())
+        };
         self.close_popover();
-        self.name_edit = TextEdit::new(&self.detail.title);
-        self.name_dialog = Some(NamePurpose::Rename { uid, kind });
+        self.name_edit = TextEdit::new(&title);
+        self.desc_edit = TextEdit::new(&desc);
+        self.name_dialog = Some(NamePurpose::Edit { uid, kind, orig_title: title, orig_desc: desc });
     }
 
     pub fn close_name_dialog(&mut self) {
@@ -57,9 +68,10 @@ impl State {
         if name.is_empty() {
             return;
         }
+        let desc = self.desc_edit.text.trim().to_owned();
         match self.name_dialog.take() {
             Some(NamePurpose::Create { add }) => self.create_playlist(name, add.map(|t| *t)),
-            Some(NamePurpose::Rename { uid, kind }) => self.rename_playlist(uid, kind, name),
+            Some(NamePurpose::Edit { uid, kind, orig_title, orig_desc }) => self.edit_playlist(uid, kind, name, desc, orig_title, orig_desc),
             None => {}
         }
     }
@@ -87,21 +99,129 @@ impl State {
         });
     }
 
-    pub fn rename_playlist(&mut self, uid: i64, kind: i64, title: String) {
+    pub fn edit_playlist(&mut self, uid: i64, kind: i64, title: String, desc: String, orig_title: String, orig_desc: String) {
+        let title_changed = title != orig_title.trim();
+        let desc_changed = desc != orig_desc.trim();
+        if !title_changed && !desc_changed {
+            return;
+        }
         let b = self.backend.clone();
         let t2 = title.clone();
-        self.job(async move { b.playlist_rename(uid, kind, &t2).await }, move |s, _, res| match res {
-            Ok(()) => {
+        let d2 = desc.clone();
+        self.job(
+            async move {
+                if title_changed {
+                    b.playlist_rename(uid, kind, &t2).await?;
+                }
+                if desc_changed {
+                    b.playlist_set_description(uid, kind, &d2).await?;
+                }
+                Ok(())
+            },
+            move |s, _, res| match res {
+                Ok(()) => {
+                    if let Load::Ready(v) = &mut s.library.playlists
+                        && let Some(p) = v.iter_mut().find(|p| p.owner_uid() == uid && p.kind == kind)
+                    {
+                        if title_changed {
+                            p.title = title.clone();
+                        }
+                        if desc_changed {
+                            p.description = if desc.is_empty() { None } else { Some(desc.clone()) };
+                        }
+                    }
+                    if s.page == Page::Playlist(uid, kind) {
+                        if title_changed {
+                            s.detail.title = title;
+                        }
+                        if desc_changed {
+                            s.detail.facts.retain(|(k, _)| *k != S::Description);
+                            if !desc.is_empty() {
+                                s.detail.facts.push((S::Description, desc.clone()));
+                            }
+                            s.detail.playlist_description = desc;
+                        }
+                    }
+                    s.save_library_snapshot();
+                    let text = s.tr(if desc_changed { S::PlaylistSaved } else { S::PlaylistRenamed });
+                    s.toast(text);
+                }
+                Err(e) => s.error_toast(&e),
+            },
+        );
+    }
+
+    pub fn set_playlist_cover_handle(&mut self, uid: i64, kind: i64, handle: rune::FileHandle) {
+        if !self.owns(uid) || kind == 3 {
+            return;
+        }
+        let b = self.backend.clone();
+        self.job(
+            async move {
+                let ext = handle.extension().map(str::to_ascii_lowercase).unwrap_or_else(|| "jpg".to_owned());
+                let filename = format!("cover.{ext}");
+                let raw = tokio::task::spawn_blocking(move || handle.read_bytes()).await.ok()?.ok()?;
+                if raw.is_empty() {
+                    return None;
+                }
+                let check = raw.clone();
+                let valid = tokio::task::spawn_blocking(move || crate::art::decode(&check, 64).is_some()).await.ok()?;
+                if !valid {
+                    return None;
+                }
+                Some(b.playlist_upload_cover(uid, kind, &filename, &raw).await)
+            },
+            move |s, _, res| match res {
+                Some(Ok(pl)) => {
+                    let cover = pl.cover_template().map(str::to_owned);
+                    let custom = pl.cover.as_ref().is_some_and(|c| c.custom);
+                    if let Load::Ready(v) = &mut s.library.playlists
+                        && let Some(p) = v.iter_mut().find(|p| p.owner_uid() == uid && p.kind == kind)
+                    {
+                        p.cover = pl.cover;
+                        p.og_image = pl.og_image;
+                    }
+                    if s.page == Page::Playlist(uid, kind) {
+                        s.detail.cover = cover;
+                        s.detail.playlist_cover_custom = custom;
+                    }
+                    s.save_library_snapshot();
+                    let text = s.tr(S::CoverSaved);
+                    s.toast(text);
+                }
+                Some(Err(e)) => s.error_toast(&e),
+                None => {
+                    let text = s.tr(S::CoverFailed);
+                    s.toast(text);
+                    if let Some(t) = s.toasts.last_mut() {
+                        t.error = true;
+                    }
+                }
+            },
+        );
+    }
+
+    pub fn clear_playlist_cover(&mut self, uid: i64, kind: i64) {
+        if !self.owns(uid) || kind == 3 {
+            return;
+        }
+        let b = self.backend.clone();
+        self.job(async move { b.playlist_clear_cover(uid, kind).await }, move |s, _, res| match res {
+            Ok(pl) => {
+                let cover = pl.cover_template().map(str::to_owned);
+                let custom = pl.cover.as_ref().is_some_and(|c| c.custom);
                 if let Load::Ready(v) = &mut s.library.playlists
                     && let Some(p) = v.iter_mut().find(|p| p.owner_uid() == uid && p.kind == kind)
                 {
-                    p.title = title.clone();
+                    p.cover = pl.cover;
+                    p.og_image = pl.og_image;
                 }
                 if s.page == Page::Playlist(uid, kind) {
-                    s.detail.title = title;
+                    s.detail.cover = cover;
+                    s.detail.playlist_cover_custom = custom;
                 }
                 s.save_library_snapshot();
-                let text = s.tr(S::PlaylistRenamed);
+                let text = s.tr(S::CoverRemoved);
                 s.toast(text);
             }
             Err(e) => s.error_toast(&e),
@@ -139,18 +259,22 @@ impl State {
         });
     }
 
-    pub fn ask_delete_playlist(&mut self, uid: i64, kind: i64) {
+    pub fn ask_delete_playlist(&mut self, uid: i64, kind: i64, title: String) {
         self.close_popover();
-        self.delete_playlist_confirm = Some((uid, kind));
+        self.delete_playlist_confirm = Some((uid, kind, title));
     }
 
     pub fn delete_playlist(&mut self) {
-        let Some((uid, kind)) = self.delete_playlist_confirm.take() else { return };
+        let Some((uid, kind, _)) = self.delete_playlist_confirm.take() else { return };
         let b = self.backend.clone();
         self.job(async move { b.playlist_delete(uid, kind).await }, move |s, _, res| match res {
             Ok(()) => {
                 if let Load::Ready(v) = &mut s.library.playlists {
                     v.retain(|p| !(p.owner_uid() == uid && p.kind == kind));
+                }
+                let key = format!("{uid}:{kind}");
+                if s.local_playlists.remove(&key).is_some() {
+                    s.store.save_local_playlists(&s.local_playlists);
                 }
                 s.save_library_snapshot();
                 if s.page == Page::Playlist(uid, kind) {
