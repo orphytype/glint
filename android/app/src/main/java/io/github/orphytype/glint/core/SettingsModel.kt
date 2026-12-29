@@ -44,6 +44,7 @@ data class GlintSettings(
     @SerialName("lyric_size") val lyricSize: Int = 1,
     @SerialName("lyric_align") val lyricAlign: Int = 1,
     @SerialName("wave_style") val waveStyle: Int = 0,
+    @SerialName("home_cover_size") val homeCoverSize: Int = 1,
     @SerialName("new_year_greeted") val newYearGreeted: Int = 0,
     @SerialName("new_year_upcoming_greeted") val newYearUpcomingGreeted: Int = 0,
 ) {

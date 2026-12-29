@@ -1,4 +1,25 @@
 import java.io.File
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
+abstract class CopyReleaseNotesTask : DefaultTask() {
+    @get:InputFile
+    abstract val sourceFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        sourceFile.get().asFile.copyTo(File(out, "release-notes.md"), overwrite = true)
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -125,4 +146,13 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+}
+
+androidComponents {
+    onVariants { variant ->
+        val taskProvider = tasks.register<CopyReleaseNotesTask>("copy${variant.name.replaceFirstChar { it.uppercase() }}ReleaseNotes") {
+            sourceFile.set(rootProject.layout.projectDirectory.file("../packaging/release-notes.md"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(taskProvider, CopyReleaseNotesTask::outputDir)
+    }
 }

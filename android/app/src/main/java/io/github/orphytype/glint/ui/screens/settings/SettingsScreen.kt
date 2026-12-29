@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -486,6 +488,13 @@ fun SettingsScreen(
                         onSelect = { idx -> controller.updateSettings { it.copy(waveStyle = idx) } },
                     )
                     SettingsSep()
+                    SettingsSegmentedRow(
+                        title = if (strings.isEn) "Cover size" else "Размер обложки",
+                        options = if (strings.isEn) listOf("Small", "Medium", "Large") else listOf("Мелкая", "Средняя", "Крупная"),
+                        selectedIndex = settings.homeCoverSize.coerceIn(0, 2),
+                        onSelect = { idx -> controller.updateSettings { it.copy(homeCoverSize = idx) } },
+                    )
+                    SettingsSep()
                     SettingsNavRow(
                         title = strings.lyrics,
                         value = "$fontName · $sizeName",
@@ -844,20 +853,8 @@ private fun NativeUpdateSection(
         is AppUpdateState.Failed -> state.message
     }
 
-    val cleanNotes = remember(releaseInfo?.notes) {
-        val raw = releaseInfo?.notes.orEmpty()
-        raw.lineSequence()
-            .map { it.trim().removePrefix("- ").removePrefix("* ").replace("**", "") }
-            .filter {
-                it.isNotBlank() &&
-                    !it.startsWith("#") &&
-                    !it.startsWith("Which file to download", ignoreCase = true) &&
-                    !it.contains(".exe") &&
-                    !it.contains(".dmg") &&
-                    !it.contains(".AppImage")
-            }
-            .take(4)
-            .joinToString("\n")
+    val parsedNotes = remember(releaseInfo?.notes) {
+        parseReleaseNotes(releaseInfo?.notes.orEmpty())
     }
 
     Column(
@@ -916,20 +913,18 @@ private fun NativeUpdateSection(
             }
         }
 
-        if (cleanNotes.isNotBlank() && (state is AppUpdateState.Available || state is AppUpdateState.Ready)) {
-            Text(
-                text = cleanNotes,
-                fontSize = 12.5.sp,
-                lineHeight = 17.5.sp,
-                color = colors.text3,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+        if (!parsedNotes.isEmpty && (state is AppUpdateState.Available || state is AppUpdateState.Ready)) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 220.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(colors.chipFill.copy(alpha = 0.55f))
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-            )
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                ReleaseNotesContent(notes = parsedNotes, compact = true)
+            }
         }
 
         when (state) {

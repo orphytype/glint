@@ -429,7 +429,13 @@ fun HomeScreen(
                         val density = LocalDensity.current
                         val pageW = maxWidth
                         val slotW = (pageW - 48.dp).coerceIn(240.dp, 356.dp)
-                        val coverSide = (pageW * 0.52f).coerceIn(176.dp, 214.dp)
+                        val coverBase = (pageW * 0.50f).coerceIn(164.dp, 214.dp)
+                        val coverMult = when (settings.homeCoverSize) {
+                            0 -> 0.72f
+                            2 -> 1.08f
+                            else -> 0.88f
+                        }
+                        val coverSide = (coverBase * coverMult).coerceIn(118.dp, 214.dp)
                         val coverR = (coverSide * 0.13f).coerceIn(16.dp, 24.dp)
                         val peekStep = (pageW * 0.5f + coverSide * 0.5f - 22.dp).coerceAtLeast(coverSide + 24.dp)
                         val coverInwardPx = with(density) { (pageW - peekStep).coerceAtLeast(0.dp).toPx() }

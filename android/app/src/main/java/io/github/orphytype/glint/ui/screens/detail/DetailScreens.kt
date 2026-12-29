@@ -588,7 +588,7 @@ fun AlbumDetailScreen(
                 val metaParts = buildList {
                     if (a.tracks.isNotEmpty()) add(strings.tracksCount(a.tracks.size))
                     if (totalSecs >= 60L) add(formatDurationSummary(totalSecs, strings.isEn))
-                    a.releaseDate?.take(10)?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    a.releaseDate?.let { formatReleaseDate(it, strings.isEn) }?.takeIf { it.isNotBlank() }?.let { add(it) }
                 }
                 if (metaParts.isNotEmpty() || a.labels.isNotEmpty()) {
                     Column(
@@ -1715,7 +1715,7 @@ fun ArtistDetailScreen(
                         Text(strings.upcomingRelease, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = colors.text, modifier = Modifier.padding(horizontal = 16.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(activePresaves, key = { it.id }) { album ->
-                                MediaCard(album.title, album.releaseDate?.take(10), album.coverUrl, onClick = { onOpenAlbum(album.id) })
+                                MediaCard(album.title, album.releaseDate?.let { formatReleaseDate(it, strings.isEn) }, album.coverUrl, onClick = { onOpenAlbum(album.id) })
                             }
                         }
                     }
@@ -2047,4 +2047,27 @@ fun ImageLightboxOverlay(
             Icon(GlintIcons.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
+}
+
+private val MONTHS_EN = arrayOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+private val MONTHS_RU = arrayOf(
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря",
+)
+
+private fun formatReleaseDate(raw: String, isEn: Boolean): String {
+    val trimmed = raw.trim()
+    val head = if (trimmed.length >= 10) trimmed.substring(0, 10) else return trimmed
+    val parts = head.split('-')
+    if (parts.size != 3) return trimmed
+    val year = parts[0].toIntOrNull() ?: return trimmed
+    val month = parts[1].toIntOrNull() ?: return trimmed
+    val day = parts[2].toIntOrNull() ?: return trimmed
+    if (month !in 1..12 || day !in 1..31) return trimmed
+    val monthName = (if (isEn) MONTHS_EN else MONTHS_RU)[month - 1]
+    return "$day $monthName $year"
 }
