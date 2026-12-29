@@ -13,6 +13,7 @@ pub mod lang;
 pub mod network;
 pub mod palette;
 pub mod playback;
+pub mod release_notes;
 pub mod storage;
 pub mod tags;
 

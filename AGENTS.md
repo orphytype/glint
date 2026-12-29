@@ -106,11 +106,8 @@ GitHub (`packaging/release-notes.md`):
 In-app What's New (`crates/glint/src/ui/settings/whats_new.rs` and
 `android/app/src/main/java/io/github/orphytype/glint/ui/screens/settings/WhatsNewDialog.kt`):
 
-- Update `RELEASE_SECTIONS` (RUNE) and `CURRENT_WHATS_NEW` (native Kotlin Android) on every release
-  to match `Cargo.toml` and `packaging/release-notes.md`.
-- Keep both `ru` and `en` arrays up to date: Russian is shown when the app language is Russian,
-  English when it is English.
-- Keep it short: include only the most important points under `WhatsNewNew` ("Добавили"),
-  `WhatsNewChanged` ("Изменили"), and `WhatsNewFixed` ("Исправили"), and omit empty sections.
-- Follow the same plain-language rules above: name the screen or feature, describe what changed,
-  and avoid filler.
+- Both dialogs and update cards parse `packaging/release-notes.md` (and GitHub release bodies)
+  directly in English. Do not duplicate release notes or add separate Russian translations in
+  `whats_new.rs` or `WhatsNewDialog.kt`.
+- Section labels (`WhatsNewNew`, `WhatsNewChanged`, `WhatsNewFixed`) stay localized in `i18n.rs`
+  and `GlintStrings.kt`.

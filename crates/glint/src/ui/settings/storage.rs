@@ -288,16 +288,21 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
             .child(el().h_full().grow(pct).radius(3.0).fill(th::solid()))
             .children((pct < 0.999).then(|| el().h_full().grow((1.0 - pct).max(0.001))))
     });
-    let notes_box = notes_preview.map(|txt| {
-        col()
-            .key("update-notes")
-            .w_full()
-            .px(11.0)
-            .py(8.0)
-            .radius(10.0)
-            .continuous_corners()
-            .fill(veil(0.045))
-            .child(label(txt, crate::ui::design::row_sub(), th::text2()).wrap().max_lines(4).align(Align::Start))
+    let notes_box = notes_preview.and_then(|txt| {
+        let parsed = glint_core::release_notes::parse(&txt);
+        (!parsed.is_empty()).then(|| {
+            col()
+                .key("update-notes")
+                .w_full()
+                .max_h(190.0)
+                .scroll(rune::ScrollSpec { stick_bottom: false })
+                .px(12.0)
+                .py(10.0)
+                .radius(12.0)
+                .continuous_corners()
+                .fill(veil(0.045))
+                .child(super::whats_new::notes_view(&parsed, lang, true))
+        })
     });
     let pad_y = if crate::ui::design::is_touch() { 11.0 } else { 8.0 };
     let now = if mobile || progress_bar.is_some() || notes_box.is_some() {
