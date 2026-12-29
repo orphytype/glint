@@ -590,7 +590,7 @@ dependencies = [
 
 [[package]]
 name = "glint"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "block2",
  "bytemuck",
@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "glint-core"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "base64",
  "hmac",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "glint-update"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "reqwest",
  "rune-update",
