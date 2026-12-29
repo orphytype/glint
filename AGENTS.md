@@ -61,12 +61,15 @@ Write the way one person explains something to another, in plain words.
 
 Keep history readable and reviewable. Never dump an entire release into one commit like `glint 0.14.0`.
 
-- Before committing or pushing, always format and verify locally:
+- Before committing or pushing, ALWAYS run `cargo fmt --all` first and verify locally:
   1. `cargo fmt --all`
   2. `cargo fmt --all --check`
   3. `cargo build --release`
   4. `cargo clippy --release --workspace --all-targets -- -D warnings`
-  Never push unformatted code or leave formatting, build, or clippy checks for CI to catch.
+  Never commit or push unformatted code, and never leave formatting, build, or clippy checks for
+  CI to catch. When adding platform-only enum variants or struct fields, guard them with
+  `#[cfg_attr(not(<target>), allow(dead_code))]` so cross-platform CI clippy (`-D warnings`) stays
+  green.
 - Split work into focused commits by topic or subsystem. Each commit should do one coherent thing
   (for example: dependency update, Android packaging, audio/playback fix, UI layout change,
   release notes).

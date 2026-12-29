@@ -72,9 +72,13 @@ pub enum Command {
     Next,
     Prev,
     Stop,
+    #[cfg_attr(not(windows), allow(dead_code))]
     Shuffle,
+    #[cfg_attr(not(windows), allow(dead_code))]
     Repeat,
+    #[cfg_attr(not(windows), allow(dead_code))]
     Like,
+    #[cfg_attr(not(windows), allow(dead_code))]
     Dislike,
     Seek(u64),
     MiniPlayer,
@@ -104,9 +108,13 @@ pub struct Playback<'a> {
     pub dur_ms: u64,
     pub has_next: bool,
     pub has_prev: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub liked: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub disliked: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub shuffle: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub repeat: glint_core::storage::Repeat,
     pub window_visible: bool,
     pub mini_open: bool,
