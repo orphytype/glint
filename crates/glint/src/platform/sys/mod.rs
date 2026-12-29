@@ -19,6 +19,8 @@ pub mod resize;
 #[cfg(windows)]
 pub mod smtc;
 #[cfg(windows)]
+pub mod thumbbar;
+#[cfg(windows)]
 pub mod windows;
 
 #[cfg(windows)]

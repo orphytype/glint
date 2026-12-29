@@ -3,17 +3,20 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, GetClientRect, KillTimer, SIZE_RESTORED, SetTimer, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_TIMER,
+    DefWindowProcW, GetClientRect, KillTimer, SIZE_RESTORED, SetTimer, WM_COMMAND, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_TIMER,
 };
 
 const IDLE: usize = 0;
 const DRAGGING: usize = 1;
 const PENDING: usize = 2;
+const THBN_CLICKED: u32 = 0x1800;
 
 pub fn install(handle: &rune::WindowHandle) {
     let _ = handle.with_raw_handle(|handle| {
         if let RawWindowHandle::Win32(w) = handle.as_raw() {
-            unsafe { SetWindowSubclass(w.hwnd.get() as HWND, Some(resize), resize as *const () as usize, IDLE) };
+            let hwnd = w.hwnd.get() as HWND;
+            unsafe { SetWindowSubclass(hwnd, Some(resize), resize as *const () as usize, IDLE) };
+            super::thumbbar::attach(windows::Win32::Foundation::HWND(hwnd));
         }
     });
 }
@@ -58,7 +61,16 @@ unsafe extern "system" fn mini_clamp(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
 
 unsafe extern "system" fn resize(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, id: usize, state: usize) -> LRESULT {
     unsafe {
+        if msg == super::thumbbar::taskbar_created_msg() {
+            super::thumbbar::on_taskbar_created(windows::Win32::Foundation::HWND(hwnd));
+            return 0;
+        }
         match msg {
+            WM_COMMAND if ((wp >> 16) as u32) == THBN_CLICKED => {
+                if super::thumbbar::handle_command((wp & 0xffff) as u32) {
+                    return 0;
+                }
+            }
             WM_ENTERSIZEMOVE => {
                 SetWindowSubclass(hwnd, Some(resize), id, DRAGGING);
             }
@@ -95,6 +107,7 @@ unsafe extern "system" fn resize(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, i
                 if state == PENDING {
                     KillTimer(hwnd, id);
                 }
+                super::thumbbar::on_destroy(windows::Win32::Foundation::HWND(hwnd));
                 RemoveWindowSubclass(hwnd, Some(resize), id);
             }
             _ => {}

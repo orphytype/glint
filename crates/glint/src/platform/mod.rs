@@ -72,6 +72,10 @@ pub enum Command {
     Next,
     Prev,
     Stop,
+    Shuffle,
+    Repeat,
+    Like,
+    Dislike,
     Seek(u64),
     MiniPlayer,
     ToggleWindow,
@@ -100,6 +104,10 @@ pub struct Playback<'a> {
     pub dur_ms: u64,
     pub has_next: bool,
     pub has_prev: bool,
+    pub liked: bool,
+    pub disliked: bool,
+    pub shuffle: bool,
+    pub repeat: glint_core::storage::Repeat,
     pub window_visible: bool,
     pub mini_open: bool,
 }
@@ -306,6 +314,8 @@ pub struct Desktop {
 impl Desktop {
     pub fn start(lang: Lang, want_tray: bool, want_discord: bool, seasonal_icon: bool, on_command: impl Fn(Command) + Send + Sync + 'static) -> Desktop {
         let on_command: Arc<dyn Fn(Command) + Send + Sync> = Arc::new(on_command);
+        #[cfg(windows)]
+        sys::thumbbar::set_callback(on_command.clone());
         let mut d = Desktop {
             #[cfg(any(windows, target_os = "linux", target_os = "macos", target_os = "android"))]
             session: Session::start(on_command.clone()),
@@ -397,6 +407,18 @@ impl Desktop {
     }
 
     pub fn sync(&mut self, now: &Playback<'_>, lang: Lang, at: Instant) -> bool {
+        #[cfg(windows)]
+        sys::thumbbar::sync(sys::thumbbar::ThumbState {
+            has_track: now.track.is_some(),
+            playing: now.playing,
+            has_prev: now.has_prev,
+            has_next: now.has_next,
+            liked: now.liked,
+            disliked: now.disliked,
+            shuffle: now.shuffle,
+            repeat: now.repeat,
+            lang,
+        });
         let plan = plan(&self.sent, now, lang, at);
         #[cfg(not(target_os = "android"))]
         let flush_discord = self.discord_dirty;
@@ -455,6 +477,8 @@ impl Desktop {
     }
 
     pub fn shutdown(self) {
+        #[cfg(windows)]
+        sys::thumbbar::clear_callback();
         let (done, wait) = mpsc::channel();
         let spawned = std::thread::Builder::new().name("desktop-shutdown".into()).spawn(move || {
             drop(self);
