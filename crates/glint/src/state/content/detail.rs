@@ -53,6 +53,8 @@ impl State {
         self.detail.title = a.title;
         self.detail.facts = facts;
         self.detail.state = Load::Ready(());
+        self.prefetch_template(self.detail.cover.as_deref(), true);
+        self.prefetch_tracks(&self.detail.tracks, 24);
     }
 
     pub(crate) fn show_playlist(&mut self, p: Playlist) {
@@ -81,6 +83,8 @@ impl State {
         self.detail.playlist_private = p.visibility.as_deref() == Some("private");
         self.detail.facts = facts;
         self.detail.state = Load::Ready(());
+        self.prefetch_template(self.detail.cover.as_deref(), true);
+        self.prefetch_tracks(&self.detail.tracks, 32);
     }
 
     pub(crate) fn show_artist(&mut self, a: ArtistPage) {
@@ -120,6 +124,11 @@ impl State {
         self.detail.disc_expanded = false;
         self.detail.similar = a.similar_artists;
         self.detail.state = Load::Ready(());
+        self.prefetch_template(self.detail.cover.as_deref(), true);
+        self.prefetch_tracks(&self.detail.tracks, 16);
+        self.prefetch_albums(&self.detail.albums, 16);
+        self.prefetch_albums(&self.detail.upcoming_albums, 8);
+        self.prefetch_artists(&self.detail.similar, 12);
     }
 
     fn length_facts(&self) -> Vec<(S, String)> {

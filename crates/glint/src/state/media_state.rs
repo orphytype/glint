@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use glint_core::api::Track;
+use glint_core::api::{Album, Artist, Playlist, SearchResult, Shelf, ShelfItem, Track, WheelItem};
 use glint_core::audio::DiskCache;
 
 use super::{LYRIC_LEAD_MS, Load, LyricsUi, State};
-use crate::art::{ArtCache, COVER_CARD, decode_px_for_key};
+use crate::art::{ArtCache, COVER_CARD, COVER_LG, decode_px_for_key};
 use crate::net::{self, Backend};
 
 impl State {
@@ -22,6 +22,107 @@ impl State {
 
     pub fn cover_key(template: Option<&str>) -> Option<String> {
         Self::cover_key_px(template, COVER_CARD)
+    }
+
+    pub(crate) fn prefetch_template(&self, template: Option<&str>, lg: bool) {
+        if self.headless {
+            return;
+        }
+        let Some(tpl) = template else { return };
+        let card = glint_core::api::cover::url(tpl, COVER_CARD);
+        self.art.prefetch(&card);
+        if lg && !cfg!(target_os = "android") {
+            let large = glint_core::api::cover::url(tpl, COVER_LG);
+            self.art.prefetch(&large);
+        }
+    }
+
+    pub(crate) fn prefetch_tracks(&self, tracks: &[Track], limit: usize) {
+        if self.headless {
+            return;
+        }
+        for t in tracks.iter().take(limit) {
+            self.prefetch_template(t.cover_template(), false);
+        }
+    }
+
+    pub(crate) fn prefetch_albums(&self, albums: &[Album], limit: usize) {
+        if self.headless {
+            return;
+        }
+        for (i, a) in albums.iter().take(limit).enumerate() {
+            self.prefetch_template(a.cover_template(), i < 16);
+        }
+    }
+
+    pub(crate) fn prefetch_artists(&self, artists: &[Artist], limit: usize) {
+        if self.headless {
+            return;
+        }
+        for (i, a) in artists.iter().take(limit).enumerate() {
+            self.prefetch_template(a.cover_template(), i < 14);
+        }
+    }
+
+    pub(crate) fn prefetch_playlists(&self, playlists: &[Playlist], limit: usize) {
+        if self.headless {
+            return;
+        }
+        for (i, p) in playlists.iter().take(limit).enumerate() {
+            self.prefetch_template(p.cover_template(), i < 14);
+        }
+    }
+
+    pub(crate) fn prefetch_wheel(&self, items: &[WheelItem]) {
+        if self.headless {
+            return;
+        }
+        for item in items.iter().take(18) {
+            self.prefetch_template(item.cover.as_deref(), false);
+        }
+    }
+
+    pub(crate) fn prefetch_shelves(&self, shelves: &[Shelf]) {
+        if self.headless {
+            return;
+        }
+        let mut lg_budget = 24usize;
+        for sh in shelves.iter().take(10) {
+            for item in sh.items.iter().take(12) {
+                let (tpl, wants_lg) = match item {
+                    ShelfItem::Album(a) => (a.cover_template(), true),
+                    ShelfItem::Playlist(p) => (p.cover_template(), true),
+                    ShelfItem::Artist(a) => (a.cover_template(), true),
+                    ShelfItem::Track(t) => (t.cover_template(), false),
+                    ShelfItem::Mix(m) => (m.cover.as_deref(), false),
+                };
+                let lg = wants_lg && lg_budget > 0;
+                if lg {
+                    lg_budget -= 1;
+                }
+                self.prefetch_template(tpl, lg);
+            }
+        }
+    }
+
+    pub(crate) fn prefetch_search(&self, res: &SearchResult) {
+        if self.headless {
+            return;
+        }
+        self.prefetch_tracks(&res.tracks.results, 16);
+        self.prefetch_albums(&res.albums.results, 12);
+        self.prefetch_artists(&res.artists.results, 12);
+        self.prefetch_playlists(&res.playlists.results, 10);
+    }
+
+    pub(crate) fn prefetch_queue(&self) {
+        if self.headless {
+            return;
+        }
+        let cur = self.player.index.unwrap_or(0);
+        for (off, t) in self.player.queue.iter().skip(cur).take(20).enumerate() {
+            self.prefetch_template(t.cover_template(), off < 4);
+        }
     }
 
     pub fn load_lyrics_for_current(&mut self) {

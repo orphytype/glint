@@ -16,7 +16,7 @@ impl State {
             if matches!(res, Err(rune::ShareError::Unsupported(_) | rune::ShareError::Failed(_))) {
                 tx.copy(fallback);
                 let text = s.tr(crate::i18n::S::LinkCopied);
-                s.toast(text);
+                s.toast_in(super::ToastGroup::Clipboard, text);
             }
         });
     }
@@ -66,7 +66,7 @@ impl State {
             }
             diff
         } else {
-            self.cover_scale.settle(cover_target, 0.34, 0.84, dt)
+            self.cover_scale.settle(cover_target, 0.26, 0.90, dt)
         };
         let play_target = if self.player.playing { 1.0 } else { 0.0 };
         let play_morph_moved = if instant {
@@ -76,7 +76,7 @@ impl State {
             }
             diff
         } else {
-            self.play_morph.settle(play_target, 0.24, 0.78, dt)
+            self.play_morph.settle(play_target, 0.22, 0.96, dt)
         };
         if self.player.loading {
             if self.loading_since.is_none() {
@@ -93,7 +93,7 @@ impl State {
             }
             diff
         } else {
-            self.load_morph.settle(load_target, 0.22, 0.86, dt)
+            self.load_morph.settle(load_target, 0.16, 0.92, dt)
         };
         let focus_thumb_target = if self.np_open && self.np_panel() != NpTab::Closed { 1.0 } else { 0.0 };
         let focus_thumb_moved = if instant {
@@ -103,7 +103,7 @@ impl State {
             }
             diff
         } else {
-            self.focus_thumb.settle(focus_thumb_target, 0.30, 0.86, dt)
+            self.focus_thumb.settle(focus_thumb_target, 0.24, 0.92, dt)
         };
         let mut marquee_moved = false;
         if let Some(ms) = &mut self.marquee_scrub
@@ -152,11 +152,11 @@ impl State {
             }
             diff
         } else if island_active {
-            if mobile { self.island_pop.settle(1.0, 0.34, 0.74, dt) } else { self.island_pop.settle(1.0, 0.26, 0.88, dt) }
+            if mobile { self.island_pop.settle(1.0, 0.26, 0.82, dt) } else { self.island_pop.settle(1.0, 0.20, 0.92, dt) }
         } else if mobile {
-            self.island_pop.settle(0.0, 0.22, 0.92, dt)
+            self.island_pop.settle(0.0, 0.18, 0.95, dt)
         } else {
-            self.island_pop.settle(0.0, 0.18, 0.96, dt)
+            self.island_pop.settle(0.0, 0.14, 1.0, dt)
         };
         let toast_drag_moved = settle_zero(&mut self.toast_drag_y, self.toast_dragging, 0.28, 0.84);
         let ny_target = if self.new_year_open { 1.0 } else { 0.0 };
@@ -321,7 +321,12 @@ impl State {
             || self.blizzard_active()
             || self.toasts.iter().any(|t| {
                 let tgt = if t.closing { 0.0 } else { 1.0 };
-                (t.pop_t - tgt).abs() > 0.001 || t.pop_v.abs() > 0.002 || (self.now - t.shake_at < 0.52 && !self.settings.reduce_motion)
+                (t.pop_t - tgt).abs() > 0.001
+                    || t.pop_v.abs() > 0.002
+                    || t.prev.is_some()
+                    || (t.morph_t - 1.0).abs() > 0.001
+                    || t.morph_v.abs() > 0.002
+                    || (self.now - t.shake_at < 0.52 && !self.settings.reduce_motion)
             })
             || (self.wave_arc - self.wave_arc_to).abs() > 0.0005
             || self.wave_arc_vel.abs() > 0.002

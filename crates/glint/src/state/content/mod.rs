@@ -79,6 +79,7 @@ impl State {
         let b3 = b.clone();
         self.job(async move { b2.home().await }, |s, _, res| match res {
             Ok(v) => {
+                s.prefetch_shelves(&v);
                 s.home = Load::Ready(v);
                 s.save_home_snapshot();
             }
@@ -94,6 +95,7 @@ impl State {
             Ok(v) => {
                 s.unliked_kept.clear();
                 s.liked = v.iter().map(|t| t.id.clone()).collect();
+                s.prefetch_tracks(&v, 36);
                 s.library.tracks = Load::Ready(v);
                 s.save_library_snapshot();
             }
@@ -125,7 +127,7 @@ impl State {
         if let Some(mv) = self.mix_view.clone()
             && matches!(self.page, Page::Explore | Page::Search)
         {
-            self.open_mix(mv.title, mv.target);
+            self.open_mix(mv.title, mv.target, mv.cover, mv.color);
             return;
         }
         match self.page.clone() {
@@ -259,6 +261,7 @@ impl State {
                         }
                         filtered = out;
                     }
+                    s.prefetch_wheel(&filtered);
                     s.wheel_waves = filtered;
                     s.sync_wave_name_from_wheel();
                     s.save_home_snapshot();
@@ -274,6 +277,7 @@ impl State {
         }
         self.job(async move { b.playlists(uid).await }, |s, _, res| match res {
             Ok(v) => {
+                s.prefetch_playlists(&v, 24);
                 s.library.playlists = Load::Ready(v);
                 s.library.playlists_fresh = true;
                 s.save_library_snapshot();
@@ -351,7 +355,7 @@ impl State {
         }
         let (b, uid, t) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid), track.clone());
         let text = self.tr(S::RemovedFromDislikes);
-        self.toast_success(text);
+        self.toast_success_in(crate::app::ToastGroup::Dislike, text);
         let rollback_id = id;
         self.job(async move { b.undislike_track(uid, &t).await }, move |s, _, res| {
             if let Err(e) = res {
@@ -384,7 +388,7 @@ impl State {
             Lang::Ru => "Исполнитель добавлен в «Не нравится»",
             Lang::En => "Artist added to dislikes",
         };
-        self.toast(text);
+        self.toast_in(crate::app::ToastGroup::Dislike, text);
         let rollback_id = id.clone();
         self.job(async move { b.dislike_artist(uid, &id).await }, move |s, _, res| {
             if let Err(e) = res {
@@ -413,7 +417,7 @@ impl State {
         }
         let (b, uid) = (self.backend.clone(), self.account.as_ref().map_or(0, |a| a.uid));
         let text = self.tr(S::RemovedFromDislikes);
-        self.toast_success(text);
+        self.toast_success_in(crate::app::ToastGroup::Dislike, text);
         let rollback_id = id.clone();
         self.job(async move { b.undislike_artist(uid, &id).await }, move |s, _, res| {
             if let Err(e) = res {
@@ -480,6 +484,7 @@ impl State {
         let b2 = b.clone();
         self.job(async move { b2.liked_albums(uid).await }, |s, _, res| match res {
             Ok(v) => {
+                s.prefetch_albums(&v, 24);
                 s.library.albums = Load::Ready(v);
                 s.save_library_snapshot();
             }
@@ -496,6 +501,7 @@ impl State {
         let b3 = b.clone();
         self.job(async move { b3.liked_artists(uid).await }, |s, _, res| match res {
             Ok(v) => {
+                s.prefetch_artists(&v, 24);
                 s.library.artists = Load::Ready(v);
                 s.save_library_snapshot();
             }
@@ -512,6 +518,9 @@ impl State {
         let b4 = b.clone();
         self.job(async move { b4.top_artists(20).await }, |s, _, res| match res {
             Ok(v) => {
+                for (i, ta) in v.iter().take(16).enumerate() {
+                    s.prefetch_template(ta.artist.cover_template(), i < 10);
+                }
                 s.library.top_artists = Load::Ready(v);
                 s.save_library_snapshot();
             }
@@ -527,6 +536,7 @@ impl State {
         let b5 = b.clone();
         self.job(async move { b5.liked_playlists(uid).await }, |s, _, res| match res {
             Ok(v) => {
+                s.prefetch_playlists(&v, 20);
                 s.library.liked_playlists = Load::Ready(v);
                 s.save_library_snapshot();
             }
@@ -544,6 +554,7 @@ impl State {
             Ok(mut v) => {
                 v.retain(|a| !crate::core::calendar::is_album_released(a));
                 s.presaved_ids = v.iter().map(|a| a.id.clone()).collect();
+                s.prefetch_albums(&v, 16);
                 s.library.presaves = Load::Ready(v);
             }
             Err(_) => {
@@ -556,6 +567,7 @@ impl State {
             if let Ok(Some(tpl)) = res
                 && s.library.liked_cover.as_deref() != Some(tpl.as_str())
             {
+                s.prefetch_template(Some(&tpl), true);
                 s.library.liked_cover = Some(tpl);
                 s.save_library_snapshot();
             }
@@ -613,16 +625,19 @@ impl State {
         });
     }
 
-    pub fn open_mix(&mut self, title: String, target: String) {
+    pub fn open_mix(&mut self, title: String, target: String, cover: Option<String>, color: Option<String>) {
         if target.trim().is_empty() {
             return;
         }
         let next_gen = self.mix_view.as_ref().map_or(1, |m| m.generation.wrapping_add(1));
-        self.mix_view = Some(super::MixBrowse { title, target: target.clone(), shelves: Load::Loading, generation: next_gen });
+        self.mix_view = Some(super::MixBrowse { title, target: target.clone(), cover, color, shelves: Load::Loading, generation: next_gen });
         self.reset_scroll_key("mix-browse");
         self.kick_page_transition(1.0);
         let b = self.backend.clone();
         self.job(async move { b.mix_collection(&target).await }, move |s, _, res| {
+            if let Ok(v) = &res {
+                s.prefetch_shelves(v);
+            }
             let Some(mv) = s.mix_view.as_mut().filter(|m| m.generation == next_gen) else { return };
             match res {
                 Ok(v) => mv.shelves = Load::Ready(v),

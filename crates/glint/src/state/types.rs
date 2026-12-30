@@ -11,6 +11,7 @@ pub enum Page {
     Search,
     Library,
     Downloads,
+    DesignBoard,
     Album(String),
     Playlist(i64, i64),
     Artist(String),
@@ -58,6 +59,7 @@ impl Page {
             Page::Search => "search".into(),
             Page::Library => "library".into(),
             Page::Downloads => "downloads".into(),
+            Page::DesignBoard => "design-board".into(),
             Page::Album(id) => format!("album-{id}"),
             Page::Playlist(u, k) => format!("playlist-{u}-{k}"),
             Page::Artist(id) => format!("artist-{id}"),
@@ -200,6 +202,8 @@ pub enum SearchIdleTab {
 pub struct MixBrowse {
     pub title: String,
     pub target: String,
+    pub cover: Option<String>,
+    pub color: Option<String>,
     pub shelves: Load<Vec<glint_core::api::Shelf>>,
     pub generation: u64,
 }

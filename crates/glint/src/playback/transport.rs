@@ -553,7 +553,7 @@ impl State {
         self.mark_ynison_dirty();
         crate::haptic::medium();
         let text = self.tr(S::PlayNextToast);
-        self.toast(text);
+        self.toast_in(crate::app::ToastGroup::Queue, text);
         self.invalidate_next();
     }
 
@@ -575,7 +575,7 @@ impl State {
         self.mark_ynison_dirty();
         crate::haptic::medium();
         let text = self.tr(S::PlayNextToast);
-        self.toast(text);
+        self.toast_in(crate::app::ToastGroup::Queue, text);
         self.invalidate_next();
     }
 
@@ -592,7 +592,7 @@ impl State {
         self.mark_ynison_dirty();
         crate::haptic::medium();
         let text = self.tr(if next { S::PlayNextToast } else { S::QueuedToast });
-        self.toast(text);
+        self.toast_in(crate::app::ToastGroup::Queue, text);
         if next {
             self.invalidate_next();
         } else {
@@ -610,7 +610,7 @@ impl State {
         self.mark_ynison_dirty();
         crate::haptic::light();
         let text = self.tr(S::QueuedToast);
-        self.toast(text);
+        self.toast_in(crate::app::ToastGroup::Queue, text);
         self.prefetch_next();
     }
 
@@ -622,7 +622,7 @@ impl State {
         self.invalidate_next();
         crate::haptic::heavy();
         let text = self.tr(S::RemovedFromQueue);
-        self.toast_with_action(text, crate::app::ToastKind::Info, crate::app::ToastAction::UndoRemoveQueue { track: Box::new(gone), index: i });
+        self.toast_with_action_in(crate::app::ToastGroup::Queue, text, crate::app::ToastKind::Info, crate::app::ToastAction::UndoRemoveQueue { track: Box::new(gone), index: i });
     }
 
     pub fn restore_to_queue(&mut self, track: Track, index: usize) {
@@ -642,7 +642,7 @@ impl State {
         self.invalidate_next();
         crate::haptic::heavy();
         let text = self.tr(S::QueueCleared);
-        self.toast(text);
+        self.toast_in(crate::app::ToastGroup::Queue, text);
     }
 
     pub fn stop_all(&mut self) {

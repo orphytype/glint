@@ -17,7 +17,7 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.26, 0.92) } else { (0.20, 1.0) };
+        let (response, zeta) = if open { (0.18, 0.96) } else { (0.13, 1.0) };
         self.spring(target, response, zeta, dt)
     }
 
@@ -30,7 +30,7 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.38, 0.90) } else { (0.28, 1.0) };
+        let (response, zeta) = if open { (0.24, 0.96) } else { (0.17, 1.0) };
         self.spring(target, response, zeta, dt)
     }
 
@@ -43,7 +43,7 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.38, 0.92) } else { (0.28, 0.98) };
+        let (response, zeta) = if open { (0.26, 0.95) } else { (0.19, 1.0) };
         self.spring(target, response, zeta, dt)
     }
 
@@ -63,7 +63,7 @@ impl Pop {
             (self.t, self.v) = (target, 0.0);
             return true;
         }
-        let (response, zeta) = if open { (0.30, 0.90) } else { (0.26, 0.96) };
+        let (response, zeta) = if open { (0.28, 0.92) } else { (0.21, 0.98) };
         self.spring(target, response, zeta, dt)
     }
 
@@ -75,7 +75,7 @@ impl Pop {
             (self.t, self.v) = (1.0, 0.0);
             return true;
         }
-        self.spring(1.0, 0.20, 1.0, dt)
+        self.spring(1.0, 0.16, 1.0, dt)
     }
 
     fn spring(&mut self, target: f32, response: f32, zeta: f32, dt: f32) -> bool {

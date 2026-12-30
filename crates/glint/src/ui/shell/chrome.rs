@@ -1,7 +1,6 @@
 use rune::{Cursor, El, Shape, TextStyle, Transition, canvas, el, icon, row};
 use std::f32::consts::FRAC_PI_2;
 
-use super::chip_surface;
 use crate::app::{LibTab, Page, State};
 use crate::i18n::S;
 use crate::theme as th;
@@ -101,6 +100,9 @@ fn header_context(s: &State) -> El {
         Page::Downloads => {
             trail = trail.child(current_text(S::DownloadManager.get(lang).to_owned()));
         }
+        Page::DesignBoard => {
+            trail = trail.child(current_text("Design Board".to_owned()));
+        }
     }
     trail
 }
@@ -141,24 +143,18 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
         let nav_vis = (1.0 - (np_t / 0.48).clamp(0.0, 1.0)).clamp(0.0, 1.0);
         let nav_vis = nav_vis * nav_vis * (3.0 - 2.0 * nav_vis);
         let nav_btn = |key: &'static str, ic: &'static rune::Icon, tip: &'static str, enabled: bool, on_press: fn(&mut State)| {
-            let mut b = row()
-                .key(key)
-                .role("button")
-                .label(tip)
-                .help(tip)
-                .disabled(!enabled)
-                .w(30.0)
-                .h(30.0)
-                .radius(15.0)
-                .continuous_corners()
-                .center()
-                .no_window_drag()
-                .fill(if enabled { th::glass_fill() } else { th::veil(0.03) })
-                .child(icon(ic, 15.0).color(if enabled { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()));
+            let mut b = row().key(key).role("button").label(tip).help(tip).disabled(!enabled).w(30.0).h(30.0).radius(15.0).center().no_window_drag();
             if enabled {
-                b = b.cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).hov_group().on_press(on_press);
+                b = b
+                    .cursor(Cursor::Pointer)
+                    .hov_group()
+                    .on_press(on_press)
+                    .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 15.0, 0.0, false))
+                    .child(el().absolute(0.0, 0.0).w_full().h_full().radius(15.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()));
+            } else {
+                b = b.fill(th::veil(0.03)).border(0.5, th::border_subtle());
             }
-            b
+            b.child(icon(ic, 14.5).color(if enabled { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()))
         };
         let back = nav_btn("back", &icons::CHEVRON_LEFT, S::Back.get(s.lang), s.can_back(), |s: &mut State| s.back());
         let fwd = nav_btn("forward", &icons::CHEVRON_RIGHT, S::Forward.get(s.lang), s.can_forward(), |s: &mut State| s.go_forward());
@@ -411,6 +407,7 @@ const NP_CLOSE_S: f32 = 36.0;
 pub(super) fn np_close(s: &State, lead: f32, t: f32, interactive: bool) -> El {
     let t = t.clamp(0.0, 1.0);
     let y = (kit::safe_top() + ((TITLE_H - NP_CLOSE_S) * 0.5).max(6.0)).round();
+    let r = NP_CLOSE_S * 0.5;
     let mut btn = row()
         .key("np-close")
         .role("button")
@@ -419,18 +416,21 @@ pub(super) fn np_close(s: &State, lead: f32, t: f32, interactive: bool) -> El {
         .absolute(16.0 + lead, y)
         .w(NP_CLOSE_S)
         .h(NP_CLOSE_S)
-        .radius(NP_CLOSE_S * 0.5)
-        .continuous_corners()
-        .clip_rounded(NP_CLOSE_S * 0.5)
+        .radius(r)
         .offset(0.0, -(1.0 - t) * 10.0)
         .center()
         .no_window_drag()
         .transition(Transition::none())
-        .motion(rune::Spring::NONE)
-        .child(chip_surface(s, NP_CLOSE_S * 0.5, t))
-        .child(icon(&icons::CHEVRON_DOWN, 17.0).color(th::text().alpha(0.94 * t)));
+        .motion(rune::Spring::NONE);
+    if t < 0.999 {
+        btn = btn.opacity(t);
+    }
+    btn = btn
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(icon(&icons::CHEVRON_DOWN, 16.5).color(th::text().alpha(0.94)));
     if interactive {
-        btn = btn.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(NP_CLOSE_S * 0.5).on_press(|s: &mut State| s.set_np(false));
+        btn = btn.cursor(Cursor::Pointer).glow_press(r).on_press(|s: &mut State| s.set_np(false));
     }
     btn
 }

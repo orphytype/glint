@@ -9,7 +9,7 @@ use std::future::Future;
 
 use rune::Tx;
 
-use super::{State, Toast, ToastAction, ToastKind};
+use super::{State, Toast, ToastAction, ToastGroup, ToastKind, ToastSnapshot};
 use crate::i18n::{Lang, S};
 use crate::net;
 use crate::store::ThemeMode;
@@ -30,7 +30,7 @@ impl State {
                 Lang::Ru => "Сеть восстановлена",
                 Lang::En => "Back online",
             };
-            self.toast(msg);
+            self.toast_in(ToastGroup::Network, msg);
         }
     }
 
@@ -63,6 +63,7 @@ impl State {
                 let was = s.track_mark();
                 apply(s, tx, out);
                 s.animate_if_moved(tx, &was);
+                s.animate_if_toast_morphed(tx);
             });
         });
     }
@@ -161,12 +162,21 @@ impl State {
         }
     }
 
+    pub fn animate_if_toast_morphed(&mut self, tx: &mut Tx) {
+        if self.toast_morphed {
+            self.toast_morphed = false;
+            if !self.settings.reduce_motion && !self.headless {
+                tx.animated();
+            }
+        }
+    }
+
     pub fn set_sleep_minutes(&mut self, mins: u32) {
         self.sleep_end_of_track = false;
         self.sleep_until = Some(self.now + f64::from(mins) * 60.0);
         crate::haptic::light();
         let text = format!("{}: {} {}", self.tr(S::SleepSet), mins, self.tr(S::SleepMinShort));
-        self.toast(text);
+        self.toast_in(ToastGroup::SleepTimer, text);
     }
 
     pub fn set_sleep_end_of_track(&mut self) {
@@ -174,7 +184,7 @@ impl State {
         self.sleep_end_of_track = true;
         crate::haptic::light();
         let text = format!("{}: {}", self.tr(S::SleepSet), self.tr(S::SleepEndOfTrack));
-        self.toast(text);
+        self.toast_in(ToastGroup::SleepTimer, text);
     }
 
     pub fn clear_sleep_timer(&mut self) {
@@ -182,7 +192,7 @@ impl State {
         self.sleep_end_of_track = false;
         crate::haptic::light();
         let text = self.tr(S::SleepCleared);
-        self.toast(text);
+        self.toast_in(ToastGroup::SleepTimer, text);
     }
 
     pub fn sleep_timer_active(&self) -> bool {
@@ -196,24 +206,79 @@ impl State {
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
-        self.push_toast(text, ToastKind::Info, None, 2.7);
+        self.push_toast_in(ToastGroup::None, text, ToastKind::Info, None, 2.7);
     }
 
-    pub fn toast_success(&mut self, text: impl Into<String>) {
-        self.push_toast(text, ToastKind::Success, None, 2.4);
+    pub fn toast_in(&mut self, group: ToastGroup, text: impl Into<String>) {
+        self.push_toast_in(group, text, ToastKind::Info, None, 2.7);
     }
 
-    #[cfg(feature = "dev-tools")]
-    pub fn toast_error(&mut self, text: impl Into<String>) {
-        self.push_toast(text, ToastKind::Error, None, 3.8);
+    pub fn toast_loading_in(&mut self, group: ToastGroup, text: impl Into<String>) {
+        self.push_toast_in(group, text, ToastKind::Loading, None, 12.0);
+    }
+
+    pub fn toast_success_in(&mut self, group: ToastGroup, text: impl Into<String>) {
+        self.push_toast_in(group, text, ToastKind::Success, None, 2.6);
+    }
+
+    pub fn toast_error_in(&mut self, group: ToastGroup, text: impl Into<String>) {
+        self.push_toast_in(group, text, ToastKind::Error, None, 3.8);
     }
 
     pub fn toast_with_action(&mut self, text: impl Into<String>, kind: ToastKind, action: ToastAction) {
-        self.push_toast(text, kind, Some(action), 4.8);
+        self.push_toast_in(ToastGroup::None, text, kind, Some(action), 4.8);
     }
 
-    fn push_toast(&mut self, text: impl Into<String>, kind: ToastKind, action: Option<ToastAction>, duration: f64) {
+    pub fn toast_with_action_in(&mut self, group: ToastGroup, text: impl Into<String>, kind: ToastKind, action: ToastAction) {
+        self.push_toast_in(group, text, kind, Some(action), 4.8);
+    }
+
+    pub(super) fn push_toast_in(&mut self, group: ToastGroup, text: impl Into<String>, kind: ToastKind, action: Option<ToastAction>, duration: f64) {
         let text = text.into();
+        let instant = self.settings.reduce_motion || self.headless;
+        if group != ToastGroup::None
+            && let Some(existing) = self.toasts.iter_mut().rev().find(|t| t.group == group && (!t.closing || t.pop_t > 0.25))
+        {
+            if existing.kind == kind && existing.text == text && existing.action.is_some() == action.is_some() {
+                existing.born = self.now;
+                existing.duration = existing.duration.max(duration);
+                existing.closing = false;
+                existing.shake_at = self.now;
+                if action.is_some() {
+                    existing.action = action;
+                }
+                self.island_last = Some(existing.clone());
+                self.toast_drag_y = super::Pop::default();
+                self.toast_dragging = false;
+                return;
+            }
+            existing.prev = if instant {
+                None
+            } else {
+                Some(Box::new(ToastSnapshot {
+                    text: existing.text.clone(),
+                    kind: existing.kind,
+                    error: existing.error,
+                    action_label: existing.action.as_ref().map(ToastAction::label),
+                }))
+            };
+            existing.text = text;
+            existing.kind = kind;
+            existing.error = kind == ToastKind::Error;
+            existing.action = action;
+            existing.born = self.now;
+            existing.duration = duration;
+            existing.closing = false;
+            existing.shake_at = -10.0;
+            existing.morph_t = if instant { 1.0 } else { 0.0 };
+            existing.morph_v = 0.0;
+            existing.morph_gen = existing.morph_gen.wrapping_add(1);
+            self.toast_morphed = true;
+            self.island_last = Some(existing.clone());
+            self.toast_drag_y = super::Pop::default();
+            self.toast_dragging = false;
+            return;
+        }
         if let Some(existing) = self.toasts.iter_mut().rev().find(|t| !t.closing && t.kind == kind && t.text == text) {
             existing.born = self.now;
             existing.duration = existing.duration.max(duration);
@@ -228,9 +293,24 @@ impl State {
         }
         self.toast_seq += 1;
         let error = kind == ToastKind::Error;
-        let instant = self.settings.reduce_motion || self.headless;
-        let t =
-            Toast { id: self.toast_seq, text, kind, action, born: self.now, duration, error, shake_at: -10.0, closing: false, pop_t: if instant { 1.0 } else { 0.0 }, pop_v: 0.0 };
+        let t = Toast {
+            id: self.toast_seq,
+            group,
+            text,
+            kind,
+            action,
+            born: self.now,
+            duration,
+            error,
+            shake_at: -10.0,
+            closing: false,
+            pop_t: if instant { 1.0 } else { 0.0 },
+            pop_v: 0.0,
+            prev: None,
+            morph_t: 1.0,
+            morph_v: 0.0,
+            morph_gen: 0,
+        };
         self.island_last = Some(t.clone());
         self.toast_drag_y = super::Pop::default();
         self.toast_dragging = false;

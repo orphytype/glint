@@ -41,7 +41,10 @@ impl State {
                 s.fetch_search_kind();
             }
             s.search.results = match res {
-                Ok(r) => Load::Ready(r),
+                Ok(r) => {
+                    s.prefetch_search(&r);
+                    Load::Ready(r)
+                }
                 Err(e) => Load::Failed(e.to_string()),
             };
         });
@@ -77,7 +80,13 @@ impl State {
             if s.search.more_for.as_ref() != Some(&want) {
                 return;
             }
-            s.search.more = res.map_or_else(|e| Load::Failed(e.to_string()), Load::Ready);
+            s.search.more = match res {
+                Ok(r) => {
+                    s.prefetch_search(&r);
+                    Load::Ready(r)
+                }
+                Err(e) => Load::Failed(e.to_string()),
+            };
         });
     }
 
@@ -238,7 +247,7 @@ impl State {
             }
         });
         let text = self.tr(S::Disliked);
-        self.toast_with_action(text, super::ToastKind::Dislike, super::ToastAction::UndoDislike(Box::new(track.clone())));
+        self.toast_with_action_in(super::ToastGroup::Dislike, text, super::ToastKind::Dislike, super::ToastAction::UndoDislike(Box::new(track.clone())));
         if self.current().is_some_and(|c| c.same_track(track)) {
             self.next();
         } else {

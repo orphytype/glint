@@ -72,17 +72,15 @@ pub enum Command {
     Next,
     Prev,
     Stop,
-    #[cfg_attr(not(windows), allow(dead_code))]
     Shuffle,
-    #[cfg_attr(not(windows), allow(dead_code))]
     Repeat,
-    #[cfg_attr(not(windows), allow(dead_code))]
     Like,
-    #[cfg_attr(not(windows), allow(dead_code))]
     Dislike,
+    Mute,
     Seek(u64),
     MiniPlayer,
     ToggleWindow,
+    OpenSettings,
     CheckUpdates,
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     OpenUrl(String),
@@ -108,14 +106,11 @@ pub struct Playback<'a> {
     pub dur_ms: u64,
     pub has_next: bool,
     pub has_prev: bool,
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub liked: bool,
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub disliked: bool,
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub shuffle: bool,
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub repeat: glint_core::storage::Repeat,
+    pub muted: bool,
     pub window_visible: bool,
     pub mini_open: bool,
 }
@@ -127,6 +122,11 @@ impl Playback<'_> {
             playing: self.playing,
             has_next: self.has_next,
             has_prev: self.has_prev,
+            liked: self.liked,
+            disliked: self.disliked,
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+            muted: self.muted,
             window_visible: self.window_visible,
             mini_open: self.mini_open,
         }
@@ -221,10 +221,16 @@ fn drifted(tl: Timeline, pos_ms: u64, playing: bool, at: Instant) -> bool {
 
 const ID_WINDOW: &str = "window";
 const ID_MINI: &str = "mini";
+const ID_SETTINGS: &str = "settings";
 const ID_UPDATES: &str = "updates";
 const ID_TOGGLE: &str = "toggle";
 const ID_PREV: &str = "prev";
 const ID_NEXT: &str = "next";
+const ID_LIKE: &str = "like";
+const ID_DISLIKE: &str = "dislike";
+const ID_SHUFFLE: &str = "shuffle";
+const ID_REPEAT: &str = "repeat";
+const ID_MUTE: &str = "mute";
 const ID_QUIT: &str = "quit";
 const ID_HEAD: &str = "head";
 
@@ -234,25 +240,55 @@ struct MenuState {
     playing: bool,
     has_next: bool,
     has_prev: bool,
+    liked: bool,
+    disliked: bool,
+    shuffle: bool,
+    repeat: glint_core::storage::Repeat,
+    muted: bool,
     window_visible: bool,
     mini_open: bool,
 }
 
 fn menu(lang: Lang, head: &str, m: MenuState) -> Vec<TrayItem> {
     let window_label = if m.window_visible { S::TrayHide } else { S::TrayShow };
+    let mini_label = if m.mini_open { S::CloseMiniPlayer } else { S::OpenMiniPlayer };
     let toggle = if m.playing { S::TrayPause } else { S::TrayPlayTrack };
-    let mut items = Vec::with_capacity(11);
+    let like_label = if m.liked { S::Unlike } else { S::Like };
+    let dislike_label = if m.disliked { S::RemoveDislike } else { S::Dislike };
+    let mute_label = if m.muted { S::TrayUnmute } else { S::TrayMute };
+    let shuffle_label = match (m.shuffle, lang) {
+        (true, Lang::Ru) => "Перемешивание: вкл",
+        (false, Lang::Ru) => "Перемешивание: выкл",
+        (true, Lang::En) => "Shuffle: on",
+        (false, Lang::En) => "Shuffle: off",
+    };
+    let repeat_label = match (m.repeat, lang) {
+        (glint_core::storage::Repeat::Off, Lang::Ru) => "Повтор: выкл",
+        (glint_core::storage::Repeat::All, Lang::Ru) => "Повтор: все",
+        (glint_core::storage::Repeat::One, Lang::Ru) => "Повтор: один трек",
+        (glint_core::storage::Repeat::Off, Lang::En) => "Repeat: off",
+        (glint_core::storage::Repeat::All, Lang::En) => "Repeat: all",
+        (glint_core::storage::Repeat::One, Lang::En) => "Repeat: one",
+    };
+    let mut items = Vec::with_capacity(18);
     if m.has_track && !head.is_empty() {
         items.push(TrayItem::action(ID_HEAD, menu_label(head)).enabled(false));
         items.push(TrayItem::Separator);
     }
-    items.push(TrayItem::action(ID_WINDOW, window_label.get(lang)));
-    items.push(TrayItem::action(ID_MINI, S::MiniPlayer.get(lang)));
-    items.push(TrayItem::action(ID_UPDATES, S::TrayCheckUpdates.get(lang)));
-    items.push(TrayItem::Separator);
     items.push(TrayItem::action(ID_TOGGLE, toggle.get(lang)).enabled(m.has_track));
     items.push(TrayItem::action(ID_PREV, S::TrayPrevTrack.get(lang)).enabled(m.has_track && m.has_prev));
     items.push(TrayItem::action(ID_NEXT, S::TrayNextTrack.get(lang)).enabled(m.has_track && m.has_next));
+    items.push(TrayItem::Separator);
+    items.push(TrayItem::action(ID_LIKE, like_label.get(lang)).enabled(m.has_track));
+    items.push(TrayItem::action(ID_DISLIKE, dislike_label.get(lang)).enabled(m.has_track));
+    items.push(TrayItem::action(ID_SHUFFLE, shuffle_label));
+    items.push(TrayItem::action(ID_REPEAT, repeat_label));
+    items.push(TrayItem::action(ID_MUTE, mute_label.get(lang)));
+    items.push(TrayItem::Separator);
+    items.push(TrayItem::action(ID_WINDOW, window_label.get(lang)));
+    items.push(TrayItem::action(ID_MINI, mini_label.get(lang)));
+    items.push(TrayItem::action(ID_SETTINGS, S::Settings.get(lang)));
+    items.push(TrayItem::action(ID_UPDATES, S::TrayCheckUpdates.get(lang)));
     items.push(TrayItem::Separator);
     items.push(TrayItem::action(ID_QUIT, S::TrayQuitApp.get(lang)));
     items
@@ -263,21 +299,29 @@ fn menu_label(text: &str) -> String {
     text.replace(mark, &mark.repeat(2))
 }
 
-const HEADING_MAX: usize = 20;
+const HEADING_MAX: usize = 44;
 
 fn heading(track: Option<&Track>) -> String {
     let Some(t) = track else { return String::new() };
-    clip_utf16(&t.full_title(), HEADING_MAX)
+    let artists = t.artists_line();
+    let full = if artists.is_empty() { t.full_title() } else { format!("{} — {artists}", t.full_title()) };
+    clip_utf16(&full, HEADING_MAX)
 }
 
 fn command_for_menu(id: &str) -> Option<Command> {
     Some(match id {
         ID_WINDOW => Command::ToggleWindow,
         ID_MINI => Command::MiniPlayer,
+        ID_SETTINGS => Command::OpenSettings,
         ID_UPDATES => Command::CheckUpdates,
         ID_TOGGLE => Command::Toggle,
         ID_PREV => Command::Prev,
         ID_NEXT => Command::Next,
+        ID_LIKE => Command::Like,
+        ID_DISLIKE => Command::Dislike,
+        ID_SHUFFLE => Command::Shuffle,
+        ID_REPEAT => Command::Repeat,
+        ID_MUTE => Command::Mute,
         ID_QUIT => Command::Quit,
         _ => return None,
     })

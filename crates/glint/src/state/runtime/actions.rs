@@ -1,6 +1,6 @@
 use glint_core::api::Track;
 
-use super::super::{DownloadState, Load, Page, PinnedItem, Session, Source, State, ToastKind};
+use super::super::{DownloadState, Load, Page, PinnedItem, Session, Source, State, ToastGroup, ToastKind};
 use crate::i18n::{Lang, S};
 use crate::net::{self, Backend};
 
@@ -55,7 +55,7 @@ impl State {
 
     pub fn clear_download_history(&mut self) {
         self.wipe_downloads();
-        self.toast(self.tr(S::DownloadHistoryCleared));
+        self.toast_in(ToastGroup::Downloads, self.tr(S::DownloadHistoryCleared));
     }
 
     pub fn error_toast(&mut self, e: &glint_core::api::Error) {
@@ -67,7 +67,7 @@ impl State {
             return;
         }
         let text = net::describe(e, self.lang);
-        self.push_toast(text, ToastKind::Error, None, 3.8);
+        self.push_toast_in(ToastGroup::None, text, ToastKind::Error, None, 3.8);
     }
 
     pub fn mark_settings_dirty(&mut self) {

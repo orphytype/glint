@@ -62,6 +62,7 @@ mod desktop {
     pub struct Updater {
         service: Service,
         manual_ticket: Option<Ticket>,
+        manual_toast: bool,
         last_progress_rev: u64,
         toasted_version: Option<String>,
         saw_ready_once: bool,
@@ -75,7 +76,7 @@ mod desktop {
             let app = state.app.clone()?;
             let waker: Arc<dyn Fn() + Send + Sync> = Arc::new(move || app.wake());
             let service = Service::start(env!("CARGO_PKG_VERSION"), state.store.updates_dir(), state.settings.auto_update, Some(waker));
-            Some(Self { service, manual_ticket: None, last_progress_rev: 0, toasted_version: None, saw_ready_once: false })
+            Some(Self { service, manual_ticket: None, manual_toast: false, last_progress_rev: 0, toasted_version: None, saw_ready_once: false })
         }
 
         pub fn last_page_url(&self) -> Option<String> {
@@ -156,26 +157,42 @@ mod desktop {
             }
 
             let manual = u.manual_ticket.is_some();
+            let mut finished_manual = false;
             if let Some(ticket) = u.manual_ticket
                 && let Some(answer) = u.service.take_answer(ticket)
             {
                 u.manual_ticket = None;
+                finished_manual = true;
                 match answer {
                     Answer::Checked(View::Error(e)) => {
                         crate::diag_log::event("update", &format!("check failed: {e}"));
-                        self.update = Ui::Failed(classify_error(&e));
+                        let err = classify_error(&e);
+                        let want_toast = u.manual_toast;
+                        u.manual_toast = false;
+                        self.update = Ui::Failed(err);
+                        if want_toast {
+                            let text = self.tr(err);
+                            self.toast_error_in(crate::app::ToastGroup::Update, text);
+                        }
                         return true;
                     }
                     Answer::Installed(Err(e)) => {
                         crate::diag_log::event("update", &format!("install failed: {e}"));
-                        self.update = Ui::Failed(classify_error(&e));
+                        let err = classify_error(&e);
+                        let want_toast = u.manual_toast;
+                        u.manual_toast = false;
+                        self.update = Ui::Failed(err);
+                        if want_toast {
+                            let text = self.tr(err);
+                            self.toast_error_in(crate::app::ToastGroup::Update, text);
+                        }
                         return true;
                     }
                     _ => {}
                 }
             }
 
-            if !state_changed && !prog_changed {
+            if !state_changed && !prog_changed && !finished_manual {
                 return false;
             }
 
@@ -197,54 +214,86 @@ mod desktop {
                 View::Installing(_) => Ui::Installing,
                 View::Error(e) => {
                     crate::diag_log::event("update", &format!("error: {e}"));
-                    if manual { Ui::Failed(classify_error(e)) } else { Ui::Idle }
+                    if manual || finished_manual { Ui::Failed(classify_error(e)) } else { Ui::Idle }
                 }
             };
 
-            let mut toast_msg = None;
-            if let Ui::Ready(ref info) = next_ui {
-                if u.toasted_version.as_deref() != Some(info.version.as_str()) {
-                    u.toasted_version = Some(info.version.clone());
-                    crate::diag_log::event("update", &format!("ready version={}", info.version));
-                    if !manual && !u.saw_ready_once {
-                        toast_msg = Some(S::UpdateReadyToast);
+            let mut toast_action: Option<(S, Option<String>)> = None;
+            let mut toast_latest = false;
+            let mut toast_err: Option<S> = None;
+            let want_manual_toast = u.manual_toast && !matches!(next_ui, Ui::Checking | Ui::Idle);
+            if want_manual_toast {
+                u.manual_toast = false;
+            }
+            match &next_ui {
+                Ui::Latest if want_manual_toast => {
+                    toast_latest = true;
+                }
+                Ui::Failed(err) if want_manual_toast => {
+                    toast_err = Some(*err);
+                }
+                Ui::Ready(info) => {
+                    if want_manual_toast || (u.toasted_version.as_deref() != Some(info.version.as_str()) && !u.saw_ready_once) {
+                        u.toasted_version = Some(info.version.clone());
+                        crate::diag_log::event("update", &format!("ready version={}", info.version));
+                        toast_action = Some((S::UpdateReadyToast, Some(info.version.clone())));
                     }
+                    u.saw_ready_once = true;
                 }
-                u.saw_ready_once = true;
-            } else if let Ui::Available(ref info) = next_ui
-                && u.toasted_version.as_deref() != Some(info.version.as_str())
-            {
-                u.toasted_version = Some(info.version.clone());
-                crate::diag_log::event("update", &format!("available version={}", info.version));
-                if !manual {
-                    toast_msg = Some(S::UpdateToast);
+                Ui::Available(info) if want_manual_toast || u.toasted_version.as_deref() != Some(info.version.as_str()) => {
+                    u.toasted_version = Some(info.version.clone());
+                    crate::diag_log::event("update", &format!("available version={}", info.version));
+                    toast_action = Some((S::UpdateToast, Some(info.version.clone())));
                 }
+                _ => {}
             }
 
             let changed = self.update != next_ui;
             self.update = next_ui;
-            if let Some(msg) = toast_msg {
-                let text = self.tr(msg);
-                self.toast_with_action(text, crate::app::ToastKind::Info, crate::app::ToastAction::OpenUpdates);
+            if toast_latest {
+                let text = self.tr(S::UpToDate);
+                self.toast_success_in(crate::app::ToastGroup::Update, text);
+            } else if let Some(err) = toast_err {
+                let text = self.tr(err);
+                self.toast_error_in(crate::app::ToastGroup::Update, text);
+            } else if let Some((msg, ver)) = toast_action {
+                let text = match (msg, ver) {
+                    (S::UpdateToast, Some(v)) if !v.is_empty() => format!("{} v{}", self.tr(S::UpdateAvailable), v.trim_start_matches(['v', 'V'])),
+                    _ => self.tr(msg).to_owned(),
+                };
+                self.toast_with_action_in(crate::app::ToastGroup::Update, text, crate::app::ToastKind::Info, crate::app::ToastAction::OpenUpdates);
             }
             changed
         }
 
         pub fn check_updates(&mut self, by_hand: bool) {
             if self.update.busy() {
+                if by_hand {
+                    let text = self.tr(S::UpdateChecking);
+                    self.toast_loading_in(crate::app::ToastGroup::Update, text);
+                }
                 return;
             }
             if self.updater.is_none() {
                 self.updater = Updater::start(self);
             }
             let Some(u) = self.updater.as_mut() else {
+                if by_hand {
+                    let text = self.tr(S::UpdateUnavailable);
+                    self.toast_in(crate::app::ToastGroup::Update, text);
+                }
                 return;
             };
             let ticket = u.service.check();
             if by_hand {
                 u.manual_ticket = Some(ticket);
+                u.manual_toast = true;
             }
             self.update = Ui::Checking;
+            if by_hand {
+                let text = self.tr(S::UpdateChecking);
+                self.toast_loading_in(crate::app::ToastGroup::Update, text);
+            }
         }
 
         pub fn install_update(&mut self) {
@@ -340,12 +389,12 @@ mod mobile {
                         self.update = Ui::Idle;
                     }
                     let msg = self.tr(S::UpdateCancelled);
-                    self.toast(msg);
+                    self.toast_in(crate::app::ToastGroup::Update, msg);
                 }
                 crate::platform::android::ApkInstallEvent::Failed => {
                     self.update = Ui::Failed(S::UpdateFailed);
                     let msg = self.tr(S::UpdateFailed);
-                    self.toast(msg);
+                    self.toast_error_in(crate::app::ToastGroup::Update, msg);
                 }
             }
             true
@@ -375,7 +424,7 @@ mod mobile {
                             s.updater = Some(Updater { pending_asset: release.asset, last_release: Some(info.clone()) });
                             if !by_hand {
                                 let text = s.tr(S::UpdateToast);
-                                s.toast_with_action(text, crate::app::ToastKind::Info, crate::app::ToastAction::OpenUpdates);
+                                s.toast_with_action_in(crate::app::ToastGroup::Update, text, crate::app::ToastKind::Info, crate::app::ToastAction::OpenUpdates);
                             }
                             if ready { Ui::Ready(info) } else { Ui::Available(info) }
                         }
@@ -460,7 +509,7 @@ mod mobile {
                     Ok((crate::platform::android::ApkInstallStart::NeedsPermission, rel)) => {
                         s.update = Ui::NeedsPermission(rel);
                         let msg = s.tr(S::UpdateNeedsPermSub);
-                        s.toast(msg);
+                        s.toast_in(crate::app::ToastGroup::Update, msg);
                     }
                     Ok((crate::platform::android::ApkInstallStart::Failed, _rel)) => {
                         s.update = Ui::Failed(S::UpdateFailed);

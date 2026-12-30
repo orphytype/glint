@@ -3,7 +3,6 @@ use std::time::Duration;
 use rune::{Key, KeyEvent, Tx};
 
 use super::{Load, NpTab, Page, Session, State};
-use crate::brand::theme;
 use crate::core::{diagnostics as diag_log, haptics as haptic};
 use crate::graphics as fx;
 use crate::media::butterflies;
@@ -17,6 +16,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     let mut changed = s.tick(t);
     changed |= s.poll_updater(tx);
     s.animate_if_moved(tx, &was);
+    s.animate_if_toast_morphed(tx);
     if let Some(until) = s.queue_passing {
         if s.now >= until {
             s.queue_passing = None;
@@ -35,23 +35,24 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     }
     startup_report(tx);
     {
-        use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+        use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
         static GPU: AtomicBool = AtomicBool::new(false);
-        static TIERS: AtomicU8 = AtomicU8::new(0);
+        static TIERS: AtomicU16 = AtomicU16::new(0);
         if !GPU.load(Ordering::Relaxed) && fx::gpu_up() && !GPU.swap(true, Ordering::Relaxed) {
             diag_log::write_system(&s.settings, s.update_method, s.win_size.get());
             s.startup_trim_at = Some(s.now + 3.0);
             s.log_mem("gpu:ready");
             changed = true;
         }
-        let tiers = u8::from(fx::glass_ready())
-            | (u8::from(fx::wave_ready()) << 1)
-            | (u8::from(fx::mood_ready()) << 2)
-            | (u8::from(fx::ribbon_ready()) << 3)
-            | (u8::from(fx::ready()) << 4)
-            | (u8::from(fx::stage_ready()) << 5)
-            | (u8::from(fx::bars_ready()) << 6)
-            | (u8::from(fx::gpu_up()) << 7);
+        let tiers = u16::from(fx::glass_ready())
+            | (u16::from(fx::wave_ready()) << 1)
+            | (u16::from(fx::mood_ready()) << 2)
+            | (u16::from(fx::ribbon_ready()) << 3)
+            | (u16::from(fx::ready()) << 4)
+            | (u16::from(fx::stage_ready()) << 5)
+            | (u16::from(fx::bars_ready()) << 6)
+            | (u16::from(fx::gpu_up()) << 7)
+            | (u16::from(fx::surface_glass_ready()) << 8);
         if TIERS.swap(tiers, Ordering::Relaxed) != tiers {
             changed = true;
         }
@@ -226,26 +227,13 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
         let cur = s.player.index.unwrap_or(0);
         if s.queue_placed != Some(cur) {
             let y = ui::np::queue_offset(cur);
-            if s.queue_placed.is_none() {
-                if let Some([offset, max]) = super::page_scroll("np-queue") {
-                    let target = y.min(max);
-                    if (offset - target).abs() >= 1.0 {
-                        tx.scroll_to_instant("np-queue", 0.0, target);
-                    }
-                    s.queue_placed = Some(cur);
-                    changed = true;
-                } else if s.np.t > 0.02 {
-                    tx.scroll_to_instant("np-queue", 0.0, y);
-                    changed = true;
-                }
-            } else {
-                if !s.settings.reduce_motion {
-                    tx.animated();
-                }
-                tx.scroll_to_with("np-queue", 0.0, y, theme::SLIDE);
-                s.queue_placed = Some(cur);
-                changed = true;
+            if let Some([offset, _]) = super::page_scroll("np-queue")
+                && (offset - y).abs() >= 1.0
+            {
+                tx.scroll_to_instant("np-queue", 0.0, y);
             }
+            s.queue_placed = Some(cur);
+            changed = true;
         }
     } else {
         if s.queue_placed.is_some() {

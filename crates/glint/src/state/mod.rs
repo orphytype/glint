@@ -32,8 +32,8 @@ use crate::store::{DownloadStore, QualityPref, Settings, Store};
 pub use content::playlist_owner_display;
 pub(crate) use model::matches_word;
 pub use model::{
-    CardMenu, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, ToastAction, ToastKind,
-    TrackMenu, WaveChoice,
+    CardMenu, DownloadActivity, FromName, Library, Lives, LyricsUi, PendingLoad, Player, PlayingFrom, Popover, RowDrag, Sheet, Source, Station, Toast, ToastAction, ToastGroup,
+    ToastKind, ToastSnapshot, TrackMenu, WaveChoice,
 };
 pub use motion::{LYRIC_LEAD_MS, Pop, WHEEL_STEP, clear_page_key, clear_scroll, page_key, page_scroll, report_scroll, scroll_thumb, set_page_key};
 pub use types::{
@@ -267,6 +267,7 @@ pub struct State {
     pub fkcensor_checked: f64,
     pub toasts: Vec<Toast>,
     pub toast_seq: u64,
+    pub toast_morphed: bool,
     pub settings_dirty_at: Option<f64>,
     pub playback_dirty: bool,
     pub playback_saved_at: f64,
@@ -322,6 +323,7 @@ pub struct State {
     pub fps_log_at: f64,
     pub log_viewer_open: bool,
     pub log_preview: String,
+    pub design_board: crate::ui::design_board::BoardState,
 }
 
 impl State {
@@ -582,6 +584,7 @@ impl State {
             fkcensor_checked: -600.0,
             toasts: Vec::new(),
             toast_seq: 0,
+            toast_morphed: false,
             settings_dirty_at: None,
             playback_dirty: false,
             playback_saved_at: 0.0,
@@ -638,6 +641,7 @@ impl State {
             fps_log_at: -100.0,
             log_viewer_open: false,
             log_preview: String::new(),
+            design_board: crate::ui::design_board::BoardState::new(),
             settings,
             store,
         }
@@ -651,6 +655,9 @@ impl State {
         self.name_edit.focused = false;
         self.desc_edit.focused = false;
         self.login.token.focused = false;
+        self.design_board.search_edit.focused = false;
+        self.design_board.playlist_edit.focused = false;
+        self.design_board.error_edit.focused = false;
     }
 
     pub fn wheel_wave(&self, id: &str) -> Option<&glint_core::api::WheelItem> {

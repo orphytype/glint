@@ -348,6 +348,7 @@ strings! {
     UpdateManual => "Download the new version from the release page.", "Скачайте новую версию на странице релиза.";
     UpdateToast => "A new version is available", "Доступна новая версия";
     UpdateReadyToast => "Update ready. Restart to apply.", "Обновление готово. Перезапустите, чтобы применить.";
+    UpdateUnavailable => "Updates aren't available in this build", "Обновления недоступны в этой сборке";
     Open => "Open", "Открыть";
     WhatsNew => "What's new", "Что нового";
     WhatsNewNew => "New", "Добавили";
@@ -504,6 +505,8 @@ strings! {
     TrayPlayTrack => "Play", "Воспроизведение";
     TrayPrevTrack => "Previous song", "Предыдущая песня";
     TrayNextTrack => "Next song", "Следующая песня";
+    TrayMute => "Mute", "Выключить звук";
+    TrayUnmute => "Unmute", "Включить звук";
     TrayQuitApp => "Quit Glint", "Выйти из Glint";
     NormalizeVolume => "Loudness normalization", "Выравнивание громкости";
     NormalizeVolumeNote => "Levels out volume differences between tracks", "Сглаживает перепады громкости между треками";

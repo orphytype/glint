@@ -1,4 +1,4 @@
-use super::super::{Load, Page, Pop, Session, Source, State};
+use super::super::{Load, Page, Pop, Session, Source, State, ToastGroup};
 use crate::i18n::S;
 use crate::net::Backend;
 
@@ -105,7 +105,7 @@ impl State {
                 self.toggle_pause();
             }
             let text = self.tr(S::SleepPaused);
-            self.toast(text);
+            self.toast_in(ToastGroup::SleepTimer, text);
             changed = true;
         }
         let arc_diff = self.wave_arc_to - self.wave_arc;
@@ -192,6 +192,26 @@ impl State {
                 x.pop_t = pop.t;
                 x.pop_v = pop.v;
                 changed |= moved;
+            }
+            if x.prev.is_some() || (x.morph_t - 1.0).abs() > 0.0005 || x.morph_v.abs() > 0.002 {
+                if self.settings.reduce_motion {
+                    x.morph_t = 1.0;
+                    x.morph_v = 0.0;
+                    x.prev = None;
+                    changed = true;
+                } else {
+                    let mut mp = Pop { t: x.morph_t, v: x.morph_v };
+                    let moved = mp.settle(1.0, 0.30, 0.86, dt);
+                    x.morph_t = mp.t;
+                    x.morph_v = mp.v;
+                    changed |= moved;
+                    if !moved && (x.morph_t - 1.0).abs() <= 0.004 && x.morph_v.abs() <= 0.006 {
+                        x.morph_t = 1.0;
+                        x.morph_v = 0.0;
+                        x.prev = None;
+                        changed = true;
+                    }
+                }
             }
             if !instant && self.now - x.shake_at < 0.52 {
                 changed = true;

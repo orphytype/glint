@@ -65,6 +65,7 @@ impl State {
             disliked: cur.is_some_and(|t| self.is_disliked(&t.id)),
             shuffle: p.shuffle,
             repeat: p.repeat,
+            muted: p.volume < 0.01,
             window_visible,
             mini_open: self.mini_open,
         };
@@ -161,6 +162,7 @@ impl State {
                     self.toggle_dislike(&t);
                 }
             }
+            Command::Mute => self.toggle_mute(),
             Command::Stop if loaded => {
                 if self.player.playing {
                     self.toggle_pause();
@@ -168,9 +170,17 @@ impl State {
                 self.seek_ms(0);
             }
             Command::MiniPlayer => self.toggle_mini_player(),
+            Command::OpenSettings => {
+                self.expand_mini_player();
+                self.open_settings();
+            }
             Command::CheckUpdates => {
                 self.expand_mini_player();
-                self.check_updates(true);
+                if matches!(self.update, crate::update::Ui::Available(_) | crate::update::Ui::Ready(_) | crate::update::Ui::Downloading { .. }) {
+                    self.open_settings_updates();
+                } else {
+                    self.check_updates(true);
+                }
             }
             Command::Seek(ms) if loaded => {
                 let end = self.player.dur_ms.saturating_sub(1);

@@ -47,6 +47,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     {
         return col().key("app").w_full().h_full().fill(th::bg()).child(launch);
     }
+    if s.page == Page::DesignBoard {
+        return super::design_board::view(s, cx, w, h);
+    }
     if s.bugs_alive() {
         measure_bugs(s, cx, h);
     }
@@ -98,22 +101,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if logged_in {
         if !np_full {
-            let page_tr = if stage_home || np_open || np_moving || s.headless || s.settings.reduce_motion {
-                Transition::none()
-            } else {
-                let enter = if s.page_dir > 0.1 {
-                    Transition::opacity().combined(Transition::offset(if mobile { 20.0 } else { 12.0 }, 0.0))
-                } else if s.page_dir < -0.1 {
-                    Transition::opacity().combined(Transition::offset(if mobile { -16.0 } else { -10.0 }, 0.0))
-                } else {
-                    Transition::opacity().combined(Transition::offset(0.0, if mobile { 6.0 } else { 5.0 }))
-                };
-                let exit = if mobile { Transition::none() } else { Transition::opacity() };
-                let springs = rune::SpringPair::new(rune::Spring::new(if mobile { 0.20 } else { 0.21 }, 0.0), rune::Spring::new(if mobile { 0.09 } else { 0.10 }, 0.0));
-                Transition::asymmetric(enter, exit).springs(springs)
-            };
             let stage_h = h;
-            let page = pages::page(s, w, stage_h).transition(page_tr).motion(rune::Spring::NONE);
+            let page = pages::page(s, w, stage_h).transition(Transition::none()).motion(rune::Spring::NONE);
             let stage = if desktop_chrome {
                 let corners = [0.0, 0.0, 0.0, kit::STAGE_R];
                 el().key("page-stage")
@@ -141,8 +130,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }
                 st.child(page)
             };
-            let any_glass_overlay = bar_vis || s.lightbox_visible() || !s.toasts.is_empty() || s.island_pop.t > 0.002;
-            let need_snap = mobile || !stage_home || any_glass_overlay;
+            let any_glass_overlay = bar_vis
+                || s.lightbox_visible()
+                || !s.toasts.is_empty()
+                || s.island_pop.t > 0.002
+                || s.settings_visible()
+                || s.whats_new_visible()
+                || s.menu_visible()
+                || s.popover_visible()
+                || s.track_menu_visible()
+                || s.vol_visible()
+                || s.sheet_visible()
+                || s.download_confirm.is_some()
+                || s.delete_download_confirm.is_some()
+                || s.name_dialog.is_some()
+                || s.delete_playlist_confirm.is_some();
+            let need_snap = (mobile && !np_open) || any_glass_overlay;
             app = app.child(stage);
             if need_snap {
                 app = app.child(kit::snapshot());
@@ -291,25 +294,6 @@ fn measure_bugs(s: &State, cx: &mut Cx<State>, h: f32) {
         .collect();
     let scroll = crate::app::page_scroll("home").map_or(0.0, |p| p[0]);
     *s.bug_geom.borrow_mut() = crate::butterflies::Geom { layer, scroll, view: [TITLE_H, h - kit::foot_room() + 24.0], spots };
-}
-
-#[track_caller]
-pub(in crate::ui) fn chip_surface(_s: &State, radius: f32, alpha: f32) -> El {
-    let a = alpha.clamp(0.0, 1.0);
-    if fx::glass_enabled() {
-        return el()
-            .key("chip-bg")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .radius(radius)
-            .continuous_corners()
-            .clip_rounded(radius)
-            .transition(Transition::none())
-            .motion(rune::Spring::NONE)
-            .child(kit::glass_alpha(fx::Glass::Chip, radius, a));
-    }
-    el().key("chip-bg").absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::chip_fill(a)).transition(Transition::none()).motion(rune::Spring::NONE)
 }
 
 fn fps_hud(s: &State, w: f32, mobile: bool) -> El {

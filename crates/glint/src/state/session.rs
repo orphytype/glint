@@ -80,24 +80,33 @@ impl State {
                 let Some(snap) = snap else { return };
                 if !matches!(s.library.tracks, Load::Ready(_)) && !snap.liked.is_empty() {
                     s.liked = snap.liked.iter().map(|t| t.id.clone()).collect();
+                    s.prefetch_tracks(&snap.liked, 24);
                     s.library.tracks = Load::Ready(snap.liked);
                 }
                 if !matches!(s.library.playlists, Load::Ready(_)) && !snap.playlists.is_empty() {
+                    s.prefetch_playlists(&snap.playlists, 16);
                     s.library.playlists = Load::Ready(snap.playlists);
                 }
                 if !matches!(s.library.liked_playlists, Load::Ready(_)) && !snap.liked_playlists.is_empty() {
+                    s.prefetch_playlists(&snap.liked_playlists, 12);
                     s.library.liked_playlists = Load::Ready(snap.liked_playlists);
                 }
                 if !matches!(s.library.albums, Load::Ready(_)) && !snap.albums.is_empty() {
+                    s.prefetch_albums(&snap.albums, 16);
                     s.library.albums = Load::Ready(snap.albums);
                 }
                 if !matches!(s.library.artists, Load::Ready(_)) && !snap.artists.is_empty() {
+                    s.prefetch_artists(&snap.artists, 16);
                     s.library.artists = Load::Ready(snap.artists);
                 }
                 if !matches!(s.library.top_artists, Load::Ready(_)) && !snap.top_artists.is_empty() {
+                    for (i, ta) in snap.top_artists.iter().take(12).enumerate() {
+                        s.prefetch_template(ta.artist.cover_template(), i < 8);
+                    }
                     s.library.top_artists = Load::Ready(snap.top_artists);
                 }
                 if s.library.liked_cover.is_none() {
+                    s.prefetch_template(snap.liked_cover.as_deref(), true);
                     s.library.liked_cover = snap.liked_cover;
                 }
             });
@@ -271,6 +280,7 @@ impl State {
         crate::ui::kit::clear_ring_cache();
         crate::ui::pages::clear_scroll_caches();
         crate::ui::pages::clear_downloads_cache();
+        crate::ui::pages::clear_library_grid_cache();
         crate::ui::blobs::clear_cache();
         self.stop_all();
         self.store.save_token(None);
@@ -328,10 +338,13 @@ impl State {
             self.account = snap.account;
             self.avatar = snap.avatar;
             if !snap.home.is_empty() {
+                self.prefetch_shelves(&snap.home);
                 self.home = Load::Ready(snap.home);
             }
             if !snap.wheel.is_empty() {
-                self.wheel_waves = super::content::filter_wheel_waves(snap.wheel);
+                let wheel = super::content::filter_wheel_waves(snap.wheel);
+                self.prefetch_wheel(&wheel);
+                self.wheel_waves = wheel;
             }
             self.launch_play = !self.headless && self.settings.play_on_launch;
             self.sync_holiday_season();

@@ -41,7 +41,7 @@ impl State {
             crate::i18n::Lang::Ru => "Загрузка отменена",
             crate::i18n::Lang::En => "Download cancelled",
         };
-        self.toast(msg);
+        self.toast_in(crate::app::ToastGroup::Downloads, msg);
     }
 
     pub fn cancel_single_download(&mut self, id: &str) {
@@ -133,9 +133,9 @@ impl State {
             self.download_order.retain(|id| !removed.contains(id));
         }
         if failed {
-            self.toast(self.tr(S::DownloadDeleteFailed));
+            self.toast_error_in(crate::app::ToastGroup::Downloads, self.tr(S::DownloadDeleteFailed));
         } else {
-            self.toast(self.tr(S::DownloadDeleted));
+            self.toast_in(crate::app::ToastGroup::Downloads, self.tr(S::DownloadDeleted));
         }
     }
 

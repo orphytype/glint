@@ -144,6 +144,7 @@ impl State {
             self.player.queue = tracks;
             self.player.index = Some(start);
         }
+        self.prefetch_queue();
         self.load_current();
     }
 
@@ -161,6 +162,7 @@ impl State {
         }
         self.player.wave_advance_pending = false;
         self.player.index = Some(index);
+        self.prefetch_queue();
         self.load_current();
     }
 
@@ -503,7 +505,7 @@ impl State {
                             e.set_paused(true);
                         }
                         let text = self.tr(S::SleepPaused);
-                        self.toast(text);
+                        self.toast_in(crate::app::ToastGroup::SleepTimer, text);
                     } else {
                         self.wave_event(WaveEvent::TrackStarted, 0.0);
                         self.prefetch_next();
@@ -518,14 +520,14 @@ impl State {
             Event::Error { token, message: _ } => {
                 if token == self.player.token {
                     let text = self.tr(S::PlaybackFailed);
-                    self.toast(text);
+                    self.toast_error_in(crate::app::ToastGroup::Playback, text);
                     self.skip_failed();
                 } else if self.player.next.is_some_and(|(t, _)| t == token) {
                     self.player.next = None;
                     self.player.next_audio = None;
                 }
             }
-            Event::DeviceError(m) => self.toast(m),
+            Event::DeviceError(m) => self.toast_error_in(crate::app::ToastGroup::Playback, m),
         }
         self.sync_desktop();
     }
@@ -542,7 +544,7 @@ impl State {
                 e.stop();
             }
             let text = self.tr(S::SleepPaused);
-            self.toast(text);
+            self.toast_in(crate::app::ToastGroup::SleepTimer, text);
             return;
         }
         match self.next_index() {

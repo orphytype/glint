@@ -337,6 +337,7 @@ impl State {
             Page::Explore => "Explore",
             Page::Library => "Library",
             Page::Downloads => "Downloads",
+            Page::DesignBoard => "DesignBoard",
             Page::Search => "Search",
             Page::Album(_) => "Album",
             Page::Playlist(_, _) => "Playlist",
@@ -474,13 +475,13 @@ impl State {
         if let Some(i) = self.pinned_items.iter().position(|it| it.key() == key) {
             self.pinned_items.remove(i);
             let text = self.tr(S::Unpinned);
-            self.toast(text);
+            self.toast_in(super::ToastGroup::Pin, text);
             self.mark_settings_dirty();
             return;
         }
         self.pinned_items.push(item);
         let text = self.tr(S::Pinned);
-        self.toast(text);
+        self.toast_in(super::ToastGroup::Pin, text);
         self.mark_settings_dirty();
     }
 
@@ -502,7 +503,7 @@ impl State {
         if self.pinned_items.len() != before {
             self.close_popover();
             let text = self.tr(S::Unpinned);
-            self.toast(text);
+            self.toast_in(super::ToastGroup::Pin, text);
             self.mark_settings_dirty();
         }
     }

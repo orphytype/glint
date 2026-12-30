@@ -178,9 +178,27 @@ pub struct LyricsUi {
 pub enum ToastKind {
     #[default]
     Info,
+    Loading,
     Success,
     Error,
     Dislike,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ToastGroup {
+    #[default]
+    None,
+    Update,
+    SleepTimer,
+    Pin,
+    Dislike,
+    Queue,
+    Playlist,
+    Playback,
+    Downloads,
+    Clipboard,
+    Storage,
+    Network,
 }
 
 #[derive(Clone, Debug)]
@@ -200,8 +218,17 @@ impl ToastAction {
 }
 
 #[derive(Clone, Debug)]
+pub struct ToastSnapshot {
+    pub text: String,
+    pub kind: ToastKind,
+    pub error: bool,
+    pub action_label: Option<S>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Toast {
     pub id: u64,
+    pub group: ToastGroup,
     pub text: String,
     pub kind: ToastKind,
     pub action: Option<ToastAction>,
@@ -212,6 +239,10 @@ pub struct Toast {
     pub closing: bool,
     pub pop_t: f32,
     pub pop_v: f32,
+    pub prev: Option<Box<ToastSnapshot>>,
+    pub morph_t: f32,
+    pub morph_v: f32,
+    pub morph_gen: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
