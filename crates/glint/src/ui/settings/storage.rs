@@ -424,7 +424,7 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 if !text.is_empty() {
                     tx.copy(text);
                     let msg = s.tr(S::LogsCopied);
-                    s.toast(msg);
+                    s.toast_in(crate::app::ToastGroup::Clipboard, msg);
                 }
             })
         });
@@ -440,7 +440,7 @@ pub(super) fn about(s: &State, k: &rune_kit::Kit) -> Vec<El> {
                 crate::diag_log::clear();
                 s.log_preview.clear();
                 let text = s.tr(S::LogsCleared);
-                s.toast(text);
+                s.toast_in(crate::app::ToastGroup::Storage, text);
             })
         });
         let log_actions = row().w_full().gap(8.0).items_center().flex_wrap().child(view_btn).children(copy_btn).children(export_btn).children(open_btn).children(clear_btn);

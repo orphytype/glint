@@ -1,7 +1,7 @@
 use rune::{Cursor, El, Icon, Tx, row};
 
 use super::icons;
-use super::kit::{GlowPress as _, Hover as _, label};
+use super::kit::{GlowPress as _, Hover as _};
 use crate::app::State;
 use crate::i18n::Lang;
 use crate::theme as th;
@@ -167,24 +167,31 @@ pub(super) fn link_badge(l: &glint_core::api::ArtistLink, lang: Lang) -> (&'stat
 pub(super) fn link_pill(key: &str, ic: &'static Icon, title: String, url: &str, accent: bool) -> El {
     let url = url.to_owned();
     let h = 34.0;
-    row()
+    let r = h * 0.5;
+    let mut pill = row()
         .key(key.to_owned())
         .role("link")
         .label(title.as_str())
         .help(url.as_str())
         .h(h)
-        .pl(11.0)
-        .pr(13.0)
+        .pl(12.0)
+        .pr(14.0)
         .gap(7.0)
-        .radius(h * 0.5)
+        .radius(r)
+        .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
-        .fill(if accent { th::rgba(0xe8394a, 0.22) } else { th::glass_fill() })
-        .hov(if accent { th::rgba(0xe8394a, 0.32) } else { th::glass_hover() })
-        .glow_press(h * 0.5)
+        .hov_group()
+        .glow_press(r)
         .on_press(move |_s: &mut State, tx: &mut Tx| {
             let _ = tx.open_url(&url);
-        })
-        .child(rune::icon(ic, 15.0).color(if accent { th::rgb(0xff8a95) } else { th::text2() }))
-        .child(label(title, th::BODY_M, th::text()))
+        });
+    if accent {
+        pill = pill.fill(th::rgba(0xe8394a, 0.22)).hov(th::rgba(0xe8394a, 0.32));
+    } else {
+        pill = pill
+            .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+            .child(rune::el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()));
+    }
+    pill.child(rune::icon(ic, 15.0).color(if accent { th::rgb(0xff8a95) } else { th::text2() }).gcol(th::text())).child(super::kit::btn_text(title, th::BODY_M, th::text()))
 }

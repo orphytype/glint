@@ -18,14 +18,17 @@ pub fn cover_border() -> Color {
 }
 
 fn cover_base(base: El, ready: bool) -> El {
-    if cfg!(target_os = "android") && ready { base } else { base.fill(veil(0.06)) }
+    if ready { base } else { super::bone_surface(base) }
 }
 
 fn cover_px(s: &State, template: Option<&str>, px: u32, pt: f32, radius: f32) -> El {
     let base = el().w(pt).h(pt).radius(radius).continuous_corners().transition(Transition::none());
     let edge = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, cover_border());
     match State::cover_key_px(template, px) {
-        Some(key) => cover_base(base, cfg!(target_os = "android") && s.art.ready(&key)).child(picture(s, &key, "img", [radius; 4])).child(edge),
+        Some(key) => {
+            let ready = s.art.ready(&key);
+            cover_base(base, ready).child(picture(s, &key, "img", [radius; 4])).child(edge)
+        }
         None => base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge),
     }
 }
@@ -44,20 +47,23 @@ pub fn cover(s: &State, template: Option<&str>, pt: f32, radius: f32) -> El {
         return base.fill(veil(0.06)).center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge);
     };
     let lg_ready = s.art.ready(&key_lg);
+    let card_key = State::cover_key(template);
+    let card_ready = card_key.as_deref().is_some_and(|c| s.art.ready(c));
     if !lg_ready {
         let _ = s.art.pixels(&key_lg);
         s.art.watch(&key_lg);
+        if !card_ready && let Some(card) = &card_key {
+            s.art.prefetch(card);
+        }
     }
     let pic = if lg_ready {
         picture(s, &key_lg, "img-lg", [radius; 4])
-    } else if let Some(card) = State::cover_key(template)
-        && s.art.ready(&card)
-    {
-        picture(s, &card, "img", [radius; 4])
+    } else if card_ready && let Some(card) = &card_key {
+        picture(s, card, "img", [radius; 4])
     } else {
         picture(s, &key_lg, "img-lg", [radius; 4])
     };
-    cover_base(base, cfg!(target_os = "android") && lg_ready).child(pic).child(edge)
+    cover_base(base, lg_ready || card_ready).child(pic).child(edge)
 }
 
 pub fn cover_rect_lg(s: &State, template: Option<&str>, w: f32, h: f32) -> El {
@@ -89,9 +95,9 @@ pub fn cover_rect_card(s: &State, template: Option<&str>, w: f32, h: f32) -> El 
 }
 
 pub fn cover_placeholder(pt: f32, radius: f32) -> El {
-    let base = el().w(pt).h(pt).radius(radius).continuous_corners().fill(veil(0.06)).transition(Transition::none());
+    let base = super::bone_box(pt, pt, radius).transition(Transition::none());
     let edge = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().border(1.0, cover_border());
-    base.center().child(icon(&icons::NOTE, pt * 0.42).color(th::text3())).child(edge)
+    base.child(edge)
 }
 
 pub fn cover_sm(s: &State, template: Option<&str>, pt: f32, radius: f32) -> El {
@@ -116,7 +122,8 @@ pub fn cover_tile(s: &State, template: Option<&str>, pt: f32, corners: [f32; 4])
 
 fn picture(s: &State, key: &str, name: &str, corners: [f32; 4]) -> El {
     let px = s.art.pixels(key);
-    el().key(format!("{name}-{key}")).absolute(0.0, 0.0).w_full().h_full().corners(corners).continuous_corners().pixels_fit(&px, SurfaceFit::Fill).transition(Transition::none())
+    let trans = if s.headless || s.settings.reduce_motion || cfg!(target_os = "android") { Transition::none() } else { Transition::opacity().springs(th::SWAP) };
+    el().key(format!("{name}-{key}")).absolute(0.0, 0.0).w_full().h_full().corners(corners).continuous_corners().pixels_fit(&px, SurfaceFit::Fill).transition(trans)
 }
 
 pub fn picture_url(s: &State, url: &str, radius: f32) -> El {

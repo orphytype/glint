@@ -32,8 +32,8 @@ pub fn download_confirm(s: &State, w: f32, _h: f32) -> El {
         Some(summary),
         vec![quality_section],
         vec![
-            kit::btn_modal_primary("download-accept", S::Download.get(lang), None).on_press(|s: &mut State| s.confirm_download()),
             kit::btn_modal_cancel("download-cancel", S::Cancel.get(lang)).on_press(|s: &mut State| s.cancel_download()),
+            kit::btn_modal_primary("download-accept", S::Download.get(lang), None).on_press(|s: &mut State| s.confirm_download()),
         ],
         State::cancel_download,
     )
@@ -105,8 +105,8 @@ pub fn delete_download_confirm(s: &State, w: f32, _h: f32) -> El {
         Some(modal_desc(desc)),
         vec![],
         vec![
-            kit::btn_modal_danger("delete-download-accept", verb, None).on_press(|s: &mut State| s.confirm_delete_download()),
             kit::btn_modal_cancel("delete-download-cancel", S::Cancel.get(lang)).on_press(|s: &mut State| s.cancel_delete_download()),
+            kit::btn_modal_danger("delete-download-accept", verb, None).on_press(|s: &mut State| s.confirm_delete_download()),
         ],
         State::cancel_delete_download,
     )
@@ -169,8 +169,11 @@ pub fn name_dialog(s: &State, w: f32) -> El {
                 .child(col().grow(1.0).min_w(0.0).gap(6.0).child(label(S::PlaylistCover.get(lang), th::SMALL, th::text2())).child(cover_actions)),
         );
     }
+    let field_r = if kit::is_mobile() { 14.0 } else { 12.0 };
+    let field_h = if kit::is_mobile() { 44.0 } else { 40.0 };
     fields.push(
-        kit::field_surface(row().key("name-field-box").w_full().h(kit::btn_h()).px(14.0).items_center().clip_rounded(kit::FIELD_R))
+        kit::field_surface(row().key("name-field-box").w_full().h(field_h).px(14.0).items_center().clip_rounded(field_r))
+            .radius(field_r)
             .child(row().grow(1.0).min_w(0.0).h_full().items_center().clip_rounded(0.0).child(name_field)),
     );
     if edit_target.is_some() {
@@ -186,20 +189,23 @@ pub fn name_dialog(s: &State, w: f32) -> El {
             .on_edit(|s: &mut State| &mut s.desc_edit)
             .on_submit(|s: &mut State, _tx: &mut rune::Tx| s.submit_name());
         fields.push(
-            kit::field_surface(row().key("desc-field-box").w_full().h(kit::btn_h()).px(14.0).items_center().clip_rounded(kit::FIELD_R))
+            kit::field_surface(row().key("desc-field-box").w_full().h(field_h).px(14.0).items_center().clip_rounded(field_r))
+                .radius(field_r)
                 .child(row().grow(1.0).min_w(0.0).h_full().items_center().clip_rounded(0.0).child(desc_field)),
         );
     }
     let empty = s.name_edit.text.trim().is_empty();
+    let accept_btn = if empty {
+        kit::btn_modal_primary_enabled("name-accept", action.get(lang), None, false)
+    } else {
+        kit::btn_modal_primary_enabled("name-accept", action.get(lang), None, true).on_press(|s: &mut State| s.submit_name())
+    };
     kit::dialog(
         "name-dialog",
         w,
         title.get(lang),
         fields,
-        vec![
-            kit::btn_modal_primary("name-accept", action.get(lang), None).opacity(if empty { 0.45 } else { 1.0 }).on_press(|s: &mut State| s.submit_name()),
-            kit::btn_modal_cancel("name-cancel", S::Cancel.get(lang)).on_press(|s: &mut State| s.close_name_dialog()),
-        ],
+        vec![kit::btn_modal_cancel("name-cancel", S::Cancel.get(lang)).on_press(|s: &mut State| s.close_name_dialog()), accept_btn],
         State::close_name_dialog,
     )
 }
@@ -215,8 +221,8 @@ pub fn delete_playlist_confirm(s: &State, w: f32) -> El {
         Some(modal_desc(desc)),
         vec![],
         vec![
-            kit::btn_modal_danger("delete-playlist-accept", S::DeletePlaylist.get(lang), None).on_press(|s: &mut State| s.delete_playlist()),
             kit::btn_modal_cancel("delete-playlist-cancel", S::Cancel.get(lang)).on_press(|s: &mut State| s.delete_playlist_confirm = None),
+            kit::btn_modal_danger("delete-playlist-accept", S::DeletePlaylist.get(lang), None).on_press(|s: &mut State| s.delete_playlist()),
         ],
         |s| s.delete_playlist_confirm = None,
     )

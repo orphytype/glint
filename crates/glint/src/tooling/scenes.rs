@@ -38,7 +38,11 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("queue-from", queue_from),
     ("np-from-long", np_from_long),
     ("artist", artist),
+    ("artist-disc-all", artist_disc_all),
     ("nowplaying", nowplaying),
+    ("nowplaying-classic", nowplaying_classic),
+    ("nowplaying-classic-closed", nowplaying_classic_closed),
+    ("nowplaying-classic-light", nowplaying_classic_light),
     ("nowplaying-wave", nowplaying_wave),
     ("sheet-open", sheet_open),
     ("sheet-open-np", sheet_open_np),
@@ -67,6 +71,8 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("settings-ru-about", |s| settings_ru_on(s, crate::ui::settings::SetTab::About)),
     ("settings-update", settings_update),
     ("settings-find", settings_find),
+    ("settings-find-player", settings_find_player),
+    ("dock-quality", dock_quality),
     ("library-find", library_find),
     ("settings-playback", settings_playback),
     ("nowplaying-cover", nowplaying_cover),
@@ -104,6 +110,13 @@ pub const SCENES: &[(&str, Scene)] = &[
     ("blizzard", blizzard_scene),
     ("np-swipe-mobile", np_swipe_mobile),
     ("np-single-mobile", np_single_mobile),
+    ("design-board", design_board),
+    ("design-board-light", design_board_light),
+    ("design-board-music", design_board_music),
+    ("design-board-controls", design_board_controls),
+    ("mini-preview", mini_preview),
+    ("toast-morph", toast_morph),
+    ("name-dialog", name_dialog),
     #[cfg(feature = "dev-tools")]
     ("settings-dev", settings_dev),
 ];
@@ -368,12 +381,32 @@ fn artist(s: &mut State) {
     play(s, &c, 3, 120_000);
 }
 
+fn artist_disc_all(s: &mut State) {
+    artist(s);
+    s.detail.disc_expanded = true;
+}
+
 fn nowplaying(s: &mut State) {
     let c = signed_in(s);
     play(s, &c, 4, 52_000);
     s.np_open = true;
     s.np.t = 1.0;
     s.np_tab = NpTab::Lyrics;
+}
+
+fn nowplaying_classic(s: &mut State) {
+    nowplaying(s);
+    s.settings.player_layout = crate::store::PlayerLayout::Standard;
+}
+
+fn nowplaying_classic_closed(s: &mut State) {
+    nowplaying_classic(s);
+    s.np_tab = NpTab::Closed;
+}
+
+fn nowplaying_classic_light(s: &mut State) {
+    nowplaying_classic_closed(s);
+    s.settings.theme = crate::store::ThemeMode::Light;
 }
 
 fn nowplaying_wave(s: &mut State) {
@@ -704,6 +737,18 @@ fn settings_find(s: &mut State) {
     s.settings_found = Some((crate::ui::settings::item_key(S::CloseToTray.get(Lang::Ru)), s.now + 600.0));
 }
 
+fn settings_find_player(s: &mut State) {
+    settings_ru_on(s, crate::ui::settings::SetTab::Player);
+    s.settings_find = TextEdit::new("плеер");
+    s.settings_found = Some((crate::ui::settings::item_key(S::PlayerLayout.get(Lang::Ru)), s.now + 600.0));
+}
+
+fn dock_quality(s: &mut State) {
+    library_ru(s);
+    s.open_popover(crate::app::Popover::Quality { anchor: "bar-quality".into() });
+    s.pop.t = 1.0;
+}
+
 fn library_find(s: &mut State) {
     library(s);
     s.library.filter = TextEdit::new("пульс машин");
@@ -796,6 +841,28 @@ fn settings_dev(s: &mut State) {
     s.settings_tab = crate::ui::settings::SetTab::Dev;
 }
 
+fn design_board(s: &mut State) {
+    let _ = signed_in(s);
+    s.page = Page::DesignBoard;
+    s.design_board.dark_override = Some(true);
+    s.design_board.focus_section = 0;
+}
+
+fn design_board_light(s: &mut State) {
+    design_board(s);
+    s.design_board.dark_override = Some(false);
+}
+
+fn design_board_music(s: &mut State) {
+    design_board(s);
+    s.design_board.focus_section = 1;
+}
+
+fn design_board_controls(s: &mut State) {
+    design_board(s);
+    s.design_board.focus_section = 2;
+}
+
 fn np_single_mobile(s: &mut State) {
     home_ru(s);
     s.page = Page::Library;
@@ -810,4 +877,35 @@ fn np_swipe_mobile(s: &mut State) {
     s.np_open = false;
     s.np_dragging = true;
     s.np = crate::app::Pop { t: 0.78, v: 0.0 };
+}
+
+fn name_dialog(s: &mut State) {
+    home_ru(s);
+    s.ask_new_playlist(None);
+    s.pop.t = 1.0;
+}
+
+fn mini_preview(s: &mut State) {
+    home_ru(s);
+    s.page = Page::DesignBoard;
+    s.design_board.dark_override = Some(true);
+    s.design_board.focus_section = 3;
+}
+
+fn toast_morph(s: &mut State) {
+    home_ru(s);
+    s.settings.winter_fx = false;
+    // Simulate "Проверка…" morphing in-place into "У вас последняя версия" mid-transition.
+    s.toast_loading_in(crate::app::ToastGroup::Update, s.tr(S::UpdateChecking));
+    s.toast_success_in(crate::app::ToastGroup::Update, s.tr(S::UpToDate));
+    let prev_text = s.tr(S::UpdateChecking).to_owned();
+    if let Some(t) = s.toasts.last_mut() {
+        t.prev = Some(Box::new(crate::app::ToastSnapshot { text: prev_text, kind: crate::app::ToastKind::Loading, error: false, action_label: None }));
+        t.morph_t = 0.30;
+        t.morph_v = 2.8;
+        t.morph_gen = 1;
+    }
+    // Also show a second independent toast in Loading state to verify spinner badge styling.
+    s.toast_loading_in(crate::app::ToastGroup::Downloads, s.tr(S::UpdateChecking));
+    s.island_pop = crate::app::Pop { t: 1.0, v: 0.0 };
 }

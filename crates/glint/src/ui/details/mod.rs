@@ -16,7 +16,6 @@ use crate::theme as th;
 const MAX_W: f32 = 540.0;
 const MAX_H: f32 = 600.0;
 const PAD: f32 = 22.0;
-const RADIUS: f32 = 22.0;
 const ROUND: f32 = 34.0;
 
 type Tap = Rc<dyn Fn(&mut State, &mut Tx)>;
@@ -25,9 +24,9 @@ fn project(v: f32) -> f32 {
     v / 1000.0 * 0.998 / (1.0 - 0.998)
 }
 
-fn smooth(x: f32) -> f32 {
+fn ease_out_cubic(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
+    1.0 - (1.0 - x).powi(3)
 }
 
 fn pull_handle(e: El, ch: f32, tap: Option<Tap>) -> El {
@@ -77,23 +76,15 @@ fn pull_handle(e: El, ch: f32, tap: Option<Tap>) -> El {
 }
 
 fn round_btn(key: &str, ic: &'static rune::Icon, name: &str) -> El {
-    let b = row()
-        .key(key.to_owned())
-        .role("button")
-        .label(name)
-        .help(name)
-        .w(ROUND)
-        .h(ROUND)
-        .radius(ROUND * 0.5)
-        .continuous_corners()
-        .center()
-        .cursor(Cursor::Pointer)
-        .fill(th::glass_fill())
-        .hov(th::glass_hover())
-        .press(th::glass_press())
-        .glow_press(ROUND * 0.5)
-        .hov_group();
-    b.child(rune::icon(ic, 15.0).color(th::text().alpha(0.86)).gcol(th::text()))
+    let r = ROUND * 0.5;
+    let mut b =
+        row().key(key.to_owned()).role("button").label(name).help(name).w(ROUND).h(ROUND).radius(r).continuous_corners().center().cursor(Cursor::Pointer).glow_press(r).hov_group();
+    if th::light() {
+        b = b.shadow(2.0, 7.0, th::rgba(0x111118, 0.06));
+    }
+    b.child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(rune::icon(ic, 15.0).color(th::text2()).gcol(th::text()))
 }
 
 struct Head {
@@ -242,7 +233,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let mobile = kit::is_mobile() || w < 640.0;
     let p = s.sheet_pop.t;
     let a = p.clamp(0.0, 1.0);
-    let ease = smooth(a);
+    let ease = ease_out_cubic(a);
     let drag = s.sheet_drag.t.max(0.0);
 
     let head = head_of(s, what);
@@ -253,7 +244,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let list = sections::sections(s, what, inner_w);
     let n = list.len();
     let max_h = if mobile { (h - kit::safe_top() - 36.0).max(300.0).round() } else { MAX_H.min((h - kit::TITLE_H - 24.0).max(320.0)).round() };
-    let handle_h = if mobile { 30.0 } else { 24.0 };
+    let handle_h = if mobile { 30.0 } else { 0.0 };
     let est_h = if mobile {
         let frac = if n <= 1 {
             0.50
@@ -265,30 +256,37 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         (h * frac).clamp(280.0, max_h).round()
     } else {
         let measured_body = cx.layout_size("sheet-sections").map_or(320.0, |[_, bh]| bh);
-        (handle_h + measured_body + 24.0).clamp(280.0, max_h).round()
+        (measured_body + 16.0).clamp(280.0, max_h).round()
     };
     let ch = est_h;
     let pull = (drag.max(0.0) / (ch * 0.65)).min(1.0);
     let dim_a = a * (1.0 - 0.75 * pull);
 
-    let sep_col = th::block_sep();
-    let mut stack =
-        col().key("sheet-sections").w(inner_w).gap(16.0).pt(2.0).pb(if mobile { kit::safe_bottom() + 20.0 } else { PAD }).child(sheet_header(s, &head, inner_w, ch, mobile));
+    let sep_col = if light { th::rgba(0x111118, 0.06) } else { th::rgba(0xffffff, 0.06) };
+    let mut stack = col()
+        .key("sheet-sections")
+        .w(inner_w)
+        .gap(18.0)
+        .pt(if mobile { 2.0 } else { PAD })
+        .pb(if mobile { kit::safe_bottom() + 20.0 } else { PAD })
+        .child(sheet_header(s, &head, inner_w, ch, mobile));
     for (i, sec) in list.into_iter().enumerate() {
-        stack = stack.child(el().w(inner_w).h(1.0).fill(sep_col)).child(el().key(format!("sheet-sec-{i}-of-{n}")).w(inner_w).transition(Transition::none()).child(sec));
+        stack = stack.child(el().w(inner_w).h(0.5).fill(sep_col)).child(el().key(format!("sheet-sec-{i}-of-{n}")).w(inner_w).transition(Transition::none()).child(sec));
     }
 
-    let grab = pull_handle(
-        row().key("sheet-grab").w_full().h(handle_h).center().child(el().w(36.0).h(4.0).radius(2.0).fill(th::veil(if light { 0.20 } else { 0.26 }))),
-        ch,
-        Some(Rc::new(|s: &mut State, _tx: &mut Tx| s.sheet_open = false)),
-    );
+    let grab = mobile.then(|| {
+        pull_handle(
+            row().key("sheet-grab").w_full().h(handle_h).center().child(el().w(36.0).h(4.0).radius(2.0).fill(th::veil(if light { 0.20 } else { 0.26 }))),
+            ch,
+            Some(Rc::new(|s: &mut State, _tx: &mut Tx| s.sheet_open = false)),
+        )
+    });
 
     let scroll_key = format!("sheet-scroll-{}", s.sheet_seq);
     let scroll_h = (ch - handle_h).max(140.0);
     let scroll = col().key(scroll_key).w_full().h(scroll_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().w_full().px(pad_x).child(stack));
 
-    let sheet_r = if mobile { crate::ui::design::sheet_r() } else { RADIUS };
+    let sheet_r = if mobile { crate::ui::design::sheet_r() } else { 24.0 };
     let base = if mobile {
         el().key("sheet-panel").role("dialog").label(head.kind.get(lang)).pin(Some(0.0), None, Some(0.0), Some(0.0)).h(ch)
     } else {
@@ -296,10 +294,10 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     };
     let mut card = crate::ui::design::sheet_surface_corners(base, [sheet_r, sheet_r, 0.0, 0.0], 1.0)
         .shadow(0.0, 30.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * ease))
-        .offset(0.0, (1.0 - ease) * (ch + 32.0) + drag)
+        .offset(0.0, (1.0 - ease) * (ch + 24.0) + drag)
         .transition(Transition::none())
         .on_press(|_s: &mut State| {})
-        .child(col().w_full().h(ch).child(grab).child(scroll));
+        .child(col().w_full().h(ch).children(grab).child(scroll));
     if s.sheet_open {
         card = card.modal(true, |s: &mut State| s.sheet_open = false);
     }

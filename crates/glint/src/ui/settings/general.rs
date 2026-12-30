@@ -59,6 +59,8 @@ fn account_card(s: &State) -> El {
     } else {
         kit::btn_small("set-signout", S::SignOutAccount.get(lang), Some(&icons::SIGN_OUT)).on_press(|s: &mut State| s.sign_out())
     };
+    let card_fill = if th::light() { th::rgba(0xffffff, 0.70) } else { th::rgba(0xffffff, 0.042) };
+    let card_border = if th::light() { th::rgba(0x111118, 0.06) } else { th::rgba(0xffffff, 0.055) };
     row()
         .key("set-account")
         .w_full()
@@ -67,7 +69,8 @@ fn account_card(s: &State) -> El {
         .gap(14.0)
         .radius(ds::card_r())
         .continuous_corners()
-        .fill(th::block_fill())
+        .fill(card_fill)
+        .border(0.5, card_border)
         .items_center()
         .children(found_mark("set-account"))
         .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))

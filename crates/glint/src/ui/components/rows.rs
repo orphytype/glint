@@ -16,9 +16,9 @@ use crate::ui::np::icons as np_icons;
 pub const ROW_H: f32 = 54.0;
 pub const ROW_COVER: f32 = 40.0;
 pub const ROW_COVER_R: f32 = 8.0;
-pub const QUEUE_ROW_H: f32 = 76.0;
-pub const QUEUE_ROW_COVER: f32 = 58.0;
-pub const QUEUE_ROW_COVER_R: f32 = 12.0;
+pub const QUEUE_ROW_H: f32 = 62.0;
+pub const QUEUE_ROW_COVER: f32 = 46.0;
+pub const QUEUE_ROW_COVER_R: f32 = 10.0;
 
 pub fn row_h() -> f32 {
     if super::is_mobile() { 58.0 } else { ROW_H }
@@ -39,11 +39,11 @@ fn row_title_style() -> TextStyle {
 fn row_artist_style() -> TextStyle {
     if super::is_mobile() { TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.5) } else { ROW_ARTIST }
 }
-const QUEUE_TITLE: TextStyle = TextStyle::new(17.0, 580.0).family(th::SANS).tracking(-0.15).lh(22.0);
-const QUEUE_ARTIST: TextStyle = TextStyle::new(14.5, 440.0).family(th::SANS).lh(19.5);
-const QUEUE_TIME: TextStyle = TextStyle::new(14.0, 440.0).family(th::SANS).lh(18.0).features("'tnum' 1");
-pub const ROW_PAD: f32 = 10.0;
-const ROW_PR: f32 = ROW_PAD;
+const QUEUE_TITLE: TextStyle = TextStyle::new(15.0, 580.0).family(th::SANS).tracking(-0.12).lh(20.0);
+const QUEUE_ARTIST: TextStyle = TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.5);
+const QUEUE_TIME: TextStyle = TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.0).features("'tnum' 1");
+pub const ROW_PAD: f32 = 7.0;
+const ROW_PR: f32 = 12.0;
 const ROW_GAP: f32 = 14.0;
 const ROW_TITLE: TextStyle = TextStyle::new(15.0, 500.0).family(th::SANS).lh(20.0);
 const ROW_ARTIST: TextStyle = TextStyle::new(13.0, 400.0).family(th::SANS).lh(17.5);
@@ -76,18 +76,19 @@ pub fn track_bones(key: &str, n: usize, covers: bool) -> El {
     let cov_r = if mobile { 10.0 } else { ROW_COVER_R };
     let mut list = col().key(key.to_owned()).w_full().transition(super::skeleton_transition());
     for i in 0..n {
+        let phase = 0.07 * i as f64;
         let fade = if n >= 4 && i + 2 >= n { if i + 1 == n { 0.42 } else { 0.72 } } else { 1.0 };
-        let lead = if covers { super::bone_box(cov, cov, cov_r) } else { row().w(ROW_NUM).h(cov).center().child(super::bone_box(12.0, 12.0, 6.0)) };
+        let lead = if covers { super::bone_box_phase(cov, cov, cov_r, phase) } else { row().w(ROW_NUM).h(cov).center().child(super::bone_box_phase(14.0, 11.0, 5.5, phase)) };
         let words = col()
             .grow(1.0)
             .min_w(0.0)
-            .gap(if mobile { 7.0 } else { 8.0 })
-            .child(row().w_full().child(super::bone_surface(el().w_frac(TITLES[i % 8]).h(if mobile { 13.0 } else { 10.0 }).radius(6.0))))
-            .child(row().w_full().child(super::bone_surface(el().w_frac(BYS[i % 8]).h(if mobile { 10.0 } else { 8.0 }).radius(5.0))));
+            .gap(if mobile { 7.0 } else { 7.5 })
+            .child(row().w_full().child(super::bone_surface_phase(el().w_frac(TITLES[i % 8]).h(if mobile { 13.0 } else { 11.0 }).radius(5.5), phase + 0.04)))
+            .child(row().w_full().child(super::bone_surface_phase(el().w_frac(BYS[i % 8]).h(if mobile { 10.0 } else { 8.5 }).radius(4.5), phase + 0.08)));
         let tail = if mobile {
-            row().gap(14.0).items_center().child(super::bone_box(18.0, 18.0, 9.0)).child(super::bone_box(18.0, 6.0, 3.0))
+            row().gap(14.0).items_center().child(super::bone_box_phase(18.0, 18.0, 9.0, phase + 0.10)).child(super::bone_box_phase(18.0, 6.0, 3.0, phase + 0.12))
         } else {
-            row().child(super::bone_box(28.0, 8.0, 4.0))
+            row().w(ROW_DUR_W).justify_end().items_center().child(super::bone_box_phase(30.0, 9.0, 4.5, phase + 0.10))
         };
         let mut r = row().key(format!("{key}-{i}")).w_full().h(rh).px(ROW_PAD).gap(if covers { 12.0 } else { ROW_NUM_GAP }).items_center().child(lead).child(words).child(tail);
         if fade < 0.99 {
@@ -473,8 +474,12 @@ pub fn queue_row(s: &State, t: &Track, qi: usize, dim_past: bool) -> El {
 #[expect(clippy::too_many_arguments, reason = "shared builder for list and queue track rows")]
 fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Option<usize>, dim_past: bool, row_idx: usize, load_art: bool) -> El {
     let queue = src == ListSrc::Queue;
+    let playing = match (queue, qi) {
+        (true, Some(i)) => s.player.index == Some(i),
+        _ => s.current().is_some_and(|c| c.id == t.id),
+    };
     let reorderable = !super::is_mobile()
-        && (queue
+        && ((queue && !playing)
             || (src == ListSrc::Detail
                 && s.open_own_playlist().is_some()
                 && s.detail.sort == TrackSort::Original
@@ -482,10 +487,6 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
                 && s.detail.tracks.len() > 1));
     let active_drag = s.row_drag.as_ref().filter(|d| d.queue == queue && d.cur == row_idx);
     let is_dragging = active_drag.is_some();
-    let playing = match (queue, qi) {
-        (true, Some(i)) => s.player.index == Some(i),
-        _ => s.current().is_some_and(|c| c.id == t.id),
-    };
     let ink = if playing && !queue {
         s.pal().accent
     } else if !s.track_playable(t) {
@@ -520,16 +521,16 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     let dur_w = if big_q { 50.0 } else { ROW_DUR_W };
     let actions_w = if big_q { btn_sz * 2.0 + dur_w + 10.0 } else { ROW_ACTIONS };
     let row_pl = if mobile {
-        8.0
+        7.0
     } else if big_q {
-        14.0
+        8.0
     } else {
         ROW_PAD
     };
     let row_pr = if mobile {
         4.0
     } else if big_q {
-        14.0
+        12.0
     } else {
         ROW_PR
     };
@@ -538,7 +539,7 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
     } else if num.is_some() {
         ROW_NUM_GAP
     } else if big_q {
-        16.0
+        13.0
     } else {
         ROW_GAP
     };
@@ -654,13 +655,13 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         .pr(row_pr)
         .gap(row_gap)
         .items_center()
-        .radius(if big_q { 16.0 } else { crate::ui::design::row_r() })
+        .radius(if big_q { 15.0 } else { 13.0 })
         .continuous_corners()
         .cursor(Cursor::Pointer)
         .fill(if is_dragging {
             th::glass_press()
         } else if playing {
-            if big_q { veil(if th::light() { 0.075 } else { 0.095 }) } else { th::block_fill() }
+            if queue { Color::TRANSPARENT } else { th::block_fill() }
         } else {
             Color::TRANSPARENT
         })

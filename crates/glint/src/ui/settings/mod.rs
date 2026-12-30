@@ -116,8 +116,7 @@ impl State {
 }
 
 pub(super) const PANE_PAD: f32 = 28.0;
-pub(super) const GROUP_R: f32 = 14.0;
-const MODAL_R: f32 = 20.0;
+const MODAL_R: f32 = 24.0;
 
 const TILE: u32 = 0x121212;
 
@@ -150,10 +149,9 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     let narrow = !mobile && cw < 680.0;
 
     if let Ok(mut f) = FOUND.lock() {
-        *f = s.settings_found.as_ref().map(|(key, _)| (key.clone(), s.pal().accent));
+        *f = s.settings_found.as_ref().map(|(key, _)| key.clone());
     }
 
-    let active_pill_bg = th::glass_hover();
     let groups: Vec<El> = match tab {
         SetTab::General => general::general(s, &k),
         SetTab::Sound => playback::sound(s, &k),
@@ -176,7 +174,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
     };
 
     let t = if s.headless && s.settings_open && s.settings_pop.t == 0.0 { 1.0 } else { s.settings_pop.t.clamp(0.0, 1.0) };
-    let e = t * t * (3.0 - 2.0 * t);
+    let e = 1.0 - (1.0 - t).powi(3);
     let (sh_y, sh_blur, shell_shadow) = th::surface_shadow(3, e);
 
     let head_pl = if mobile {
@@ -291,7 +289,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         let tabs: &[SetTab] = if is_desktop_ui() { &DESKTOP_TABS } else { &MOBILE_TABS };
         for &t_item in tabs.iter().filter(|_| !finding) {
             let on = t_item == tab;
-            let tab_r = 18.0;
+            let tab_r = 11.0;
             let mut item = row()
                 .key(format!("set-tab-{t_item:?}"))
                 .role("tab")
@@ -302,9 +300,10 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                 .px(if narrow { 0.0 } else { 12.0 })
                 .gap(10.0)
                 .radius(tab_r)
+                .continuous_corners()
                 .items_center()
                 .cursor(Cursor::Pointer)
-                .hov(veil(if on { 0.0 } else { 0.05 }))
+                .hov(veil(if on { 0.0 } else { 0.045 }))
                 .glow_press(tab_r)
                 .on_press(move |s: &mut State| {
                     s.settings_tab = t_item;
@@ -323,7 +322,8 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
                         .w_full()
                         .h_full()
                         .radius(tab_r)
-                        .fill(active_pill_bg),
+                        .continuous_corners()
+                        .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, tab_r, 0.05, false)),
                 );
             }
             item = item.child(tab_tile(t_item, on));
@@ -359,14 +359,13 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .w(34.0)
             .h(34.0)
             .radius(17.0)
-            .continuous_corners()
             .center()
-            .fill(th::glass_fill())
-            .hov(th::glass_hover())
-            .press(th::glass_press())
             .cursor(Cursor::Pointer)
+            .hov_group()
             .on_press(|s: &mut State| s.close_settings())
-            .child(rune::icon(&icons::CLOSE, 15.0).color(th::text2()));
+            .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, 17.0, 0.0, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(17.0).fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+            .child(rune::icon(&icons::CLOSE, 15.0).color(th::text2()).gcol(th::text()));
         let pane_px = if tablet { 22.0 } else { PANE_PAD };
         let head = row()
             .key("set-head")
@@ -388,13 +387,17 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .child(col().w_full().px(pane_px).pt(6.0).pb(32.0).child(list));
 
         let pane = col().key("set-pane").grow(1.0).min_w(0.0).h_full().focusable(true).tab_index(-1).autofocus().child(head).child(scroll);
-        ds::sheet_surface(row().key("set-card").role("dialog").label(S::Settings.get(lang)).w(cw).h(ch).offset(0.0, (1.0 - e) * 14.0), MODAL_R, 1.0)
-            .shadow(sh_y, sh_blur, shell_shadow)
-            .transition(Transition::none())
-            .animated_changes()
-            .on_press(|_s: &mut State| {})
-            .child(nav.corners([MODAL_R, 0.0, 0.0, MODAL_R]).continuous_corners().fill(veil(if light { 0.025 } else { 0.028 })).instant_changes())
-            .child(pane.instant_changes())
+        ds::sheet_surface(
+            row().key("set-card").role("dialog").label(S::Settings.get(lang)).w(cw).h(ch).origin(0.5, 0.5).scale(0.965 + 0.035 * e).offset(0.0, (1.0 - e) * 10.0),
+            MODAL_R,
+            1.0,
+        )
+        .shadow(sh_y, sh_blur, shell_shadow)
+        .transition(Transition::none())
+        .animated_changes()
+        .on_press(|_s: &mut State| {})
+        .child(nav.corners([MODAL_R, 0.0, 0.0, MODAL_R]).continuous_corners().fill(veil(if light { 0.025 } else { 0.028 })).instant_changes())
+        .child(pane.instant_changes())
     };
     if e < 0.999 {
         card = card.opacity(e);
@@ -418,31 +421,34 @@ fn reset_icon(_k: &rune_kit::Kit, key: &str, text: &str, f: fn(&mut State)) -> E
         .w(34.0)
         .h(34.0)
         .radius(17.0)
-        .continuous_corners()
         .center()
-        .fill(th::glass_fill())
-        .hov(th::glass_hover())
-        .press(th::glass_press())
         .cursor(Cursor::Pointer)
+        .hov_group()
         .on_press(f)
-        .child(rune::icon(&icons::RESET, 15.0).color(th::text2()))
+        .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, 17.0, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(17.0).fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(rune::icon(&icons::RESET, 15.0).color(th::text2()).gcol(th::text()))
 }
 
-static FOUND: Mutex<Option<(String, Color)>> = Mutex::new(None);
+static FOUND: Mutex<Option<String>> = Mutex::new(None);
 
 pub(crate) fn item_key(name: &str) -> String {
     format!("set-item-{name}")
 }
 
 pub(super) fn found_mark(key: &str) -> Option<El> {
-    let accent = FOUND.lock().ok().and_then(|f| f.as_ref().filter(|(k, _)| k == key).map(|(_, c)| *c))?;
+    let matched = FOUND.lock().ok().is_some_and(|f| f.as_deref() == Some(key));
+    if !matched {
+        return None;
+    }
+    let light = th::light();
     Some(
         el().key(format!("{key}-found"))
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .radius(GROUP_R - 1.0)
-            .fill(accent.alpha(0.16))
+            .pin(Some(-12.0), Some(-2.0), Some(-12.0), Some(-2.0))
+            .radius(12.0)
+            .continuous_corners()
+            .fill(if light { th::rgba(0x111118, 0.045) } else { th::rgba(0xffffff, 0.055) })
+            .border(1.0, if light { th::rgba(0x111118, 0.16) } else { th::rgba(0xffffff, 0.18) })
             .animated_changes()
             .transition(Transition::opacity().springs(th::SWAP)),
     )
@@ -609,36 +615,41 @@ fn found_list(s: &State) -> El {
     if hits.is_empty() {
         return label(S::NoResults.get(lang).to_owned(), th::SMALL, th::text3()).px(8.0).pt(6.0);
     }
-    let mut list = col().key("set-found").w_full().gap(2.0);
+    let mut list = col().key("set-found").w_full().gap(4.0);
     for (i, e) in hits.into_iter().take(12).enumerate() {
-        let on = e.key.is_none() && e.tab == s.settings_tab;
+        let on = e.key.is_none() && e.tab == s.settings_tab && s.settings_found.is_none();
         let lit = e.key.is_some() && e.key == s.settings_found.as_ref().map(|(k, _)| k.clone());
+        let active = on || lit;
         let name = e.name.get(lang);
-        let mut words = col().grow(1.0).min_w(0.0).gap(1.0).child(label(name.to_owned(), th::BODY, if on || lit { th::text() } else { th::text2() }).truncate().min_w(0.0));
+        let mut words = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(1.5)
+            .child(label(name.to_owned(), if active { th::BODY_M } else { th::BODY }, if active { th::text() } else { th::text2() }).truncate().min_w(0.0));
         if e.key.is_some() {
             words = words.child(label(e.tab.name().get(lang).to_owned(), th::SMALL, th::text3()).truncate().min_w(0.0));
         }
         let (tab, key) = (e.tab, e.key);
-        list = list.child(
-            row()
-                .key(format!("set-hit-{i}"))
-                .role("button")
-                .label(name)
-                .w_full()
-                .min_h(34.0)
-                .px(8.0)
-                .py(5.0)
-                .gap(10.0)
-                .radius(8.0)
-                .items_center()
-                .cursor(Cursor::Pointer)
-                .fill(if on || lit { veil(0.08) } else { Color::TRANSPARENT })
-                .hov(veil(0.045))
-                .press(veil(0.08))
-                .on_press(move |s: &mut State, tx: &mut Tx| open_found(s, tab, key.clone(), tx))
-                .child(tab_tile(tab, on || lit))
-                .child(words),
-        );
+        let mut row_el = row()
+            .key(format!("set-hit-{i}"))
+            .role("button")
+            .label(name)
+            .w_full()
+            .min_h(38.0)
+            .px(10.0)
+            .py(6.0)
+            .gap(10.0)
+            .radius(10.0)
+            .continuous_corners()
+            .items_center()
+            .cursor(Cursor::Pointer)
+            .hov(veil(if active { 0.0 } else { 0.05 }))
+            .press(veil(0.08))
+            .on_press(move |s: &mut State, tx: &mut Tx| open_found(s, tab, key.clone(), tx));
+        if active {
+            row_el = row_el.fill(th::surface_selected()).border(0.5, th::border_subtle());
+        }
+        list = list.child(row_el.child(tab_tile(tab, active)).child(words));
     }
     list
 }
@@ -724,21 +735,24 @@ pub(super) fn toggle(_k: &rune_kit::Kit, on: bool, name: &str, f: impl Fn(&mut S
 }
 
 pub(super) fn danger_btn(key: &str, name: &str) -> El {
-    let red = th::rgb(if th::light() { 0xd93a2b } else { 0xff6b5e });
+    let red = th::rgb(if th::light() { 0xd4314a } else { 0xf4536a });
     let h = ds::btn_sm_h();
-    let r = h * 0.5;
+    let r = ds::squircle_r(h);
     row()
         .key(key.to_owned())
         .role("button")
         .label(name)
         .h(h)
-        .px(14.0)
+        .pl(11.0)
+        .pr(14.0)
         .gap(7.0)
         .radius(r)
+        .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
-        .fill(red.alpha(0.12))
-        .hov(red.alpha(0.19))
+        .fill(red.alpha(0.11))
+        .border(0.5, red.alpha(0.24))
+        .hov(red.alpha(0.18))
         .glow_press(r)
         .child(rune::icon(&icons::TRASH, 15.0).color(red))
         .child(label(name.to_owned(), ds::btn_sm_text(), red))

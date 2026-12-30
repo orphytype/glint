@@ -51,7 +51,6 @@ fn divider() -> El {
 pub(super) struct Flow {
     from: [f32; 4],
     pub(super) to: [f32; 4],
-    from_radius: f32,
 }
 
 pub(super) fn place_w(cx: &Cx<State>, anchor: &PopupAnchor, card_w: f32, card_h: f32, w: f32, h: f32) -> Flow {
@@ -62,22 +61,30 @@ pub(super) fn place_w(cx: &Cx<State>, anchor: &PopupAnchor, card_w: f32, card_h:
             let top = if y + card_h + EDGE <= h { *y } else { y - card_h };
             let (left, top) = (clamp_x(left), top.max(EDGE));
             let (px, py) = (if left >= *x { left } else { left + card_w }, if top >= *y { top } else { top + card_h });
-            Flow { from: [px, py, 0.0, 0.0], to: [left, top, card_w, card_h], from_radius: 0.0 }
+            Flow { from: [px, py, 0.0, 0.0], to: [left, top, card_w, card_h] }
         }
         PopupAnchor::Key(key) => match cx.window_layout(key) {
             Some([bx, by, bw, bh]) if bx + bw <= kit::RAIL_W => {
                 let top = if by < h * 0.5 { by } else { by + bh - card_h };
                 let top = top.clamp(EDGE, (h - card_h - EDGE).max(EDGE));
-                Flow { from: [bx, by, bw, bh], to: [bx + bw + 2.0 * GAP + 8.0, top, card_w, card_h], from_radius: bh.min(bw) * 0.5 }
+                Flow { from: [bx, by, bw, bh], to: [bx + bw + 2.0 * GAP + 8.0, top, card_w, card_h] }
             }
             Some([bx, by, bw, bh]) => {
                 let down = by + bh + GAP + card_h + EDGE <= h;
-                let top = if down { by + bh + GAP } else { by - GAP - card_h };
-                Flow { from: [bx, by, bw, bh], to: [clamp_x(bx + bw - card_w), top.max(EDGE), card_w, card_h], from_radius: bh.min(bw) * 0.5 }
+                let in_dock = !kit::is_mobile() && by >= h - kit::BAR_GAP - kit::BAR_H - 4.0;
+                let top = if down {
+                    by + bh + GAP
+                } else if in_dock {
+                    let dock_top = h - kit::BAR_GAP - kit::BAR_H;
+                    (dock_top - 10.0 - card_h).min(by - GAP - card_h)
+                } else {
+                    by - GAP - card_h
+                };
+                Flow { from: [bx, by, bw, bh], to: [clamp_x(bx + bw - card_w), top.max(EDGE), card_w, card_h] }
             }
             None => {
                 let (x, y) = (clamp_x((w - card_w) * 0.5), ((h - card_h) * 0.5).max(EDGE));
-                Flow { from: [x + card_w * 0.5, y + card_h * 0.5, 0.0, 0.0], to: [x, y, card_w, card_h], from_radius: 0.0 }
+                Flow { from: [x + card_w * 0.5, y + card_h * 0.5, 0.0, 0.0], to: [x, y, card_w, card_h] }
             }
         },
     }
@@ -286,43 +293,51 @@ pub(super) fn flow_menu(
     if is_touch_surface() {
         return bottom_sheet(name, t, open, modal_card, win_h, drag_y, None, entries, close);
     }
-    let e = t.max(0.0);
-    let lerp = |a: f32, b: f32| a + (b - a) * e;
+    let e = t.clamp(0.0, 1.0);
+    let ease = 1.0 - (1.0 - e).powi(3);
     let [fx, fy, fw, fh] = flow.from;
     let [tx, ty, tw, th_] = flow.to;
-    let (x, y) = (lerp(fx, tx), lerp(fy, ty));
-    let (w, h) = (lerp(fw, tw).max(0.0), lerp(fh, th_).max(0.0));
-    let radius = lerp(flow.from_radius, RADIUS).min(w.min(h) * 0.5);
-    let skin = (t * 2.4).clamp(0.0, 1.0);
-    let skin = skin * skin * (3.0 - 2.0 * skin);
+    let radius = RADIUS.min(tw.min(th_) * 0.5);
+    let skin = (e * 1.6).clamp(0.0, 1.0);
+    let skin = 1.0 - (1.0 - skin).powi(2);
 
-    let mut items = col().key(format!("{name}-items")).absolute(tx - x, ty - y).w(tw).h(th_).padding(PAD).transition(Transition::none());
-    let count = entries.len();
-    let step = (0.24 / count.saturating_sub(1).max(1) as f32).min(0.024);
-    for (i, entry) in entries.into_iter().enumerate() {
-        let a = ((t - 0.04 - step * i as f32) / 0.28).clamp(0.0, 1.0);
-        let a = a * a * (3.0 - 2.0 * a);
+    // Origin-aware entrance: scale from 0.94 with a short 6 px slide from the trigger edge
+    // instead of ballooning from 0x0.
+    let anchor_cx = fx + fw * 0.5;
+    let anchor_cy = fy + fh * 0.5;
+    let ox = ((anchor_cx - tx) / tw.max(1.0)).clamp(0.0, 1.0);
+    let oy = ((anchor_cy - ty) / th_.max(1.0)).clamp(0.0, 1.0);
+    let dy = if anchor_cy > ty + th_ * 0.5 { 6.0 } else { -6.0 };
+    let scale = 0.94 + 0.06 * ease;
+
+    let mut items = col().key(format!("{name}-items")).w(tw).h(th_).padding(PAD).transition(Transition::none());
+    for entry in entries {
         let el = match entry {
             Entry::Row(r) => r,
             Entry::Divider => divider(),
             Entry::Head(hd) => hd,
             Entry::Block(b, _) => b,
         };
-        items = items.child(if a < 0.999 { el.opacity(a) } else { el });
+        items = items.child(el);
     }
-    let body = if t < 0.995 { el().key(format!("{name}-clip")).absolute(0.0, 0.0).w(w).h(h).clip_rounded(radius).transition(Transition::none()).child(items) } else { items };
     let (sy, sblur, shadow_col) = th::surface_shadow(level, skin);
-    let card = el()
+    let mut card = el()
         .key(format!("{name}-card"))
-        .absolute(x, y)
-        .w(w)
-        .h(h)
+        .absolute(tx, ty)
+        .w(tw)
+        .h(th_)
         .radius(radius)
         .continuous_corners()
+        .origin(ox, oy)
+        .scale(scale)
+        .offset(0.0, (1.0 - ease) * dy)
         .shadow(sy, sblur, shadow_col)
         .children(kit::frost_at(level, radius, skin))
         .transition(Transition::none())
-        .child(body);
+        .child(items);
+    if ease < 0.999 {
+        card = card.opacity(ease);
+    }
     let card = if modal_card {
         card.modal(true, move |s: &mut State| close(s))
     } else if open {
@@ -488,22 +503,55 @@ pub fn profile(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
         col().grow(1.0).min_w(0.0).gap(1.0).child(label(name, th::BODY_M, th::text()).truncate().min_w(0.0)).child(label(sub, th::SMALL, th::text3()).truncate().min_w(0.0)),
     );
     let entry = |key: &'static str, ic: &'static Icon, text: &str, on: bool| menu_row(key, ic, text, on);
-    let list = vec![
-        Entry::Head(head),
-        Entry::Divider,
-        Entry::Row(entry("menu-settings", &icons::NAV_SETTINGS, S::Settings.get(lang), s.settings_open).on_press(|s: &mut State| {
-            s.open_settings();
-        })),
-        Entry::Divider,
-        Entry::Row(entry("menu-out", &icons::SIGN_OUT, S::SignOutAccount.get(lang), false).on_press(|s: &mut State| s.sign_out())),
-    ];
-    let card_w = kit::finish_menu_measure().clamp(210.0, 320.0).min((w - 2.0 * EDGE).max(210.0));
+    let mut list = vec![Entry::Head(head), Entry::Divider];
+    if !kit::is_mobile() {
+        let mini_lbl = if s.mini_open { S::CloseMiniPlayer } else { S::OpenMiniPlayer }.get(lang);
+        list.push(Entry::Row(entry("menu-mini", &crate::ui::np::icons::MINI, mini_lbl, s.mini_open).on_press(|s: &mut State| {
+            s.menu_open = false;
+            s.toggle_mini_player();
+        })));
+    }
+    let update_lbl = match &s.update {
+        crate::update::Ui::Checking => S::UpdateChecking.get(lang).to_owned(),
+        crate::update::Ui::Available(r) => format!("{} v{}", S::UpdateShort.get(lang), r.version.trim_start_matches(['v', 'V'])),
+        crate::update::Ui::Ready(r) => format!("{} v{}", S::UpdateReady.get(lang), r.version.trim_start_matches(['v', 'V'])),
+        crate::update::Ui::Downloading { done, total, verifying, .. } => {
+            if *verifying {
+                S::UpdateVerifying.get(lang).to_owned()
+            } else {
+                let pct = if *total > 0 { (done * 100 / total).min(100) } else { 0 };
+                format!("{} {pct}%", S::UpdateDownloading.get(lang))
+            }
+        }
+        crate::update::Ui::Installing => S::UpdateInstalling.get(lang).to_owned(),
+        _ => S::TrayCheckUpdates.get(lang).to_owned(),
+    };
+    let update_ready = matches!(s.update, crate::update::Ui::Available(_) | crate::update::Ui::Ready(_) | crate::update::Ui::Downloading { .. });
+    list.push(Entry::Row(entry("menu-updates", &icons::UPDATE_RING, &update_lbl, update_ready).on_press(move |s: &mut State| {
+        s.menu_open = false;
+        if update_ready {
+            s.open_settings_updates();
+        } else {
+            s.check_updates(true);
+        }
+    })));
+    list.push(Entry::Row(entry("menu-whats-new", &icons::SPARKLE, S::WhatsNew.get(lang), s.whats_new_open).on_press(|s: &mut State| {
+        s.menu_open = false;
+        s.open_whats_new();
+    })));
+    list.push(Entry::Row(entry("menu-settings", &icons::NAV_SETTINGS, S::Settings.get(lang), s.settings_open).on_press(|s: &mut State| {
+        s.menu_open = false;
+        s.open_settings();
+    })));
+    list.push(Entry::Divider);
+    list.push(Entry::Row(entry("menu-out", &icons::SIGN_OUT, S::SignOutAccount.get(lang), false).on_press(|s: &mut State| s.sign_out())));
+    let card_w = kit::finish_menu_measure().clamp(220.0, 320.0).min((w - 2.0 * EDGE).max(220.0));
     let card_h = height(&list);
     let flow = match cx.window_layout("profile") {
         Some([bx, by, bw, bh]) => {
             let left = bx.clamp(EDGE, (w - card_w - EDGE).max(EDGE));
             let top = (by + bh + 8.0).clamp(EDGE, (h - card_h - EDGE).max(EDGE));
-            Flow { from: [bx, by, bw, bh], to: [left, top, card_w, card_h], from_radius: bh.min(bw) * 0.5 }
+            Flow { from: [bx, by, bw, bh], to: [left, top, card_w, card_h] }
         }
         None => place_w(cx, &PopupAnchor::Key("profile".into()), card_w, card_h, w, h),
     };

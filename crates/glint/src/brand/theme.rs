@@ -37,15 +37,15 @@ pub fn light() -> bool {
     LIGHT.load(Ordering::Relaxed)
 }
 
-const DARK_CHROME: u32 = 0x050506;
-const DARK_CANVAS: u32 = 0x0d0d0e;
-const DARK_INK: u32 = 0xffffff;
-const LIGHT_CHROME: u32 = 0xe9e9ee;
-const LIGHT_CANVAS: u32 = 0xf5f5f7;
-const LIGHT_INK: u32 = 0x161618;
+const DARK_CHROME: u32 = 0x060608;
+const DARK_CANVAS: u32 = 0x0b0b0d;
+const DARK_INK: u32 = 0xf5f5f7;
+const LIGHT_CHROME: u32 = 0xe9e9ef;
+const LIGHT_CANVAS: u32 = 0xf3f3f6;
+const LIGHT_INK: u32 = 0x111116;
 
-const DARK_SURFACES: [u32; 8] = [0x0d0d0e, 0x161617, 0x1e1e1f, 0x262628, 0x303032, 0x3a3a3d, 0x454548, 0x505054];
-const LIGHT_SURFACES: [u32; 8] = [0xf5f5f7, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff];
+const DARK_SURFACES: [u32; 8] = [0x0b0b0d, 0x111114, 0x16161a, 0x1b1b20, 0x25252b, 0x303038, 0x3a3a43, 0x464650];
+const LIGHT_SURFACES: [u32; 8] = [0xf3f3f6, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff];
 
 pub fn surface_bg(level: u8, alpha: f32) -> Color {
     let idx = usize::from(level.clamp(1, 8) - 1);
@@ -99,25 +99,34 @@ pub fn text() -> Color {
     rgba(ink_hex(), 0.96)
 }
 pub fn text2() -> Color {
-    rgba(ink_hex(), if light() { 0.62 } else { 0.66 })
+    if light() { rgba(0x3a3a48, 0.80) } else { rgba(0xc8c8d6, 0.80) }
 }
 pub fn text3() -> Color {
-    rgba(ink_hex(), if light() { 0.44 } else { 0.46 })
+    if light() { rgba(0x5a5a6a, 0.64) } else { rgba(0x9696a8, 0.64) }
 }
 pub fn veil(a: f32) -> Color {
     rgba(ink_hex(), a)
+}
+pub fn border_subtle() -> Color {
+    if light() { rgba(0x111118, 0.08) } else { rgba(0xffffff, 0.075) }
+}
+pub fn border_strong() -> Color {
+    if light() { rgba(0x111118, 0.15) } else { rgba(0xffffff, 0.15) }
+}
+pub fn well_fill() -> Color {
+    if light() { rgb(0xe9e9ef) } else { rgb(0x09090c) }
 }
 pub fn pop() -> Color {
     surface_bg(2, 1.0)
 }
 pub fn glass_fill() -> Color {
-    if light() { rgba(0x0f172a, 0.055) } else { rgba(0xffffff, 0.07) }
+    if light() { rgba(0x111118, 0.05) } else { rgba(0xffffff, 0.068) }
 }
 pub fn glass_hover() -> Color {
-    if light() { rgba(0x0f172a, 0.095) } else { rgba(0xffffff, 0.11) }
+    if light() { rgba(0x111118, 0.085) } else { rgba(0xffffff, 0.105) }
 }
 pub fn glass_press() -> Color {
-    if light() { rgba(0x0f172a, 0.14) } else { rgba(0xffffff, 0.15) }
+    if light() { rgba(0x111118, 0.13) } else { rgba(0xffffff, 0.15) }
 }
 pub fn pill_active() -> Color {
     if light() { rgb(0xffffff) } else { surface_bg(5, 1.0) }
@@ -127,40 +136,37 @@ pub fn sheet_fill(alpha: f32) -> Color {
 }
 pub fn sheet_border(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0x0f172a, 0.08 * a) } else { rgba(0xe4e9ff, 0.09 * a) }
+    if light() { rgba(0x111118, 0.085 * a) } else { rgba(0xffffff, 0.085 * a) }
 }
 pub fn menu_fill(alpha: f32) -> Color {
     surface_bg(4, 0.99 * alpha.clamp(0.0, 1.0))
 }
 pub fn block_fill() -> Color {
-    if light() { rgba(0x0f172a, 0.032) } else { rgba(0xe4e9ff, 0.038) }
-}
-pub fn block_raised() -> Color {
-    if light() { rgba(0x0f172a, 0.065) } else { rgba(0xe4e9ff, 0.09) }
+    if light() { rgb(0xffffff) } else { rgb(0x111114) }
 }
 pub fn block_sep() -> Color {
-    if light() { rgba(0x0f172a, 0.065) } else { rgba(0xe4e9ff, 0.07) }
+    if light() { rgba(0x111118, 0.075) } else { rgba(0xffffff, 0.07) }
 }
 pub fn chip_fill(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0x0f172a, 0.055 * a) } else { rgba(0xe4e9ff, 0.062 * a) }
+    if light() { rgba(0x111118, 0.055 * a) } else { rgba(0xffffff, 0.072 * a) }
 }
 pub fn chip_hover() -> Color {
     glass_hover()
 }
 pub fn chip_border(alpha: f32) -> Color {
-    let _ = alpha;
-    Color::TRANSPARENT
+    let a = alpha.clamp(0.0, 1.0);
+    if light() { rgba(0x111118, 0.09 * a) } else { rgba(0xffffff, 0.09 * a) }
 }
 pub fn scrim(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    rgba(0x000000, (if light() { 0.24 } else { 0.54 }) * a)
+    rgba(0x000000, (if light() { 0.24 } else { 0.56 }) * a)
 }
 pub fn solid() -> Color {
-    rgb(ink_hex())
+    rgb(if light() { 0x16161b } else { 0xeaeaef })
 }
 pub fn on_solid() -> Color {
-    rgb(if light() { 0xffffff } else { 0x0a0b0e })
+    rgb(if light() { 0xffffff } else { 0x0a0a0d })
 }
 
 pub const ACCENTS: [(&str, u32); 6] = [("adaptive", 0x3d6bff), ("blue", 0x3d6bff), ("lime", 0xc4f02e), ("red", 0xff4a35), ("amber", 0xffb02e), ("mono", 0xeeeeec)];
@@ -215,13 +221,13 @@ const fn display(size: f32, lh: f32) -> TextStyle {
     TextStyle::new(size, SERIF_W).family(DISPLAY).tracking(-size * 0.008).lh(lh)
 }
 
-pub const RELEASE: TextStyle = TextStyle::new(32.0, 700.0).family(SANS).tracking(-0.75).lh(37.0);
-pub const RELEASE_S: TextStyle = TextStyle::new(25.0, 700.0).family(SANS).tracking(-0.5).lh(30.0);
-pub const BYLINE_M: TextStyle = TextStyle::new(14.5, 450.0).family(SANS).lh(20.0);
-pub const H1: TextStyle = TextStyle::new(17.5, 600.0).family(SANS).tracking(-0.2).lh(23.0);
-pub const SECTION: TextStyle = TextStyle::new(17.5, 600.0).family(SANS).tracking(-0.2).lh(23.0);
-pub const H2: TextStyle = TextStyle::new(17.5, 640.0).family(SANS).tracking(-0.2).lh(22.0);
-pub const H3: TextStyle = TextStyle::new(14.0, 600.0).family(SANS).lh(19.0);
+pub const RELEASE: TextStyle = TextStyle::new(32.0, 750.0).family(SANS).tracking(-0.8).lh(37.0);
+pub const RELEASE_S: TextStyle = TextStyle::new(25.0, 720.0).family(SANS).tracking(-0.55).lh(30.0);
+pub const BYLINE_M: TextStyle = TextStyle::new(14.5, 460.0).family(SANS).lh(20.0);
+pub const H1: TextStyle = TextStyle::new(18.0, 660.0).family(SANS).tracking(-0.3).lh(23.0);
+pub const SECTION: TextStyle = TextStyle::new(18.0, 660.0).family(SANS).tracking(-0.3).lh(23.0);
+pub const H2: TextStyle = TextStyle::new(17.5, 650.0).family(SANS).tracking(-0.25).lh(22.0);
+pub const H3: TextStyle = TextStyle::new(14.0, 620.0).family(SANS).lh(19.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0).family(SANS).lh(20.0);
 pub const BODY_M: TextStyle = TextStyle::new(14.0, 500.0).family(SANS).lh(20.0);
 pub const SMALL: TextStyle = TextStyle::new(12.5, 400.0).family(SANS).lh(17.0);
@@ -229,7 +235,6 @@ pub const LEAD: TextStyle = TextStyle::new(15.5, 400.0).family(SANS).lh(24.0);
 pub const LABEL: TextStyle = TextStyle::new(12.0, 500.0).family(SANS).tracking(0.1).lh(16.0);
 pub const TIME: TextStyle = TextStyle::new(12.5, 450.0).family(SANS).lh(16.0).features("'tnum' 1");
 pub const MONO: TextStyle = TextStyle::new(12.0, 450.0).family(SANS).tracking(0.2).lh(16.0).features("'tnum' 1");
-pub const BTN: TextStyle = TextStyle::new(14.0, 500.0).family(SANS).lh(20.0);
 pub const LYRIC: TextStyle = display(48.0, 55.0);
 pub const LYRIC_S: TextStyle = display(42.0, 48.0);
 pub const LYRIC_XS: TextStyle = display(35.0, 40.0);
@@ -254,12 +259,12 @@ pub const ASIDE: TextStyle = TextStyle::new(21.0, SERIF_W).family(DISPLAY).lh(26
 
 pub const SOFT: rune::SpringPair = rune_motion::tokens::pair::REFLOW;
 
-pub const FLIGHT: rune::Spring = rune::Spring::new(0.32, 0.0);
-pub const FLIGHT_CLOSE: rune::Spring = rune::Spring::new(0.28, 0.0);
+pub const FLIGHT: rune::Spring = rune::Spring::new(0.24, 0.0);
+pub const FLIGHT_CLOSE: rune::Spring = rune::Spring::new(0.17, 0.0);
 
-pub const SLIDE: rune::Spring = rune::Spring::new(0.30, 0.0);
+pub const SLIDE: rune::Spring = rune::Spring::new(0.21, 0.0);
 
-pub const PAGE_IN: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.12, 0.0));
-pub const SWAP: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.20, 0.0), rune::Spring::new(0.28, 0.0));
-pub const ROLL: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.10, 0.0));
-pub const RISE: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.12, 0.0));
+pub const PAGE_IN: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.18, 0.0), rune::Spring::new(0.10, 0.0));
+pub const SWAP: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.15, 0.0), rune::Spring::new(0.15, 0.0));
+pub const ROLL: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.20, 0.0), rune::Spring::new(0.10, 0.0));
+pub const RISE: rune::SpringPair = rune::SpringPair::new(rune::Spring::new(0.19, 0.0), rune::Spring::new(0.10, 0.0));

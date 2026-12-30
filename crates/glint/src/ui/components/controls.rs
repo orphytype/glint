@@ -5,10 +5,8 @@ use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::theme::{self as th, veil};
 use crate::ui::icons;
-use crate::ui::np::icons as np_icons;
 
-pub const BTN_H: f32 = 38.0;
-pub const FIELD_R: f32 = 19.0;
+const BTN_H: f32 = 38.0;
 pub const MENU_ROW: f32 = 36.0;
 
 pub fn btn_h() -> f32 {
@@ -19,9 +17,6 @@ pub fn menu_row_h() -> f32 {
     if super::is_mobile() { 48.0 } else { MENU_ROW }
 }
 
-fn btn_style() -> TextStyle {
-    if super::is_mobile() { TextStyle::new(15.5, 560.0).family(th::SANS).lh(21.0) } else { th::BTN }
-}
 const MENU_GLYPH: f32 = 16.0;
 const TAB_SPRING: rune::Spring = rune::Spring::new(0.26, 0.08);
 const TAB_PILL_H: f32 = 30.0;
@@ -102,10 +97,59 @@ pub fn swap_glyph(key: String, g: El, box_size: f32, _glyph_size: f32, pops: boo
     row().key(key).absolute(0.0, 0.0).w(box_size).h(box_size).center().transition(trans).child(g)
 }
 
-fn rounded_quad(pts: [[f32; 2]; 4], radii: [f32; 4]) -> Vec<[f32; 2]> {
-    const SEG: usize = 5;
+/// Optically centers single-line Onest text inside buttons, pills, tabs, and selects.
+/// Onest reserves extra descender room below the baseline, so geometric vertical centering
+/// places cap-height ~1px above adjacent icons and pill borders.
+pub fn btn_text(s: impl Into<String>, style: TextStyle, color: Color) -> El {
+    let s: String = s.into();
+    text(s).font(style).color(color).offset(0.0, 1.0)
+}
+
+fn rounded_morph_half(pts: [[f32; 2]; 4], radii: [f32; 4], tip_blend: f32) -> Vec<[f32; 2]> {
+    const SEG: usize = 10;
     let mut out = Vec::with_capacity(4 * (SEG + 1));
+    let quad_arc = |out: &mut Vec<[f32; 2]>, p0: [f32; 2], ctrl: [f32; 2], p2: [f32; 2]| {
+        for s in 0..=SEG {
+            let t = s as f32 / SEG as f32;
+            let u = 1.0 - t;
+            out.push([u * u * p0[0] + 2.0 * u * t * ctrl[0] + t * t * p2[0], u * u * p0[1] + 2.0 * u * t * ctrl[1] + t * t * p2[1]]);
+        }
+    };
     for i in 0..4 {
+        // When morphing the right half of the Play triangle, fuse corners 1 and 2 into a
+        // single continuous rounded nose arc as the right edge collapses toward the apex.
+        if tip_blend > 0.001 && i == 1 {
+            let tl = pts[0];
+            let tr = pts[1];
+            let br = pts[2];
+            let bl = pts[3];
+            let (dx_t, dy_t) = (tl[0] - tr[0], tl[1] - tr[1]);
+            let (dx_b, dy_b) = (bl[0] - br[0], bl[1] - br[1]);
+            let len_t = dx_t.hypot(dy_t).max(0.0001);
+            let len_b = dx_b.hypot(dy_b).max(0.0001);
+            let edge_v = (br[1] - tr[1]).abs();
+            let r_tip = radii[1].min(len_t * 0.45).min(len_b * 0.45);
+            if edge_v < r_tip * 1.9 {
+                let p0 = [tr[0] + dx_t / len_t * r_tip, tr[1] + dy_t / len_t * r_tip];
+                let p2 = [br[0] + dx_b / len_b * r_tip, br[1] + dy_b / len_b * r_tip];
+                let ctrl = [(tr[0] + br[0]) * 0.5 + tip_blend * 0.35, (tr[1] + br[1]) * 0.5];
+                quad_arc(&mut out, p0, ctrl, p2);
+                continue;
+            }
+        }
+        if tip_blend > 0.001 && i == 2 {
+            let tl = pts[0];
+            let tr = pts[1];
+            let br = pts[2];
+            let bl = pts[3];
+            let len_t = (tl[0] - tr[0]).hypot(tl[1] - tr[1]).max(0.0001);
+            let len_b = (bl[0] - br[0]).hypot(bl[1] - br[1]).max(0.0001);
+            let edge_v = (br[1] - tr[1]).abs();
+            let r_tip = radii[1].min(len_t * 0.45).min(len_b * 0.45);
+            if edge_v < r_tip * 1.9 {
+                continue;
+            }
+        }
         let prev = pts[(i + 3) % 4];
         let curr = pts[i];
         let next = pts[(i + 1) % 4];
@@ -113,32 +157,25 @@ fn rounded_quad(pts: [[f32; 2]; 4], radii: [f32; 4]) -> Vec<[f32; 2]> {
         let (dx2, dy2) = (next[0] - curr[0], next[1] - curr[1]);
         let len1 = dx1.hypot(dy1).max(0.0001);
         let len2 = dx2.hypot(dy2).max(0.0001);
-        let r = radii[i].min(len1 * 0.48).min(len2 * 0.48);
+        let r = radii[i].min(len1 * 0.49).min(len2 * 0.49);
         if r <= 0.02 {
             out.push(curr);
             continue;
         }
         let p0 = [curr[0] + dx1 / len1 * r, curr[1] + dy1 / len1 * r];
         let p2 = [curr[0] + dx2 / len2 * r, curr[1] + dy2 / len2 * r];
-        for s in 0..=SEG {
-            let t = s as f32 / SEG as f32;
-            let u = 1.0 - t;
-            out.push([u * u * p0[0] + 2.0 * u * t * curr[0] + t * t * p2[0], u * u * p0[1] + 2.0 * u * t * curr[1] + t * t * p2[1]]);
-        }
+        quad_arc(&mut out, p0, curr, p2);
     }
     out
 }
 
-/// Morphs smoothly between the Play triangle (`p = 0`) and two Pause bars (`p = 1`) in a 24x24 viewBox.
+/// Morphs seamlessly between a modern plump rounded Play triangle (`p = 0`) and two sleek
+/// pill-rounded Pause bars (`p = 1`) in a 24x24 viewBox with zero endpoint snap or seam crack.
 pub fn play_pause_morph(p: f32, size: f32, color: Color) -> El {
     let p = p.clamp(0.0, 1.0);
-    if p <= 0.004 {
-        return icon(&np_icons::PLAY, size).color(color);
-    }
-    if p >= 0.996 {
-        return icon(&np_icons::PAUSE, size).color(color);
-    }
-    let lerp = |a: f32, b: f32| a + (b - a) * p;
+    // Subtle S-curve shaping keeps the mid-split fluid while preserving spring responsiveness.
+    let e = p * p * (3.0 - 2.0 * p);
+    let lerp = |a: f32, b: f32| a + (b - a) * e;
     let lerp4 = |a: [[f32; 2]; 4], b: [[f32; 2]; 4]| -> [[f32; 2]; 4] {
         [
             [lerp(a[0][0], b[0][0]), lerp(a[0][1], b[0][1])],
@@ -147,16 +184,24 @@ pub fn play_pause_morph(p: f32, size: f32, color: Color) -> El {
             [lerp(a[3][0], b[3][0]), lerp(a[3][1], b[3][1])],
         ]
     };
-    let left_play = [[8.1, 4.7], [14.0, 8.2], [14.0, 15.8], [8.1, 19.3]];
-    let left_pause = [[6.7, 5.1], [10.5, 5.1], [10.5, 18.9], [6.7, 18.9]];
-    let right_play = [[13.7, 8.0], [19.6, 11.45], [19.6, 12.55], [13.7, 16.0]];
-    let right_pause = [[13.5, 5.1], [17.3, 5.1], [17.3, 18.9], [13.5, 18.9]];
 
-    let left_r = [lerp(1.4, 1.9), lerp(0.0, 1.9), lerp(0.0, 1.9), lerp(1.4, 1.9)];
-    let right_r = [lerp(0.0, 1.9), lerp(1.1, 1.9), lerp(1.1, 1.9), lerp(0.0, 1.9)];
+    // Exact collinear Play triangle (apex = 19.8,12.0; base x = 7.4, y = 4.9..19.1) with 0.55u
+    // interior overlap at p = 0 so anti-aliasing never shows a hairline crack.
+    let left_play = [[7.4, 4.9], [14.1, 8.73], [14.1, 15.27], [7.4, 19.1]];
+    let right_play = [[13.55, 8.42], [19.65, 11.91], [19.65, 12.09], [13.55, 15.58]];
 
-    let left_pts = rounded_quad(lerp4(left_play, left_pause), left_r);
-    let right_pts = rounded_quad(lerp4(right_play, right_pause), right_r);
+    // Two sleek symmetrical pill-rounded Pause bars (3.6 x 13.6, rx = 1.8, 3.4u gap).
+    let left_pause = [[6.7, 5.2], [10.3, 5.2], [10.3, 18.8], [6.7, 18.8]];
+    let right_pause = [[13.7, 5.2], [17.3, 5.2], [17.3, 18.8], [13.7, 18.8]];
+
+    // Inner seam corners stay sharp while joined, then round out smoothly once the split opens.
+    let seam_r = ((e - 0.14) / 0.86).clamp(0.0, 1.0) * 1.8;
+    let left_r = [lerp(2.2, 1.8), seam_r, seam_r, lerp(2.2, 1.8)];
+    let right_r = [seam_r, lerp(2.35, 1.8), lerp(2.35, 1.8), seam_r];
+    let tip_blend = (1.0 - e * 2.4).clamp(0.0, 1.0);
+
+    let left_pts = rounded_morph_half(lerp4(left_play, left_pause), left_r, 0.0);
+    let right_pts = rounded_morph_half(lerp4(right_play, right_pause), right_r, tip_blend);
     canvas(Shape::new().fill(left_pts, color).fill(right_pts, color).view_box(24.0, 24.0)).w(size).h(size).transition(Transition::none())
 }
 
@@ -201,29 +246,41 @@ pub fn np_play_btn_quiet(s: &State, size: f32, glyph: f32) -> El {
 }
 
 pub fn bar_play_btn(s: &State, size: f32, glyph: f32) -> El {
-    let ink = th::on_solid();
+    let r = size * 0.5;
     let g = row().key(format!("play-{}-morph", size as u32)).absolute(0.0, 0.0).w(size).h(size).center().transition(Transition::none()).child(play_load_morph(
         s.play_morph.t,
         s.load_morph.t,
         glyph,
-        ink,
+        th::text(),
     ));
     let label_str = if s.player.playing { S::Pause.get(s.lang) } else { S::Play.get(s.lang) };
-    row()
-        .key(format!("play-{}", size as u32))
-        .role("button")
-        .label(label_str)
-        .help(label_str)
-        .w(size)
-        .h(size)
-        .radius(size * 0.5)
-        .center()
-        .cursor(Cursor::Pointer)
-        .fill(th::solid())
-        .hov(th::solid().alpha(0.88))
-        .glow_press_solid(size * 0.5)
+    let mut b = row().key(format!("play-{}", size as u32)).role("button").label(label_str).help(label_str).w(size).h(size).radius(r).center().cursor(Cursor::Pointer);
+    if th::light() {
+        b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+    }
+    b.child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedActive, r, 0.25, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(r)
         .on_press(|s: &mut State| s.toggle_pause())
         .child(g)
+}
+
+/// Unified compact circular Liquid Glass v2 Play/Pause button used consistently
+/// across all page headers, cards, top results, and download bars.
+pub fn play_circle_btn(key: impl Into<String>, playing: bool, size: f32, frosted: bool, label: &str) -> El {
+    let key: String = key.into();
+    let r = size * 0.5;
+    let glyph = (size * 0.44).round();
+    let kind = if frosted { crate::fx::SurfaceGlass::FrostedActive } else { crate::fx::SurfaceGlass::ControlActive };
+    let ic = if playing { &icons::PAUSE } else { &icons::PLAY };
+    let mut b = row().key(key).role("button").label(label).help(label).w(size).h(size).radius(r).center().cursor(Cursor::Pointer);
+    if th::light() {
+        b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+    }
+    b.child(crate::ui::design::surface_glass_layer(kind, r, 0.22, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(r)
+        .child(icon(ic, glyph).color(th::text()))
 }
 
 fn play_btn_with(s: &State, size: f32, glyph: f32, key: &str, quiet: bool, obsidian: bool) -> El {
@@ -248,33 +305,41 @@ fn play_btn_with(s: &State, size: f32, glyph: f32, key: &str, quiet: bool, obsid
 }
 
 pub fn field_surface(base: El) -> El {
-    base.radius(FIELD_R).continuous_corners().fill(th::glass_fill()).hov(th::glass_hover())
+    let r = 12.0;
+    let fill = if th::light() { th::rgba(0x111118, 0.048) } else { th::rgba(0xffffff, 0.055) };
+    let border = if th::light() { th::rgba(0x111118, 0.09) } else { th::rgba(0xffffff, 0.095) };
+    base.radius(r).continuous_corners().fill(fill).border(0.5, border).hov(th::glass_fill())
 }
 
 pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>) -> El {
     let key: String = key.into();
     let mobile = super::is_mobile();
-    let h = if mobile { h.max(44.0) } else { h };
-    let big = h > BTN_H;
-    let r = ctl_radius(h);
-    field_surface(row())
+    let h = if mobile { h.max(42.0) } else { h };
+    let big = h > BTN_H + 2.0;
+    let r = if mobile { 14.0 } else { 12.0 };
+    let fill = if th::light() { th::rgba(0x111118, 0.048) } else { th::rgba(0xffffff, 0.055) };
+    let border = if th::light() { th::rgba(0x111118, 0.09) } else { th::rgba(0xffffff, 0.095) };
+    row()
         .key(key)
         .h(h)
-        .pl(if big { 15.0 } else { 11.0 })
+        .pl(if big { 14.0 } else { 12.0 })
         .pr(6.0)
-        .gap(if big { 10.0 } else { 8.0 })
+        .gap(9.0)
         .radius(r)
-        .clip_rounded(r)
+        .continuous_corners()
+        .fill(fill)
+        .border(0.5, border)
+        .hov(th::glass_fill())
         .items_center()
         .child(
             icon(
                 &icons::SEARCH,
                 if mobile {
-                    19.0
-                } else if big {
                     18.0
+                } else if big {
+                    16.5
                 } else {
-                    16.0
+                    15.5
                 },
             )
             .color(th::text3()),
@@ -290,42 +355,56 @@ pub fn search_clear(key: impl Into<String>, lang: Lang) -> El {
 pub fn field_icon_btn(key: impl Into<String>, ic: &'static Icon, name: &str) -> El {
     let key: String = key.into();
     let h = btn_h();
-    let r = ctl_radius(h);
-    let glyph = if super::is_mobile() { 20.0 } else { 18.0 };
-    field_surface(row()).key(key).role("button").label(name).help(name).w(h).h(h).radius(r).center().cursor(Cursor::Pointer).glow_press(r).child(icon(ic, glyph).color(th::text()))
+    let r = h * 0.5;
+    let glyph = if super::is_mobile() { 19.0 } else { 17.0 };
+    let mut b = row().key(key).role("button").label(name).help(name).w(h).h(h).radius(r).center().cursor(Cursor::Pointer).hov_group();
+    if th::light() {
+        b = b.shadow(2.0, 7.0, th::rgba(0x111118, 0.06));
+    }
+    b.child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(r)
+        .child(icon(ic, glyph).color(th::text2()).gcol(th::text()))
+}
+
+fn surface_pill_kind(base: El, w: f32, h: f32, kind: crate::fx::SurfaceGlass, boost: f32) -> El {
+    let radius = if (w - h).abs() < 1.5 { h * 0.5 } else { crate::ui::design::squircle_r(h) };
+    let mut b = base.w(w).h(h).radius(radius).continuous_corners().cursor(Cursor::Pointer).hov_group();
+    if th::light() {
+        b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.06));
+    }
+    b.child(crate::ui::design::surface_glass_layer(kind, radius, boost, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(radius)
 }
 
 fn surface_pill(base: El, w: f32, h: f32) -> El {
-    let radius = ctl_radius(h);
-    let b = base.w(w).h(h).radius(radius).continuous_corners().cursor(Cursor::Pointer).hov_group();
-    let plate = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::glass_fill());
-    let lift = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::glass_hover()).gop(0.0, 1.0);
-    b.child(plate).child(lift).glow_press(radius)
-}
-
-pub fn button_width(name: &str, glyph: bool) -> f32 {
-    let mobile = super::is_mobile();
-    let style = btn_style();
-    let tw = super::measure_w(name, style).ceil();
-    let ic_w = if mobile { 17.5 } else { 15.0 };
-    let (pl, pr) = if mobile { (16.0, 20.0) } else { (12.0, 16.0) };
-    (if glyph { pl + ic_w + 8.0 + 1.0 + tw + pr } else { pr + tw + pr }) + 2.0
+    surface_pill_kind(base, w, h, crate::fx::SurfaceGlass::Control, 0.0)
 }
 
 pub fn bone_fill() -> Color {
-    veil(0.055)
+    veil(0.065)
 }
 
 pub fn skeleton_transition() -> Transition {
-    Transition::opacity().springs(rune::SpringPair::new(rune::Spring::new(0.18, 0.0), rune::Spring::new(0.22, 0.0)))
+    Transition::opacity().springs(rune::SpringPair::new(rune::Spring::new(0.16, 0.0), rune::Spring::new(0.18, 0.0)))
+}
+
+pub fn bone_surface_phase(e: El, phase: f64) -> El {
+    let stops = if th::light() { [(0.0, veil(0.052)), (0.5, veil(0.095)), (1.0, veil(0.044))] } else { [(0.0, veil(0.055)), (0.5, veil(0.105)), (1.0, veil(0.048))] };
+    e.continuous_corners().linear_gradient(2.25, stops).looping(rune::LoopSpec::opacity(1.45, phase, 0.42, 1.0))
 }
 
 pub fn bone_surface(e: El) -> El {
-    e.continuous_corners().linear_gradient(2.25, [(0.0, veil(0.042)), (0.5, veil(0.072)), (1.0, veil(0.036))])
+    bone_surface_phase(e, 0.0)
 }
 
 pub fn bone_box(w: f32, h: f32, r: f32) -> El {
-    bone_surface(el().w(w).h(h).radius(r))
+    bone_surface_phase(el().w(w).h(h).radius(r), 0.0)
+}
+
+pub fn bone_box_phase(w: f32, h: f32, r: f32, phase: f64) -> El {
+    bone_surface_phase(el().w(w).h(h).radius(r), phase)
 }
 
 pub fn bone_hero_fade(w: f32, h: f32) -> El {
@@ -337,81 +416,109 @@ pub fn text_bone(key: impl Into<String>, line: f32, ink: f32, w: f32) -> El {
     row().key(key).w_full().max_w(w).h(line).items_center().transition(skeleton_transition()).child(bone_surface(el().grow(1.0).h(ink).radius(ink * 0.5)))
 }
 
-pub fn button_bone(key: impl Into<String>, w: f32) -> El {
-    let key: String = key.into();
-    bone_box(w, BTN_H, ctl_radius(BTN_H)).key(key).transition(skeleton_transition())
-}
-
-fn modal_pill(key: impl Into<String>, name: &str, bg: Color, hov: Color, press: Color, ink: Color, ic: Option<&'static Icon>) -> El {
+fn modal_pill(key: impl Into<String>, name: &str, bg: Option<Color>, hov: Color, press: Color, ink: Color, ic: Option<&'static Icon>) -> El {
     let key: String = key.into();
     let mobile = super::is_mobile();
-    let h = if mobile { 46.0 } else { 42.0 };
-    let r = h * 0.5;
-    let st = TextStyle::new(if mobile { 15.0 } else { 14.5 }, 600.0).family(th::SANS).lh(20.0);
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .label(name)
-        .w_full()
-        .min_w(0.0)
-        .h(h)
-        .px(16.0)
-        .gap(8.0)
-        .radius(r)
-        .continuous_corners()
-        .center()
-        .cursor(Cursor::Pointer)
-        .fill(bg)
-        .hov(hov)
-        .press(press)
-        .glow_press(r);
-    if let Some(i) = ic {
-        b = b.child(icon(i, 16.0).color(ink));
+    let h = if mobile { 46.0 } else { 40.0 };
+    let r = if mobile { 14.0 } else { 12.0 };
+    let st = TextStyle::new(if mobile { 15.0 } else { 13.5 }, 600.0).family(th::SANS).lh(18.0);
+    let mut b = row().key(key).role("button").label(name).grow(1.0).min_w(0.0).h(h).px(16.0).gap(7.0).radius(r).continuous_corners().center().cursor(Cursor::Pointer);
+    if mobile {
+        b = b.w_full();
     }
-    b.child(text(name.to_owned()).font(st).color(ink).truncate())
+    if let Some(fill) = bg {
+        b = b.fill(fill).hov(hov).press(press);
+    } else {
+        if th::light() {
+            b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.06));
+        }
+        b = b
+            .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(Color::TRANSPARENT).hov(hov).press(press));
+    }
+    b = b.glow_press(r);
+    if let Some(i) = ic {
+        b = b.child(icon(i, 15.5).color(ink));
+    }
+    b.child(btn_text(name.to_owned(), st, ink).truncate())
 }
 
 pub fn btn_modal_cancel(key: impl Into<String>, name: &str) -> El {
-    modal_pill(key, name, th::glass_fill(), th::glass_hover(), th::glass_press(), th::text(), None)
+    modal_pill(key, name, None, th::glass_hover(), th::glass_press(), th::text(), None)
 }
 
 pub fn btn_modal_primary(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
+    btn_modal_primary_enabled(key, name, ic, true)
+}
+
+pub fn btn_modal_primary_enabled(key: impl Into<String>, name: &str, ic: Option<&'static Icon>, enabled: bool) -> El {
+    if !enabled {
+        let key: String = key.into();
+        let mobile = super::is_mobile();
+        let h = if mobile { 46.0 } else { 40.0 };
+        let r = if mobile { 14.0 } else { 12.0 };
+        let st = TextStyle::new(if mobile { 15.0 } else { 13.5 }, 600.0).family(th::SANS).lh(18.0);
+        let fill = if th::light() { th::rgba(0x111118, 0.045) } else { th::rgba(0xffffff, 0.042) };
+        let border = if th::light() { th::rgba(0x111118, 0.08) } else { th::rgba(0xffffff, 0.08) };
+        let mut b = row()
+            .key(key)
+            .role("button")
+            .label(name)
+            .disabled(true)
+            .grow(1.0)
+            .min_w(0.0)
+            .h(h)
+            .px(16.0)
+            .gap(7.0)
+            .radius(r)
+            .continuous_corners()
+            .center()
+            .fill(fill)
+            .border(0.5, border);
+        if mobile {
+            b = b.w_full();
+        }
+        if let Some(i) = ic {
+            b = b.child(icon(i, 15.5).color(th::text3()));
+        }
+        return b.child(btn_text(name.to_owned(), st, th::text3()).truncate());
+    }
     let bg = th::solid();
-    let hov = th::solid().alpha(0.88);
-    let press = th::solid().alpha(0.76);
-    modal_pill(key, name, bg, hov, press, th::on_solid(), ic)
+    let hov = th::solid().alpha(0.90);
+    let press = th::solid().alpha(0.78);
+    modal_pill(key, name, Some(bg), hov, press, th::on_solid(), ic)
 }
 
 pub fn btn_modal_danger(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
     let bg = th::rgb(0xe5484d);
     let hov = th::rgb(0xee595e);
     let press = th::rgb(0xcf383d);
-    modal_pill(key, name, bg, hov, press, th::rgb(0xffffff), ic)
+    modal_pill(key, name, Some(bg), hov, press, th::rgb(0xffffff), ic)
 }
 
 pub fn btn_small(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
     let key: String = key.into();
     let h = crate::ui::design::btn_sm_h();
     let st = crate::ui::design::btn_sm_text();
-    let pad = if crate::ui::design::is_touch() { 14.0 } else { 12.0 };
+    let pad = if crate::ui::design::is_touch() { 15.0 } else { 13.0 };
     let tw = super::measure_w(name, st).ceil();
-    let w = if ic.is_some() { (pad - 2.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
+    let w = if ic.is_some() { (pad - 3.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
     let mut r = surface_pill(row().key(key).role("button").label(name).gap(7.0).center(), w + 2.0, h);
-    r = if ic.is_some() { r.pl(pad - 2.0).pr(pad) } else { r.px(pad) };
+    r = if ic.is_some() { r.pl(pad - 3.0).pr(pad) } else { r.px(pad) };
     if let Some(i) = ic {
-        r = r.child(icon(i, 15.0).color(th::text()));
+        r = r.child(icon(i, 15.0).color(th::text2()).gcol(th::text()));
     }
-    r.child(text(name.to_owned()).font(st).color(th::text()))
+    r.child(btn_text(name.to_owned(), st, th::text()))
 }
 
 pub fn btn_small_primary(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
     let key: String = key.into();
     let h = crate::ui::design::btn_sm_h();
     let st = crate::ui::design::btn_sm_text();
-    let pad = if crate::ui::design::is_touch() { 14.0 } else { 12.0 };
+    let pad = if crate::ui::design::is_touch() { 15.0 } else { 13.0 };
     let tw = super::measure_w(name, st).ceil();
-    let w = if ic.is_some() { (pad - 2.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
-    let radius = ctl_radius(h);
+    let w = if ic.is_some() { (pad - 3.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
+    let radius = crate::ui::design::squircle_r(h);
     let ink = th::on_solid();
     let bg = th::solid();
     let mut r = row()
@@ -428,52 +535,38 @@ pub fn btn_small_primary(key: impl Into<String>, name: &str, ic: Option<&'static
         .fill(bg)
         .hov(bg.alpha(0.88))
         .press(bg.alpha(0.76));
-    r = if ic.is_some() { r.pl(pad - 2.0).pr(pad) } else { r.px(pad) };
+    r = if ic.is_some() { r.pl(pad - 3.0).pr(pad) } else { r.px(pad) };
     if let Some(i) = ic {
         r = r.child(icon(i, 15.0).color(ink));
     }
-    r.child(text(name.to_owned()).font(st).color(ink))
+    r.child(btn_text(name.to_owned(), st, ink))
 }
 
 pub fn btn_select(key: impl Into<String>, current: &str, w: f32, open: bool) -> El {
     let key: String = key.into();
     let h = crate::ui::design::btn_sm_h();
     let st = crate::ui::design::btn_sm_text();
-    surface_pill(row().key(key).role("button").label(current).pl(12.0).pr(9.0).gap(8.0).items_center(), w, h)
-        .child(text(current.to_owned()).font(st).color(th::text()).truncate().grow(1.0).min_w(0.0))
-        .child(super::chevron(15.0, open, th::text3()).gcol(th::text2()).motion(th::FLIGHT))
+    let kind = if open { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+    surface_pill_kind(row().key(key).role("button").label(current).pl(12.0).pr(9.0).gap(8.0).items_center(), w, h, kind, if open { 0.28 } else { 0.0 })
+        .child(btn_text(current.to_owned(), st, th::text()).truncate().grow(1.0).min_w(0.0))
+        .child(super::chevron(14.5, open, th::text3()).gcol(th::text2()).motion(th::FLIGHT))
 }
 
 pub fn sort_button_sm(key: &str, s: &State, now: Option<&str>, open: bool) -> El {
     const H: f32 = 32.0;
     const GLYPH: f32 = 15.0;
     const GAP: f32 = 6.0;
-    const PAD: f32 = 11.0;
+    const PAD: f32 = 12.0;
     let name = S::SortBy.get(s.lang);
     let w = match now {
         None => H,
-        Some(n) => PAD * 2.0 + GLYPH + GAP + text::measure(n, &[], th::SMALL, None).0.ceil(),
+        Some(n) => (PAD - 2.0) + GLYPH + GAP + super::measure_w(n, th::SMALL).ceil() + PAD,
     };
-    let r = ctl_radius(H);
-    let mut b = row()
-        .key(key.to_owned())
-        .role("button")
-        .label(name)
-        .help(name)
-        .checked(open)
-        .w(w)
-        .h(H)
-        .gap(GAP)
-        .radius(r)
-        .center()
-        .fill(if open { veil(0.13) } else { th::glass_fill() })
-        .cursor(Cursor::Pointer)
-        .hov(th::glass_hover())
-        .glow_press(r)
-        .hov_group()
+    let kind = if open { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+    let mut b = surface_pill_kind(row().key(key.to_owned()).role("button").label(name).help(name).checked(open).gap(GAP).center(), w, H, kind, if open { 0.28 } else { 0.0 })
         .child(icon(&icons::SORT, GLYPH).color(if now.is_some() || open { th::text() } else { th::text2() }).gcol(th::text()));
     if let Some(n) = now {
-        b = b.child(label(n.to_owned(), th::SMALL, th::text2()).gcol(th::text()));
+        b = b.child(btn_text(n.to_owned(), th::SMALL, th::text2()).gcol(th::text()));
     }
     b
 }
@@ -481,51 +574,46 @@ pub fn sort_button_sm(key: &str, s: &State, now: Option<&str>, open: bool) -> El
 pub fn sort_button(key: &str, s: &State, now: Option<&str>, open: bool) -> El {
     let name = S::SortBy.get(s.lang);
     let h = btn_h();
-    let glyph = if crate::ui::design::is_touch() { 18.0 } else { SORT_GLYPH };
-    let mut b = surface_pill(row().key(key.to_owned()).role("button").label(name).help(name).checked(open).gap(SORT_GAP).center(), sort_button_w(now), h)
-        .child(icon(&icons::SORT, glyph).color(if now.is_some() || open { th::text() } else { th::text2() }).gcol(th::text()));
-    if open {
-        b = b.fill(veil(0.11));
-    }
+    let glyph = if crate::ui::design::is_touch() { 17.5 } else { SORT_GLYPH };
+    let kind = if open { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+    let mut b = surface_pill_kind(
+        row().key(key.to_owned()).role("button").label(name).help(name).checked(open).gap(SORT_GAP).center(),
+        sort_button_w(now),
+        h,
+        kind,
+        if open { 0.28 } else { 0.0 },
+    )
+    .child(icon(&icons::SORT, glyph).color(if now.is_some() || open { th::text() } else { th::text2() }).gcol(th::text()));
     if let Some(n) = now {
-        b = b.child(label(n.to_owned(), crate::ui::design::btn_sm_text(), th::text2()).gcol(th::text()));
+        b = b.child(btn_text(n.to_owned(), crate::ui::design::btn_sm_text(), th::text2()).gcol(th::text()));
     }
     b
 }
 
-const SORT_GLYPH: f32 = 17.0;
+const SORT_GLYPH: f32 = 16.5;
 const SORT_GAP: f32 = 6.0;
-const SORT_PAD: f32 = 12.0;
+const SORT_PAD: f32 = 13.0;
 
 pub fn sort_button_w(now: Option<&str>) -> f32 {
     let h = btn_h();
     match now {
         None => h,
-        Some(n) => SORT_PAD * 2.0 + SORT_GLYPH + SORT_GAP + text::measure(n, &[], crate::ui::design::btn_sm_text(), None).0.ceil(),
+        Some(n) => (SORT_PAD - 2.0) + SORT_GLYPH + SORT_GAP + super::measure_w(n, crate::ui::design::btn_sm_text()).ceil() + SORT_PAD,
     }
 }
 
 pub fn more_link(key: impl Into<String>, name: &str) -> El {
     let key: String = key.into();
-    row()
-        .key(key)
-        .role("link")
-        .label(name)
-        .h(32.0)
-        .pl(12.0)
-        .pr(8.0)
-        .gap(3.0)
-        .radius(16.0)
-        .continuous_corners()
-        .items_center()
-        .fill(th::glass_fill())
-        .cursor(Cursor::Pointer)
-        .hov(th::glass_hover())
-        .press(th::glass_press())
-        .glow_press(16.0)
-        .hov_group()
-        .child(label(name.to_owned(), th::SMALL, th::text2()).gcol(th::text()))
-        .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(th::text3()).gcol(th::text2()))
+    let r = 16.0;
+    let mut b = row().key(key).role("link").label(name).h(32.0).pl(13.0).pr(9.0).gap(4.0).radius(r).continuous_corners().items_center().cursor(Cursor::Pointer).hov_group();
+    if th::light() {
+        b = b.shadow(2.0, 7.0, th::rgba(0x111118, 0.05));
+    }
+    b.child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(r)
+        .child(btn_text(name.to_owned(), th::SMALL, th::text2()).gcol(th::text()))
+        .child(icon(&icons::CHEVRON_RIGHT, 13.5).color(th::text3()).gcol(th::text2()))
 }
 
 pub fn tab_body(key: impl Into<String>, body: El) -> El {
@@ -548,8 +636,8 @@ pub fn tab_pill_with_w(key: impl Into<String>, name: &str, count: Option<usize>,
     let key: String = key.into();
     let mobile = super::is_mobile();
     let ink = if on { th::text() } else { th::text2() };
-    let style = if mobile { TextStyle::new(13.0, 520.0).family(th::SANS).lh(17.0) } else { th::BODY_M };
-    let r = TAB_PILL_H * 0.5;
+    let style = if mobile { TextStyle::new(13.0, 540.0).family(th::SANS).lh(17.0) } else { th::BODY_M };
+    let r = 9.0;
     let mut r_el = row()
         .key(key)
         .role("tab")
@@ -560,14 +648,15 @@ pub fn tab_pill_with_w(key: impl Into<String>, name: &str, count: Option<usize>,
         .px(if mobile { 9.0 } else { 12.0 })
         .gap(5.0)
         .radius(r)
+        .continuous_corners()
         .center()
         .cursor(Cursor::Pointer)
-        .hov(veil(if on { 0.0 } else { 0.055 }))
+        .hov(veil(if on { 0.0 } else { 0.05 }))
         .glow_press(r)
         .transition(Transition::none())
-        .child(label(name.to_owned(), style, ink));
+        .child(btn_text(name.to_owned(), style, ink));
     if let Some(n) = count {
-        r_el = r_el.child(label(n.to_string(), th::SMALL, ink.alpha(0.55)));
+        r_el = r_el.child(btn_text(n.to_string(), th::SMALL, ink.alpha(0.55)));
     }
     r_el
 }
@@ -581,20 +670,24 @@ pub fn tab_strip(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El 
 pub fn tab_track(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El {
     let key: String = key.into();
     let at = at.min(tabs.len().saturating_sub(1));
-    let x = 4.0 + tabs[..at].iter().map(|(_, w)| w + 2.0).sum::<f32>();
+    let x = 3.0 + tabs[..at].iter().map(|(_, w)| w + 2.0).sum::<f32>();
     let pw = tabs.get(at).map_or(0.0, |(_, w)| *w);
-    let total = 8.0 + tabs.iter().map(|(_, w)| *w).sum::<f32>() + 2.0 * tabs.len().saturating_sub(1) as f32;
-    let track_h = TAB_PILL_H + 8.0;
+    let total = 6.0 + tabs.iter().map(|(_, w)| *w).sum::<f32>() + 2.0 * tabs.len().saturating_sub(1) as f32;
+    let track_h = TAB_PILL_H + 6.0;
+    let inner_r = TAB_PILL_H * 0.5;
+    let outer_r = track_h * 0.5;
+    let track_fill = if th::light() { th::rgba(0x111118, 0.05) } else { th::rgba(0xffffff, 0.048) };
     let plate = el()
         .key(format!("{key}-plate"))
-        .absolute(x, 4.0)
+        .absolute(x, 3.0)
         .w(pw)
         .h(TAB_PILL_H)
-        .radius(TAB_PILL_H * 0.5)
-        .fill(if th::light() { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.14) })
-        .motion(TAB_SPRING);
-    let items = row().absolute(0.0, 0.0).h(track_h).px(4.0).gap(2.0).items_center().transition(Transition::none()).children(tabs.into_iter().map(|(e, _)| e));
-    el().key(key).w(total).h(track_h).radius(track_h * 0.5).fill(th::glass_fill()).transition(Transition::none()).child(plate).child(items)
+        .radius(inner_r)
+        .continuous_corners()
+        .motion(TAB_SPRING)
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, inner_r, 0.10, false));
+    let items = row().absolute(0.0, 0.0).h(track_h).px(3.0).gap(2.0).items_center().transition(Transition::none()).children(tabs.into_iter().map(|(e, _)| e));
+    el().key(key).w(total).h(track_h).radius(outer_r).continuous_corners().fill(track_fill).transition(Transition::none()).child(plate).child(items)
 }
 
 pub fn menu_row(key: impl Into<String>, ic: &'static Icon, text: &str, on: bool) -> El {

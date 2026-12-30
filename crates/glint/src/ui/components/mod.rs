@@ -16,10 +16,10 @@ use crate::i18n::S;
 use crate::theme::{self as th, Pal};
 
 pub use controls::{
-    BTN_H, FIELD_R, MENU_ROW, bar_play_btn, bone_box, bone_fill, bone_hero_fade, bone_surface, btn_h, btn_modal_cancel, btn_modal_danger, btn_modal_primary, btn_select, btn_small,
-    btn_small_primary, button_bone, button_width, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing, more_link, np_play_btn_quiet,
-    play_load_morph, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w,
-    tab_pill_with_w, tab_strip, tab_track, text_bone,
+    MENU_ROW, bar_play_btn, bone_box, bone_box_phase, bone_fill, bone_hero_fade, bone_surface, bone_surface_phase, btn_modal_cancel, btn_modal_danger, btn_modal_primary,
+    btn_modal_primary_enabled, btn_select, btn_small, btn_small_primary, btn_text, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing,
+    more_link, np_play_btn_quiet, play_circle_btn, play_load_morph, play_pause_morph, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition,
+    skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
 };
 pub use marquee::{clear_cache as clear_marquee_cache, marquee, marquee_hover, marquee_on};
 pub use media::{
@@ -42,7 +42,7 @@ pub const BAR_H: f32 = 72.0;
 pub const BAR_GAP: f32 = 14.0;
 pub const DOCK_ZONE: f32 = BAR_H + BAR_GAP + 48.0;
 pub const PAGE_PAD: f32 = 36.0;
-pub const PAGE_MAX: f32 = 1180.0;
+pub const PAGE_MAX: f32 = 1360.0;
 
 pub const MOBILE_BREAKPOINT: f32 = 720.0;
 pub const TABLET_BREAKPOINT: f32 = 1040.0;
@@ -295,7 +295,7 @@ pub fn caps(s: impl Into<String>, color: Color) -> El {
 }
 
 pub fn snapshot() -> El {
-    fx::snap_slot(el().key("snapshot").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()))
+    fx::snap_slot(el().key("snapshot").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).motion(rune::Spring::NONE))
 }
 
 #[track_caller]
@@ -332,7 +332,18 @@ pub fn glass_corners(kind: Glass, corners: [f32; 4], alpha: f32) -> El {
 
 pub fn frost_at(level: u8, radius: f32, skin: f32) -> [El; 1] {
     let skin = skin.clamp(0.0, 1.0);
-    [el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().fill(th::surface_bg(level, 0.99 * skin)).transition(Transition::none())]
+    if fx::glass_enabled() && !is_mobile() {
+        return [crate::ui::design::surface_glass_alpha(fx::SurfaceGlass::FrostedCard, radius, 0.0, skin)];
+    }
+    [el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .radius(radius)
+        .continuous_corners()
+        .fill(th::surface_bg(level, 0.99 * skin))
+        .border(0.5, th::sheet_border(skin))
+        .transition(Transition::none())]
 }
 
 pub fn snow_overlay(s: &State, festive: f32, strength: f32) -> El {
@@ -348,24 +359,19 @@ pub fn snow_overlay(s: &State, festive: f32, strength: f32) -> El {
 
 pub fn veil_bottom(h: f32) -> El {
     let mobile = is_mobile();
-    let blur = if mobile { 44.0 } else { 20.0 };
-    let tint = if mobile { 0.62 } else { 0.34 };
     let bg = th::bg();
-    let scrim = el()
-        .key("veil-bottom-scrim")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
+    el().key("veil-bottom")
+        .pin(Some(rail_w()), None, Some(0.0), Some(0.0))
+        .h(h)
         .linear_gradient(
             std::f32::consts::PI,
             if mobile {
-                [(0.0, bg.alpha(0.0)), (0.36, bg.alpha(0.20)), (0.72, bg.alpha(0.62)), (1.0, bg.alpha(0.90))]
+                [(0.0, bg.alpha(0.0)), (0.36, bg.alpha(0.24)), (0.72, bg.alpha(0.68)), (1.0, bg.alpha(0.94))]
             } else {
-                [(0.0, bg.alpha(0.0)), (0.45, bg.alpha(0.16)), (0.78, bg.alpha(0.46)), (1.0, bg.alpha(0.74))]
+                [(0.0, bg.alpha(0.0)), (0.42, bg.alpha(0.18)), (0.76, bg.alpha(0.52)), (1.0, bg.alpha(0.82))]
             },
         )
-        .transition(Transition::none());
-    fx::veil_slot(el().key("veil-bottom").pin(Some(rail_w()), None, Some(0.0), Some(0.0)).h(h).transition(Transition::none()), [0.0, h, blur, tint]).child(scrim)
+        .transition(Transition::none())
 }
 
 pub fn empty(p: &Pal, art: Ill, msg: &str) -> El {
@@ -383,24 +389,26 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
     let width = if mobile {
         if has_body { (w - 44.0).clamp(284.0, 336.0) } else { (w - 56.0).clamp(272.0, 320.0) }
     } else if has_body {
-        328.0_f32.min(w - 32.0)
+        360.0_f32.min(w - 32.0)
     } else {
-        304.0_f32.min(w - 32.0)
+        340.0_f32.min(w - 32.0)
     };
-    let title_style = TextStyle::new(if mobile { 17.5 } else { 17.0 }, 620.0).family(th::SANS).tracking(-0.25).lh(22.5);
+    let title_style = TextStyle::new(if mobile { 17.5 } else { 17.0 }, 660.0).family(th::SANS).tracking(-0.3).lh(22.0);
     let head = match badge {
-        Some(b) => col().w_full().px(6.0).gap(6.0).items_center().child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)).child(b),
-        None => row().w_full().px(6.0).justify_center().child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)),
+        Some(b) => col().w_full().px(4.0).gap(6.0).items_center().child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)).child(b),
+        None => row().w_full().px(4.0).justify_center().child(label(title.to_owned(), title_style, th::text()).wrap().w_full().align(Align::Center)),
     };
-    let card_r = 28.0;
+    // Concentric radii: outer 24 with 20/18 padding -> inner controls 12 (mobile: 26 -> 14).
+    let card_r = if mobile { 26.0 } else { 24.0 };
     let card_tr = Transition::asymmetric(
         Transition::opacity().combined(Transition::scale(0.96)).combined(Transition::offset(0.0, 8.0)),
-        Transition::opacity().combined(Transition::scale(0.97)).combined(Transition::offset(0.0, 4.0)),
+        Transition::opacity().combined(Transition::scale(0.97)),
     )
     .springs(th::RISE);
     let kb = if mobile { keyboard_inset() } else { 0.0 };
+    let actions = if mobile || buttons.len() != 2 { col().w_full().pt(4.0).gap(8.0).children(buttons) } else { row().w_full().pt(4.0).gap(10.0).children(buttons) };
     let card = crate::ui::design::sheet_surface(
-        col().key(format!("{key}-card")).role("dialog").label(title.to_owned()).w(width).px(18.0).pt(24.0).pb(18.0).gap(16.0).offset(0.0, -(kb * 0.45)),
+        col().key(format!("{key}-card")).role("dialog").label(title.to_owned()).w(width).px(20.0).pt(22.0).pb(20.0).gap(16.0).offset(0.0, -(kb * 0.45)),
         card_r,
         1.0,
     )
@@ -410,7 +418,7 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
     .on_press(|_s: &mut State| {})
     .child(head.focusable(true).tab_index(-1).autofocus())
     .children(body)
-    .child(col().w_full().pt(4.0).gap(8.0).children(buttons));
+    .child(actions);
     let scrim_tr = Transition::opacity().springs(th::RISE);
     el().key(key.to_owned())
         .absolute(0.0, 0.0)
@@ -668,28 +676,33 @@ pub fn list_state<T>(l: &Load<T>, s: &State) -> Option<El> {
 pub fn switch(key: impl Into<String>, on: bool, enabled: bool, name: &str, f: impl Fn(&mut State) + 'static) -> El {
     let key = key.into();
     let touch = is_mobile();
-    let (w, h, knob) = if touch { (48.0, 28.0, 22.0) } else { (42.0, 24.0, 18.0) };
-    let pad = (h - knob) * 0.5;
+    let (w, h, kw, kh) = if touch { (54.0, 28.0, 32.0, 24.0) } else { (48.0, 24.0, 28.0, 20.0) };
+    let pad = (h - kh) * 0.5;
     let r = h * 0.5;
     let light = th::light();
-    let (track, hov, knob_col) = if on {
-        if light { (th::rgb(0x28b863), th::rgb(0x23a658), th::rgb(0xffffff)) } else { (th::rgb(0x2bc468), th::rgb(0x34d172), th::rgb(0xffffff)) }
+    let (track, hov, border, knob_col) = if on {
+        if light {
+            (th::rgba(0x2ea870, 0.84), th::rgba(0x279965, 0.90), th::rgba(0x2ea870, 0.20), th::rgb(0xffffff))
+        } else {
+            (th::rgba(0x48c78a, 0.44), th::rgba(0x52d495, 0.54), th::rgba(0x7ef0b8, 0.28), th::rgb(0xffffff))
+        }
     } else if light {
-        (th::rgba(0x0f172a, 0.12), th::rgba(0x0f172a, 0.17), th::rgb(0xffffff))
+        (th::rgba(0x111118, 0.095), th::rgba(0x111118, 0.14), th::rgba(0x111118, 0.08), th::rgb(0xffffff))
     } else {
-        (th::rgba(0xe4e9ff, 0.13), th::rgba(0xe4e9ff, 0.19), th::rgba(0xf4f6fb, 0.94))
+        (th::rgba(0xffffff, 0.085), th::rgba(0xffffff, 0.13), th::rgba(0xffffff, 0.075), th::rgba(0xf4f5fa, 0.78))
     };
-    let x = if on { w - knob - pad } else { pad };
+    let x = if on { w - kw - pad } else { pad };
     let knob_el = el()
         .key(format!("{key}-knob"))
         .absolute(x, pad)
-        .w(knob)
-        .h(knob)
-        .radius(knob * 0.5)
+        .w(kw)
+        .h(kh)
+        .radius(kh * 0.5)
+        .continuous_corners()
         .fill(knob_col)
-        .shadow(0.0, 2.0, th::rgba(0x000000, if light { 0.18 } else { 0.30 }))
-        .motion(rune::Spring::new(0.24, 0.12));
-    let mut sw = el().key(key).role("switch").label(name).checked(on).w(w).h(h).radius(r).continuous_corners().fill(track).child(knob_el);
+        .shadow(1.5, 5.0, th::rgba(0x000000, if light { 0.16 } else { 0.34 }))
+        .motion(rune::Spring::new(0.24, 0.10));
+    let mut sw = el().key(key).role("switch").label(name).checked(on).w(w).h(h).radius(r).continuous_corners().fill(track).border(0.5, border).child(knob_el);
     if enabled {
         sw = sw.cursor(rune::Cursor::Pointer).hov(hov).glow_press(r).on_press(move |s: &mut State| {
             crate::haptic::tick();

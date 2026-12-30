@@ -1,7 +1,7 @@
 use rune::{El, row};
 
 use super::{figure, group, is_desktop_ui, item, item_responsive, segmented, toggle};
-use crate::app::{State, ToastAction, ToastKind};
+use crate::app::{State, ToastAction, ToastGroup, ToastKind};
 use crate::i18n::{Lang, S};
 use crate::store::PlayerLayout;
 use crate::ui::kit;
@@ -89,6 +89,14 @@ pub(super) fn dev(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     }
     play_rows.push(item_responsive(S::WaveStyle.get(lang), None, wave_style));
     play_rows.push(item_responsive(S::DevSnowActions.get(lang), None, snow_btns));
+    play_rows.push(item(
+        "Design Board (Liquid Glass v2)",
+        Some("Interactive preview of the redesigned rune-kit and Liquid Glass components."),
+        kit::btn_small("dev-open-design-board", "Open board", None).on_press(|s: &mut State| {
+            s.close_settings();
+            s.go(crate::app::Page::DesignBoard);
+        }),
+    ));
 
     let force_holiday = toggle(k, crate::app::dev_force_holiday(), S::DevForceHoliday.get(lang), |s| {
         let next = !crate::app::dev_force_holiday();
@@ -163,16 +171,16 @@ pub(super) fn dev(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             s.toast_with_action(msg, ToastKind::Dislike, ToastAction::UndoDislike(Box::new(track)));
         }))
         .child(kit::btn_small("dev-toast-info", S::DevToastInfo.get(lang), None).on_press(|s: &mut State| {
-            let msg = s.tr(S::LyricCopied);
-            s.toast(msg);
+            let msg = s.tr(S::UpdateChecking);
+            s.toast_loading_in(ToastGroup::Update, msg);
         }))
         .child(kit::btn_small("dev-toast-ok", S::DevToastSuccess.get(lang), None).on_press(|s: &mut State| {
-            let msg = s.tr(S::PlaylistCreated);
-            s.toast_success(msg);
+            let msg = s.tr(S::UpToDate);
+            s.toast_success_in(ToastGroup::Update, msg);
         }))
         .child(kit::btn_small("dev-toast-err", S::DevToastError.get(lang), None).on_press(|s: &mut State| {
-            let msg = s.tr(S::OfflineOnlyTrack);
-            s.toast_error(msg);
+            let msg = s.tr(S::UpdateFailed);
+            s.toast_error_in(ToastGroup::Update, msg);
         }));
 
     let mock_idx = match &s.update {
