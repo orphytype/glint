@@ -20,7 +20,7 @@ use gpu::Gpu;
 use slots::{BarMem, Job, SnapPlan};
 use snow_sim::SnowSim;
 
-pub use slots::{Glass, glass_tagged};
+pub use slots::{Glass, SurfaceGlass, glass_tagged, surface_glass_mark};
 
 pub const FIELD: u32 = 16;
 pub const GLASS: u32 = 18;
@@ -36,6 +36,7 @@ pub const BUTTERFLY: u32 = 30;
 #[allow(dead_code)]
 pub const RIPPLE: u32 = 31;
 pub const SNOW: u32 = 32;
+pub const SURFACE_GLASS: u32 = 33;
 pub const SPARKLES: u32 = 6;
 
 const OFF_GLASS: u16 = 1 << 0;
@@ -95,6 +96,7 @@ fn hex3(c: [f32; 3]) -> u32 {
 
 pub static READY: AtomicBool = AtomicBool::new(false);
 pub static GLASS_READY: AtomicBool = AtomicBool::new(false);
+pub static SURFACE_GLASS_READY: AtomicBool = AtomicBool::new(false);
 pub static WAVE_READY: AtomicBool = AtomicBool::new(false);
 pub static STAGE_READY: AtomicBool = AtomicBool::new(false);
 pub static BARS_READY: AtomicBool = AtomicBool::new(false);
@@ -215,6 +217,10 @@ pub fn glass_enabled() -> bool {
     glass_ready()
 }
 
+pub fn surface_glass_ready() -> bool {
+    SURFACE_GLASS_READY.load(Ordering::Relaxed)
+}
+
 pub fn wave_ready() -> bool {
     off_mask() & OFF_SHAPES == 0 && WAVE_READY.load(Ordering::Relaxed)
 }
@@ -263,6 +269,7 @@ pub fn release_gpu() {
     GPU_UP.store(false, Ordering::Relaxed);
     READY.store(false, Ordering::Relaxed);
     GLASS_READY.store(false, Ordering::Relaxed);
+    SURFACE_GLASS_READY.store(false, Ordering::Relaxed);
     WAVE_READY.store(false, Ordering::Relaxed);
     STAGE_READY.store(false, Ordering::Relaxed);
     BARS_READY.store(false, Ordering::Relaxed);
@@ -274,7 +281,7 @@ pub fn release_gpu() {
 }
 
 pub fn snap_slot(el: rune::El) -> rune::El {
-    if glass_enabled() { el.effect(SNAP).effect_backdrop(true) } else { el }
+    if glass_enabled() || surface_glass_ready() { el.effect(SNAP).effect_backdrop(true) } else { el }
 }
 
 pub fn veil_slot(el: rune::El, data: [f32; 4]) -> rune::El {
@@ -337,6 +344,9 @@ pub struct Gfx {
     fps_was_anim: bool,
     fps_reset_seen: u32,
     last_pyr_key: u64,
+    last_pyr_look: u64,
+    last_pyr_at: f64,
+    pyr_dirty: bool,
     shapes: HashMap<u32, [f32; 4]>,
     shapes_gone: f32,
     song: Song,
@@ -412,6 +422,9 @@ impl Gfx {
             fps_was_anim: false,
             fps_reset_seen: 0,
             last_pyr_key: 0,
+            last_pyr_look: 0,
+            last_pyr_at: -10.0,
+            pyr_dirty: false,
             shapes: HashMap::new(),
             shapes_gone: 1.0,
             song: Song::new(),

@@ -3,7 +3,7 @@ use rune::wgpu;
 use rune_fx::{Fx, FxLayer, FxSlot, Shape, SparkleParams, rgb};
 
 use super::gpu::{Gpu, Pipe, Region, U};
-use super::{BARS, BUTTERFLY, FIELD, GLASS, Gfx, MORPH, RIPPLE, SHAPE, SNAP, SNOW, SPARKLES, STAGE, VEIL, WAVE_N, hex3, off_kind};
+use super::{BARS, BUTTERFLY, FIELD, GLASS, Gfx, MORPH, RIPPLE, SHAPE, SNAP, SNOW, SPARKLES, STAGE, SURFACE_GLASS, VEIL, WAVE_N, hex3, off_kind};
 use crate::app::State;
 use crate::theme;
 
@@ -24,6 +24,184 @@ pub enum Glass {
 pub const fn glass_tagged(g: Glass, tag: u16) -> u32 {
     GLASS | ((g as u32) << 8) | ((tag as u32) << 16)
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurfaceGlass {
+    Control = 0,
+    ControlActive = 1,
+    FrostedPill = 2,
+    FrostedActive = 3,
+    FrostedDock = 4,
+    FrostedCard = 5,
+    Accent = 6,
+}
+
+pub const fn surface_glass_mark(kind: SurfaceGlass) -> u32 {
+    SURFACE_GLASS | ((kind as u32) << 8)
+}
+
+struct SurfaceSpec {
+    frosted: bool,
+    refr: f32,
+    bezel: f32,
+    blur: f32,
+    sat: f32,
+    rim_w: f32,
+    rim_top: f32,
+    rim_bot: f32,
+    rim_side: f32,
+    sheen: f32,
+    inner_glow: f32,
+    corner_boost: f32,
+    dark_tint: [f32; 3],
+    dark_alpha: f32,
+    light_tint: [f32; 3],
+    light_alpha: f32,
+    light_contour: f32,
+}
+
+const SURFACE_SPECS: [SurfaceSpec; 7] = [
+    // 0: Control — resting pill / squircle button / circle icon button
+    SurfaceSpec {
+        frosted: false,
+        refr: 0.0,
+        bezel: 10.0,
+        blur: 0.0,
+        sat: 1.0,
+        rim_w: 1.32,
+        rim_top: 0.36,
+        rim_bot: 0.24,
+        rim_side: 0.030,
+        sheen: 0.022,
+        inner_glow: 0.14,
+        corner_boost: 0.13,
+        dark_tint: [0.116, 0.116, 0.131],
+        dark_alpha: 1.0,
+        light_tint: [0.985, 0.986, 0.994],
+        light_alpha: 1.0,
+        light_contour: 0.12,
+    },
+    // 1: ControlActive — active filter pill / selected glass button
+    SurfaceSpec {
+        frosted: false,
+        refr: 0.0,
+        bezel: 10.0,
+        blur: 0.0,
+        sat: 1.0,
+        rim_w: 1.38,
+        rim_top: 0.48,
+        rim_bot: 0.31,
+        rim_side: 0.052,
+        sheen: 0.044,
+        inner_glow: 0.19,
+        corner_boost: 0.15,
+        dark_tint: [0.278, 0.278, 0.306],
+        dark_alpha: 1.0,
+        light_tint: [1.0, 1.0, 1.0],
+        light_alpha: 1.0,
+        light_contour: 0.16,
+    },
+    // 2: FrostedPill — floating pill / circle button over artwork or hero backdrop
+    SurfaceSpec {
+        frosted: true,
+        refr: 4.0,
+        bezel: 11.0,
+        blur: 22.0,
+        sat: 1.16,
+        rim_w: 1.38,
+        rim_top: 0.44,
+        rim_bot: 0.29,
+        rim_side: 0.040,
+        sheen: 0.028,
+        inner_glow: 0.18,
+        corner_boost: 0.15,
+        dark_tint: [0.086, 0.088, 0.104],
+        dark_alpha: 0.56,
+        light_tint: [0.985, 0.988, 0.996],
+        light_alpha: 0.64,
+        light_contour: 0.12,
+    },
+    // 5: FrostedActive — selected floating pill over artwork
+    SurfaceSpec {
+        frosted: true,
+        refr: 4.2,
+        bezel: 11.0,
+        blur: 22.0,
+        sat: 1.18,
+        rim_w: 1.42,
+        rim_top: 0.54,
+        rim_bot: 0.35,
+        rim_side: 0.058,
+        sheen: 0.046,
+        inner_glow: 0.22,
+        corner_boost: 0.16,
+        dark_tint: [0.295, 0.300, 0.330],
+        dark_alpha: 0.62,
+        light_tint: [1.0, 1.0, 1.0],
+        light_alpha: 0.82,
+        light_contour: 0.15,
+    },
+    // 6: FrostedDock — floating player bar / dynamic island toast
+    SurfaceSpec {
+        frosted: true,
+        refr: 5.0,
+        bezel: 14.0,
+        blur: 30.0,
+        sat: 1.16,
+        rim_w: 1.40,
+        rim_top: 0.42,
+        rim_bot: 0.27,
+        rim_side: 0.040,
+        sheen: 0.026,
+        inner_glow: 0.18,
+        corner_boost: 0.15,
+        dark_tint: [0.080, 0.082, 0.096],
+        dark_alpha: 0.66,
+        light_tint: [0.988, 0.990, 0.997],
+        light_alpha: 0.74,
+        light_contour: 0.12,
+    },
+    // 7: FrostedCard — floating popover menu / modal sheet
+    SurfaceSpec {
+        frosted: true,
+        refr: 3.5,
+        bezel: 14.0,
+        blur: 36.0,
+        sat: 1.18,
+        rim_w: 1.25,
+        rim_top: 0.28,
+        rim_bot: 0.15,
+        rim_side: 0.024,
+        sheen: 0.018,
+        inner_glow: 0.12,
+        corner_boost: 0.10,
+        dark_tint: [0.084, 0.086, 0.100],
+        dark_alpha: 0.74,
+        light_tint: [0.992, 0.993, 0.998],
+        light_alpha: 0.82,
+        light_contour: 0.10,
+    },
+    // 8: Accent — tinted accent CTA glass button
+    SurfaceSpec {
+        frosted: false,
+        refr: 0.0,
+        bezel: 10.0,
+        blur: 0.0,
+        sat: 1.0,
+        rim_w: 1.35,
+        rim_top: 0.48,
+        rim_bot: 0.24,
+        rim_side: 0.042,
+        sheen: 0.052,
+        inner_glow: 0.18,
+        corner_boost: 0.14,
+        dark_tint: [0.240, 0.420, 1.0],
+        dark_alpha: 1.0,
+        light_tint: [0.200, 0.380, 0.960],
+        light_alpha: 1.0,
+        light_contour: 0.10,
+    },
+];
 
 struct Spec {
     refr: f32,
@@ -327,6 +505,58 @@ impl Gfx {
                     let u = gpu.stage(ctx.device, &u);
                     self.jobs.push((n as u32, Job { pipe: Pipe::Glass, u, region, tag, shared: true, sigma: sigma.max(0.0), bounds: want }));
                 }
+                SURFACE_GLASS => {
+                    let s = &SURFACE_SPECS[(variant as usize).min(SURFACE_SPECS.len() - 1)];
+                    let hide = d[0].clamp(0.0, 1.0);
+                    if hide >= 0.999 {
+                        continue;
+                    }
+                    let boost = d[1].clamp(0.0, 1.0);
+                    let use_accent = d[2] > 0.5 || variant == SurfaceGlass::Accent as u32;
+                    let is_light = if d[3] > 0.5 {
+                        true
+                    } else if d[3] < -0.5 {
+                        false
+                    } else {
+                        theme::light()
+                    };
+                    let has_snap = !self.snaps.is_empty();
+                    let want = [i.rect[0], i.rect[1], i.rect[0] + i.rect[2], i.rect[1] + i.rect[3]];
+                    let prev_pyr = if s.frosted && !has_snap { gpu.pyr_covering(want) } else { None };
+                    let use_backdrop = s.frosted && (has_snap || prev_pyr.is_some());
+                    let mut u = base(i, k, ctx.pass_size, ctx.srgb, ctx.t, 0.0, false);
+                    u.view[3] = if is_light { 1.0 } else { 0.0 };
+                    let (region, tag, base_div) = if !use_backdrop || has_snap {
+                        (None, 0, 2)
+                    } else if let Some(sp) = prev_pyr {
+                        let levels = gpu.pyr_levels(sp.dims, sp.tag).unwrap_or(1);
+                        (Some(Region { rect: sp.rect, dims: sp.dims, levels, base_div: sp.base_div }), sp.tag, sp.base_div)
+                    } else {
+                        (None, 0, 2)
+                    };
+                    if let Some(r) = &region {
+                        u.region = r.rect;
+                    }
+                    let sigma = if use_backdrop { s.blur * k } else { -1.0 };
+                    let refr = if use_backdrop { s.refr * k } else { 0.0 };
+                    let tint_rgb = if use_accent {
+                        ctx.accent
+                    } else if is_light {
+                        s.light_tint
+                    } else {
+                        s.dark_tint
+                    };
+                    let tint_a = if is_light { s.light_alpha } else { s.dark_alpha };
+                    u.p0 = [refr, s.bezel * k, s.sat, sigma];
+                    u.p1 = [s.rim_w * k, s.rim_top + boost * 0.12, s.rim_bot + boost * 0.08, s.rim_side + boost * 0.02];
+                    u.p2 = [s.sheen + boost * 0.015, s.inner_glow, 3.2, 1.0 - hide];
+                    u.p3 = [region.map_or(0.0, |r| r.levels as f32), 0.0, boost, base_div as f32];
+                    u.tint = rgb4(tint_rgb, tint_a);
+                    u.ink = [0.96, 0.97, 1.0, s.light_contour];
+                    u.p4 = [s.corner_boost, -0.26, -0.965, 0.0];
+                    let u = gpu.stage(ctx.device, &u);
+                    self.jobs.push((n as u32, Job { pipe: Pipe::SurfaceGlass, u, region, tag, shared: use_backdrop, sigma: sigma.max(0.0), bounds: want }));
+                }
                 VEIL => {
                     if d[0] == 0.0 && d[1] == 0.0 {
                         continue;
@@ -478,6 +708,15 @@ impl Gfx {
                         max_sigma = max_sigma.max(job.sigma);
                         min_glass_sigma = min_glass_sigma.min(job.sigma);
                     }
+                    Pipe::SurfaceGlass if job.shared => {
+                        has_glass = true;
+                        min_x = min_x.min(job.bounds[0]);
+                        min_y = min_y.min(job.bounds[1]);
+                        max_x = max_x.max(job.bounds[2]);
+                        max_y = max_y.max(job.bounds[3]);
+                        max_sigma = max_sigma.max(job.sigma);
+                        min_glass_sigma = min_glass_sigma.min(job.sigma);
+                    }
                     Pipe::Veil => {
                         has_veil = true;
                         min_x = min_x.min(job.bounds[0]);
@@ -502,6 +741,7 @@ impl Gfx {
                 let down_u = gpu.stage(
                     ctx.device,
                     &U {
+                        bounds: [0.0, 0.0, ctx.pass_size[0] as f32, ctx.pass_size[1] as f32],
                         region: r.rect,
                         view: [ctx.pass_size[0] as f32, ctx.pass_size[1] as f32, if ctx.srgb { 1.0 } else { 0.0 }, if theme::light() { 1.0 } else { 0.0 }],
                         p3: [0.0, 0.0, 0.0, r.base_div as f32],
@@ -513,7 +753,7 @@ impl Gfx {
                     if *n >= next {
                         break;
                     }
-                    if matches!(job.pipe, Pipe::Glass | Pipe::Veil) {
+                    if matches!(job.pipe, Pipe::Glass | Pipe::Veil) || (job.pipe == Pipe::SurfaceGlass && job.shared) {
                         job.region = Some(r);
                         job.tag = snap_tag;
                         job.shared = true;
@@ -522,6 +762,17 @@ impl Gfx {
                 }
             } else {
                 self.snap_plans.push(None);
+                for (n, job) in &mut self.jobs[start..] {
+                    if *n >= next {
+                        break;
+                    }
+                    if matches!(job.pipe, Pipe::Glass) || (job.pipe == Pipe::SurfaceGlass && job.shared) {
+                        job.region = None;
+                        job.tag = 0;
+                        job.shared = false;
+                        gpu.disable_backdrop(job.u);
+                    }
+                }
             }
         }
         summary

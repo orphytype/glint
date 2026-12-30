@@ -91,7 +91,7 @@ impl State {
                     Some(t) => s.add_to_playlist(pu, pk, &title, t),
                     None => {
                         let text = s.tr(S::PlaylistCreated);
-                        s.toast(text);
+                        s.toast_success_in(crate::app::ToastGroup::Playlist, text);
                     }
                 }
             }
@@ -144,7 +144,7 @@ impl State {
                     }
                     s.save_library_snapshot();
                     let text = s.tr(if desc_changed { S::PlaylistSaved } else { S::PlaylistRenamed });
-                    s.toast(text);
+                    s.toast_success_in(crate::app::ToastGroup::Playlist, text);
                 }
                 Err(e) => s.error_toast(&e),
             },
@@ -187,15 +187,12 @@ impl State {
                     }
                     s.save_library_snapshot();
                     let text = s.tr(S::CoverSaved);
-                    s.toast(text);
+                    s.toast_success_in(crate::app::ToastGroup::Playlist, text);
                 }
                 Some(Err(e)) => s.error_toast(&e),
                 None => {
                     let text = s.tr(S::CoverFailed);
-                    s.toast(text);
-                    if let Some(t) = s.toasts.last_mut() {
-                        t.error = true;
-                    }
+                    s.toast_error_in(crate::app::ToastGroup::Playlist, text);
                 }
             },
         );
@@ -222,7 +219,7 @@ impl State {
                 }
                 s.save_library_snapshot();
                 let text = s.tr(S::CoverRemoved);
-                s.toast(text);
+                s.toast_in(crate::app::ToastGroup::Playlist, text);
             }
             Err(e) => s.error_toast(&e),
         });
@@ -242,7 +239,7 @@ impl State {
             Ok(()) => {
                 s.save_library_snapshot();
                 let text = s.tr(if next_private { S::PlaylistMadePrivate } else { S::PlaylistMadePublic });
-                s.toast(text);
+                s.toast_in(crate::app::ToastGroup::Playlist, text);
             }
             Err(e) => {
                 if s.page == Page::Playlist(uid, kind) {
@@ -281,7 +278,7 @@ impl State {
                     s.back();
                 }
                 let text = s.tr(S::PlaylistDeleted);
-                s.toast(text);
+                s.toast_in(crate::app::ToastGroup::Playlist, text);
             }
             Err(e) => s.error_toast(&e),
         });
@@ -292,7 +289,7 @@ impl State {
         let pending = (uid, kind, track.id.clone());
         if self.playlist_add_jobs.contains(&pending) || (self.page == Page::Playlist(uid, kind) && self.detail.tracks.iter().any(|x| x.same_track(track))) {
             let text = format!("{} «{title}»", self.tr(S::AlreadyInPlaylist));
-            self.toast(text);
+            self.toast_in(crate::app::ToastGroup::Playlist, text);
             return;
         }
         self.playlist_add_jobs.insert(pending.clone());
@@ -311,11 +308,11 @@ impl State {
                         s.push_detail_track(t);
                     }
                     let text = format!("{} «{title}»", s.tr(S::AddedToPlaylist));
-                    s.toast(text);
+                    s.toast_success_in(crate::app::ToastGroup::Playlist, text);
                 }
                 Ok((false, _)) => {
                     let text = format!("{} «{title}»", s.tr(S::AlreadyInPlaylist));
-                    s.toast(text);
+                    s.toast_in(crate::app::ToastGroup::Playlist, text);
                 }
                 Err(e) => s.error_toast(&e),
             }
@@ -341,7 +338,7 @@ impl State {
         }
         if id.starts_with("local-") && had_local {
             let text = self.tr(S::RemovedFromPlaylist);
-            self.toast(text);
+            self.toast_in(crate::app::ToastGroup::Playlist, text);
             return;
         }
         self.job(async move { b.playlist_remove(uid, kind, &id).await }, move |s, _, res| match res {
@@ -352,7 +349,7 @@ impl State {
                     p.track_count = p.track_count.map(|n| n.saturating_sub(1));
                 }
                 let text = s.tr(S::RemovedFromPlaylist);
-                s.toast(text);
+                s.toast_in(crate::app::ToastGroup::Playlist, text);
             }
             Err(e) => {
                 s.error_toast(&e);
@@ -445,11 +442,7 @@ impl State {
                 if len > 1 {
                     let row_h = if queue { crate::ui::kit::queue_row_h() } else { crate::ui::kit::ROW_H };
                     let raw = (drag.start as f32 + (d.dy / row_h).round()) as isize;
-                    let min_idx = if queue && crate::ui::kit::is_mobile() && self.player.index.is_some_and(|c| drag.start > c) {
-                        self.player.index.map_or(0, |c| (c + 1) as isize)
-                    } else {
-                        0
-                    };
+                    let min_idx = if queue && self.player.index.is_some_and(|c| drag.start > c) { self.player.index.map_or(0, |c| (c + 1) as isize) } else { 0 };
                     let target = raw.clamp(min_idx, len as isize - 1) as usize;
                     if target != drag.cur && drag.cur < len {
                         if queue {
@@ -542,10 +535,7 @@ impl State {
             move |s, _, loaded| {
                 if loaded.is_empty() {
                     let msg = s.tr(S::TrackUploadFailed);
-                    s.toast(msg);
-                    if let Some(t) = s.toasts.last_mut() {
-                        t.error = true;
-                    }
+                    s.toast_error_in(crate::app::ToastGroup::Playlist, msg);
                     return;
                 }
                 let key = format!("{uid}:{kind}");
@@ -572,7 +562,7 @@ impl State {
                 }
                 s.store.save_local_playlists(&s.local_playlists);
                 let msg = s.tr(S::TrackUploaded);
-                s.toast(msg);
+                s.toast_success_in(crate::app::ToastGroup::Playlist, msg);
             },
         );
     }

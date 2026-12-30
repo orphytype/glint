@@ -35,23 +35,26 @@ fn vs_full(@builtin(vertex_index) vi: u32) -> FOut {
 @fragment
 fn fs_down0(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dims = max(vec2<f32>(textureDimensions(src, 0)), vec2<f32>(1.0));
-    let scale = dims / max(u.view.xy, vec2<f32>(1.0));
     let step = max(u.p3.w, 2.0);
-    let base = (u.region.xy + floor(frag.xy) * step) * scale;
+    let base = u.region.xy + floor(frag.xy) * step;
     let inv = 1.0 / dims;
-    let lo = 0.5 * inv;
-    let hi = 1.0 - lo;
-    if (step <= 2.01 && abs(scale.x - 1.0) < 0.01 && abs(scale.y - 1.0) < 0.01) {
+    var lo = 0.5 * inv;
+    var hi = 1.0 - lo;
+    if (u.bounds.z > u.bounds.x && u.bounds.w > u.bounds.y) {
+        lo = max(lo, (u.bounds.xy + vec2<f32>(0.5, 0.5)) * inv);
+        hi = min(hi, (u.bounds.zw - vec2<f32>(0.5, 0.5)) * inv);
+    }
+    if (step <= 2.01) {
         let col = textureSampleLevel(src, smp, clamp((base + vec2<f32>(1.0, 1.0)) * inv, lo, hi), 0.0).rgb;
         return vec4<f32>(col, 1.0);
     }
-    let o0 = step * 0.25 * scale;
-    let o1 = step * 0.75 * scale;
+    let o0 = step * 0.25;
+    let o1 = step * 0.75;
 
-    let c0 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o0.x, o0.y)) * inv, lo, hi), 0.0).rgb;
-    let c1 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o1.x, o0.y)) * inv, lo, hi), 0.0).rgb;
-    let c2 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o0.x, o1.y)) * inv, lo, hi), 0.0).rgb;
-    let c3 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o1.x, o1.y)) * inv, lo, hi), 0.0).rgb;
+    let c0 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o0, o0)) * inv, lo, hi), 0.0).rgb;
+    let c1 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o1, o0)) * inv, lo, hi), 0.0).rgb;
+    let c2 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o0, o1)) * inv, lo, hi), 0.0).rgb;
+    let c3 = textureSampleLevel(src, smp, clamp((base + vec2<f32>(o1, o1)) * inv, lo, hi), 0.0).rgb;
     let col = (c0 + c1 + c2 + c3) * 0.25;
     return vec4<f32>(col, 1.0);
 }

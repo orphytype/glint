@@ -148,15 +148,15 @@ pub struct Decoded {
 }
 
 fn keep_limits() -> (usize, usize) {
-    (28, 2_500_000)
+    if cfg!(target_os = "android") { (96, 16 * 1024 * 1024) } else { (320, 64 * 1024 * 1024) }
 }
 
 fn offscreen_limits() -> (usize, usize) {
-    (6, 600_000)
+    if cfg!(target_os = "android") { (64, 10 * 1024 * 1024) } else { (240, 48 * 1024 * 1024) }
 }
 
 fn raw_limits() -> (usize, usize) {
-    (32, 600_000)
+    if cfg!(target_os = "android") { (160, 10 * 1024 * 1024) } else { (512, 32 * 1024 * 1024) }
 }
 
 fn is_live(e: &Entry, cur_view: u64, cur_page: u64) -> bool {
@@ -266,6 +266,40 @@ impl ArtCache {
         pixels
     }
 
+    pub fn prefetch(&self, key: &str) {
+        let mut g = self.lock();
+        if g.map.contains_key(key) || g.in_flight.contains(key) || g.wanted.len() >= 140 {
+            return;
+        }
+        if let Some(&at) = g.failed.get(key) {
+            if at.elapsed() < FAIL_COOLDOWN {
+                return;
+            }
+            g.failed.remove(key);
+        }
+        g.tick += 1;
+        let (tick, page, view_gen) = (g.tick, g.page, g.view_gen);
+        g.map.insert(
+            key.to_owned(),
+            Entry {
+                pixels: Pixels::new(),
+                palette: None,
+                thumb: None,
+                ready: false,
+                used: tick,
+                page,
+                seen_view: view_gen,
+                seen_at: Instant::now(),
+                bytes: 0,
+                soft: None,
+                stage_bg: None,
+            },
+        );
+        if g.in_flight.insert(key.to_owned()) {
+            g.wanted.push(key.to_owned());
+        }
+    }
+
     pub fn palette(&self, key: &str) -> Option<Palette> {
         let mut g = self.lock();
         if let Some(p) = g.map.get(key).and_then(|e| e.palette) {
@@ -316,10 +350,6 @@ impl ArtCache {
         let cur_view = g.view_gen;
         let cur_page = g.page;
 
-        let before = g.map.len();
-        g.map.retain(|k, e| !e.ready || is_live(e, cur_view, cur_page) || keep_keys.contains(&k.as_str()) || e.bytes <= 300_000);
-        evicted |= g.map.len() < before;
-
         for (k, e) in &mut g.map {
             if !is_live(e, cur_view, cur_page) && !keep_keys.contains(&k.as_str()) {
                 if e.soft.take().is_some() {
@@ -367,17 +397,40 @@ impl ArtCache {
 
     pub fn trim_hidden(&self, keep_key: Option<&str>) {
         let mut g = self.lock();
-        g.map.retain(|k, e| !e.ready || keep_key == Some(k.as_str()));
-        for e in g.map.values_mut() {
-            e.soft = None;
-            e.stage_bg = None;
+        if cfg!(target_os = "android") {
+            g.map.retain(|k, e| !e.ready || keep_key == Some(k.as_str()));
+            for e in g.map.values_mut() {
+                e.soft = None;
+                e.stage_bg = None;
+            }
+            let keep = keep_key.map(|k| [k]);
+            let keep_slice: &[&str] = match &keep {
+                Some(a) => a,
+                None => &[],
+            };
+            g.trim_raw(2, 64 * 1024, keep_slice);
+        } else {
+            for e in g.map.values_mut() {
+                e.soft = None;
+                e.stage_bg = None;
+            }
+            let (keep_n, keep_b) = (96usize, 16 * 1024 * 1024usize);
+            let mut entries: Vec<(u64, usize, String)> = g.map.iter().filter(|(k, e)| e.ready && keep_key != Some(k.as_str())).map(|(k, e)| (e.used, e.bytes, k.clone())).collect();
+            let mut total_n = entries.len();
+            let mut total_b: usize = entries.iter().map(|x| x.1).sum();
+            if total_n > keep_n || total_b > keep_b {
+                entries.sort_unstable();
+                for (_, b, k) in entries {
+                    if total_n <= keep_n && total_b <= keep_b {
+                        break;
+                    }
+                    if g.map.remove(&k).is_some() {
+                        total_n -= 1;
+                        total_b = total_b.saturating_sub(b);
+                    }
+                }
+            }
         }
-        let keep = keep_key.map(|k| [k]);
-        let keep_slice: &[&str] = match &keep {
-            Some(a) => a,
-            None => &[],
-        };
-        g.trim_raw(2, 64 * 1024, keep_slice);
         if g.map.capacity() > g.map.len() * 2 + 8 {
             g.map.shrink_to_fit();
         }

@@ -77,7 +77,7 @@ impl Gpu {
     }
 
     #[expect(clippy::too_many_arguments, reason = "each is a different resource of the same pass")]
-    pub fn pyramid(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, u: usize, region: &Region, tag: u8, source_key: u64) {
+    pub fn pyramid(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, u: usize, region: &Region, tag: u8, source_key: u64) -> bool {
         let key = (region.dims[0], region.dims[1], tag);
         let frame = self.frame;
         if let Some(p) = self.pyrs.get_mut(&key)
@@ -87,13 +87,13 @@ impl Gpu {
             && p.rect == region.rect
         {
             p.used = frame;
-            return;
+            return true;
         }
         if !self.has_pipe(PYR_FMT, Pipe::Down0) || (region.levels > 1 && !self.has_pipe(PYR_FMT, Pipe::Down)) {
-            return;
+            return false;
         }
         if self.pyrs.get(&key).is_none_or(|p| p.mips.len() != region.levels as usize || p.base_div != region.base_div) {
-            self.pyrs.retain(|k, p| k.2 != tag || p.used == frame);
+            self.pyrs.retain(|k, p| k.2 != tag || frame.saturating_sub(p.used) <= 1);
             let p = self.make_pyr(device, region);
             self.pyrs.insert(key, p);
         }
@@ -105,7 +105,7 @@ impl Gpu {
             self.first_binds.push((src.clone(), group, frame));
             self.first_binds.len() - 1
         };
-        let Some(p) = self.pyrs.get_mut(&key) else { return };
+        let Some(p) = self.pyrs.get_mut(&key) else { return false };
         p.used = frame;
         p.source_key = source_key;
         p.rect = region.rect;
@@ -136,6 +136,7 @@ impl Gpu {
             pass.set_bind_group(1, bind, &[]);
             pass.draw(0..4, 0..1);
         }
+        true
     }
 
     pub fn set_wave(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, now: &[f32], from: &[f32]) {

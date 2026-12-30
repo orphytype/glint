@@ -7,6 +7,7 @@ use super::{Gpu, HDR, PYR_FMT};
 pub enum Pipe {
     Field,
     Glass,
+    SurfaceGlass,
     Veil,
     Morph,
     Bars,
@@ -26,6 +27,7 @@ impl Pipe {
         match self {
             Pipe::Field => "fs_field",
             Pipe::Glass => "fs_glass",
+            Pipe::SurfaceGlass => "fs_surface_glass",
             Pipe::Veil => "fs_veil",
             Pipe::Morph => "fs_morph",
             Pipe::Bars => "fs_bars",
@@ -55,7 +57,8 @@ impl Pipe {
 }
 
 const LAYER: wgpu::TextureFormat = HDR;
-const LAYER_PIPES: [Pipe; 11] = [Pipe::Field, Pipe::Glass, Pipe::Morph, Pipe::Bars, Pipe::Wave, Pipe::Mood, Pipe::Ribbon, Pipe::Butterfly, Pipe::Stage, Pipe::Ripple, Pipe::Snow];
+const LAYER_PIPES: [Pipe; 12] =
+    [Pipe::Field, Pipe::Glass, Pipe::SurfaceGlass, Pipe::Morph, Pipe::Bars, Pipe::Wave, Pipe::Mood, Pipe::Ribbon, Pipe::Butterfly, Pipe::Stage, Pipe::Ripple, Pipe::Snow];
 
 fn shader_source(pipe: Pipe) -> String {
     const COMMON: &str = include_str!("../../shaders/prelude.wgsl");
@@ -72,6 +75,7 @@ fn shader_source(pipe: Pipe) -> String {
     let body = match pipe {
         Pipe::Field => include_str!("../../shaders/ambient_field.wgsl"),
         Pipe::Glass => include_str!("../../shaders/liquid_glass.wgsl"),
+        Pipe::SurfaceGlass => include_str!("../../shaders/surface_glass.wgsl"),
         Pipe::Veil => include_str!("../../shaders/edge_veil.wgsl"),
         Pipe::Morph => include_str!("../../shaders/play_matrix.wgsl"),
         Pipe::Bars => include_str!("../../shaders/seek_waveform.wgsl"),
@@ -85,7 +89,7 @@ fn shader_source(pipe: Pipe) -> String {
         Pipe::Down0 | Pipe::Down => unreachable!(),
     };
     let mut src = format!("{CLIP_WGSL}\n{COMMON}\n{GFX_HEAD}\n");
-    if matches!(pipe, Pipe::Glass | Pipe::Veil) {
+    if matches!(pipe, Pipe::Glass | Pipe::SurfaceGlass | Pipe::Veil) {
         src.push_str(BLUR);
         src.push('\n');
     }
@@ -93,7 +97,7 @@ fn shader_source(pipe: Pipe) -> String {
         src.push_str(NOISE);
         src.push('\n');
     }
-    if matches!(pipe, Pipe::Glass | Pipe::Morph | Pipe::Wave | Pipe::Mood | Pipe::Ribbon | Pipe::Butterfly) {
+    if matches!(pipe, Pipe::Glass | Pipe::SurfaceGlass | Pipe::Morph | Pipe::Wave | Pipe::Mood | Pipe::Ribbon | Pipe::Butterfly) {
         src.push_str(SHAPE_HELPERS);
         src.push('\n');
     }
@@ -136,12 +140,12 @@ impl Gpu {
         };
         let mut need_down = false;
         for &p in wanted {
-            if matches!(p, Pipe::Glass | Pipe::Veil) {
+            if matches!(p, Pipe::Glass | Pipe::SurfaceGlass | Pipe::Veil) {
                 need_down = true;
             }
             let target = if p.is_down() { PYR_FMT } else { format };
             push_one(target, p);
-            if target != LAYER && matches!(p, Pipe::Morph | Pipe::Bars | Pipe::Ribbon) {
+            if target != LAYER && matches!(p, Pipe::Glass | Pipe::SurfaceGlass | Pipe::Morph | Pipe::Bars | Pipe::Ribbon) {
                 push_one(LAYER, p);
             }
         }
@@ -244,7 +248,7 @@ impl Gpu {
     }
 
     pub fn ensure_glass(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) {
-        self.ensure_pipes(device, format, &[Pipe::Glass]);
+        self.ensure_pipes(device, format, &[Pipe::Glass, Pipe::SurfaceGlass]);
     }
 
     pub fn ready(&self) -> bool {
@@ -253,6 +257,10 @@ impl Gpu {
 
     pub fn glass_ready(&self, format: wgpu::TextureFormat) -> bool {
         self.pipes.contains_key(&(format, Pipe::Glass)) && self.pipes.contains_key(&(PYR_FMT, Pipe::Down0)) && self.pipes.contains_key(&(PYR_FMT, Pipe::Down))
+    }
+
+    pub fn surface_glass_ready(&self, format: wgpu::TextureFormat) -> bool {
+        self.pipes.contains_key(&(format, Pipe::SurfaceGlass)) && self.pipes.contains_key(&(PYR_FMT, Pipe::Down0)) && self.pipes.contains_key(&(PYR_FMT, Pipe::Down))
     }
 
     pub fn wave_ready(&self, format: wgpu::TextureFormat) -> bool {

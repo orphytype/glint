@@ -16,7 +16,9 @@ pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 pub const PYR_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-const BIND_KEEP: u64 = 2;
+const BIND_KEEP: u64 = 8;
+const MAX_SHARED_PYRS: usize = 16;
+const SHARED_PYR_KEEP: u64 = 32;
 
 const INITIAL_U_SLOTS: usize = 64;
 
@@ -71,6 +73,7 @@ pub(crate) struct SharedPyr {
     pub rect: [f32; 4],
     pub tag: u8,
     pub base_div: u32,
+    pub used: u64,
 }
 
 pub struct Gpu {
@@ -108,7 +111,7 @@ pub struct Gpu {
     binds: Vec<(wgpu::TextureView, wgpu::TextureView, wgpu::BindGroup, u64)>,
     first_binds: Vec<(wgpu::TextureView, wgpu::BindGroup, u64)>,
     pyrs: HashMap<(u32, u32, u8), resources::Pyr>,
-    pub(crate) last_shared_pyr: Option<SharedPyr>,
+    shared_pyrs: Vec<SharedPyr>,
     frame: u64,
     size: [u32; 2],
     submitted: u64,
@@ -217,7 +220,7 @@ impl Gpu {
             binds: Vec::new(),
             first_binds: Vec::new(),
             pyrs: HashMap::new(),
-            last_shared_pyr: None,
+            shared_pyrs: Vec::new(),
             frame: 0,
             size: [0, 0],
             submitted: 0,
@@ -230,20 +233,40 @@ impl Gpu {
         self.used = 0;
     }
 
+    pub fn frame_id(&self) -> u64 {
+        self.frame
+    }
+
+    pub fn record_shared_pyr(&mut self, dims: [u32; 2], rect: [f32; 4], tag: u8, base_div: u32) {
+        let sp = SharedPyr { dims, rect, tag, base_div, used: self.frame };
+        if let Some(existing) = self.shared_pyrs.iter_mut().find(|e| e.tag == tag) {
+            *existing = sp;
+            return;
+        }
+        if self.shared_pyrs.len() >= MAX_SHARED_PYRS
+            && let Some((oldest_idx, _)) = self.shared_pyrs.iter().enumerate().min_by_key(|(_, e)| e.used)
+        {
+            self.shared_pyrs.swap_remove(oldest_idx);
+        }
+        self.shared_pyrs.push(sp);
+    }
+
     pub fn finish(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: [u32; 2]) {
         let frame = self.frame;
         let same_size = self.size == size;
         let keep = if same_size { BIND_KEEP } else { 1 };
-        let keep_shared = same_size.then(|| self.last_shared_pyr.map(|sp| (sp.dims[0], sp.dims[1], sp.tag))).flatten();
         self.size = size;
-        self.pyrs.retain(|k, p| frame - p.used < keep || keep_shared == Some(*k));
-        if let Some(sp) = self.last_shared_pyr
-            && !self.pyrs.contains_key(&(sp.dims[0], sp.dims[1], sp.tag))
-        {
-            self.last_shared_pyr = None;
+        if !same_size {
+            self.shared_pyrs.clear();
+        } else {
+            self.shared_pyrs.retain(|sp| frame.saturating_sub(sp.used) < SHARED_PYR_KEEP);
         }
-        self.binds.retain(|(_, _, _, used)| frame - *used < keep);
-        self.first_binds.retain(|(_, _, used)| frame - *used < keep);
+        let shared = &self.shared_pyrs;
+        self.pyrs.retain(|k, p| frame.saturating_sub(p.used) < keep || shared.iter().any(|sp| (sp.dims[0], sp.dims[1], sp.tag) == *k));
+        let pyrs = &self.pyrs;
+        self.shared_pyrs.retain(|sp| pyrs.contains_key(&(sp.dims[0], sp.dims[1], sp.tag)));
+        self.binds.retain(|(_, _, _, used)| frame.saturating_sub(*used) < keep);
+        self.first_binds.retain(|(_, _, used)| frame.saturating_sub(*used) < keep);
         self.submitted += 1;
         let done = self.completed.clone();
         queue.on_submitted_work_done(move || {
@@ -300,18 +323,34 @@ impl Gpu {
         (len > 0).then_some((&self.ubuf, &self.shadow_bytes[..len]))
     }
 
+    pub fn has_pyr(&self, dims: [u32; 2], tag: u8) -> bool {
+        self.pyrs.contains_key(&(dims[0], dims[1], tag))
+    }
+
+    pub fn has_pyr_rect(&self, dims: [u32; 2], tag: u8, rect: [f32; 4]) -> bool {
+        self.pyrs.get(&(dims[0], dims[1], tag)).is_some_and(|p| p.rect == rect)
+    }
+
     pub fn pyr_covering(&self, want: [f32; 4]) -> Option<SharedPyr> {
-        let sp = self.last_shared_pyr?;
-        if sp.rect[0] <= want[0] + 2.0
-            && sp.rect[1] <= want[1] + 2.0
-            && sp.rect[2] >= want[2] - 2.0
-            && sp.rect[3] >= want[3] - 2.0
-            && self.pyrs.contains_key(&(sp.dims[0], sp.dims[1], sp.tag))
-        {
-            Some(sp)
-        } else {
-            None
+        let mut best: Option<(SharedPyr, f32)> = None;
+        for &sp in &self.shared_pyrs {
+            if sp.rect[0] <= want[0] + 2.0
+                && sp.rect[1] <= want[1] + 2.0
+                && sp.rect[2] >= want[2] - 2.0
+                && sp.rect[3] >= want[3] - 2.0
+                && self.pyrs.contains_key(&(sp.dims[0], sp.dims[1], sp.tag))
+            {
+                let area = ((sp.rect[2] - sp.rect[0]).max(1.0)) * ((sp.rect[3] - sp.rect[1]).max(1.0));
+                let replace = match best {
+                    None => true,
+                    Some((prev, prev_area)) => sp.used > prev.used + 1 || (sp.used + 1 >= prev.used && area < prev_area),
+                };
+                if replace {
+                    best = Some((sp, area));
+                }
+            }
         }
+        best.map(|(sp, _)| sp)
     }
 
     pub fn rect_of(&self, slot: usize) -> [f32; 4] {
@@ -323,6 +362,40 @@ impl Gpu {
         self.pyrs.get(&(dims[0], dims[1], tag)).map(|p| p.mips.len() as u32)
     }
 
+    fn upload_dynamic(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, v: &U) -> usize {
+        let old_cap = self.ucap;
+        let slot = self.stage(device, v);
+        if self.ucap != old_cap {
+            queue.write_buffer(&self.ubuf, 0, &self.shadow_bytes[..self.used * self.ustride as usize]);
+        } else {
+            queue.write_buffer(&self.ubuf, slot as u64 * u64::from(self.ustride), bytemuck::bytes_of(v));
+        }
+        slot
+    }
+
+    pub fn upload_down_in_layer(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, region: &Region, bounds: [f32; 4]) -> usize {
+        let v = U { bounds, region: region.rect, p3: [0.0, 0.0, 0.0, region.base_div as f32], ..U::default() };
+        self.upload_dynamic(device, queue, &v)
+    }
+
+    pub fn upload_with_region(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, u: usize, sp: SharedPyr, levels: u32, has_bd: bool) -> usize {
+        let mut v = self.shadow.get(u).copied().unwrap_or_default();
+        v.region = sp.rect;
+        v.p3[0] = levels as f32;
+        v.p3[3] = sp.base_div as f32;
+        if !has_bd && v.p0[3] >= 0.0 {
+            v.p0[3] = v.p0[3].max(0.85 * sp.base_div.max(2) as f32);
+        }
+        self.upload_dynamic(device, queue, &v)
+    }
+
+    pub fn upload_without_backdrop(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, u: usize) -> usize {
+        let mut v = self.shadow.get(u).copied().unwrap_or_default();
+        v.p0[0] = 0.0;
+        v.p0[3] = -1.0;
+        self.upload_dynamic(device, queue, &v)
+    }
+
     #[expect(clippy::too_many_arguments, reason = "GPU upload passes device/queue + layer rect geometry")]
     pub fn upload_in_layer(
         &mut self,
@@ -331,7 +404,8 @@ impl Gpu {
         u: usize,
         origin: [f32; 2],
         size: [u32; 2],
-        is_glass: bool,
+        pipe: Pipe,
+        is_frosted: bool,
         layer_region: Option<([f32; 4], u32, u32)>,
     ) -> usize {
         let mut v = self.shadow.get(u).copied().unwrap_or_default();
@@ -342,31 +416,27 @@ impl Gpu {
         v.misc[1] = origin[1];
         v.view[0] = size[0] as f32;
         v.view[1] = size[1] as f32;
-        if is_glass {
+        if is_frosted {
             if let Some((reg, levels, base_div)) = layer_region {
                 v.region = reg;
                 v.p3[0] = levels as f32;
                 v.p3[3] = base_div as f32;
+                let min_sigma = 0.85 * base_div.max(2) as f32;
                 if v.p0[3] <= 0.0 {
-                    v.p0[3] = 24.0 * v.misc[3].max(1.0);
+                    v.p0[3] = (24.0 * v.misc[3].max(1.0)).max(min_sigma);
+                } else {
+                    v.p0[3] = v.p0[3].max(min_sigma);
                 }
             } else {
                 v.p0[0] = 0.0;
                 v.p0[3] = -1.0;
             }
-            if v.p4[2] > 0.5 {
-                v.p4[0] -= origin[0];
-                v.p4[1] -= origin[1];
-            }
         }
-        let old_cap = self.ucap;
-        let slot = self.stage(device, &v);
-        if self.ucap != old_cap {
-            queue.write_buffer(&self.ubuf, 0, &self.shadow_bytes[..self.used * self.ustride as usize]);
-        } else {
-            queue.write_buffer(&self.ubuf, slot as u64 * u64::from(self.ustride), bytemuck::bytes_of(&v));
+        if pipe == Pipe::Glass && v.p4[2] > 0.5 {
+            v.p4[0] -= origin[0];
+            v.p4[1] -= origin[1];
         }
-        slot
+        self.upload_dynamic(device, queue, &v)
     }
 
     pub fn stage(&mut self, device: &wgpu::Device, u: &U) -> usize {
@@ -400,13 +470,25 @@ impl Gpu {
         }
     }
 
+    pub fn disable_backdrop(&mut self, slot: usize) {
+        if let Some(u) = self.shadow.get_mut(slot) {
+            u.p0[0] = 0.0;
+            u.p0[3] = -1.0;
+            let stride = self.ustride as usize;
+            let off = slot * stride;
+            if off + size_of::<U>() <= self.shadow_bytes.len() {
+                self.shadow_bytes[off..off + size_of::<U>()].copy_from_slice(bytemuck::bytes_of(u));
+            }
+        }
+    }
+
     pub fn draw(&mut self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, pipe: Pipe, u: usize, b: Binds<'_>) {
         let Some(pipeline) = self.pipes.get(&(format, pipe)) else { return };
         let (bd, pyr): (&wgpu::TextureView, &wgpu::TextureView) = match pipe {
             Pipe::Stage => (self.art.as_ref().unwrap_or(&self.dummy), &self.dummy),
             Pipe::Bars => (&self.dummy, self.wave.as_ref().map_or(&self.dummy, |h| &h.1)),
             Pipe::Snow => (&self.dummy, self.snow_tex.as_ref().map_or(&self.dummy, |h| &h.1)),
-            Pipe::Glass | Pipe::Veil => {
+            Pipe::Glass | Pipe::SurfaceGlass | Pipe::Veil => {
                 let level = b.pyr.and_then(|d| self.pyrs.get(&(d[0], d[1], b.tag))).map_or(&self.dummy, |p| &p.full);
                 (b.bd.unwrap_or(&self.dummy), level)
             }
