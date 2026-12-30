@@ -16,15 +16,15 @@ An unofficial Yandex Music client for Windows, macOS, Linux and Android.
 </p>
 
 <p>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.3-setup.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=14171d" alt="Download for Windows"></a>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.3-arm64.dmg"><img src="https://img.shields.io/badge/macOS%20(ARM64)-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS Apple Silicon"></a>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.3-x86_64.dmg"><img src="https://img.shields.io/badge/macOS%20(Intel)-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS Intel"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.21.0-setup.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=14171d" alt="Download for Windows"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.21.0-arm64.dmg"><img src="https://img.shields.io/badge/macOS%20(ARM64)-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS Apple Silicon"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.21.0-x86_64.dmg"><img src="https://img.shields.io/badge/macOS%20(Intel)-Download%20.dmg-333945?style=for-the-badge&logo=apple&logoColor=white&labelColor=14171d" alt="Download for macOS Intel"></a>
   <a href="https://github.com/orphytype/glint/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%2F%20deb%20%2F%20rpm-D99B00?style=for-the-badge&logo=linux&logoColor=white&labelColor=14171d" alt="Download for Linux"></a>
 </p>
 
 <p>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.3-v8a.apk"><img src="https://img.shields.io/badge/Android%20(RUNE)-Download%20.apk-2E9E5B?style=for-the-badge&logo=android&logoColor=white&labelColor=14171d" alt="Download Android RUNE APK"></a>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.20.3-native.apk"><img src="https://img.shields.io/badge/Android%20Native%20(Exp)-3.7%20MB%20.apk-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=14171d" alt="Download Experimental Native Android APK"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.21.0-v8a.apk"><img src="https://img.shields.io/badge/Android%20(RUNE)-Download%20.apk-2E9E5B?style=for-the-badge&logo=android&logoColor=white&labelColor=14171d" alt="Download Android RUNE APK"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.21.0-native.apk"><img src="https://img.shields.io/badge/Android%20Native%20(Exp)-3.7%20MB%20.apk-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=14171d" alt="Download Experimental Native Android APK"></a>
 </p>
 
 <br>
