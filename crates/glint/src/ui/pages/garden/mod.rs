@@ -106,13 +106,15 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         return mobile_garden(s, page_w, stage_h, wave_on, cur, seed, wave_seed, fill, look);
     }
 
-    let content_w = page_w.min(1560.0);
+    let content_w = page_w.min(1960.0);
     let content_x = ((page_w - content_w) * 0.5).max(0.0).round();
-    let stage_w = (content_w * 0.62).clamp(280.0, 960.0).round();
-    let arc_w = (content_w - stage_w).max(180.0);
+    let wide_t = ((content_w - 1280.0) / 680.0).clamp(0.0, 1.0);
+    let stage_frac = 0.54 + 0.10 * wide_t;
+    let stage_w = (content_w * stage_frac).clamp(280.0, 1260.0).round();
+    let arc_w = (content_w - stage_w).max(220.0);
 
-    let u = (stage_w / 720.0).min(stage_h / 760.0).clamp(0.58, 1.16);
-    let arc_u = (arc_w / 420.0).min(stage_h / 760.0).clamp(0.60, 1.15);
+    let u = (stage_w / 680.0).min(stage_h / 760.0).clamp(0.58, 1.14);
+    let arc_u = (arc_w / 480.0).min(stage_h / 760.0).clamp(0.62, 1.15);
 
     let cell_hov = th::glass_hover();
     let div_col = if light { th::rgba(0x000000, 0.085) } else { th::rgba(0xffffff, 0.11) };
@@ -122,8 +124,6 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let page_t = s.page_pop.t.clamp(0.0, 1.0);
     let page_alpha = smooth(page_t / 0.76);
     let stay = ((1.0 - recede) * page_alpha).clamp(0.0, 1.0);
-
-    let (eyebrow, eyebrow_h) = stage_eyebrow(s, cur, wave_on, stage_w, u, stay);
 
     let btn_s = even(32.0 * u, 28.0, 34.0);
     let play_s = even(36.0 * u, 32.0, 38.0);
@@ -137,6 +137,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let deck_h = even(46.0 * u, 42.0, 50.0);
     let deck_r = deck_h * 0.5;
 
+    let eyebrow_h = even(30.0 * u, 26.0, 32.0);
     let cover_mt = (16.0 * u).clamp(10.0, 20.0).round();
     let title_sz = (23.0 * u).clamp(16.0, 27.0).round();
     let title_lh = title_sz + 5.0;
@@ -155,6 +156,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     };
     let cover_side = even((deck_w / 1.5 * cov_mult).min(max_cover_h * cov_mult.max(1.0)), 104.0, 268.0);
     let cover_r = (cover_side * 0.13).clamp(20.0, 28.0).round();
+    let eyebrow_cap = if has_track { (cover_side - 14.0).clamp(112.0, 250.0) } else { (stage_w - 32.0).clamp(160.0, 260.0) };
+    let (eyebrow, eyebrow_h) = stage_eyebrow(s, cur, wave_on, eyebrow_cap, u, stay);
 
     let stage_cx = content_x + stage_w * 0.5;
     let cover_cy = if has_track {
@@ -559,8 +562,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         },
     );
 
-    let pad_l = (arc_w * 0.045).clamp(8.0, 26.0).round();
-    let curve = (arc_w * 0.145).clamp(24.0, 72.0).round();
+    let pad_l = (arc_w * 0.032).clamp(6.0, 18.0).round();
+    let curve = (arc_w * 0.115).clamp(18.0, 54.0).round();
     let arc_x = |rel: f32| -> (f32, f32) {
         let ny = (rel * pitch) / half_h;
         let bow = 1.0 - ny * ny;
@@ -570,6 +573,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     };
     let item_gap = (16.0 * arc_u).clamp(11.0, 20.0).round();
     let accent_yellow = if light { th::rgb(0xc07a00) } else { th::rgb(0xffdc4e) };
+    let row_pl = 10.0;
+    let row_pr = 22.0;
     let total_waves = s.wheel_waves.len();
     let show_bones = s.wheel_loading || (total_waves == 0 && s.session == Session::Live);
     if show_bones {
@@ -583,20 +588,22 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             let y = (center_y + rel * pitch - item_h * 0.5).round();
             let edge_op = (1.0 - (rel.abs() / vis_span).powf(2.4)).clamp(0.0, 1.0);
             let ic_side = ((ic_box - 6.0) + 6.0 * focus).round().max(42.0);
-            let row_w = (arc_w - x - 10.0).max(120.0);
+            let row_w = (arc_w - x - 16.0).clamp(160.0, 340.0);
             let round = i % 3 == 1;
-            let icon_bone = el().w(ic_side).h(ic_side).radius(if round { ic_side * 0.5 } else { 12.0 }).fill(kit::bone_fill());
+            let phase = 0.09 * (offset + half_b) as f64;
+            let icon_bone = kit::bone_box_phase(ic_side, ic_side, if round { ic_side * 0.5 } else { 12.0 }, phase);
             let mut text_bones = col().grow(1.0).min_w(0.0).gap(7.0).justify_center();
             if SUB_FRACS[i] > 0.0 {
-                text_bones = text_bones.child(el().w_frac(SUB_FRACS[i]).h(10.0).radius(5.0).fill(kit::bone_fill()));
+                text_bones = text_bones.child(kit::bone_surface_phase(el().w_frac(SUB_FRACS[i]).h(10.0).radius(5.0), phase + 0.05));
             }
-            text_bones = text_bones.child(el().w_frac(NAME_FRACS[i]).h(14.0).radius(7.0).fill(kit::bone_fill()));
+            text_bones = text_bones.child(kit::bone_surface_phase(el().w_frac(NAME_FRACS[i]).h(14.0).radius(7.0), phase + 0.09));
             let bone_row = row()
                 .key(format!("hm-arc-bone-{offset}"))
                 .absolute(x, y)
                 .w(row_w)
                 .h(item_h)
-                .px(4.0)
+                .pl(row_pl)
+                .pr(row_pr)
                 .gap(item_gap)
                 .items_center()
                 .opacity(edge_op * stay * 0.85)
@@ -622,7 +629,9 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             let ic_side = ((ic_box - 6.0) + 6.0 * focus).round().max(42.0);
             let fs = (17.0 * arc_u).clamp(13.5, 19.0).round();
             let label_style = TextStyle::new(fs, 680.0).family(th::SANS).tracking(-0.2).lh(fs + 4.0);
-            let row_w = (arc_w - x - 10.0).max(120.0);
+            let max_row_w = (arc_w - x - 16.0).max(160.0);
+            let chrome_w = row_pl + ic_box + item_gap + row_pr;
+            let max_text_w = (max_row_w - chrome_w).max(80.0);
 
             let key_id = w.key();
             let chosen = s.wave_choice == key_id && (wave_on || !has_track);
@@ -652,20 +661,27 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             let show_desc = !is_shake
                 && !w.description.is_empty()
                 && (w.description.contains("артист") || w.description.contains("Артист") || w.description.contains("artist") || w.description.contains("Artist"));
-            let text_el = if show_desc {
+            let name_w = kit::measure_w(&w.name, label_style).ceil();
+            let (text_w, text_el) = if show_desc {
                 let desc_sz = (12.5 * arc_u).clamp(10.5, 13.5);
                 let desc_style = TextStyle::new(desc_sz, 520.0).family(th::SANS).lh(desc_sz + 3.0);
                 let desc_col = th::text().alpha(0.50);
-                col()
-                    .grow(1.0)
+                let desc_w = kit::measure_w(&w.description, desc_style).ceil();
+                let tw = (name_w.max(desc_w) + 6.0).min(max_text_w);
+                let block = col()
+                    .w(tw)
                     .min_w(0.0)
                     .gap(2.0)
                     .justify_center()
-                    .child(label(w.description.clone(), desc_style, desc_col).truncate().min_w(0.0))
-                    .child(label(w.name.clone(), label_style, label_col).wrap().max_lines(2).w_full().min_w(0.0))
+                    .child(label(w.description.clone(), desc_style, desc_col).truncate().max_w(tw))
+                    .child(label(w.name.clone(), label_style, label_col).wrap().max_lines(2).w(tw));
+                (tw, block)
             } else {
-                el().grow(1.0).min_w(0.0).child(label(w.name.clone(), label_style, label_col).wrap().max_lines(2).w_full().min_w(0.0))
+                let tw = (name_w + 6.0).min(max_text_w);
+                let block = el().w(tw).min_w(0.0).child(label(w.name.clone(), label_style, label_col).wrap().max_lines(2).w(tw));
+                (tw, block)
             };
+            let row_w = (chrome_w + text_w).min(max_row_w).round();
 
             let item_op = (if chosen { edge_op.max(0.65) } else { edge_op }) * stay;
             let click_id = key_id;
@@ -679,9 +695,11 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
                 .absolute(x, row_y)
                 .w(row_w)
                 .h(row_h)
-                .px(12.0)
+                .pl(row_pl)
+                .pr(row_pr)
                 .gap(item_gap)
                 .radius(18.0)
+                .continuous_corners()
                 .items_center()
                 .opacity(item_op)
                 .cursor(Cursor::Pointer)
@@ -707,23 +725,31 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     } else {
         let fs = (17.0 * arc_u).clamp(13.5, 19.0).round();
         let label_style = TextStyle::new(fs, 680.0).family(th::SANS).tracking(-0.2).lh(fs + 4.0);
+        let fallback_title = S::WaveTitle.get(lang);
+        let max_row_w = (arc_w - pad_l - curve - 16.0).max(160.0);
+        let chrome_w = row_pl + ic_box + item_gap + row_pr;
+        let text_w = (kit::measure_w(fallback_title, label_style).ceil() + 6.0).min((max_row_w - chrome_w).max(80.0));
+        let row_w = (chrome_w + text_w).min(max_row_w).round();
         let fallback_item = row()
             .key("hm-arc-fallback")
             .role("button")
-            .label(S::WaveTitle.get(lang))
+            .label(fallback_title)
             .absolute(pad_l + curve, (center_y - item_h * 0.5).round())
-            .w((arc_w - pad_l - curve - 10.0).max(120.0))
+            .w(row_w)
             .h(item_h)
-            .px(8.0)
+            .pl(row_pl)
+            .pr(row_pr)
             .gap(item_gap)
             .radius(16.0)
+            .continuous_corners()
             .items_center()
             .opacity(stay)
             .cursor(Cursor::Pointer)
+            .hov(th::glass_hover())
             .glow_press(16.0)
             .on_press(|s: &mut State| start_wave_with(s, "onyourwave"))
             .child(el().w(ic_box).h(ic_box).center().child(kit::wave_glyph((ic_box * 0.56).round(), accent_yellow)))
-            .child(label(S::WaveTitle.get(lang), label_style, accent_yellow).truncate().min_w(0.0));
+            .child(label(fallback_title, label_style, accent_yellow).truncate().max_w(text_w));
         arc = arc.child(fallback_item);
     }
 

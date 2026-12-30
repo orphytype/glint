@@ -19,9 +19,8 @@ pub(crate) fn mobile_source_pill(s: &State, max_w: f32) -> Option<El> {
     Some(stage_eyebrow_bounded(s, Some(cur), wave_on, max_w.clamp(96.0, 260.0), 0.88, 1.0).0)
 }
 
-pub(super) fn stage_eyebrow(s: &State, cur: Option<&glint_core::api::Track>, wave_on: bool, stage_w: f32, u: f32, stay: f32) -> (El, f32) {
-    let max_pill = (stage_w - 32.0).clamp(160.0, 300.0);
-    stage_eyebrow_bounded(s, cur, wave_on, max_pill, u, stay)
+pub(super) fn stage_eyebrow(s: &State, cur: Option<&glint_core::api::Track>, wave_on: bool, max_pill: f32, u: f32, stay: f32) -> (El, f32) {
+    stage_eyebrow_bounded(s, cur, wave_on, max_pill.clamp(112.0, 260.0), u, stay)
 }
 
 fn stage_eyebrow_bounded(s: &State, cur: Option<&glint_core::api::Track>, wave_on: bool, max_pill: f32, u: f32, stay: f32) -> (El, f32) {

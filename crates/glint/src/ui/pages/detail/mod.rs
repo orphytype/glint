@@ -12,14 +12,16 @@ use crate::theme::{self as th, Pal};
 use crate::ui::design as ds;
 use crate::ui::icons;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, ListSrc, PAGE_MAX, label};
-use crate::ui::pages::shared::{GRID_GAP, album_card_lazy, artist_card_lazy, column, facts_line, fit, heading_side, hscroll, hscroll_range, row_arrows, track_list_with_header};
+use crate::ui::pages::shared::{
+    CARD_GAP, GRID_GAP, album_card_lazy, artist_card_lazy, column, facts_line, fit, heading_side, hscroll, hscroll_range, row_arrows, track_list_with_header,
+};
 use crate::ui::shapes::Ill;
 
-pub(in crate::ui::pages) const HEAD_SIDE: f32 = 180.0;
-pub(in crate::ui::pages) const HEAD_SIDE_S: f32 = 144.0;
-pub(crate) const HEAD_COVER_R: f32 = 22.0;
+pub(in crate::ui::pages) const HEAD_SIDE: f32 = 164.0;
+pub(in crate::ui::pages) const HEAD_SIDE_S: f32 = 136.0;
+pub(crate) const HEAD_COVER_R: f32 = 16.0;
 pub(in crate::ui::pages) const HEAD_STEP_BY: f32 = 6.0;
-pub(in crate::ui::pages) const HEAD_GAP: f32 = 24.0;
+pub(in crate::ui::pages) const HEAD_GAP: f32 = 22.0;
 
 pub(super) fn head_picture(s: &State, side: f32) -> El {
     let lang = s.lang;
@@ -186,54 +188,36 @@ pub(super) fn artist_listeners_row(n: u64, lang: Lang) -> El {
 }
 
 fn header_surface_btn(key: &'static str, ic: &'static rune::Icon, color: Option<rune::Color>, tip: &str, active: bool) -> El {
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .label(tip)
-        .help(tip)
-        .checked(active)
-        .w(40.0)
-        .h(40.0)
-        .radius(20.0)
-        .continuous_corners()
-        .center()
-        .cursor(Cursor::Pointer)
-        .fill(if active { th::glass_hover() } else { th::glass_fill() })
-        .hov(th::glass_hover())
-        .press(th::glass_press())
-        .hov_group()
-        .glow_press(20.0);
-    let glyph = icon(ic, 18.0).color(color.unwrap_or_else(th::text2));
-    b = b.child(if color.is_some() { glyph } else { glyph.gcol(th::text()) });
-    b
+    let kind = if active { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+    let mut b = row().key(key).role("button").label(tip).help(tip).checked(active).w(36.0).h(36.0).radius(18.0).center().cursor(Cursor::Pointer).hov_group();
+    if th::light() {
+        b = b.shadow(2.0, 7.0, th::rgba(0x111118, 0.06));
+    }
+    let glyph = icon(ic, 16.0).color(color.unwrap_or_else(|| if active { th::text() } else { th::text2() }));
+    b.child(ds::surface_glass_layer(kind, 18.0, if active { 0.28 } else { 0.0 }, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(18.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(18.0)
+        .child(if color.is_some() { glyph } else { glyph.gcol(th::text()) })
 }
 
 fn head_buttons(s: &State) -> El {
-    let k = ds::kit(s);
     let lang = s.lang;
     let d = &s.detail;
+    let k = ds::kit(s);
     let mut bar = row().key("d-buttons").w_full().gap(8.0).items_center().flex_wrap();
 
     if !d.tracks.is_empty() {
         let own = d.page.as_ref().is_some_and(|p| s.queue_from(p));
         let playing = own && s.player.playing;
-        let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_tip = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        let play_btn = Button::new(play_tip)
-            .variant(ButtonVariant::Contrast)
-            .control_size(ControlSize::Large)
-            .icon(play_ic)
-            .help(play_tip)
-            .on_press(|s: &mut State| {
-                if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
-                    s.toggle_pause();
-                } else {
-                    let list = s.detail.tracks.clone();
-                    s.play_all(list, false);
-                }
-            })
-            .build(&k)
-            .key("d-play");
+        let play_btn = kit::play_circle_btn("d-play", playing, 36.0, false, play_tip).on_press(|s: &mut State| {
+            if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
+                s.toggle_pause();
+            } else {
+                let list = s.detail.tracks.clone();
+                s.play_all(list, false);
+            }
+        });
         bar = bar.child(play_btn);
 
         bar = bar.child(header_surface_btn("d-shuffle", &icons::SHUFFLE, None, S::Shuffle.get(lang), false).on_press(|s: &mut State| {
@@ -295,17 +279,16 @@ fn head_buttons(s: &State) -> El {
                 .role("button")
                 .label(S::Cancel.get(lang))
                 .help(S::Cancel.get(lang))
-                .w(40.0)
-                .h(40.0)
-                .radius(20.0)
+                .w(36.0)
+                .h(36.0)
+                .radius(18.0)
                 .continuous_corners()
                 .center()
                 .cursor(Cursor::Pointer)
-                .fill(th::glass_fill())
-                .hov(th::glass_hover())
-                .press(th::glass_press())
                 .on_press(|s: &mut State| s.cancel_active_downloads())
-                .child(kit::spin(icon(&icons::SPINNER, 18.0).color(th::rgb(0x3dd27f))))
+                .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, 18.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(18.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+                .child(kit::spin(icon(&icons::SPINNER, 16.5).color(th::rgb(0x3dd27f))))
         } else if all_done {
             header_surface_btn("d-dl", &icons::CHECK, Some(th::rgb(0x3dd27f)), S::DownloadDone.get(lang), false).on_press(|s: &mut State| s.delete_detail_downloads())
         } else {
@@ -370,12 +353,11 @@ fn head_buttons(s: &State) -> El {
 
 fn head_button_bones(s: &State) -> El {
     let d = &s.detail;
-    let mut bar = row().key("d-buttons-bone").w_full().gap(8.0).items_center().flex_wrap().child(kit::button_bone("d-play-bone", kit::button_width(S::Play.get(s.lang), true)));
-    if matches!(d.page, Some(Page::Artist(_) | Page::Album(_))) {
-        bar = bar.child(kit::button_bone("d-like-bone", kit::BTN_H));
+    let count = if matches!(d.page, Some(Page::Artist(_) | Page::Album(_))) { 5 } else { 4 };
+    let mut bar = row().key("d-buttons-bone").w_full().gap(8.0).items_center().flex_wrap();
+    for i in 0..count {
+        bar = bar.child(kit::bone_box(36.0, 36.0, 18.0).key(format!("d-btn-bone-{i}")).transition(kit::skeleton_transition()));
     }
-    let parts = if matches!(d.page, Some(Page::Artist(_) | Page::Album(_))) { 3.0 } else { 2.0 };
-    bar = bar.child(kit::button_bone("d-group-bone", parts * kit::BTN_H + parts - 1.0));
     bar
 }
 
@@ -532,8 +514,7 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
 
     match &d.state {
         Load::Ready(()) => {
-            let (cols, card) = fit(w, 144.0, GRID_GAP, 8);
-            let card = card.min(196.0);
+            let (cols, card) = fit(w, 168.0, GRID_GAP, 7);
             let is_playlist = matches!(d.page, Some(Page::Playlist(..)));
             if !d.tracks.is_empty() {
                 let shown_count = s.detail_shown().map_or(d.tracks.len(), |v| v.len());
@@ -550,69 +531,24 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                     };
                     let own = d.page.as_ref().is_some_and(|p| s.queue_from(p));
                     let playing = own && s.player.playing;
-                    let play_sz = if mobile { 40.0 } else { 42.0 };
-                    let ico_sz = if mobile { 38.0 } else { 36.0 };
-                    let play_circle = row()
-                        .key("d-all-play")
-                        .role("button")
-                        .label(if playing { S::Pause.get(lang) } else { S::Play.get(lang) })
-                        .help(if playing { S::Pause.get(lang) } else { S::Play.get(lang) })
-                        .w(play_sz)
-                        .h(play_sz)
-                        .radius(play_sz * 0.5)
-                        .center()
-                        .fill(th::solid())
-                        .hov(th::solid().alpha(0.90))
-                        .press(th::solid().alpha(0.80))
-                        .cursor(Cursor::Pointer)
-                        .glow_press_solid(play_sz * 0.5)
-                        .on_press(|s: &mut State| {
+                    let btn_sz = 36.0;
+                    let play_circle =
+                        kit::play_circle_btn("d-all-play", playing, btn_sz, false, if playing { S::Pause.get(lang) } else { S::Play.get(lang) }).on_press(|s: &mut State| {
                             if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
                                 s.toggle_pause();
                             } else {
                                 let list = s.detail.tracks.clone();
                                 s.play_all(list, false);
                             }
-                        })
-                        .child(icon(if playing { &icons::PAUSE } else { &icons::PLAY }, 16.5).color(th::on_solid()));
-                    let shuf_circle = row()
-                        .key("d-all-shuffle")
-                        .role("button")
-                        .label(S::Shuffle.get(lang))
-                        .help(S::Shuffle.get(lang))
-                        .w(ico_sz)
-                        .h(ico_sz)
-                        .radius(ico_sz * 0.5)
-                        .center()
-                        .fill(th::glass_fill())
-                        .hov(th::glass_hover())
-                        .press(th::glass_press())
-                        .cursor(Cursor::Pointer)
-                        .glow_press(ico_sz * 0.5)
-                        .on_press(|s: &mut State| {
-                            let list = s.detail.tracks.clone();
-                            s.play_all(list, true);
-                        })
-                        .child(icon(&icons::SHUFFLE, 18.0).color(th::text2()));
+                        });
+                    let shuf_circle = header_surface_btn("d-all-shuffle", &icons::SHUFFLE, None, S::Shuffle.get(lang), false).on_press(|s: &mut State| {
+                        let list = s.detail.tracks.clone();
+                        s.play_all(list, true);
+                    });
                     let sort_open = s.popover_open && matches!(s.popover, Some(Popover::TrackSort { .. }));
                     let sort_active = d.sort != TrackSort::Original;
-                    let sort_circle = row()
-                        .key("d-sort")
-                        .role("button")
-                        .label(S::SortBy.get(lang))
-                        .help(S::SortBy.get(lang))
-                        .checked(sort_open || sort_active)
-                        .w(ico_sz)
-                        .h(ico_sz)
-                        .radius(ico_sz * 0.5)
-                        .center()
-                        .fill(if sort_open || sort_active { th::glass_hover() } else { th::glass_fill() })
-                        .hov(th::glass_hover())
-                        .press(th::glass_press())
-                        .cursor(Cursor::Pointer)
-                        .glow_press(ico_sz * 0.5)
-                        .on_press(|s: &mut State| s.open_popover(Popover::TrackSort { anchor: "d-sort".into() }))
-                        .child(icon(&icons::SORT, 18.0).color(if sort_active { s.pal().accent } else { th::text2() }));
+                    let sort_circle = header_surface_btn("d-sort", &icons::SORT, sort_active.then(|| s.pal().accent), S::SortBy.get(lang), sort_open || sort_active)
+                        .on_press(|s: &mut State| s.open_popover(Popover::TrackSort { anchor: "d-sort".into() }));
                     let heading = if mobile {
                         let compact_actions = row().gap(6.0).items_center().child(sort_circle).child(shuf_circle).child(play_circle);
                         row().key("d-tracks-h").w_full().gap(10.0).items_center().child(label(count, th::SMALL, th::text2()).grow(1.0).min_w(0.0).truncate()).child(compact_actions)
@@ -632,7 +568,8 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                         .caret(s.caret_color(d.filter.focused, p.accent), p.accent.alpha(0.30))
                         .on_edit(|s: &mut State| &mut s.detail.filter);
                     let clear = (!d.filter.text.trim().is_empty()).then(|| kit::search_clear("pl-search-clear", lang).on_press(|s: &mut State| s.detail.filter.clear()));
-                    let field = kit::search_field("pl-search-field", ds::input_h(), input, clear).grow(1.0).min_w(0.0);
+                    let field = kit::search_field("pl-search-field", ds::input_h(), input, clear);
+                    let field = if mobile { field.grow(1.0).min_w(0.0) } else { field.w(280.0) };
                     let mut search_row = row().key("pl-search-row").w_full().gap(8.0).items_center().child(field);
                     if d.tracks.len() > 2 {
                         search_row = search_row.child(track_sort_button(s));
@@ -702,23 +639,28 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                             let active = d.disc_kind == kind;
                             let count = if kind == DiscKind::All { d.albums.len() } else { d.albums.iter().filter(|a| kind.holds(a.kind.as_deref())).count() };
                             let txt = format!("{} · {count}", kind.name().get(lang));
-                            row()
+                            let glass_kind = if active { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+                            let mut pill = row()
                                 .key(format!("d-dk-{kind:?}"))
                                 .role("tab")
                                 .label(kind.name().get(lang))
                                 .checked(active)
-                                .h(28.0)
-                                .px(11.0)
-                                .radius(14.0)
+                                .h(30.0)
+                                .px(12.0)
+                                .radius(15.0)
+                                .continuous_corners()
                                 .center()
                                 .cursor(Cursor::Pointer)
-                                .fill(if active { th::solid() } else { th::glass_fill() })
-                                .hov(if active { th::solid() } else { th::glass_hover() })
-                                .glow_press(14.0)
+                                .glow_press(15.0)
                                 .on_press(move |s: &mut State| {
                                     s.detail.disc_kind = kind;
-                                })
-                                .child(label(txt, th::SMALL, if active { th::on_solid() } else { th::text2() }))
+                                });
+                            if th::light() {
+                                pill = pill.shadow(2.0, 6.0, th::rgba(0x111118, if active { 0.08 } else { 0.05 }));
+                            }
+                            pill.child(ds::surface_glass_layer(glass_kind, 15.0, if active { 0.28 } else { 0.0 }, false))
+                                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(15.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()))
+                                .child(label(txt, th::SMALL, if active { th::text() } else { th::text2() }))
                         }));
                         kind_pills = Some(pills);
                     }
@@ -726,10 +668,12 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                 let releases = if shown.is_empty() {
                     row().key("d-albums-none").h(card * 0.5).items_center().child(label(S::NoneOfKind.get(lang), th::BODY, th::text3()))
                 } else if expanded {
-                    let list = shown.into_iter().cloned().collect::<Vec<_>>();
                     let grid_cols = cols.max(1);
-                    let row_h = crate::ui::pages::shared::card_row_h(card, false);
-                    crate::ui::pages::shared::virtual_grid(format!("{row_key}-grid"), list.len(), grid_cols, row_h, move |s, i, load| album_card_lazy(s, &list[i], card, load))
+                    let mut grid = col().key(format!("{row_key}-grid-c{grid_cols}")).w_full().min_w(0.0).gap(GRID_GAP).transition(Transition::none());
+                    for chunk in shown.chunks(grid_cols) {
+                        grid = grid.child(row().w_full().min_w(0.0).gap(GRID_GAP).items_start().children(chunk.iter().map(|a| album_card_lazy(s, a, card, true))));
+                    }
+                    grid
                 } else {
                     let vis = hscroll_range(&row_key, shown.len(), card, w);
                     hscroll(s, row_key, card, shown.iter().enumerate().map(|(idx, a)| album_card_lazy(s, a, card, vis.contains(&idx))).collect())
@@ -769,7 +713,7 @@ pub(in crate::ui::pages) fn detail(s: &State, w: f32) -> El {
                 body = body.child(kit::rise(bio_card, 3));
             }
             if !all_mode && !d.similar.is_empty() {
-                let ar_size = (card * 0.86).floor();
+                let ar_size = if mobile { (card * 0.86).floor() } else { fit(w, 144.0, CARD_GAP, 8).1 };
                 let vis = hscroll_range("detail-similar", d.similar.len(), ar_size, w);
                 body = body.child(
                     col()

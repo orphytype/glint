@@ -10,7 +10,9 @@ use crate::theme as th;
 use crate::ui::design as ds;
 use crate::ui::icons;
 use crate::ui::kit::{self, GlowPress as _, Hover as _, ListSrc, label};
-use crate::ui::pages::shared::{CARD_GAP, GRID_GAP, album_card_lazy, artist_card_lazy, column, fit, hscroll, hscroll_range, playlist_card_lazy, row_arrows};
+use crate::ui::pages::shared::{
+    CARD_GAP, album_card_lazy, artist_card_lazy, column, current_soft_cover, fit, hscroll, hscroll_range, page_ambient_wash, playlist_card_lazy, row_arrows,
+};
 
 const COMPACT_ROW_H: f32 = 52.0;
 const COMPACT_COVER: f32 = 40.0;
@@ -60,13 +62,15 @@ fn section_link(s: &State, key: &'static str, title: &str, target: LibTab, extra
 }
 
 pub(super) fn small_pill(key: &'static str, text: &str, on: bool, on_press: fn(&mut State)) -> El {
-    let mut b = row().key(key).role("tab").label(text).checked(on).h(34.0).px(14.0).radius(17.0).center().cursor(Cursor::Pointer).glow_press(17.0).on_press(on_press).child(label(
-        text.to_owned(),
-        th::BODY_M,
-        if on { th::text() } else { th::text2() },
-    ));
-    b = if on { b.fill(th::veil(if th::light() { 0.11 } else { 0.15 })) } else { b.fill(rune::Color::TRANSPARENT).hov(th::glass_hover()) };
-    b
+    let kind = if on { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+    let mut b =
+        row().key(key).role("tab").label(text).checked(on).h(34.0).px(14.0).radius(17.0).continuous_corners().center().cursor(Cursor::Pointer).glow_press(17.0).on_press(on_press);
+    if th::light() {
+        b = b.shadow(2.0, 7.0, th::rgba(0x111118, if on { 0.08 } else { 0.05 }));
+    }
+    b.child(ds::surface_glass_layer(kind, 17.0, if on { 0.30 } else { 0.0 }, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(17.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()))
+        .child(kit::btn_text(text.to_owned(), TextStyle::new(13.0, if on { 600.0 } else { 520.0 }).family(th::SANS).lh(16.0), if on { th::text() } else { th::text2() }))
 }
 
 fn compact_track_row(s: &State, t: &Track, src: ListSrc, key_prefix: &str, idx: usize) -> El {
@@ -139,9 +143,10 @@ fn compact_track_row(s: &State, t: &Track, src: ListSrc, key_prefix: &str, idx: 
         .label(t.full_title())
         .w_full()
         .h(COMPACT_ROW_H)
-        .px(8.0)
+        .pl(6.0)
+        .pr(10.0)
         .gap(10.0)
-        .radius(ds::row_r())
+        .radius(12.0)
         .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
@@ -240,31 +245,79 @@ pub(super) fn top_artist_card(s: &State, ta: &TopArtist, size: f32, load: bool) 
 pub(super) fn new_playlist_card(lang: Lang, size: f32) -> El {
     let title = S::NewPlaylist.get(lang);
     let r = ds::cover_r_card();
-    ds::block_surface(col().key("lib-new-pl-card").role("button").label(title).w(size).h(size).padding(14.0).gap(10.0).center(), r)
+    ds::block_surface(col().key("lib-new-pl-card").role("button").label(title).w(size).min_w(size).max_w(size).h(size).min_h(size).max_h(size).padding(14.0).gap(11.0).center(), r)
         .hov(th::glass_hover())
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.ask_new_playlist(None))
-        .child(el().w(42.0).h(42.0).radius(21.0).center().fill(th::glass_fill()).child(icon(&icons::PLUS, 20.0).color(th::text())))
-        .child(label(title.to_owned(), TextStyle::new(13.0, 580.0).family(th::SANS).lh(17.0), th::text2()).align(Align::Center).max_lines(2).max_w(size - 22.0))
+        .child(
+            row()
+                .w(42.0)
+                .h(42.0)
+                .radius(21.0)
+                .center()
+                .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, 21.0, 0.14, false))
+                .child(icon(&icons::PLUS, 18.0).color(th::text())),
+        )
+        .child(label(title.to_owned(), TextStyle::new(13.5, 560.0).family(th::SANS).lh(17.0), th::text2()).align(Align::Center).max_lines(2).max_w(size - 22.0))
         .glow_press(r)
 }
 
+fn bento_nav_tile(key: &'static str, ic: &'static rune::Icon, title: &str, count: Option<usize>, target: LibTab, tile_w: f32) -> El {
+    let r = 13.0;
+    let light = th::light();
+    let mut tile = row()
+        .key(key)
+        .role("button")
+        .label(title)
+        .w(tile_w)
+        .min_w(tile_w)
+        .max_w(tile_w)
+        .h(44.0)
+        .px(13.0)
+        .gap(9.0)
+        .radius(r)
+        .continuous_corners()
+        .items_center()
+        .cursor(Cursor::Pointer)
+        .hov_group()
+        .glow_press(r)
+        .on_press(move |s: &mut State| s.load_library_tab(target));
+    if light {
+        tile = tile.shadow(2.0, 8.0, th::rgba(0x111118, 0.05));
+    }
+    tile = tile
+        .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(icon(ic, 16.0).color(th::text2()).gcol(th::text()))
+        .child(label(title.to_owned(), TextStyle::new(13.5, 550.0).family(th::SANS).lh(17.0), th::text()).truncate().grow(1.0).min_w(0.0));
+    if let Some(n) = count.filter(|&n| n > 0) {
+        tile = tile.child(label(n.to_string(), TextStyle::new(12.0, 500.0).family(th::SANS).lh(16.0).features("'tnum' 1"), th::text3()));
+    }
+    tile
+}
+
 fn bento_nav_pill(key: &'static str, title: &str, count: Option<usize>, target: LibTab) -> El {
+    let r = 17.0;
     let mut inner = row()
         .key(key)
         .role("button")
         .label(title)
-        .h(36.0)
+        .h(34.0)
         .px(14.0)
         .gap(6.0)
-        .radius(18.0)
+        .radius(r)
+        .continuous_corners()
         .items_center()
-        .fill(th::glass_fill())
-        .hov(th::glass_hover())
         .cursor(Cursor::Pointer)
-        .glow_press(18.0)
-        .on_press(move |s: &mut State| s.load_library_tab(target))
-        .child(label(title.to_owned(), TextStyle::new(13.0, 560.0).family(th::SANS).lh(16.0), th::text()));
+        .glow_press(r)
+        .on_press(move |s: &mut State| s.load_library_tab(target));
+    if th::light() {
+        inner = inner.shadow(2.0, 7.0, th::rgba(0x111118, 0.055));
+    }
+    inner = inner
+        .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(label(title.to_owned(), TextStyle::new(13.0, 540.0).family(th::SANS).lh(16.0), th::text()));
     if let Some(n) = count.filter(|&n| n > 0) {
         inner = inner.child(label(n.to_string(), TextStyle::new(11.5, 520.0).family(th::SANS).lh(16.0).features("'tnum' 1"), th::text3()).mt(1.0));
     }
@@ -308,15 +361,17 @@ pub(super) fn overview(s: &State, w: f32) -> El {
     let lang = s.lang;
     let mobile = kit::is_mobile();
     let cw = column(w);
-    let card = if mobile { ((cw - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor() } else { fit(w, 152.0, GRID_GAP, 7).1.min(188.0) };
-    let ar_card = card.min(if mobile { 126.0 } else { 154.0 });
-    let mut body = col().gap(if mobile { 24.0 } else { 28.0 }).mt(if mobile { 6.0 } else { 0.0 });
+    let card = if mobile { ((cw - CARD_GAP) / 2.28).clamp(132.0, 166.0).floor() } else { fit(w, 168.0, CARD_GAP, 7).1 };
+    let ar_card = if mobile { 126.0 } else { fit(w, 144.0, CARD_GAP, 8).1 };
+    let wave_hsl = collection_wave_hsl(s);
+    let ambient_tint = if th::light() { th::rgb(0xcfd4e2) } else { th::rgb(0xffffff) };
+    let mut body =
+        col().gap(24.0).mt(if mobile { 6.0 } else { 0.0 }).child(page_ambient_wash(w, "lib-ov-ambient", ambient_tint, current_soft_cover(s), if mobile { 240.0 } else { 360.0 }));
 
     let liked_count = s.library.tracks.get().map(Vec::len);
 
     let top_hero = if mobile {
-        let wave_banner =
-            kit::wave_banner_h(s, "lib-ov-wave-banner", S::WaveByCollection.get(lang), S::Collection.get(lang), Station::Collection, collection_wave_hsl(s), 64.0, true);
+        let wave_banner = kit::wave_banner_h(s, "lib-ov-wave-banner", S::WaveByCollection.get(lang), S::Collection.get(lang), Station::Collection, wave_hsl, 64.0, true);
         let liked_head = row()
             .key("lib-ov-liked-h")
             .role("button")
@@ -345,20 +400,82 @@ pub(super) fn overview(s: &State, w: f32) -> El {
         let liked_title = row()
             .gap(6.0)
             .items_center()
-            .child(label(S::Liked.get(lang).to_owned(), TextStyle::new(25.0, 780.0).family(th::SANS).tracking(-0.5).lh(30.0), th::text()).truncate())
-            .child(icon(&icons::CHEVRON_RIGHT, 20.0).color(th::text3()).mt(2.0));
-        row()
+            .child(label(S::Liked.get(lang).to_owned(), TextStyle::new(23.0, 740.0).family(th::SANS).tracking(-0.4).lh(28.0), th::text()).truncate())
+            .child(icon(&icons::CHEVRON_RIGHT, 18.0).color(th::text3()).mt(2.0));
+        let left_link = row()
             .key("lib-ov-liked-h")
             .role("button")
             .label(S::Liked.get(lang))
-            .w_full()
-            .py(4.0)
-            .gap(16.0)
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(14.0)
             .items_center()
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut State| s.load_library_tab(LibTab::Tracks))
-            .child(liked_playlist_cover(s, "lib-ov-pic", 56.0, 12.0))
-            .child(col().grow(1.0).min_w(0.0).gap(3.0).child(liked_title).children(liked_count.map(|n| label(lang.tracks(n), th::SMALL, th::text3()))))
+            .child(liked_playlist_cover(s, "lib-ov-pic", 52.0, 12.0))
+            .child(col().grow(1.0).min_w(0.0).gap(2.0).child(liked_title).children(liked_count.map(|n| label(lang.tracks(n), th::SMALL, th::text3()))));
+
+        let own = s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::Liked);
+        let playing = own && s.player.playing;
+        let play_tip = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
+        let play_btn = kit::play_circle_btn("lib-ov-play", playing, 36.0, false, play_tip).on_press(|s: &mut State| {
+            if s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::Liked) {
+                s.toggle_pause();
+            } else {
+                let list = s.list(ListSrc::Liked);
+                s.play_all(list, false);
+            }
+        });
+        let shuf_btn = row()
+            .key("lib-ov-shuf")
+            .role("button")
+            .label(S::Shuffle.get(lang))
+            .help(S::Shuffle.get(lang))
+            .w(36.0)
+            .h(36.0)
+            .radius(18.0)
+            .center()
+            .cursor(Cursor::Pointer)
+            .hov_group()
+            .glow_press(18.0)
+            .on_press(|s: &mut State| {
+                let list = s.list(ListSrc::Liked);
+                s.play_all(list, true);
+            })
+            .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, 18.0, 0.0, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(18.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+            .child(icon(&icons::SHUFFLE, 16.0).color(th::text2()).gcol(th::text()));
+        let wave_label = S::WaveTitle.get(lang);
+        let wave_pill = row()
+            .key("lib-ov-wave")
+            .role("button")
+            .label(S::WaveByCollection.get(lang))
+            .help(S::WaveByCollection.get(lang))
+            .h(36.0)
+            .pl(12.0)
+            .pr(14.0)
+            .gap(7.0)
+            .radius(18.0)
+            .continuous_corners()
+            .items_center()
+            .cursor(Cursor::Pointer)
+            .hov_group()
+            .glow_press(18.0)
+            .on_press(|s: &mut State| {
+                let title = S::Collection.get(s.lang).to_owned();
+                s.start_station(&Station::Collection, &title);
+            })
+            .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, 18.0, 0.0, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(18.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+            .child(icon(&icons::SPARKLE, 15.0).color(th::text2()).gcol(th::text()))
+            .child(label(wave_label.to_owned(), TextStyle::new(13.0, 560.0).family(th::SANS).lh(16.0), th::text()));
+
+        let mut actions = row().gap(8.0).items_center();
+        if liked_count.is_some_and(|n| n > 0) {
+            actions = actions.child(play_btn).child(shuf_btn);
+        }
+        actions = actions.child(wave_pill);
+        row().w_full().gap(16.0).items_center().child(left_link).child(actions)
     };
 
     let dl_total = s.download_order.iter().filter(|id| matches!(s.downloads.get(*id), Some(DownloadState::Done)) && s.downloaded_tracks.contains_key(*id)).count();
@@ -383,34 +500,81 @@ pub(super) fn overview(s: &State, w: f32) -> El {
             .child(bento_nav_pill("lib-pill-dis", S::MyDislikes.get(lang), None, LibTab::Dislikes));
         kit::wheel_to_page(quick_row)
     } else {
-        let mut tiles = row()
-            .key("lib-bento-tiles")
-            .w_full()
-            .gap(8.0)
-            .flex_wrap()
-            .child(bento_nav_pill("lib-pill-pl", S::Playlists.get(lang), pl_count, LibTab::Playlists))
-            .child(bento_nav_pill("lib-pill-al", S::Albums.get(lang), al_count, LibTab::Albums))
-            .child(bento_nav_pill("lib-pill-ar", S::Artists.get(lang), ar_count, LibTab::Artists));
+        let mut specs: Vec<(&'static str, &'static rune::Icon, &str, Option<usize>, LibTab)> = vec![
+            ("lib-pill-pl", &icons::NAV_LIBRARY, S::Playlists.get(lang), pl_count, LibTab::Playlists),
+            ("lib-pill-al", &icons::DISC, S::Albums.get(lang), al_count, LibTab::Albums),
+            ("lib-pill-ar", &icons::USER, S::Artists.get(lang), ar_count, LibTab::Artists),
+        ];
         if dl_total > 0 {
-            tiles = tiles.child(bento_nav_pill("lib-pill-dl", S::DownloadedTracks.get(lang), Some(dl_total), LibTab::Downloads));
+            specs.push(("lib-pill-dl", &icons::DOWNLOAD, S::DownloadedTracks.get(lang), Some(dl_total), LibTab::Downloads));
         }
-        tiles.child(bento_nav_pill("lib-pill-dis", S::MyDislikes.get(lang), None, LibTab::Dislikes))
+        specs.push(("lib-pill-dis", &icons::DISLIKE, S::MyDislikes.get(lang), None, LibTab::Dislikes));
+        let gap = 10.0;
+        let tile_w = ((cw - gap * (specs.len().saturating_sub(1) as f32)) / specs.len().max(1) as f32).floor().max(120.0);
+        row().key("lib-bento-tiles").w_full().gap(gap).children(specs.into_iter().map(|(k, ic, title, cnt, tab)| bento_nav_tile(k, ic, title, cnt, tab, tile_w)))
     };
 
-    let mut liked_sec = col().key("lib-ov-liked").w_full().gap(14.0).child(top_hero);
-    match &s.library.tracks {
-        Load::Ready(v) if !v.is_empty() => {
-            let preview_slice = if mobile { &v[..v.len().min(4)] } else { v.as_slice() };
-            let grid = compact_track_grid(s, preview_slice, ListSrc::Liked, "ov-liked", cw);
-            liked_sec = liked_sec.child(grid);
+    let liked_card = if mobile {
+        let mut liked_sec = col().key("lib-ov-liked").w_full().gap(14.0).child(top_hero);
+        match &s.library.tracks {
+            Load::Ready(v) if !v.is_empty() => {
+                let grid = compact_track_grid(s, &v[..v.len().min(4)], ListSrc::Liked, "ov-liked", cw);
+                liked_sec = liked_sec.child(grid);
+            }
+            Load::Loading => {
+                liked_sec = liked_sec.child(kit::track_bones("ov-liked-bones", 4, true));
+            }
+            _ => {}
         }
-        Load::Loading => {
-            liked_sec = liked_sec.child(kit::track_bones("ov-liked-bones", 4, true));
+        liked_sec.child(quick_nav)
+    } else {
+        let mut liked_sec = col().key("lib-ov-liked").w_full().gap(16.0).child(top_hero);
+        match &s.library.tracks {
+            Load::Ready(v) if !v.is_empty() => {
+                let grid = kit::bleed(compact_track_grid(s, v.as_slice(), ListSrc::Liked, "ov-liked", cw));
+                liked_sec = liked_sec.child(grid);
+            }
+            Load::Loading => {
+                let bones = if cw >= 660.0 {
+                    let bone_col = |side: &str, base: usize| {
+                        let mut c = col().grow(1.0).min_w(0.0).gap(2.0);
+                        for i in 0..4 {
+                            let phase = 0.07 * (base + i) as f64;
+                            let tw = [0.54f32, 0.42, 0.60, 0.46][(base + i) % 4];
+                            let aw = [0.30f32, 0.24, 0.34, 0.26][(base + i) % 4];
+                            c = c.child(
+                                row()
+                                    .key(format!("ov-liked-b-{side}-{i}"))
+                                    .w_full()
+                                    .h(COMPACT_ROW_H)
+                                    .px(8.0)
+                                    .gap(10.0)
+                                    .items_center()
+                                    .child(kit::bone_box_phase(COMPACT_COVER, COMPACT_COVER, 8.0, phase))
+                                    .child(
+                                        col()
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .gap(6.0)
+                                            .child(row().w_full().child(kit::bone_surface_phase(el().w_frac(tw).h(11.0).radius(5.5), phase + 0.04)))
+                                            .child(row().w_full().child(kit::bone_surface_phase(el().w_frac(aw).h(8.5).radius(4.5), phase + 0.08))),
+                                    )
+                                    .child(kit::bone_box_phase(28.0, 9.0, 4.5, phase + 0.10)),
+                            );
+                        }
+                        c
+                    };
+                    row().key("ov-liked-bones").w_full().gap(24.0).transition(kit::skeleton_transition()).child(bone_col("l", 0)).child(bone_col("r", 4))
+                } else {
+                    kit::track_bones("ov-liked-bones", 4, true)
+                };
+                liked_sec = liked_sec.child(kit::bleed(bones));
+            }
+            _ => {}
         }
-        _ => {}
-    }
-    liked_sec = liked_sec.child(quick_nav);
-    body = body.child(kit::rise(liked_sec, 0));
+        liked_sec.child(quick_nav)
+    };
+    body = body.child(kit::rise(liked_card, 0));
 
     let top = s.library.top_artists.get().filter(|v| !v.is_empty());
     let liked_ar = s.library.artists.get().filter(|v| !v.is_empty());
@@ -448,8 +612,10 @@ pub(super) fn overview(s: &State, w: f32) -> El {
             1,
         ));
     } else if s.library.top_artists.is_loading() || s.library.artists.is_loading() {
-        let mut bones = row().w_full().gap(CARD_GAP);
-        for i in 0..5 {
+        let ar_n = if mobile { 4 } else { fit(w, 144.0, CARD_GAP, 8).0 };
+        let mut bones = row().w_full().gap(CARD_GAP).py(6.0);
+        for i in 0..ar_n {
+            let phase = 0.08 * i as f64;
             bones = bones.child(
                 col()
                     .key(format!("ov-ar-bone-{i}"))
@@ -457,8 +623,8 @@ pub(super) fn overview(s: &State, w: f32) -> El {
                     .gap(8.0)
                     .items_center()
                     .transition(kit::skeleton_transition())
-                    .child(kit::bone_box(ar_card, ar_card, ar_card * 0.5))
-                    .child(kit::bone_box(ar_card * 0.55, 10.0, 5.0)),
+                    .child(kit::bone_box_phase(ar_card, ar_card, ar_card * 0.5, phase))
+                    .child(row().w(ar_card).h(18.0).center().child(kit::bone_box_phase((ar_card * 0.56).round(), 11.0, 5.5, phase + 0.06))),
             );
         }
         body =
@@ -547,7 +713,8 @@ pub(super) fn overview(s: &State, w: f32) -> El {
             .take(if mobile { 4 } else { 8 })
             .cloned()
             .collect();
-        compact_track_grid(s, &dl_preview, ListSrc::Downloads, "ov-dl", cw)
+        let grid = compact_track_grid(s, &dl_preview, ListSrc::Downloads, "ov-dl", cw);
+        if mobile { grid } else { kit::bleed(grid) }
     } else {
         let (empty_title, empty_sub) = if dl_active > 0 {
             if lang == Lang::Ru {

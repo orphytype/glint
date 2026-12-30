@@ -78,13 +78,13 @@ fn liked_filter_chips(tracks: &[Track], lang: Lang) -> Vec<(String, String)> {
 }
 
 fn filter_bar_with(s: &State, tracks: &[Track], bar_key: &'static str, prefix: &'static str, active: &str, on_pick: fn(&mut State, String)) -> Option<El> {
-    type ChipCacheKey = (&'static str, usize, usize, String, String, Lang);
+    type ChipCacheKey = (&'static str, usize, String, String, Lang);
     type ChipCache = (ChipCacheKey, Vec<(String, String)>);
     static CACHE: std::sync::OnceLock<std::sync::Mutex<ChipCache>> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(|| std::sync::Mutex::new((("", 0, 0, String::new(), String::new(), Lang::Ru), Vec::new())));
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new((("", 0, String::new(), String::new(), Lang::Ru), Vec::new())));
     let first_id = tracks.first().map(|t| t.id.clone()).unwrap_or_default();
     let last_id = tracks.last().map(|t| t.id.clone()).unwrap_or_default();
-    let key = (bar_key, tracks.as_ptr() as usize, tracks.len(), first_id, last_id, s.lang);
+    let key = (bar_key, tracks.len(), first_id, last_id, s.lang);
     let chips = {
         let mut guard = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if guard.0 != key {
@@ -102,26 +102,28 @@ fn filter_bar_with(s: &State, tracks: &[Track], bar_key: &'static str, prefix: &
             let on = active == id;
             let key = if id.is_empty() { format!("{prefix}-all") } else { format!("{prefix}-{id}") };
             let click_id = id;
-            let ph = if kit::is_mobile() { 34.0 } else { 36.0 };
+            let ph = if kit::is_mobile() { 34.0 } else { 32.0 };
+            let r = ph * 0.5;
+            let kind = if on { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
             let mut pill = row()
                 .key(key)
                 .role("radio")
                 .label(text.as_str())
                 .checked(on)
                 .h(ph)
-                .px(if kit::is_mobile() { 15.0 } else { 16.0 })
-                .radius(ph * 0.5)
+                .px(if kit::is_mobile() { 13.0 } else { 14.0 })
+                .radius(r)
+                .continuous_corners()
                 .center()
                 .cursor(Cursor::Pointer)
-                .glow_press(ph * 0.5)
-                .on_press(move |s: &mut State| on_pick(s, click_id.clone()))
-                .child(label(text, th::BODY_M, if on { th::text() } else { th::text().alpha(0.88) }));
-            if on {
-                pill = pill.fill(th::block_raised());
-            } else {
-                pill = pill.fill(th::glass_fill()).hov(th::glass_hover());
+                .glow_press(r)
+                .on_press(move |s: &mut State| on_pick(s, click_id.clone()));
+            if th::light() {
+                pill = pill.shadow(2.0, 7.0, th::rgba(0x111118, if on { 0.08 } else { 0.05 }));
             }
-            pill
+            pill.child(crate::ui::design::surface_glass_layer(kind, r, if on { 0.25 } else { 0.0 }, false))
+                .child(rune::el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()))
+                .child(label(text, rune::TextStyle::new(12.5, if on { 600.0 } else { 520.0 }).family(th::SANS).lh(16.0), if on { th::text() } else { th::text2() }))
         })
         .collect();
     let mut bar = row().key(bar_key).gap(8.0).py(2.0).scroll_x();

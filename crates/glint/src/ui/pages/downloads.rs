@@ -6,7 +6,7 @@ use glint_core::api::Track;
 use rune::{Cursor, El, GrowthSpec, TextStyle, col, el, icon, row, text_input};
 
 use super::library::{dl_filter_bar, format_listen_hours};
-use super::shared::{facts_line, record_visible_rows, track_list_with_header, visible_row_window};
+use super::shared::{current_soft_cover, facts_line, page_ambient_wash, record_visible_rows, track_list_with_header, visible_row_window};
 use crate::app::{DownloadManagerTab, DownloadState, Page, Popover, Source, State, TrackSort};
 use crate::i18n::{Lang, S};
 use crate::theme as th;
@@ -95,6 +95,11 @@ fn downloaded_fingerprint(s: &State) -> u64 {
         }
     }
     h
+}
+
+pub(super) fn cached_downloaded_tracks(s: &State) -> (Arc<[Track]>, u64) {
+    let g = cached_downloaded_groups(s);
+    (Arc::clone(&g.done_tracks), g.total_secs)
 }
 
 fn cached_downloaded_groups(s: &State) -> Arc<DownloadedGroups> {
@@ -188,6 +193,7 @@ fn queue_ids(s: &State) -> (Vec<String>, Vec<String>) {
 
 fn action_icon_btn(key: &'static str, ic: &'static rune::Icon, col: rune::Color, tip: &str) -> El {
     let sz = if kit::is_mobile() { 38.0 } else { 36.0 };
+    let r = sz * 0.5;
     row()
         .key(key)
         .role("button")
@@ -195,22 +201,21 @@ fn action_icon_btn(key: &'static str, ic: &'static rune::Icon, col: rune::Color,
         .help(tip)
         .w(sz)
         .h(sz)
-        .radius(sz * 0.5)
+        .radius(r)
+        .continuous_corners()
         .center()
         .cursor(Cursor::Pointer)
-        .fill(th::glass_fill())
-        .hov(th::glass_hover())
-        .press(th::glass_press())
-        .glow_press(sz * 0.5)
-        .child(icon(ic, 17.5).color(col))
+        .child(crate::ui::design::surface_glass_layer(crate::graphics::SurfaceGlass::Control, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(r)
+        .child(icon(ic, 16.5).color(col))
 }
 
 fn pill_btn(key: &'static str, ic: &'static rune::Icon, text: &str, primary: bool, expand: bool) -> El {
-    let h = if kit::is_mobile() { 40.0 } else { 36.0 };
+    let h = if kit::is_mobile() { 38.0 } else { 36.0 };
     let r = h * 0.5;
-    let fill = if primary { th::text() } else { th::glass_fill() };
-    let hov = if primary { th::text().alpha(0.90) } else { th::glass_hover() };
-    let fg = if primary { th::bg() } else { th::text() };
+    let kind = if primary { crate::graphics::SurfaceGlass::ControlActive } else { crate::graphics::SurfaceGlass::Control };
+    let fg = th::text();
     let mut b = row()
         .key(key)
         .role("button")
@@ -222,8 +227,8 @@ fn pill_btn(key: &'static str, ic: &'static rune::Icon, text: &str, primary: boo
         .continuous_corners()
         .center()
         .cursor(Cursor::Pointer)
-        .fill(fill)
-        .hov(hov)
+        .child(crate::ui::design::surface_glass_layer(kind, r, if primary { 0.22 } else { 0.0 }, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
         .glow_press(r)
         .child(icon(ic, 15.0).color(fg))
         .child(label(text, TextStyle::new(13.5, 600.0).family(th::SANS).lh(17.0), fg));
@@ -437,7 +442,7 @@ pub(super) fn downloads(s: &State, w: f32) -> El {
         let play_tracks = Arc::clone(&groups.done_tracks);
         let shuf_tracks = Arc::clone(&groups.done_tracks);
         right_actions = right_actions
-            .child(pill_btn("dlm-play-all", &icons::PLAY, S::Play.get(lang), true, false).on_press(move |s: &mut State| {
+            .child(kit::play_circle_btn("dlm-play-all", false, 36.0, false, S::Play.get(lang)).on_press(move |s: &mut State| {
                 let pool = if s.library.dl_manager_tab == DownloadManagerTab::Tracks && !s.library.downloaded_shown.borrow().is_empty() {
                     s.library.downloaded_shown.borrow().clone()
                 } else {
@@ -445,7 +450,7 @@ pub(super) fn downloads(s: &State, w: f32) -> El {
                 };
                 s.play_all(pool, false);
             }))
-            .child(pill_btn("dlm-shuffle-all", &icons::SHUFFLE, S::Shuffle.get(lang), false, false).on_press(move |s: &mut State| {
+            .child(action_icon_btn("dlm-shuffle-all", &icons::SHUFFLE, th::text2(), S::Shuffle.get(lang)).on_press(move |s: &mut State| {
                 let pool = if s.library.dl_manager_tab == DownloadManagerTab::Tracks && !s.library.downloaded_shown.borrow().is_empty() {
                     s.library.downloaded_shown.borrow().clone()
                 } else {
@@ -649,7 +654,7 @@ pub(super) fn downloads(s: &State, w: f32) -> El {
                 let search_row = if mobile {
                     row().key("dlm-tr-bar").w_full().gap(8.0).items_center().child(field.grow(1.0).min_w(0.0)).child(sort_btn)
                 } else {
-                    row().key("dlm-tr-bar").w_full().gap(8.0).items_center().child(field.grow(1.0).min_w(0.0).max_w(320.0)).child(el().grow(1.0)).child(sort_btn)
+                    row().key("dlm-tr-bar").w_full().gap(8.0).items_center().child(field.w(280.0)).child(sort_btn)
                 };
                 let mut tr_col = col().w_full().gap(12.0).child(search_row);
                 if let Some(chips) = dl_filter_bar(s, &groups.done_tracks) {
@@ -817,6 +822,12 @@ pub(super) fn downloads(s: &State, w: f32) -> El {
         }
     };
 
-    let body = col().gap(if mobile { 14.0 } else { 18.0 }).mt(if mobile { 2.0 } else { 0.0 }).child(top_block).child(kit::tab_body(format!("dlm-body-{tab:?}"), content));
+    let amb_tint = if th::light() { th::rgb(0xcfd4e2) } else { th::rgb(0xffffff) };
+    let body = col()
+        .gap(if mobile { 14.0 } else { 18.0 })
+        .mt(if mobile { 2.0 } else { 0.0 })
+        .child(page_ambient_wash(w, "dlm-ambient", amb_tint, current_soft_cover(s), if mobile { 200.0 } else { 300.0 }))
+        .child(top_block)
+        .child(kit::tab_body(format!("dlm-body-{tab:?}"), content));
     kit::scroll_page_live("downloads", body)
 }

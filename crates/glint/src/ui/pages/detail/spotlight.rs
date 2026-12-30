@@ -64,10 +64,16 @@ pub(super) fn artist_spotlight(s: &State, size: f32) -> Option<El> {
         cover_r,
     ));
 
-    let btn_sz = 40.0;
+    let btn_sz = 36.0;
     let btn_r = btn_sz * 0.5;
-    let pill_bg = th::rgba(0x14151a, 0.84);
-    let pill_hov = th::rgba(0x20222a, 0.94);
+    let bottom_scrim = el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .radius(cover_r)
+        .continuous_corners()
+        .linear_gradient(std::f32::consts::PI, [(0.0, th::rgba(0x000000, 0.0)), (0.52, th::rgba(0x000000, 0.0)), (1.0, th::rgba(0x000000, 0.56))]);
+    art = art.child(bottom_scrim);
     if kind == SpotlightKind::Presave {
         let saved = s.is_presaved(&id);
         let heart_ic = if saved { &icons::HEART_FILL } else { &icons::HEART };
@@ -87,44 +93,30 @@ pub(super) fn artist_spotlight(s: &State, size: f32) -> Option<El> {
             .continuous_corners()
             .center()
             .cursor(Cursor::Pointer)
-            .fill(pill_bg)
-            .hov(pill_hov)
+            .shadow(4.0, 14.0, th::rgba(0x000000, 0.36))
             .glow_press(btn_r)
             .on_press(move |s: &mut State| s.toggle_presave(&aid, Some(preview_al.clone())))
-            .child(icon(heart_ic, 18.0).color(heart_col));
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(btn_r).fill(th::rgba(0x101116, 0.72)).border(0.5, th::rgba(0xffffff, 0.20)))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(btn_r).fill(rune::Color::TRANSPARENT).hov(th::rgba(0xffffff, 0.12)).press(th::rgba(0xffffff, 0.20)))
+            .child(icon(heart_ic, 16.5).color(heart_col));
         art = art.child(heart_btn);
     } else {
         let page = Page::Album(id.clone());
         let own_playing = s.queue_from(&page) && s.player.playing;
-        let play_ic = if own_playing { &icons::PAUSE } else { &icons::PLAY };
         let play_tip = if own_playing { S::Pause } else { S::Play }.get(lang);
         let play_id = id.clone();
         let play_title = album.title.clone();
         let play_page = page;
-        let play_btn = row()
-            .key("d-spot-play")
-            .role("button")
-            .label(play_tip)
-            .help(play_tip)
+        let play_btn = kit::play_circle_btn("d-spot-play", own_playing, btn_sz, false, play_tip)
             .pin(Some(10.0), None, None, Some(10.0))
-            .w(btn_sz)
-            .h(btn_sz)
-            .radius(btn_r)
-            .continuous_corners()
-            .center()
-            .cursor(Cursor::Pointer)
-            .shadow(6.0, 16.0, th::rgba(0x000000, 0.40))
-            .fill(th::solid())
-            .hov(th::solid().alpha(0.92))
-            .glow_press_solid(btn_r)
+            .shadow(4.0, 14.0, th::rgba(0x000000, 0.36))
             .on_press(move |s: &mut State| {
                 if s.queue_from(&play_page) {
                     s.toggle_pause();
                 } else {
                     s.play_album(&play_id, &play_title);
                 }
-            })
-            .child(icon(play_ic, 18.0).color(th::on_solid()));
+            });
         let like_key = format!("album:{id}");
         let liked = s.is_item_liked(&like_key);
         let heart_ic = if liked { &icons::HEART_FILL } else { &icons::HEART };
@@ -143,11 +135,12 @@ pub(super) fn artist_spotlight(s: &State, size: f32) -> Option<El> {
             .continuous_corners()
             .center()
             .cursor(Cursor::Pointer)
-            .fill(pill_bg)
-            .hov(pill_hov)
+            .shadow(4.0, 14.0, th::rgba(0x000000, 0.36))
             .glow_press(btn_r)
             .on_press(move |s: &mut State| s.toggle_item_like(&lk))
-            .child(icon(heart_ic, 18.0).color(heart_col));
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(btn_r).fill(th::rgba(0x101116, 0.72)).border(0.5, th::rgba(0xffffff, 0.20)))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(btn_r).fill(rune::Color::TRANSPARENT).hov(th::rgba(0xffffff, 0.12)).press(th::rgba(0xffffff, 0.20)))
+            .child(icon(heart_ic, 16.5).color(heart_col));
         art = art.child(play_btn).child(heart_btn);
     }
 

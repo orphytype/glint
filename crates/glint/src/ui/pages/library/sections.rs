@@ -461,10 +461,8 @@ pub(super) fn downloads_view(s: &State, _w: f32) -> El {
     let lang = s.lang;
     let p = s.pal();
     let mobile = kit::is_mobile();
-    let dl_tracks: Vec<Track> =
-        s.download_order.iter().filter(|id| matches!(s.downloads.get(*id), Some(DownloadState::Done))).filter_map(|id| s.downloaded_tracks.get(id).cloned()).collect();
+    let (dl_tracks, total_secs) = super::super::downloads::cached_downloaded_tracks(s);
     let total_done = dl_tracks.len();
-    let total_secs: u64 = dl_tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000;
     let shown_n = s.ensure_downloaded_shown();
     let q = s.library.filter.text.trim().to_owned();
     let input = text_input(&s.library.filter, th::BODY)
@@ -481,7 +479,6 @@ pub(super) fn downloads_view(s: &State, _w: f32) -> El {
 
     let own = s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::DownloadedTracks);
     let playing = own && s.player.playing;
-    let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
     let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
 
     let sub_line = if total_done == 0 {
@@ -492,77 +489,68 @@ pub(super) fn downloads_view(s: &State, _w: f32) -> El {
         lang.tracks(total_done)
     };
 
-    let play_sz = if mobile { 40.0 } else { 42.0 };
-    let ico_sz = if mobile { 38.0 } else { 36.0 };
-    let icon_btn = |k: &'static str, ic: &'static rune::Icon, tip: &str| {
-        row()
-            .key(k)
-            .role("button")
-            .label(tip)
-            .help(tip)
-            .w(ico_sz)
-            .h(ico_sz)
-            .radius(ico_sz * 0.5)
-            .center()
-            .cursor(Cursor::Pointer)
-            .fill(if mobile { th::glass_fill() } else { rune::Color::TRANSPARENT })
-            .hov(th::glass_hover())
-            .press(th::glass_press())
-            .glow_press(ico_sz * 0.5)
-            .child(icon(ic, 18.0).color(th::text2()))
+    let ico_sz = 36.0;
+    let icon_btn = |k: &'static str, ic: &'static rune::Icon, tip: &str, active: bool| {
+        let kind = if active { crate::fx::SurfaceGlass::ControlActive } else { crate::fx::SurfaceGlass::Control };
+        let mut b = row().key(k).role("button").label(tip).help(tip).checked(active).w(ico_sz).h(ico_sz).radius(18.0).center().cursor(Cursor::Pointer).hov_group();
+        if th::light() {
+            b = b.shadow(2.0, 7.0, th::rgba(0x111118, 0.06));
+        }
+        b.child(ds::surface_glass_layer(kind, 18.0, if active { 0.28 } else { 0.0 }, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(18.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+            .glow_press(18.0)
+            .child(icon(ic, 16.0).color(if active { th::text() } else { th::text2() }).gcol(th::text()))
     };
     let sort_on = s.popover_open && matches!(s.popover, Some(Popover::LibSort { .. }));
+    let sort_now = (s.library.sort != crate::app::TrackSort::Original).then(|| s.library.sort.name().get(lang));
+    let sort_btn = (total_done > 1 || sort_now.is_some())
+        .then(|| kit::sort_button("lib-dl-sort", s, sort_now, sort_on).on_press(|s: &mut State| s.open_popover(Popover::LibSort { anchor: "lib-dl-sort".into() })));
     let actions = (total_done > 0).then(|| {
-        let play_circle = row()
-            .key("lib-dl-play")
-            .role("button")
-            .label(play_cap)
-            .help(play_cap)
-            .w(play_sz)
-            .h(play_sz)
-            .radius(play_sz * 0.5)
-            .center()
-            .cursor(Cursor::Pointer)
-            .fill(th::solid())
-            .hov(th::solid().alpha(0.90))
-            .press(th::solid().alpha(0.80))
-            .glow_press_solid(play_sz * 0.5)
-            .on_press(|s: &mut State| {
-                if s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::DownloadedTracks) {
-                    s.toggle_pause();
-                } else {
-                    let list = s.list(ListSrc::Downloads);
-                    s.play_all(list, false);
-                }
-            })
-            .child(icon(play_ic, 16.5).color(th::on_solid()));
-        let shuf_btn = icon_btn("lib-dl-shuffle", &icons::SHUFFLE, S::Shuffle.get(lang)).on_press(|s: &mut State| {
+        let play_circle = kit::play_circle_btn("lib-dl-play", playing, ico_sz, false, play_cap).on_press(|s: &mut State| {
+            if s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::DownloadedTracks) {
+                s.toggle_pause();
+            } else {
+                let list = s.list(ListSrc::Downloads);
+                s.play_all(list, false);
+            }
+        });
+        let shuf_btn = icon_btn("lib-dl-shuffle", &icons::SHUFFLE, S::Shuffle.get(lang), false).on_press(|s: &mut State| {
             let list = s.list(ListSrc::Downloads);
             s.play_all(list, true);
         });
-        let sort_btn =
-            icon_btn("lib-dl-sort", &icons::SORT, S::SortBy.get(lang)).checked(sort_on).on_press(|s: &mut State| s.open_popover(Popover::LibSort { anchor: "lib-dl-sort".into() }));
-        let mgr_btn = icon_btn("lib-dl-mgr", &icons::DOWNLOAD, S::DownloadManager.get(lang)).on_press(|s: &mut State| s.open_downloads_manager());
-        let del_btn = icon_btn("lib-dl-delete", &icons::TRASH, S::DeleteContent.get(lang)).on_press(|s: &mut State| {
+        let mgr_btn = icon_btn("lib-dl-mgr", &icons::DOWNLOAD, S::DownloadManager.get(lang), false).on_press(|s: &mut State| s.open_downloads_manager());
+        let del_btn = icon_btn("lib-dl-delete", &icons::TRASH, S::DeleteContent.get(lang), false).on_press(|s: &mut State| {
             let list = s.downloaded_list();
             s.ask_delete_downloads(list);
         });
-        row().key("lib-dl-buttons").gap(6.0).items_center().child(sort_btn).child(mgr_btn).child(del_btn).child(shuf_btn).child(play_circle)
+        row().key("lib-dl-buttons").gap(8.0).items_center().child(play_circle).child(shuf_btn).child(mgr_btn).child(del_btn)
     });
 
-    let head = row()
-        .key("lib-dl-head")
-        .w_full()
-        .gap(if mobile { 10.0 } else { 12.0 })
-        .items_center()
-        .child(label(sub_line, if mobile { th::SMALL } else { th::BODY }, th::text2()).grow(1.0).min_w(0.0).truncate())
-        .children(actions);
+    let head = if mobile {
+        row().key("lib-dl-head").w_full().gap(10.0).items_center().child(label(sub_line, th::SMALL, th::text2()).grow(1.0).min_w(0.0).truncate()).children(actions)
+    } else {
+        row()
+            .key("lib-dl-head")
+            .w_full()
+            .gap(16.0)
+            .items_center()
+            .justify_between()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(3.0)
+                    .child(label(S::DownloadedTracks.get(lang).to_owned(), th::RELEASE, th::text()).truncate())
+                    .child(label(sub_line, th::SMALL, th::text2()).truncate()),
+            )
+            .children(actions)
+    };
 
     let bar = (total_done > 0).then(|| {
         if mobile {
-            row().key("lib-dl-bar").w_full().items_center().child(field.grow(1.0).min_w(0.0))
+            row().key("lib-dl-bar").w_full().gap(8.0).items_center().child(field.grow(1.0).min_w(0.0)).children(sort_btn)
         } else {
-            row().key("lib-dl-bar").w_full().items_center().child(field.grow(1.0).min_w(0.0).max_w(320.0))
+            row().key("lib-dl-bar").w_full().gap(8.0).items_center().child(field.w(280.0)).children(sort_btn)
         }
     });
     let filters = (total_done > 0).then(|| dl_filter_bar(s, &dl_tracks)).flatten();

@@ -2,7 +2,10 @@ use glint_core::api::{SearchResult, ShelfKind};
 use rune::{Cursor, El, TextStyle, Transition, Tx, col, el, icon, row, text_input};
 
 use super::home::{mix_browser, shelf};
-use super::shared::{GRID_GAP, album_card_lazy, artist_card_lazy, card_row_h, fit, heading_side, hscroll, hscroll_range, playlist_card_lazy, row_arrows, track_list, virtual_grid};
+use super::shared::{
+    CARD_GAP, GRID_GAP, album_card_lazy, artist_card_lazy, card_row_h, current_soft_cover, fit, heading_side, hscroll, hscroll_range, page_ambient_wash, playlist_card_lazy,
+    row_arrows, track_list, virtual_grid,
+};
 use crate::app::{Load, Page, SearchIdleTab, SearchTab, State};
 use crate::i18n::{Lang, S};
 use crate::theme as th;
@@ -12,7 +15,7 @@ use crate::ui::{
     kit::{self, GlowPress as _, Hover as _, ListSrc, label},
 };
 
-const FIELD: TextStyle = TextStyle::new(15.0, 400.0).family(th::SANS).lh(20.0);
+const FIELD: TextStyle = TextStyle::new(14.5, 440.0).family(th::SANS).lh(19.0);
 const SEARCH_H: f32 = 40.0;
 const TOP_ROWS: usize = 4;
 const SEARCH_TABS: [SearchTab; 5] = [SearchTab::All, SearchTab::Tracks, SearchTab::Artists, SearchTab::Albums, SearchTab::Playlists];
@@ -55,11 +58,15 @@ pub(super) fn search(s: &State, w: f32) -> El {
         })
     });
     let mobile = kit::is_mobile();
-    let field = kit::search_field("search-field", if mobile { 42.0 } else { SEARCH_H }, input, clear).w_full();
-    let mut body = col().gap(if mobile { 16.0 } else { 20.0 }).mt(if mobile { 2.0 } else { 0.0 }).child(kit::rise(field, 0));
+    let field = kit::search_field("search-field", if mobile { 42.0 } else { SEARCH_H }, input, clear);
+    let in_mix = !has_text && s.mix_view.is_some();
+    let mut body = col().gap(if mobile { 16.0 } else { 20.0 }).mt(if mobile { 2.0 } else { 0.0 });
+    if !in_mix {
+        body = body.child(page_ambient_wash(w, "sr-ambient", p.accent, current_soft_cover(s), if mobile { 240.0 } else { 320.0 }));
+    }
     if !has_text {
         if let Some(browser) = mix_browser(s, w) {
-            body = body.child(browser);
+            body = body.child(kit::rise(field.w_full(), 0)).child(browser);
             return kit::scroll_page("mix-browse", body);
         }
         let idle_tabs = [SearchIdleTab::Popular, SearchIdleTab::History];
@@ -75,7 +82,16 @@ pub(super) fn search(s: &State, w: f32) -> El {
             })
             .collect();
         let at = usize::from(s.search.idle_tab == SearchIdleTab::History);
-        body = body.child(kit::rise(kit::tab_strip("sidle-tabs", tabs, at), 1));
+        if !mobile && w >= 760.0 {
+            let top_bar = row().key("sr-idle-bar").w_full().gap(12.0).items_center().justify_between().child(field.grow(1.0).min_w(240.0).max_w(480.0)).child(kit::tab_track(
+                "sidle-tabs",
+                tabs,
+                at,
+            ));
+            body = body.child(kit::rise(top_bar, 0));
+        } else {
+            body = body.child(kit::rise(field.w_full(), 0)).child(kit::rise(kit::tab_strip("sidle-tabs", tabs, at), 1));
+        }
         match s.search.idle_tab {
             SearchIdleTab::Popular => {
                 if let Some(sugg) = suggestions(s, w) {
@@ -125,10 +141,10 @@ pub(super) fn search(s: &State, w: f32) -> El {
         .collect();
     let at = SEARCH_TABS.iter().position(|t| *t == s.search.tab).unwrap_or(0);
     let tab_row = kit::tab_strip("stabs", tabs, at);
-    body = body.child(kit::rise(tab_row, 2));
+    let field_el = if mobile { field.w_full() } else { field.w_full().max_w(520.0) };
+    body = body.child(kit::rise(field_el, 0)).child(kit::rise(tab_row, 1));
 
-    let (cols, card) = fit(w, 144.0, GRID_GAP, 8);
-    let card = card.min(196.0);
+    let (cols, card) = fit(w, 148.0, GRID_GAP, 7);
     let tab = s.search.tab;
     let kind_loading = tab != SearchTab::All && s.search.more.is_loading();
     let content: El = match (&s.search.results, s.search_view()) {
@@ -172,7 +188,7 @@ fn results(s: &State, r: &SearchResult, tab: SearchTab, w: f32, cols: usize, car
                 tb = tb.child(kit::rise(top, 3));
             }
             if !r.artists.results.is_empty() {
-                let ar_size = (card * 0.86).floor();
+                let ar_size = if kit::is_mobile() { (card * 0.86).floor() } else { fit(w, 144.0, CARD_GAP, 8).1 };
                 let n = r.artists.results.len().min(14);
                 let vis = hscroll_range("sr-artists", n, ar_size, w);
                 let cards: Vec<El> = r.artists.results.iter().take(n).enumerate().map(|(idx, a)| artist_card_lazy(s, a, ar_size, vis.contains(&idx))).collect();
@@ -258,24 +274,28 @@ fn history(s: &State) -> El {
             .press(th::veil(0.16))
             .on_press(move |s: &mut State| s.forget_search(&gone))
             .child(icon(&icons::CLOSE, 12.0).color(th::text3()).gcol(th::text()));
+        let mut pill = row()
+            .key(format!("sh-{q}"))
+            .role("button")
+            .label(q.as_str())
+            .h(34.0)
+            .pl(12.0)
+            .pr(6.0)
+            .gap(7.0)
+            .items_center()
+            .radius(17.0)
+            .continuous_corners()
+            .cursor(Cursor::Pointer)
+            .glow_press(17.0)
+            .hov_group()
+            .transition(kit::pop_in(0.92, 0.0, th::SOFT))
+            .on_press(move |s: &mut State| s.search_again(&again));
+        if th::light() {
+            pill = pill.shadow(2.0, 6.0, th::rgba(0x111118, 0.05));
+        }
         pills = pills.child(
-            row()
-                .key(format!("sh-{q}"))
-                .role("button")
-                .label(q.as_str())
-                .h(34.0)
-                .pl(12.0)
-                .pr(6.0)
-                .gap(7.0)
-                .items_center()
-                .radius(17.0)
-                .cursor(Cursor::Pointer)
-                .glow_press(17.0)
-                .fill(th::glass_fill())
-                .hov(th::glass_hover())
-                .hov_group()
-                .transition(kit::pop_in(0.92, 0.0, th::SOFT))
-                .on_press(move |s: &mut State| s.search_again(&again))
+            pill.child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 17.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(17.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()))
                 .child(icon(&icons::CLOCK, 14.0).color(th::text3()).gcol(th::text2()))
                 .child(label(q.clone(), th::BODY, th::text2()).gcol(th::text()).truncate().max_w(240.0))
                 .child(forget),
@@ -326,16 +346,16 @@ fn top_row(s: &State, r: &SearchResult, _w: f32) -> Option<El> {
     Some(out)
 }
 
-const BEST_COVER: f32 = 112.0;
-const BEST_PAD: f32 = 16.0;
-const BEST_R: f32 = 24.0;
-const BEST_PLAY: f32 = 48.0;
+const BEST_COVER: f32 = 88.0;
+const BEST_PAD: f32 = 14.0;
+const BEST_R: f32 = 18.0;
+const BEST_PLAY: f32 = 36.0;
 
 fn search_skeleton(_w: f32) -> El {
     let mobile = kit::is_mobile();
     let tracks = kit::bleed(kit::track_bones("sr-bone-tracks", if mobile { 6 } else { 4 }, true));
     if mobile {
-        let top = row().key("sr-bone-card").w_full().py(6.0).gap(14.0).items_center().child(kit::bone_box(68.0, 68.0, 14.0)).child(
+        let top = row().key("sr-bone-card").w_full().py(6.0).gap(14.0).items_center().child(kit::bone_box_phase(68.0, 68.0, 14.0, 0.0)).child(
             col().grow(1.0).gap(7.0).child(kit::text_bone("sr-bone-s", 12.0, 9.0, 74.0)).child(kit::text_bone("sr-bone-h", 20.0, 15.0, 180.0)).child(kit::text_bone(
                 "sr-bone-a",
                 14.0,
@@ -345,16 +365,18 @@ fn search_skeleton(_w: f32) -> El {
         );
         return el().key("sr-loading").w_full().child(col().w_full().gap(18.0).child(top).child(tracks));
     }
-    let card =
-        row().key("sr-bone-card").w_full().padding(BEST_PAD).gap(20.0).items_center().radius(BEST_R).fill(th::veil(0.04)).child(kit::bone_box(BEST_COVER, BEST_COVER, 14.0)).child(
-            col().gap(10.0).child(kit::text_bone("sr-bone-s", 14.0, 10.0, 80.0)).child(kit::text_bone("sr-bone-h", 24.0, 18.0, 240.0)).child(kit::text_bone(
+    let card = crate::ui::design::block_surface(row().key("sr-bone-card").w_full().padding(BEST_PAD).gap(16.0).items_center(), BEST_R)
+        .child(kit::bone_box_phase(BEST_COVER, BEST_COVER, 12.0, 0.0))
+        .child(
+            col().grow(1.0).min_w(0.0).gap(6.0).child(kit::text_bone("sr-bone-s", 14.0, 10.0, 80.0)).child(kit::text_bone("sr-bone-h", 22.0, 16.0, 220.0)).child(kit::text_bone(
                 "sr-bone-a",
                 14.0,
                 10.0,
                 140.0,
             )),
-        );
-    el().key("sr-loading").w_full().child(col().w_full().gap(28.0).child(card).child(tracks))
+        )
+        .child(kit::bone_box_phase(BEST_PLAY, BEST_PLAY, BEST_PLAY * 0.5, 0.16));
+    el().key("sr-loading").w_full().child(col().w_full().gap(24.0).child(card).child(tracks))
 }
 
 fn top_card(s: &State, r: &SearchResult) -> Option<El> {
@@ -362,24 +384,14 @@ fn top_card(s: &State, r: &SearchResult) -> Option<El> {
     let q = crate::fuzzy_match::Query::new(s.search.relaid.as_deref().unwrap_or(&s.search.query));
     let artist = r.artists.results.first().filter(|a| q.as_ref().is_some_and(|q| q.matches(&[&a.name])));
     let base = |key: String, name: &str| {
-        row()
-            .key(key)
-            .role("button")
-            .label(name)
-            .w_full()
-            .padding(BEST_PAD)
-            .gap(20.0)
-            .radius(BEST_R)
-            .continuous_corners()
-            .items_center()
-            .fill(th::veil(0.03))
+        crate::ui::design::block_surface(row().key(key).role("button").label(name).w_full().padding(BEST_PAD).gap(16.0).items_center(), BEST_R)
             .cursor(Cursor::Pointer)
-            .hov(th::glass_hover())
+            .hov(th::surface_hover())
             .press(th::glass_press())
             .hov_group()
     };
     let says = |kind: &str, title: String, sub: String| {
-        let mut c = col().grow(1.0).min_w(0.0).gap(4.0).child(label(kind.to_owned(), th::LABEL, th::text3())).child(label(title, th::H1, th::text()).truncate().min_w(0.0));
+        let mut c = col().grow(1.0).min_w(0.0).gap(3.0).child(label(kind.to_owned(), th::LABEL, th::text3())).child(label(title, th::H1, th::text()).truncate().min_w(0.0));
         if !sub.is_empty() {
             c = c.child(label(sub, th::BODY, th::text2()).truncate().min_w(0.0));
         }
@@ -391,37 +403,24 @@ fn top_card(s: &State, r: &SearchResult) -> Option<El> {
             .on_press(move |s: &mut State| s.go(Page::Artist(id.clone())))
             .child(kit::cover(s, a.cover_template(), BEST_COVER, BEST_COVER * 0.5))
             .child(says(S::Artist.get(lang), a.name.clone(), String::new()))
-            .child(icon(&icons::CHEVRON_RIGHT, 20.0).color(th::text3()).gcol(th::text()).mr(8.0));
+            .child(icon(&icons::CHEVRON_RIGHT, 18.0).color(th::text3()).gcol(th::text()).mr(6.0));
         return Some(card);
     }
     let t = r.tracks.results.first()?;
     let (id, id2) = (t.id.clone(), t.id.clone());
     let title = t.full_title();
     let playing = s.current().is_some_and(|c| c.id == t.id) && s.player.playing;
-    let play = row()
-        .key("sr-best-play")
-        .role("button")
-        .label(S::Play.get(lang))
-        .help(S::Play.get(lang))
-        .w(BEST_PLAY)
-        .h(BEST_PLAY)
-        .radius(BEST_PLAY * 0.5)
-        .center()
-        .mr(8.0)
-        .cursor(Cursor::Pointer)
-        .glow_press_solid(BEST_PLAY * 0.5)
-        .fill(th::solid())
-        .on_press(move |s: &mut State| {
+    let play =
+        kit::play_circle_btn("sr-best-play", playing, BEST_PLAY, false, if playing { S::Pause.get(lang) } else { S::Play.get(lang) }).mr(6.0).on_press(move |s: &mut State| {
             if s.current().is_some_and(|c| c.id == id2) {
                 s.toggle_pause();
             } else {
                 s.play_from_list(ListSrc::Search, &id2);
             }
-        })
-        .child(icon(if playing { &icons::PAUSE } else { &icons::PLAY }, 20.0).color(th::on_solid()).ml(if playing { 0.0 } else { 2.0 }));
+        });
     let card = base(format!("sr-best-tr-{}", t.id), &title)
         .on_press(move |s: &mut State| s.play_from_list(ListSrc::Search, &id))
-        .child(kit::cover(s, t.cover_template(), BEST_COVER, 18.0))
+        .child(kit::cover(s, t.cover_template(), BEST_COVER, 12.0))
         .child(says(S::Track.get(lang), title.clone(), t.artists_line()))
         .child(play);
     Some(card)

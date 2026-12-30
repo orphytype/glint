@@ -14,7 +14,6 @@ use crate::ui::kit::{self, GlowPress as _, Hover as _, ListSrc, PAGE_MAX, label}
 
 pub(super) const CARD_GAP: f32 = 14.0;
 pub(super) const GRID_GAP: f32 = 14.0;
-pub(super) const CARD_R: f32 = 18.0;
 
 static HSCROLL_DIRTY: AtomicBool = AtomicBool::new(false);
 
@@ -82,7 +81,7 @@ pub(super) fn hscroll_range(key: &str, n: usize, card: f32, w: f32) -> std::ops:
     let avail = column(w);
     let [off, _, view] = row_at(key).unwrap_or([0.0, 0.0, avail]);
     let view = if view > 1.0 { view } else { avail };
-    let pad = if kit::is_mobile() { 2 } else { 1 };
+    let pad = if kit::is_mobile() { 3 } else { 6 };
     let first = ((off / pitch).floor() as isize - pad as isize).max(0) as usize;
     let last = (((off + view) / pitch).ceil() as usize + pad).min(n);
     first.min(n)..last.max(first.min(n))
@@ -99,7 +98,7 @@ pub(super) fn hscroll(s: &State, key: String, card: f32, cards: Vec<El>) -> El {
         let full_w = s.win_w.get().max(320.0);
         r = r.w(full_w).ml(-pad).px(pad);
     } else {
-        r = r.w_full().scroll_edge_fade(36.0);
+        r = r.w_full();
     }
     kit::wheel_to_page(
         r.on_scroll_offset(move |p: rune::ScrollPos| {
@@ -154,25 +153,33 @@ pub(super) fn row_arrows(s: &State, key: &str, n: usize, card: f32, w: f32) -> O
             .w(32.0)
             .h(32.0)
             .radius(16.0)
-            .continuous_corners()
-            .center()
-            .fill(if on { th::glass_fill() } else { th::veil(0.03) })
-            .child(icon(ic, 15.0).color(if on { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()));
+            .center();
         if on {
-            b = b.cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).hov_group().glow_press(16.0).on_press(move |_s: &mut State, tx: &mut Tx| {
-                let [off, max, view] = row_at(&row_key).unwrap_or([0.0, f32::MAX, pitch]);
-                let k = ((view + CARD_GAP) / pitch).floor().max(1.0);
-                let to = (((off / pitch).round() + dir * k) * pitch).clamp(0.0, max);
-                tx.scroll_to(row_key.clone(), to, 0.0);
-                if let Ok(mut m) = going_map().lock() {
-                    if m.len() >= 128 && !m.contains_key(&row_key) {
-                        m.clear();
+            if th::light() {
+                b = b.shadow(2.0, 6.0, th::rgba(0x111118, 0.055));
+            }
+            b = b
+                .cursor(Cursor::Pointer)
+                .hov_group()
+                .glow_press(16.0)
+                .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 16.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(16.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+                .on_press(move |_s: &mut State, tx: &mut Tx| {
+                    let [off, max, view] = row_at(&row_key).unwrap_or([0.0, f32::MAX, pitch]);
+                    let k = ((view + CARD_GAP) / pitch).floor().max(1.0);
+                    let to = (((off / pitch).round() + dir * k) * pitch).clamp(0.0, max);
+                    tx.scroll_to(row_key.clone(), to, 0.0);
+                    if let Ok(mut m) = going_map().lock() {
+                        if m.len() >= 128 && !m.contains_key(&row_key) {
+                            m.clear();
+                        }
+                        m.insert(row_key.clone(), to);
                     }
-                    m.insert(row_key.clone(), to);
-                }
-            });
+                });
+        } else {
+            b = b.fill(th::veil(0.03)).border(0.5, th::border_subtle());
         }
-        b
+        b.child(icon(ic, 14.5).color(if on { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()))
     };
     let _ = k;
     Some(row().gap(6.0).items_center().child(arrow(-1.0)).child(arrow(1.0)))
@@ -188,11 +195,11 @@ pub(super) fn heading_side(arrows: Option<El>, more: Option<El>) -> Option<El> {
 
 pub(super) fn card_row_h(size: f32, artist: bool) -> f32 {
     if artist {
-        size + 36.0 + GRID_GAP
+        size + 34.0 + GRID_GAP
     } else if kit::is_mobile() {
-        size + 46.0 + GRID_GAP
-    } else {
         size + 48.0 + GRID_GAP
+    } else {
+        size + 52.0 + GRID_GAP
     }
 }
 
@@ -204,12 +211,13 @@ where
     let rows = n.div_ceil(cols);
     let under = kit::under();
     let key: String = key.into();
-    let row_prefix = key.clone();
+    let row_prefix = format!("{key}-c{cols}");
     let range_key = key.clone();
     let watch_key = key.clone();
     col()
-        .key(key)
+        .key(format!("{key}-c{cols}"))
         .w_full()
+        .min_w(0.0)
         .no_scroll_anchor()
         .motion(rune::Spring::NONE)
         .growth(GrowthSpec::default())
@@ -218,10 +226,10 @@ where
             row_h,
             move |_s: &State, r: usize| Cow::Owned(format!("{row_prefix}-r{r}")),
             move |s: &State, r: usize| {
-                let load_art = visible_row_window(&range_key, 1, 4).contains(&r);
+                let load_art = visible_row_window(&range_key, 3, 8).contains(&r);
                 let start = r * cols;
                 let end = (start + cols).min(n);
-                kit::built_under(under, || row().w_full().h(row_h).pb(GRID_GAP).gap(GRID_GAP).children((start..end).map(|i| build_item(s, i, load_art))))
+                kit::built_under(under, || row().w_full().h(row_h).pb(GRID_GAP).gap(GRID_GAP).items_start().children((start..end).map(|i| build_item(s, i, load_art))))
             },
         )
         .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(&watch_key, range))
@@ -237,7 +245,37 @@ pub(super) fn fit(w: f32, min: f32, gap: f32, max_cols: usize) -> (usize, f32) {
     };
     let avail = ((w - kit::rail_w()).min(PAGE_MAX) - 2.0 * kit::page_pad()).max(min);
     let cols = (((avail + gap) / (min + gap)).floor() as usize).clamp(1, max_cols);
-    (cols, (avail - gap * (cols as f32 - 1.0)) / cols as f32)
+    let card = ((avail - gap * (cols as f32 - 1.0)) / cols as f32).floor().max(110.0);
+    (cols, card)
+}
+
+pub(super) fn page_ambient_wash(w: f32, key: impl Into<String>, tint: rune::Color, soft_cover: Option<rune::Pixels>, height: f32) -> El {
+    let key: String = key.into();
+    let light = th::light();
+    let page_w = (w - kit::rail_w()).max(0.0);
+    let left = ((page_w - page_w.min(PAGE_MAX)) * 0.5).max(0.0);
+    let top_a = if light { 0.08 } else { 0.11 };
+    let mid_a = if light { 0.025 } else { 0.035 };
+    let mut layer = el()
+        .key(key)
+        .absolute(-left, 0.0)
+        .w(page_w)
+        .h(height)
+        .clip_fade(0.0, 0.0, 0.0, height * 0.80)
+        .transition(rune::Transition::none())
+        .child(el().absolute(0.0, 0.0).w_full().h_full().linear_gradient(std::f32::consts::PI, [(0.0, tint.alpha(top_a)), (0.45, tint.alpha(mid_a)), (1.0, tint.alpha(0.0))]));
+    if let Some(px) = soft_cover {
+        let strength = if light { 0.14 } else { 0.22 };
+        layer = layer.child(el().absolute(0.0, 0.0).w_full().h_full().opacity(strength).pixels_fit(&px, rune::SurfaceFit::Fill).transition(rune::Transition::none()));
+    }
+    layer
+}
+
+pub(super) fn current_soft_cover(s: &State) -> Option<rune::Pixels> {
+    let tpl = s.current().and_then(Track::cover_template)?;
+    State::cover_key_px(Some(tpl), crate::art::COVER_LG)
+        .and_then(|k| s.art.soft(&k))
+        .or_else(|| State::cover_key_px(Some(tpl), crate::art::COVER_CARD).and_then(|k| s.art.soft(&k)))
 }
 
 #[derive(Default)]
@@ -282,13 +320,17 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
         let cover_el = if load_art { kit::cover(s, tpl, size, r) } else { kit::cover_placeholder(size, r) };
         let art = el()
             .w(size)
+            .min_w(size)
+            .max_w(size)
             .h(size)
+            .min_h(size)
+            .max_h(size)
             .radius(r)
             .child(cover_el)
             .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(th::rgba(0x000000, 0.22)).gop(0.0, 1.0))
-            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(1.0, if th::light() { th::rgba(0x000000, 0.09) } else { th::rgba(0xffffff, 0.11) }));
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).border(0.5, th::border_subtle()));
         let name_style = TextStyle::new(if mobile { 13.0 } else { 13.5 }, 600.0).family(th::SANS).lh(18.0);
-        let name_w = rune::text::measure(&title, &[], name_style, None).0.ceil();
+        let name_w = kit::measure_w(&title, name_style).ceil();
         let name = title.clone();
         let name_el = kit::marquee(format!("{key}-name"), size, name_w, moving, reduce, move || label(name.clone(), name_style, th::text()).align(Align::Center));
         return col()
@@ -296,6 +338,8 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
             .role("button")
             .label(title)
             .w(size)
+            .min_w(size)
+            .max_w(size)
             .gap(8.0)
             .items_center()
             .cursor(Cursor::Pointer)
@@ -312,66 +356,50 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
     let cover_el = if load_art { kit::cover(s, tpl, art_side, art_r) } else { kit::cover_placeholder(art_side, art_r) };
     let light = th::light();
 
-    let mut art =
-        el().w(art_side).h(art_side).radius(art_r).continuous_corners().shadow(6.0, 18.0, th::rgba(0x000000, if light { 0.14 } else { 0.36 })).child(cover_el).child(
-            el().absolute(0.0, 0.0).w_full().h_full().radius(art_r).continuous_corners().border(1.0, if light { th::rgba(0x000000, 0.07) } else { th::rgba(0xffffff, 0.085) }),
-        );
+    let mut art = el()
+        .w(art_side)
+        .min_w(art_side)
+        .max_w(art_side)
+        .h(art_side)
+        .min_h(art_side)
+        .max_h(art_side)
+        .radius(art_r)
+        .continuous_corners()
+        .shadow(6.0, 16.0, th::rgba(0x000000, if light { 0.11 } else { 0.30 }))
+        .child(cover_el)
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(art_r).continuous_corners().border(0.5, th::border_subtle()));
 
     let mut ctx_menu: Option<CardMenu> = None;
     if !mobile {
-        const PLAY_SZ: f32 = 44.0;
-        const PLAY_R: f32 = 22.0;
+        const PLAY_SZ: f32 = 36.0;
         if let Some(ov) = overlay {
             let own_playing = s.queue_from(&ov.page) && s.player.playing;
             let page_play = ov.page.clone();
             ctx_menu = Some(CardMenu { page: ov.page, title: ov.title, cover: ov.cover, like_key: ov.like_key, link: ov.link, station: ov.station });
             if let Some(play) = play {
                 let play_tip = if own_playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-                let play_ic = if own_playing { &icons::PAUSE } else { &icons::PLAY };
                 let rest_op = if own_playing { 1.0 } else { 0.0 };
                 art = art.child(
-                    row()
-                        .key(format!("{key}-play"))
-                        .role("button")
-                        .label(play_tip)
-                        .help(play_tip)
-                        .cursor(Cursor::Pointer)
+                    kit::play_circle_btn(format!("{key}-play"), own_playing, PLAY_SZ, false, play_tip)
                         .pin(None, None, Some(8.0), Some(8.0))
-                        .w(PLAY_SZ)
-                        .h(PLAY_SZ)
-                        .radius(PLAY_R)
-                        .center()
-                        .shadow(6.0, 16.0, th::rgba(0x000000, 0.45))
+                        .shadow(4.0, 14.0, th::rgba(0x000000, 0.38))
+                        .gop(rest_op, 1.0)
                         .on_press(move |s: &mut State| {
                             if s.queue_from(&page_play) {
                                 s.toggle_pause();
                             } else {
                                 play(s);
                             }
-                        })
-                        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(PLAY_R).fill(th::solid()).hov(th::solid().alpha(0.92)).gop(rest_op, 1.0))
-                        .child(icon(play_ic, 19.0).color(th::on_solid()).gop(rest_op, 1.0))
-                        .glow_press_solid(PLAY_R),
+                        }),
                 );
             }
         } else if let Some(play) = play {
             art = art.child(
-                row()
-                    .key(format!("{key}-play"))
-                    .role("button")
-                    .label(S::Play.get(lang))
-                    .help(S::Play.get(lang))
-                    .cursor(Cursor::Pointer)
+                kit::play_circle_btn(format!("{key}-play"), false, PLAY_SZ, false, S::Play.get(lang))
                     .pin(None, None, Some(8.0), Some(8.0))
-                    .w(PLAY_SZ)
-                    .h(PLAY_SZ)
-                    .radius(PLAY_R)
-                    .center()
-                    .shadow(6.0, 16.0, th::rgba(0x000000, 0.45))
-                    .on_press(play)
-                    .child(el().absolute(0.0, 0.0).w_full().h_full().radius(PLAY_R).fill(th::solid()).hov(th::solid().alpha(0.92)).gop(0.0, 1.0))
-                    .child(icon(&icons::PLAY, 19.0).color(th::on_solid()).gop(0.0, 1.0))
-                    .glow_press_solid(PLAY_R),
+                    .shadow(4.0, 14.0, th::rgba(0x000000, 0.38))
+                    .gop(0.0, 1.0)
+                    .on_press(play),
             );
         }
     }
@@ -381,7 +409,7 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
     let sub_style = TextStyle::new(if mobile { 12.0 } else { 12.5 }, 400.0).family(th::SANS).lh(16.0);
     let badge_w = if text.explicit { 20.0 } else { 0.0 };
     let title_room = (inner_w - badge_w).max(32.0);
-    let name_w = rune::text::measure(&title, &[], title_style, None).0.ceil();
+    let name_w = kit::measure_w(&title, title_style).ceil();
     let name = title.clone();
     let title_el = kit::marquee(format!("{key}-name"), title_room, name_w, moving, reduce, move || label(name.clone(), title_style, th::text()));
 
@@ -405,6 +433,8 @@ fn media_card(s: &State, spec: CardSpec<'_>, play: OnPlay, on: impl Fn(&mut Stat
         .role("button")
         .label(title)
         .w(size)
+        .min_w(size)
+        .max_w(size)
         .gap(if mobile { 8.0 } else { 9.0 })
         .radius(card_r)
         .continuous_corners()
