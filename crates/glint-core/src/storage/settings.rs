@@ -68,9 +68,9 @@ pub enum MiniStyle {
 impl MiniStyle {
     pub fn size(self) -> (f32, f32) {
         match self {
-            MiniStyle::Compact => (392.0, 68.0),
-            MiniStyle::Standard => (376.0, 148.0),
-            MiniStyle::Cover => (256.0, 310.0),
+            MiniStyle::Compact => (416.0, 72.0),
+            MiniStyle::Standard => (388.0, 158.0),
+            MiniStyle::Cover => (268.0, 326.0),
         }
     }
 

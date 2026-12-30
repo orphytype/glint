@@ -17,13 +17,24 @@ use crate::ui::icons;
 use crate::ui::kit::{self, BAR_GAP, BAR_H, RAIL_W, TITLE_H, label};
 use crate::ui::np::icons as ni;
 
-const NAV_BTN: f32 = 40.0;
+const NAV_BTN: f32 = 38.0;
+const NAV_GAP: f32 = 4.0;
 const PINNED_BTN: f32 = 34.0;
-const NAV_GLYPH: f32 = 20.0;
+const NAV_GLYPH: f32 = 18.5;
 const FOOT_BTN: f32 = BAR_H * 0.5;
-const BAR_COVER: f32 = 56.0;
+const BAR_COVER: f32 = 48.0;
 fn nav_plate(on: bool) -> El {
-    el().absolute(0.0, 0.0).w_full().h_full().radius(14.0).continuous_corners().fill(if on { th::glass_hover() } else { th::veil(0.06) }).gop(if on { 1.0 } else { 0.0 }, 1.0)
+    let r = 11.0;
+    if on {
+        el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().child(crate::ui::design::surface_glass_layer(
+            crate::fx::SurfaceGlass::ControlActive,
+            r,
+            0.0,
+            false,
+        ))
+    } else {
+        el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(th::veil(0.055)).gop(0.0, 1.0)
+    }
 }
 pub const CHIP: f32 = kit::CHROME;
 
@@ -35,9 +46,14 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
         (Page::Library, &icons::NAV_LIBRARY, &icons::NAV_LIBRARY_ON, S::Collection),
     ];
     let here = s.page.rail();
-    let mut places = col().key("rail-places").w_full().gap(4.0).items_center();
-    for (page, off, on_icon, name) in items {
-        let on = here == page;
+    let dl_active = s.download_activity.is_some_and(|a| a.active > 0);
+    let dl_on = s.page == Page::Downloads && !s.settings_open;
+    let settings_on = s.settings_open;
+    let active_idx = if dl_on || settings_on { None } else { items.iter().position(|(p, _, _, _)| *p == here) };
+    let list_h = items.len() as f32 * NAV_BTN + items.len().saturating_sub(1) as f32 * NAV_GAP;
+    let mut places_col = col().key("rail-places-list").absolute(0.0, 0.0).w(RAIL_W).h(list_h).gap(NAV_GAP).items_center().transition(Transition::none());
+    for (idx, (page, off, on_icon, name)) in items.into_iter().enumerate() {
+        let on = active_idx == Some(idx);
         let target = page.clone();
         let mut b = row()
             .key(format!("nav-{}", page.key()))
@@ -47,12 +63,13 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
             .checked(on)
             .w(NAV_BTN)
             .h(NAV_BTN)
-            .radius(14.0)
+            .radius(11.0)
             .continuous_corners()
             .center()
             .cursor(Cursor::Pointer)
-            .glow_press(14.0)
+            .glow_press(11.0)
             .hov_group()
+            .transition(Transition::none())
             .on_press(move |s: &mut State| {
                 if target == Page::Library {
                     s.open_collection();
@@ -60,40 +77,30 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
                     s.go(target.clone());
                 }
             });
-        if on {
-            b = b
-                .child(
-                    el().key("nav-pill")
-                        .matched("nav-pill")
-                        .matched_in_place()
-                        .animated_changes()
-                        .motion(rune::Spring::new(0.24, 0.08))
-                        .absolute(0.0, 0.0)
-                        .w_full()
-                        .h_full()
-                        .radius(14.0)
-                        .continuous_corners()
-                        .fill(th::glass_hover()),
-                )
-                .child(
-                    el().key("nav-mark")
-                        .matched("nav-mark")
-                        .animated_changes()
-                        .motion(rune::Spring::new(0.24, 0.12))
-                        .absolute(-(RAIL_W - NAV_BTN) * 0.5 + 1.0, (NAV_BTN - 18.0) * 0.5)
-                        .w(3.0)
-                        .h(18.0)
-                        .radius(1.5)
-                        .fill(th::text()),
-                );
-        } else {
+        if !on {
             b = b.child(nav_plate(false));
         }
-        places = places.child(b.child(icon(if on { on_icon } else { off }, NAV_GLYPH).color(if on { th::text() } else { th::text3() })));
+        let col_ink = if on { th::text().alpha(0.88) } else { th::text3() };
+        places_col = places_col.child(b.child(icon(if on { on_icon } else { off }, NAV_GLYPH).color(col_ink).gcol(th::text().alpha(0.88))));
     }
+    let pill_x = ((RAIL_W - NAV_BTN) * 0.5).round();
+    let mut places = el().key("rail-places").w(RAIL_W).h(list_h).transition(Transition::none());
+    if let Some(idx) = active_idx {
+        let pill_y = idx as f32 * (NAV_BTN + NAV_GAP);
+        places = places.child(
+            el().key("rail-active-pill")
+                .absolute(pill_x, pill_y)
+                .w(NAV_BTN)
+                .h(NAV_BTN)
+                .radius(11.0)
+                .continuous_corners()
+                .animated_changes()
+                .motion(rune::Spring::new(0.22, 0.0))
+                .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, 11.0, 0.0, false)),
+        );
+    }
+    let places = places.child(places_col);
     let pinned = pinned_strip(s);
-    let dl_active = s.download_activity.is_some_and(|a| a.active > 0);
-    let dl_on = s.page == Page::Downloads;
     let downloads = row()
         .key("rail-downloads")
         .role("button")
@@ -102,19 +109,19 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
         .checked(dl_on)
         .w(NAV_BTN)
         .h(FOOT_BTN)
-        .radius(12.0)
+        .radius(11.0)
+        .continuous_corners()
         .center()
         .cursor(Cursor::Pointer)
-        .glow_press(12.0)
+        .glow_press(11.0)
         .hov_group()
         .on_press(|s: &mut State| s.open_downloads_manager())
         .child(nav_plate(dl_on))
         .child(if dl_active {
             kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f)))
         } else {
-            icon(&icons::DOWNLOAD, 18.0).color(if dl_on { th::text() } else { th::text3() })
+            icon(&icons::DOWNLOAD, 18.0).color(if dl_on { th::text().alpha(0.88) } else { th::text3() }).gcol(th::text().alpha(0.88))
         });
-    let settings_on = s.settings_open;
     let settings = row()
         .key("rail-settings")
         .role("button")
@@ -123,14 +130,19 @@ pub fn rail(s: &State, w: f32, lead: f32, np_t: f32) -> El {
         .checked(settings_on)
         .w(NAV_BTN)
         .h(FOOT_BTN)
-        .radius(10.0)
+        .radius(11.0)
+        .continuous_corners()
         .center()
         .cursor(Cursor::Pointer)
-        .glow_press(10.0)
+        .glow_press(11.0)
         .hov_group()
         .on_press(|s: &mut State| s.open_settings())
         .child(nav_plate(settings_on))
-        .child(icon(if settings_on { &icons::NAV_SETTINGS_ON } else { &icons::NAV_SETTINGS }, NAV_GLYPH).color(if settings_on { th::text() } else { th::text3() }));
+        .child(
+            icon(if settings_on { &icons::NAV_SETTINGS_ON } else { &icons::NAV_SETTINGS }, NAV_GLYPH)
+                .color(if settings_on { th::text().alpha(0.88) } else { th::text3() })
+                .gcol(th::text().alpha(0.88)),
+        );
     let bar = s.bar_active() && s.page != Page::Home;
     let level = bar && bar_span(w).0 >= RAIL_W - 2.0;
     let foot = if level {
@@ -317,35 +329,30 @@ pub fn bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
         None => (None, None),
     };
     let dock_r = crate::ui::design::dock_r();
-    row()
+    let mut dock_bar = row()
         .key("bar")
         .pin(Some(left), None, Some(w - left - width), Some(BAR_GAP))
         .h(BAR_H)
+        .radius(dock_r)
+        .continuous_corners()
         .offset(0.0, dy)
         .transition(Transition::none())
         .instant_changes()
         .on_press(|_s: &mut State| {})
         .on_hover_change(|s: &mut State, on: bool, _tx: &mut Tx| s.over_bar = on)
-        .child(kit::glass_alpha(Glass::Dock, dock_r, vis))
-        .shadow(10.0, 34.0, th::rgba(0x000000, if th::light() { 0.14 } else { 0.54 } * vis))
-        .child(
-            el().key("bar-dark-base")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .radius(dock_r)
-                .continuous_corners()
-                .fill(if th::light() { th::rgba(0xf7f7fa, 0.24 * vis) } else { th::rgba(0x0b0c10, 0.28 * vis) })
-                .border(1.0, th::sheet_border(vis))
-                .transition(Transition::none()),
-        )
+        .shadow(10.0, 32.0, th::rgba(0x000000, if th::light() { 0.11 } else { 0.46 } * vis))
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedDock, dock_r, 0.0, false))
         .children(
-            crate::ui::blobs::cover_tint(s.palette.wave, th::light(), (if th::light() { 0.06 } else { 0.14 }) * vis)
+            crate::ui::blobs::cover_tint(s.palette.wave, th::light(), (if th::light() { 0.035 } else { 0.065 }) * vis)
                 .map(|tint| el().key("bar-cover-tint").absolute(0.0, 0.0).w_full().h_full().radius(dock_r).continuous_corners().fill(tint).transition(Transition::none())),
         )
         .children(seek_track)
         .child(if s.player.wave_fetching && s.wave_label.is_some() { desktop_bar_skeleton(s, width, vis) } else { playing(s, width, vis) })
-        .children(seek_hit)
+        .children(seek_hit);
+    if vis < 0.999 {
+        dock_bar = dock_bar.opacity(vis);
+    }
+    dock_bar
 }
 
 pub fn bar_span(w: f32) -> (f32, f32) {
@@ -488,7 +495,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .help(S::ExpandPlayer.get(lang))
         .w(side_w)
         .h(BAR_COVER)
-        .gap(10.0)
+        .gap(12.0)
         .items_center()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.set_np(true))
@@ -496,35 +503,39 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .child(if s.np_open {
             el().key("bar-cover-gap").w(BAR_COVER).h(BAR_COVER)
         } else {
-            let cov_r = (crate::ui::design::dock_r() - (BAR_H - BAR_COVER) * 0.5).max(8.0);
+            let cov_r = (crate::ui::design::dock_r() - (BAR_H - BAR_COVER) * 0.5).max(10.0);
             let cov = kit::playing_cover(s, t, BAR_COVER, cov_r, "bar-cover-mark").key("bar-cover");
             if can_match { cov.matched("np-cover").matched_motion(th::FLIGHT_CLOSE).animated_changes().motion(th::FLIGHT_CLOSE) } else { cov }
         })
         .child(now_text);
 
     let bad = t.clone();
-    let t_btn: f32 = if narrow { 34.0 } else { 36.0 };
-    let t_skip: f32 = if narrow { 36.0 } else { 38.0 };
-    let t_play: f32 = if narrow { 34.0 } else { 36.0 };
-    let t_glyph = if narrow { 18.0 } else { 19.0 };
+    let t_btn: f32 = if narrow { 28.0 } else { 30.0 };
+    let t_skip: f32 = if narrow { 30.0 } else { 32.0 };
+    let t_play: f32 = if narrow { 30.0 } else { 32.0 };
+    let t_glyph = if narrow { 15.0 } else { 15.5 };
+    let core = row()
+        .gap(if narrow { 3.0 } else { 6.0 })
+        .items_center()
+        .child(shuffle_btn_sized(s, t_btn, t_glyph))
+        .child(kit::skip_btn(s, false, "prev", &ni::PREV, t_glyph + 1.5, t_skip, th::text()))
+        .child(kit::bar_play_btn(s, t_play, if narrow { 13.5 } else { 14.5 }))
+        .child(kit::skip_btn(s, true, "next", &ni::NEXT, t_glyph + 1.5, t_skip, th::text()))
+        .child(repeat_btn_sized(s, t_btn, t_glyph));
     let mut transport = row()
         .key("bar-transport")
-        .h(t_btn.max(t_play))
-        .gap(if narrow { 3.0 } else { 6.0 })
+        .h(t_play)
+        .gap(if narrow { 5.0 } else { 8.0 })
         .items_center()
         .justify_center()
         .child(kit::np_like_button(s, t, t_btn, t_glyph))
-        .child(shuffle_btn_sized(s, t_btn, t_glyph))
-        .child(kit::skip_btn(s, false, "prev", &ni::PREV, t_glyph + 1.0, t_skip, th::text()))
-        .child(kit::bar_play_btn(s, t_play, if narrow { 17.5 } else { 19.0 }))
-        .child(kit::skip_btn(s, true, "next", &ni::NEXT, t_glyph + 1.0, t_skip, th::text()))
-        .child(repeat_btn_sized(s, t_btn, t_glyph))
+        .child(core)
         .child({
             let disliked = s.is_disliked(&t.id);
             let col = if disliked { th::rgb(0xef5350) } else { th::text3() };
             kit::quiet_btn("dock-dislike", &ni::DISLIKE, t_glyph, t_btn, col, S::Dislike.get(lang)).checked(disliked).on_press(move |s: &mut State| s.toggle_dislike(&bad))
         });
-    let mut middle = row().key("bar-mid").w(mid_w).h_full().gap(10.0).items_center().justify_center().offset(0.0, (1.0 - vis) * 8.0);
+    let mut middle = row().key("bar-mid").w(mid_w).h_full().gap(14.0).items_center().justify_center().offset(0.0, (1.0 - vis) * 8.0);
     if show_times {
         middle = middle
             .child(label("0:00", th::MONO, th::fade(th::text3(), vis)).live_text(&s.lives.clock).w(time_w).align(Align::End))
@@ -541,7 +552,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
     }
 
     let rbtn = RIGHT_BTN;
-    let rglyph = 19.0;
+    let rglyph = 17.0;
     let mut room = side_w - (rbtn + RIGHT_GAP);
     let mut take = |w: f32| {
         let fits = room >= w + RIGHT_GAP;
@@ -550,10 +561,10 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         }
         fits
     };
-    let quality_icon = take(rbtn);
+    let quality_icon = take(44.0);
     let queue_on = take(rbtn);
     let lyrics_on = queue_on && take(rbtn);
-    let mini_on = lyrics_on && take(rbtn);
+    let mini_on = lyrics_on && take(rbtn + 10.0);
     let inline_vol = s.settings.volume_style == crate::store::VolumeStyle::Inline && mini_on && take(VOL_SLIDER_W);
 
     let mut right = row().key("bar-right").w(side_w).h_full().gap(RIGHT_GAP).justify_end().items_center();
@@ -573,6 +584,9 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
             s.set_np(true);
         }));
     }
+    if (lyrics_on || queue_on) && quality_icon {
+        right = right.child(el().w(1.0).h(15.0).mx(3.0).fill(th::border_subtle()));
+    }
     if quality_icon {
         right = right.child(quality_btn_at(s, "bar-quality", rbtn, th::text2()));
     }
@@ -591,7 +605,6 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .h_full()
         .pl((BAR_H - BAR_COVER) * 0.5)
         .pr(12.0)
-        .pt(2.0)
         .items_center()
         .justify_between()
         .transition(Transition::none())
@@ -677,8 +690,8 @@ fn volume_inline(s: &State) -> El {
     row().key("vol-inline-row").gap(2.0).pr(4.0).items_center().child(speaker).child(volume_slider(s, "vol-inline", 60.0))
 }
 
-const RIGHT_BTN: f32 = 36.0;
-const RIGHT_GAP: f32 = 3.0;
+const RIGHT_BTN: f32 = 34.0;
+const RIGHT_GAP: f32 = 4.0;
 const VOL_SLIDER_W: f32 = 60.0 + 2.0 + 4.0;
 
 fn volume_btn(s: &State, size: f32) -> El {
@@ -691,7 +704,7 @@ fn volume_btn(s: &State, size: f32) -> El {
         &ni::VOLUME
     };
     let on = s.vol_open;
-    let b = kit::quiet_btn("vol-btn", ic, 19.0, size, if on { th::text() } else { th::text2() }, S::Volume.get(s.lang)).checked(on);
+    let b = kit::quiet_btn("vol-btn", ic, 17.0, size, if on { th::text() } else { th::text2() }, S::Volume.get(s.lang)).checked(on);
     (if on { b.fill(th::glass_hover()) } else { b })
         .on_wheel(volume_wheel)
         .on_hover_change(|s: &mut State, over: bool, _tx: &mut Tx| {
@@ -742,17 +755,42 @@ pub(crate) fn quality_rate_text(quality: QualityPref, max: Option<crate::net::St
     }
 }
 
-pub(super) fn quality_btn_at(s: &State, key: &'static str, size: f32, rest: rune::Color) -> El {
-    quality_btn_sized(s, key, size, 19.0, rest)
-}
-
-pub(super) fn quality_btn_sized(s: &State, key: &'static str, size: f32, glyph: f32, rest: rune::Color) -> El {
+pub(super) fn quality_btn_at(s: &State, key: &'static str, _size: f32, rest: rune::Color) -> El {
     let q = s.settings.quality;
     let tip = quality_tip(s);
     let open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == key);
-    let ic = ni::quality_icon(q);
-    let b = if open { kit::quiet_toggle(key, ic, glyph, size, true, &tip) } else { kit::quiet_btn(key, ic, glyph, size, rest, &tip) };
-    b.on_press(move |s: &mut State| s.open_popover(Popover::Quality { anchor: key.into() }))
+    let badge = match q {
+        QualityPref::Saver => "LQ",
+        QualityPref::Balanced => "SQ",
+        QualityPref::Best => {
+            if current_track_max_quality(s).is_some_and(|m| m.codec == glint_core::network::AudioCodec::Flac) {
+                "FLAC"
+            } else {
+                "HQ"
+            }
+        }
+    };
+    let style = rune::TextStyle::new(10.5, 620.0).family(th::SANS).tracking(0.4).lh(13.0).features("'tnum' 1");
+    row()
+        .key(key)
+        .role("button")
+        .label(tip.as_str())
+        .help(tip.as_str())
+        .checked(open)
+        .h(24.0)
+        .px(7.5)
+        .mx(2.0)
+        .radius(7.0)
+        .continuous_corners()
+        .center()
+        .cursor(Cursor::Pointer)
+        .fill(if open { th::surface_selected() } else { th::glass_fill() })
+        .border(0.5, if open { th::border_strong() } else { th::border_subtle() })
+        .hov(th::glass_hover())
+        .hov_group()
+        .glow_press(7.0)
+        .on_press(move |s: &mut State| s.open_popover(Popover::Quality { anchor: key.into() }))
+        .child(label(badge, style, if open { th::text() } else { rest }).gcol(th::text()))
 }
 
 pub fn wave_playing(s: &State) -> bool {

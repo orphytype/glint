@@ -298,7 +298,7 @@ fn lyric_line(i: usize, line: &LyricLine, active: bool, delta: isize, near: bool
             tx.copy(formatted);
             crate::haptic::light();
             let msg = s.tr(S::LyricCopied);
-            s.toast(msg);
+            s.toast_in(crate::app::ToastGroup::Clipboard, msg);
         });
     }
     block
@@ -349,9 +349,12 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                 let vh = vis_h * (2.0 * (1.0 - MOBILE_REST));
                 (top, vis_h, vis_h * MOBILE_REST - vh * 0.5, vh)
             } else {
+                let top = kit::TITLE_H + 10.0;
+                let bot = 12.0;
+                let vis_h = (h - top - bot).max(180.0);
                 let rest = if focus { FOCUS_REST } else { REST };
-                let vh = h * (2.0 * (1.0 - rest));
-                (0.0, h, h * rest - vh * 0.5, vh)
+                let vh = vis_h * (2.0 * (1.0 - rest));
+                (top, vis_h, vis_h * rest - vh * 0.5, vh)
             };
             let pos = s.lyric_ms();
             let look = s.settings.lyric_look;
@@ -454,9 +457,9 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
             if let Some(c) = credit_el {
                 lines = lines.child(c.mt(24.0));
             }
-            let mut scroller = col()
+            let scroller = col()
                 .key("np-lyrics")
-                .absolute(if mobile { 0.0 } else { x }, vp_top)
+                .absolute(0.0, vp_top)
                 .w(w)
                 .h(vp_h)
                 .motion(rune::Spring::NONE)
@@ -486,12 +489,7 @@ pub(super) fn lyrics_view(s: &State, p: &Pal, x: f32, w: f32, h: f32, focus: boo
                 })
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(lines);
-            if mobile {
-                el().key("np-lyrics-clip").absolute(x, clip_top).w(w).h(clip_h).clip_fade(0.0, 56.0, 0.0, 56.0).motion(rune::Spring::NONE).child(scroller)
-            } else {
-                scroller = scroller.scroll_edge_fade(56.0);
-                scroller
-            }
+            el().key("np-lyrics-clip").absolute(x, clip_top).w(w).h(clip_h).clip_fade(0.0, 56.0, 0.0, 56.0).motion(rune::Spring::NONE).child(scroller)
         }
     }
 }

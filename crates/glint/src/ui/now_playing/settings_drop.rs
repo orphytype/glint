@@ -34,7 +34,7 @@ pub fn look_button(s: &State, lead: f32, t: f32, interactive: bool) -> El {
     let open = s.np_settings_open;
     let (bx, by) = btn_origin(lead);
     let r = BTN_S * 0.5;
-    let use_glass = crate::fx::glass_enabled();
+    let kind = if open { crate::fx::SurfaceGlass::FrostedActive } else { crate::fx::SurfaceGlass::FrostedPill };
     let mut btn = row()
         .key("np-look-btn")
         .role("button")
@@ -45,24 +45,21 @@ pub fn look_button(s: &State, lead: f32, t: f32, interactive: bool) -> El {
         .w(BTN_S)
         .h(BTN_S)
         .radius(r)
-        .continuous_corners()
-        .clip_rounded(r)
         .offset(0.0, -(1.0 - t) * 10.0)
         .center()
         .no_window_drag()
         .transition(Transition::none())
         .motion(rune::Spring::NONE);
-    btn = if use_glass {
-        let b = btn.child(kit::glass_alpha(crate::fx::Glass::Chip, r, t));
-        if open { b.fill(th::fade(th::glass_press(), t)) } else { b }
-    } else {
-        btn.fill(if open { th::fade(th::glass_press(), t) } else { th::chip_fill(t) })
-    };
-
+    if t < 0.999 {
+        btn = btn.opacity(t);
+    }
     let ic = if open { &icons::NAV_SETTINGS_ON } else { &icons::NAV_SETTINGS };
-    btn = btn.child(icon(ic, 16.5).color(th::text().alpha(if open { t } else { 0.92 * t })));
+    btn = btn
+        .child(crate::ui::design::surface_glass_layer(kind, r, if open { 0.32 } else { 0.0 }, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(icon(ic, 16.5).color(th::text().alpha(if open { 1.0 } else { 0.92 })));
     if interactive {
-        btn = btn.cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).glow_press(r).on_press(|s: &mut State| s.toggle_np_settings());
+        btn = btn.cursor(Cursor::Pointer).glow_press(r).on_press(|s: &mut State| s.toggle_np_settings());
     }
     btn
 }
@@ -79,9 +76,8 @@ pub fn source_header_pill(s: &State, lead: f32, t: f32, interactive: bool, win_w
     let max_w = (win_w - sx - 160.0).clamp(110.0, 320.0);
     let src_text = from.line_for_track(s.lang, Some(track));
     let src_style = TextStyle::new(13.0, 520.0).family(th::SANS).lh(16.0);
-    let glyph = kit::source_glyph(from, th::fade(th::text2(), t), 14.0);
+    let glyph = kit::source_glyph(from, th::text2(), 14.0);
     let r = BTN_S * 0.5;
-    let use_glass = crate::fx::glass_enabled();
     let mut pill = row()
         .key("np-source")
         .absolute(sx, by)
@@ -92,18 +88,23 @@ pub fn source_header_pill(s: &State, lead: f32, t: f32, interactive: bool, win_w
         .gap(7.0)
         .radius(r)
         .continuous_corners()
-        .clip_rounded(r)
         .items_center()
         .no_window_drag()
         .offset(0.0, -(1.0 - t) * 10.0)
         .transition(Transition::none())
         .motion(rune::Spring::NONE);
-    pill = if use_glass { pill.child(kit::glass_alpha(crate::fx::Glass::Chip, r, t)) } else { pill.fill(th::chip_fill(t)) };
-    pill = pill.child(glyph).child(label(src_text.clone(), src_style, th::text().alpha(0.88 * t)).truncate().min_w(0.0));
+    if t < 0.999 {
+        pill = pill.opacity(t);
+    }
+    pill = pill
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, r, 0.0, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .child(glyph)
+        .child(label(src_text.clone(), src_style, th::text().alpha(0.90)).truncate().min_w(0.0));
     if let Some(target) = from.page.clone().or_else(|| from.wave.then(|| s.wave_source_page()).flatten())
         && interactive
     {
-        pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).hov(th::glass_hover()).press(th::glass_press()).glow_press(r).on_press(move |s: &mut State| {
+        pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).glow_press(r).on_press(move |s: &mut State| {
             s.set_np(false);
             s.go(target.clone());
         });
@@ -128,6 +129,7 @@ fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
     let seg = inner_w / 2.0;
     let outer_r = 17.0;
     let inner_r = inner_h * 0.5;
+    let track_fill = if th::light() { th::rgba(0x111118, 0.05) } else { th::rgba(0xffffff, 0.048) };
     let thumb = el()
         .key("np-drop-layout-thumb")
         .absolute(TRAY_PAD + at as f32 * seg, TRAY_PAD)
@@ -156,10 +158,10 @@ fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
                     s.settings.player_layout = layout;
                     s.mark_settings_dirty();
                 })
-                .child(label(name.to_owned(), TextStyle::new(13.0, if on { 600.0 } else { 480.0 }).family(th::SANS).lh(16.0), if on { th::text() } else { th::text2() })),
+                .child(kit::btn_text(name.to_owned(), TextStyle::new(13.0, if on { 600.0 } else { 480.0 }).family(th::SANS).lh(16.0), if on { th::text() } else { th::text2() })),
         );
     }
-    el().key("np-drop-layout-tray").w(tray_w).h(34.0).radius(outer_r).continuous_corners().fill(th::glass_fill()).child(thumb).child(line)
+    el().key("np-drop-layout-tray").w(tray_w).h(34.0).radius(outer_r).continuous_corners().fill(track_fill).child(thumb).child(line)
 }
 
 fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usize, cell: impl Fn(usize, bool) -> El, set: impl Fn(&mut State, usize) + Clone + 'static) -> El {
@@ -169,6 +171,7 @@ fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usiz
     let seg = inner_w / N as f32;
     let outer_r = TRAY_H * 0.5;
     let inner_r = inner_h * 0.5;
+    let track_fill = if th::light() { th::rgba(0x111118, 0.05) } else { th::rgba(0xffffff, 0.048) };
     let thumb = el()
         .key(format!("{key}-thumb"))
         .absolute(TRAY_PAD + at as f32 * seg, TRAY_PAD)
@@ -199,7 +202,7 @@ fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usiz
                 .child(cell(j, on)),
         );
     }
-    el().key(key).w(TRAY_W).h(TRAY_H).radius(outer_r).continuous_corners().fill(th::glass_fill()).child(thumb).child(line)
+    el().key(key).w(TRAY_W).h(TRAY_H).radius(outer_r).continuous_corners().fill(track_fill).child(thumb).child(line)
 }
 
 fn font_picker(current: u8) -> El {
@@ -212,7 +215,7 @@ fn font_picker(current: u8) -> El {
             st.size = if j == 1 { 14.5 } else { 12.5 };
             st.line_height = 16.0;
             st.weight = if on { 620.0 } else { 480.0 };
-            label(LYRIC_FACES[j].to_owned(), st, if on { th::text() } else { th::text2() })
+            kit::btn_text(LYRIC_FACES[j].to_owned(), st, if on { th::text() } else { th::text2() })
         },
         |s, j| {
             s.settings.lyric_look.font = j as u8;
@@ -228,7 +231,7 @@ fn size_picker(current: u8, lang: Lang) -> El {
         "np-drop-size",
         labels,
         usize::from(current.min(2)),
-        |j, on| label("Aa".to_owned(), TextStyle::new(sizes[j], if on { 660.0 } else { 520.0 }).family(th::SANS).lh(18.0), if on { th::text() } else { th::text2() }),
+        |j, on| kit::btn_text("Aa".to_owned(), TextStyle::new(sizes[j], if on { 660.0 } else { 520.0 }).family(th::SANS).lh(18.0), if on { th::text() } else { th::text2() }),
         |s, j| {
             s.settings.lyric_look.size = j as u8;
             s.mark_settings_dirty();
@@ -268,7 +271,7 @@ fn reset_all(s: &mut State) {
 
 pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
     let t = if s.headless && s.np_settings_open && s.np_settings_pop.t == 0.0 { 1.0 } else { s.np_settings_pop.t.clamp(0.0, 1.0) };
-    let e = t * t * (3.0 - 2.0 * t);
+    let e = 1.0 - (1.0 - t).powi(3);
     let lang = s.lang;
     let (bx, by) = btn_origin(lead);
     let card_x = (16.0 + lead).min((win_w - CARD_W - 16.0).max(12.0));
@@ -323,8 +326,8 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
         .w(CARD_W)
         .radius(CARD_R)
         .continuous_corners()
-        .fill(th::surface_bg(4, 0.99 * e))
         .shadow(sy, sblur, shadow_col)
+        .child(crate::ui::design::surface_glass_alpha(crate::fx::SurfaceGlass::FrostedCard, CARD_R, 0.0, e))
         .child(col().w_full().child(head).child(body))
         .on_press(|_s: &mut State| {})
         .on_secondary_press(|_s: &mut State, _, _| {});

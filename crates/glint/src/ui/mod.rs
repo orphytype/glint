@@ -1,6 +1,7 @@
 pub mod blobs;
 pub mod components;
 pub mod design;
+pub mod design_board;
 mod details;
 mod dock;
 mod icons;

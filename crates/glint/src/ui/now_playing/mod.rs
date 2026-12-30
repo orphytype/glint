@@ -262,9 +262,9 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .radius(19.0)
                 .continuous_corners()
                 .items_center()
-                .fill(th::veil((if light { 0.08 } else { 0.13 }) * c_body))
+                .child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
                 .child(wave_btn)
-                .child(el().w(1.0).h(15.0).fill(th::veil(if light { 0.12 } else { 0.16 })))
+                .child(el().w(1.0).h(15.0).fill(th::veil(if light { 0.14 } else { 0.18 })))
                 .child(quality_btn);
 
             let mut dock_row = row()

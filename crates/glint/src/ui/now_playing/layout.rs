@@ -1,14 +1,11 @@
-use rune::{
-    ArenaDecision, ArenaEvent, ArenaMember, ArenaOutput, ArenaPointerKind, ArenaResolution, ContactTracker, Cursor, El, GesturePhase, Icon, RecognizerOutput, Spring, Tx, col,
-    icon, row,
-};
+use rune::{ArenaDecision, ArenaEvent, ArenaMember, ArenaOutput, ArenaPointerKind, ArenaResolution, ContactTracker, El, GesturePhase, Icon, RecognizerOutput, Spring, Tx, col};
 
 use crate::app::{NpTab, Popover, State, Station, WaveChoice};
 use crate::i18n::{Lang, S};
 use crate::store::PlayerLayout;
 use crate::theme::{self as th, Pal};
 use crate::ui::icons as ui_icons;
-use crate::ui::kit::{self, GlowPress as _, Hover as _, PAGE_PAD, TITLE_H};
+use crate::ui::kit::{self, PAGE_PAD, TITLE_H};
 use crate::ui::shapes::Ill;
 
 pub(super) struct StageCtx<'a> {
@@ -58,68 +55,14 @@ pub(super) fn trigger_wave_action(s: &mut State, t: &glint_core::api::Track, ful
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "compact helper for Focus player utility pill buttons")]
-pub(super) fn standard_pill_btn(key: &'static str, ic: &'static Icon, glyph: f32, w: f32, h: f32, active: bool, disabled: bool, name: &str) -> El {
-    let r = h * 0.5;
-    if disabled {
-        return row().key(key).role("button").label(name).help(name).disabled(true).w(w).h(h).radius(r).center().child(icon(ic, glyph).color(th::veil(0.18)));
-    }
-    let rest_fill = if active { th::surface_selected() } else { th::veil(0.0) };
-    let rest_col = if active { th::text() } else { th::text2() };
-    row()
-        .key(key)
-        .role("button")
-        .label(name)
-        .help(name)
-        .checked(active)
-        .w(w)
-        .h(h)
-        .radius(r)
-        .continuous_corners()
-        .center()
-        .cursor(Cursor::Pointer)
-        .fill(rest_fill)
-        .hov(th::surface_hover())
-        .hov_group()
-        .glow_press(r)
-        .child(icon(ic, glyph).color(rest_col).gcol(th::text()))
-}
-
-pub(super) fn dock_cell_btn(key: &'static str, ic: &'static Icon, glyph: f32, active: bool, disabled: bool, name: &str) -> El {
-    let r = 11.0;
-    if disabled {
-        return row().key(key).role("button").label(name).help(name).disabled(true).grow(1.0).min_w(0.0).h_full().radius(r).center().child(icon(ic, glyph).color(th::veil(0.18)));
-    }
-    let rest_fill = if active { th::surface_selected() } else { th::veil(0.0) };
-    let rest_col = if active { th::text() } else { th::text2() };
-    row()
-        .key(key)
-        .role("button")
-        .label(name)
-        .help(name)
-        .checked(active)
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .radius(r)
-        .continuous_corners()
-        .center()
-        .cursor(Cursor::Pointer)
-        .fill(rest_fill)
-        .hov(th::surface_hover())
-        .hov_group()
-        .glow_press(r)
-        .child(icon(ic, glyph).color(rest_col).gcol(th::text()))
-}
-
-pub(super) const STANDARD_COVER_MIN: f32 = 220.0;
-pub(super) const STANDARD_COVER_MAX: f32 = 430.0;
+pub(super) const STANDARD_COVER_MIN: f32 = 210.0;
+pub(super) const STANDARD_COVER_MAX: f32 = 392.0;
 pub(super) const FOCUS_COVER_MIN: f32 = 230.0;
 pub(super) const FOCUS_COVER_MAX: f32 = 520.0;
 pub(super) const FOCUS_COVER_PANEL_MAX: f32 = 452.0;
 pub(super) const CLASSIC_CONTROLS_MAX: f32 = 440.0;
 
-pub(super) const FOCUS_BAR_H: f32 = 100.0;
+pub(super) const FOCUS_BAR_H: f32 = 96.0;
 pub(super) const FOCUS_BAR_RESERVE: f32 = FOCUS_BAR_H + 28.0;
 
 pub(super) const QUEUE_MAX: f32 = 820.0;
@@ -130,14 +73,10 @@ pub(super) const MOBILE_DOCK_GAP: f32 = 14.0;
 
 pub(super) fn standard_controls_h(h: f32) -> f32 {
     if kit::is_mobile() {
-        return 22.0 + 28.0 + 54.0 + 16.0 + 24.0 + 4.0 + 16.0 + 24.0 + 64.0;
+        return 20.0 + 32.0 + 66.0 + 16.0 + 24.0 + 4.0 + 16.0 + 22.0 + 62.0;
     }
     let tight = h < 660.0;
-    if tight {
-        14.0 + 54.0 + 10.0 + 22.0 + 3.0 + 16.0 + 6.0 + 46.0 + 22.0 + 24.0 + 10.0 + 36.0
-    } else {
-        18.0 + 56.0 + 14.0 + 24.0 + 4.0 + 16.0 + 8.0 + 54.0 + 26.0 + 24.0 + 14.0 + 40.0
-    }
+    if tight { 16.0 + 66.0 + 12.0 + 22.0 + 4.0 + 16.0 + 14.0 + 48.0 + 16.0 + 42.0 } else { 22.0 + 68.0 + 18.0 + 24.0 + 6.0 + 16.0 + 20.0 + 56.0 + 24.0 + 42.0 }
 }
 
 pub(super) fn classic_rest(h: f32) -> f32 {
