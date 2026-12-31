@@ -149,6 +149,7 @@ fun NowPlayingScreen(
     onSettleClose: (velocityProgress: Float) -> Unit,
     onDismiss: () -> Unit,
     onOpenTrackMenu: (FfiTrack) -> Unit,
+    onOpenQueueTrackMenu: (FfiTrack, Int) -> Unit = { _, _ -> },
     onOpenWaveSheet: () -> Unit,
     onOpenQualitySheet: () -> Unit,
     onShareTrack: (FfiTrack) -> Unit,
@@ -788,6 +789,8 @@ fun NowPlayingScreen(
                                         reduceMotion = settings.reduceMotion,
                                         fg = fg,
                                         onPlayIndex = { controller.playIndex(it) },
+                                        onTogglePlay = { controller.togglePlay() },
+                                        onToggleLike = { t -> controller.toggleLikeTrack(t) },
                                         onMoveNext = { idx ->
                                             controller.moveInQueueNext(idx)
                                         },
@@ -806,7 +809,7 @@ fun NowPlayingScreen(
                                         onClearUpNext = {
                                             controller.queueClearUpNext()
                                         },
-                                        onMoreTrack = onOpenTrackMenu,
+                                        onMoreTrack = { t, i -> onOpenQueueTrackMenu(t, i) },
                                         onOpenArtist = { id ->
                                             onDismiss()
                                             onOpenArtist(id)
@@ -1141,33 +1144,28 @@ private fun QueuePanel(
     reduceMotion: Boolean,
     fg: Color,
     onPlayIndex: (Int) -> Unit,
+    onTogglePlay: () -> Unit,
+    onToggleLike: (FfiTrack) -> Unit,
     onMoveNext: (Int) -> Unit,
     onRemoveAt: (Int) -> Unit,
     onReorder: (Int, Int) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onClearUpNext: () -> Unit,
-    onMoreTrack: (FfiTrack) -> Unit,
+    onMoreTrack: (FfiTrack, Int) -> Unit,
     onOpenArtist: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
     val density = LocalDensity.current
     val latestCurrentIndex by rememberUpdatedState(currentIndex)
     val latestOnPlayIndex by rememberUpdatedState(onPlayIndex)
-    val latestOnMoveNext by rememberUpdatedState(onMoveNext)
-    val latestOnRemoveAt by rememberUpdatedState(onRemoveAt)
-    val latestOnReorder by rememberUpdatedState(onReorder)
 
-    val upstreamPlayedTracks = remember(queue, currentIndex) {
-        if (currentIndex > 0) queue.subList(0, currentIndex.coerceAtMost(queue.size)) else emptyList()
-    }
     val upstreamUpcomingTracks = remember(queue, currentIndex) {
         if (currentIndex + 1 < queue.size) queue.subList(currentIndex + 1, queue.size) else emptyList()
     }
 
     var nextUid by remember { mutableLongStateOf(1L) }
     val allocUid = remember { { val id = nextUid; nextUid = id + 1L; id } }
-    var playedEntries by remember { mutableStateOf(reconcileEntries(emptyList(), upstreamPlayedTracks, allocUid)) }
     var localUpcoming by remember { mutableStateOf(reconcileEntries(emptyList(), upstreamUpcomingTracks, allocUid)) }
     val latestLocalUpcoming by rememberUpdatedState(localUpcoming)
 
@@ -1176,9 +1174,6 @@ private fun QueuePanel(
     var dragCurIdx by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(upstreamPlayedTracks) {
-        playedEntries = reconcileEntries(playedEntries, upstreamPlayedTracks, allocUid)
-    }
     LaunchedEffect(upstreamUpcomingTracks) {
         if (draggingUid == null) {
             val sameOrder = localUpcoming.size == upstreamUpcomingTracks.size &&
@@ -1194,22 +1189,15 @@ private fun QueuePanel(
         return if (upIdx >= 0) latestCurrentIndex + 1 + upIdx else null
     }
 
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0))
-    var queueAnchored by remember { mutableStateOf(false) }
-    val rowStepPx = with(density) { 66.dp.toPx() }
+    val listState = rememberLazyListState()
+    val rowStepPx = with(density) { 62.dp.toPx() }
     val autoScrollEdgePx = with(density) { 74.dp.toPx() }
 
+    // RUNE keeps "Now playing" pinned at the top and resets only the up-next scroller on track change.
     val currentTrackId = queue.getOrNull(currentIndex)?.id
     LaunchedEffect(currentIndex, currentTrackId) {
-        if (draggingUid != null || queue.isEmpty()) return@LaunchedEffect
-        val targetItem = currentIndex.coerceIn(0, queue.lastIndex)
-        if (!queueAnchored) {
-            listState.scrollToItem(index = targetItem, scrollOffset = 0)
-            queueAnchored = true
-        } else if (reduceMotion) {
-            listState.scrollToItem(index = targetItem, scrollOffset = 0)
-        } else {
-            listState.animateScrollToItem(index = targetItem, scrollOffset = 0)
+        if (draggingUid == null && queue.isNotEmpty()) {
+            listState.scrollToItem(index = 0, scrollOffset = 0)
         }
     }
 
@@ -1254,7 +1242,7 @@ private fun QueuePanel(
         dragCurIdx = -1
         dragOffsetY = 0f
         if (commit && from >= 0 && to >= 0 && from != to) {
-            latestOnReorder(latestCurrentIndex + 1 + from, latestCurrentIndex + 1 + to)
+            onReorder(latestCurrentIndex + 1 + from, latestCurrentIndex + 1 + to)
         } else if (!commit) {
             localUpcoming = reconcileEntries(localUpcoming, upstreamUpcomingTracks, allocUid)
         }
@@ -1296,155 +1284,145 @@ private fun QueuePanel(
     }
 
     val upNextCount = localUpcoming.size
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Keep "Now playing" anchored ~34% from the top (~66% remaining below for "Up next").
-        val anchorDp = (maxHeight * 0.34f).coerceIn(110.dp, 260.dp)
-        val bottomPadDp = (maxHeight - anchorDp).coerceAtLeast(180.dp)
-
-    LazyColumn(
-        state = listState,
-        userScrollEnabled = draggingUid == null,
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                val fadeFrac = (28.dp.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0.02f, 0.15f)
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        fadeFrac to Color.Black,
-                        (1f - fadeFrac) to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
-        contentPadding = PaddingValues(top = anchorDp, bottom = bottomPadDp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-
-        itemsIndexed(
-            items = playedEntries,
-            key = { _, e -> "past-${e.uid}" },
-            contentType = { _, _ -> "past_track" },
-        ) { pastIdx, entry ->
-            Box(modifier = Modifier.graphicsLayer { alpha = 0.52f }) {
-                QueueTrackRow(
-                    track = entry.track,
-                    isCurrent = false,
-                    isPlaying = false,
-                    isDownloaded = downloads.contains(entry.track.id),
-                    showGrip = false,
-                    isDragging = false,
-                    fg = fg,
-                    onClick = { latestOnPlayIndex(pastIdx) },
-                    onMoreClick = { onMoreTrack(entry.track) },
-                    onOpenArtist = onOpenArtist,
-                )
-            }
+    val curTrack = queue.getOrNull(currentIndex)
+    if (curTrack == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(strings.queueEmpty, fontSize = 14.sp, color = fg.copy(alpha = 0.56f))
         }
+        return
+    }
 
-        if (currentIndex in queue.indices) {
-            item(key = "hdr-now", contentType = "header") {
-                Row(
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = strings.nowPlaying,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = fg.copy(alpha = 0.72f),
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (shuffle) fg.copy(alpha = 0.22f) else fg.copy(alpha = 0.10f))
+                        .clickable { onToggleShuffle() },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = strings.nowPlaying,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = fg.copy(alpha = 0.86f),
-                        modifier = Modifier.weight(1f),
+                    Icon(GlintIcons.Shuffle, null, tint = if (shuffle) fg else fg.copy(alpha = 0.68f), modifier = Modifier.size(16.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (repeat != FfiRepeat.OFF) fg.copy(alpha = 0.22f) else fg.copy(alpha = 0.10f))
+                        .clickable { onCycleRepeat() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (repeat == FfiRepeat.ONE) GlintIcons.RepeatOne else GlintIcons.Repeat,
+                        contentDescription = null,
+                        tint = if (repeat != FfiRepeat.OFF) fg else fg.copy(alpha = 0.68f),
+                        modifier = Modifier.size(16.dp),
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(if (shuffle) fg.copy(alpha = 0.22f) else fg.copy(alpha = 0.10f))
-                            .clickable { onToggleShuffle() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(GlintIcons.Shuffle, null, tint = if (shuffle) fg else fg.copy(alpha = 0.68f), modifier = Modifier.size(16.dp))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(if (repeat != FfiRepeat.OFF) fg.copy(alpha = 0.22f) else fg.copy(alpha = 0.10f))
-                            .clickable { onCycleRepeat() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (repeat == FfiRepeat.ONE) GlintIcons.RepeatOne else GlintIcons.Repeat,
-                            contentDescription = null,
-                            tint = if (repeat != FfiRepeat.OFF) fg else fg.copy(alpha = 0.68f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
                 }
             }
-            val cur = queue[currentIndex]
-            item(key = "cur-track", contentType = "track") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(fg.copy(alpha = if (GlintTheme.colors.isLight) 0.075f else 0.095f)),
+            ) {
                 QueueTrackRow(
-                    track = cur,
+                    track = curTrack,
                     isCurrent = true,
                     isPlaying = isPlaying,
-                    isDownloaded = downloads.contains(cur.id),
+                    isDownloaded = downloads.contains(curTrack.id),
+                    liked = likedTracks.contains(curTrack.id),
+                    durationMs = curTrack.durationMs,
                     showGrip = false,
                     isDragging = false,
                     fg = fg,
-                    onClick = {},
-                    onMoreClick = { onMoreTrack(cur) },
+                    onClick = onTogglePlay,
+                    onToggleLike = { onToggleLike(curTrack) },
+                    onMoreClick = { onMoreTrack(curTrack, currentIndex) },
                     onOpenArtist = onOpenArtist,
                 )
             }
         }
 
-        if (upNextCount > 0) {
-            item(key = "hdr-next", contentType = "header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = strings.upNext,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = fg.copy(alpha = 0.86f),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = strings.tracksCount(upNextCount),
-                            fontSize = 13.sp,
-                            color = fg.copy(alpha = 0.56f),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(fg.copy(alpha = 0.12f))
-                                .clickable { onClearUpNext() }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        ) {
-                            Text(
-                                text = strings.clear,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = fg.copy(alpha = 0.92f),
-                            )
-                        }
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = strings.upNext,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = fg.copy(alpha = 0.72f),
+            )
+            if (upNextCount > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.tracksCount(upNextCount), fontSize = 13.sp, color = fg.copy(alpha = 0.56f))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(fg.copy(alpha = 0.12f))
+                            .clickable { onClearUpNext() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text(strings.clear, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = fg.copy(alpha = 0.92f))
                     }
                 }
             }
+        }
 
+        LazyColumn(
+            state = listState,
+            userScrollEnabled = draggingUid == null,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val fadeFrac = (24.dp.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0.02f, 0.16f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            fadeFrac to Color.Black,
+                            (1f - fadeFrac) to Color.Black,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (upNextCount == 0) {
+                item(key = "np-queue-next-empty") {
+                    Text(
+                        text = strings.queueEmpty,
+                        fontSize = 13.sp,
+                        color = fg.copy(alpha = 0.48f),
+                        modifier = Modifier.padding(start = 8.dp, top = 10.dp),
+                    )
+                }
+            }
             itemsIndexed(
                 items = localUpcoming,
                 key = { _, entry -> "up-${entry.uid}" },
@@ -1463,7 +1441,6 @@ private fun QueuePanel(
                 )
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 6.dp)
                         .zIndex(if (isDragging) 20f else 0f)
                         .then(
                             if (isDragging) {
@@ -1486,6 +1463,7 @@ private fun QueuePanel(
                         entryUid = entry.uid,
                         track = entry.track,
                         isDownloaded = downloads.contains(entry.track.id),
+                        liked = likedTracks.contains(entry.track.id),
                         isDragging = isDragging,
                         anyDragging = draggingUid != null,
                         fg = fg,
@@ -1494,7 +1472,8 @@ private fun QueuePanel(
                                 liveQueueIndex(entry.uid)?.let(latestOnPlayIndex)
                             }
                         },
-                        onMoreClick = { onMoreTrack(entry.track) },
+                        onToggleLike = { onToggleLike(entry.track) },
+                        onMoreClick = { liveQueueIndex(entry.uid)?.let { idx -> onMoreTrack(entry.track, idx) } },
                         onOpenArtist = onOpenArtist,
                         onDragStart = { startDrag(entry.uid) },
                         onDragDeltaY = { dy -> applyDragDelta(dy) },
@@ -1510,7 +1489,7 @@ private fun QueuePanel(
                                     next.add(0, moved)
                                     localUpcoming = next
                                 }
-                                latestOnMoveNext(qIdx)
+                                onMoveNext(qIdx)
                             }
                         },
                         onSwipeLeftRemove = {
@@ -1520,14 +1499,13 @@ private fun QueuePanel(
                                 val next = latestLocalUpcoming.toMutableList()
                                 next.removeAt(upIdx)
                                 localUpcoming = next
-                                latestOnRemoveAt(qIdx)
+                                onRemoveAt(qIdx)
                             }
                         },
                     )
                 }
             }
         }
-    }
     }
 }
 
@@ -1536,10 +1514,12 @@ private fun RuneSwipeableQueueRow(
     entryUid: Long,
     track: FfiTrack,
     isDownloaded: Boolean,
+    liked: Boolean,
     isDragging: Boolean,
     anyDragging: Boolean,
     fg: Color,
     onClick: () -> Unit,
+    onToggleLike: () -> Unit,
     onMoreClick: () -> Unit,
     onOpenArtist: (String) -> Unit,
     onDragStart: () -> Unit,
@@ -1738,10 +1718,13 @@ private fun RuneSwipeableQueueRow(
                 isCurrent = false,
                 isPlaying = false,
                 isDownloaded = isDownloaded,
-                showGrip = false,
+                liked = liked,
+                durationMs = track.durationMs,
+                showGrip = true,
                 isDragging = isDragging,
                 fg = fg,
                 onClick = onClick,
+                onToggleLike = onToggleLike,
                 onMoreClick = onMoreClick,
                 onOpenArtist = onOpenArtist,
             )
@@ -1761,21 +1744,23 @@ private fun QueueTrackRow(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     onOpenArtist: (String) -> Unit,
+    liked: Boolean = false,
+    durationMs: ULong = 0u,
+    onToggleLike: () -> Unit = {},
     gripModifier: Modifier = Modifier,
 ) {
     val colors = GlintTheme.colors
-    val rowBg = if (isCurrent) fg.copy(alpha = if (colors.isLight) 0.075f else 0.095f) else Color.Transparent
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(rowBg)
+            .height(62.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(Color.Transparent)
             .clickable(enabled = !isDragging, onClick = onClick)
-            .padding(start = 10.dp, end = 4.dp),
+            .padding(start = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.size(44.dp)) {
+        Box(modifier = Modifier.size(46.dp)) {
             CoverImage(
                 url = track.coverUrl,
                 contentDescription = track.fullTitle,
@@ -1795,7 +1780,7 @@ private fun QueueTrackRow(
                 }
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -1829,21 +1814,75 @@ private fun QueueTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (isDownloaded) {
+            Icon(
+                imageVector = GlintIcons.Check,
+                contentDescription = null,
+                tint = Color(0xFF3DD27F).copy(alpha = 0.85f),
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(2.dp))
+        }
+        if (durationMs > 0u) {
+            Text(
+                text = formatQueueDuration(durationMs.toLong()),
+                fontSize = 12.sp,
+                color = fg.copy(alpha = 0.52f),
+                modifier = Modifier.padding(end = 2.dp),
+            )
+        }
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onMoreClick),
+                .clickable(onClick = onToggleLike),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = GlintIcons.MoreVert,
+                imageVector = if (liked) GlintIcons.HeartFilled else GlintIcons.HeartOutline,
                 contentDescription = null,
-                tint = fg.copy(alpha = 0.62f),
-                modifier = Modifier.size(18.5.dp),
+                tint = if (liked) Color(0xFFFF5C5C) else fg.copy(alpha = 0.52f),
+                modifier = Modifier.size(17.dp),
             )
         }
+        if (showGrip) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .then(gripModifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GlintIcons.DragHandle,
+                    contentDescription = null,
+                    tint = fg.copy(alpha = 0.36f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GlintIcons.MoreVert,
+                    contentDescription = null,
+                    tint = fg.copy(alpha = 0.62f),
+                    modifier = Modifier.size(18.5.dp),
+                )
+            }
+        }
     }
+}
+
+private fun formatQueueDuration(ms: Long): String {
+    val secs = (ms / 1000L).coerceAtLeast(0L)
+    val mins = secs / 60L
+    return if (mins >= 60L) "${mins / 60L}:${(mins % 60L).toString().padStart(2, '0')}:${(secs % 60L).toString().padStart(2, '0')}"
+    else "$mins:${(secs % 60L).toString().padStart(2, '0')}"
 }
 
 private class LyricClockAnchor(var posMs: Long, var realtimeMs: Long)

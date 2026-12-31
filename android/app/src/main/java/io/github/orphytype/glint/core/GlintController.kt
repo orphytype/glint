@@ -410,7 +410,7 @@ class GlintController(
                     restoreSession()
                 } else if (sess is SessionState.LoggedIn) {
                     if (_homeShelves.value.isEmpty()) refreshHome()
-                    if (!_libraryLoaded.value) refreshLibrary(force = true)
+                    refreshLibrary(force = true)
                 }
             }
         }
@@ -1480,7 +1480,7 @@ class GlintController(
         publishPlaybackState()
     }
 
-    fun queueReorder(from: Int, to: Int) {
+fun queueReorder(from: Int, to: Int) {
         if (from !in currentQueue.indices || to !in currentQueue.indices || from == to) return
         Haptics.tick()
         val item = currentQueue.removeAt(from)
@@ -1494,8 +1494,23 @@ class GlintController(
                 else -> cur
             }
         }
+        syncOriginalQueueMove(item, from, to)
         _queue.value = currentQueue.toList()
         publishPlaybackState()
+    }
+
+    private fun syncOriginalQueueMove(item: FfiTrack, from: Int, to: Int) {
+        val origFrom = originalQueue.indexOfFirst { it.sameTrack(item) }
+        if (origFrom < 0) return
+        val next = originalQueue.toMutableList()
+        val moved = next.removeAt(origFrom)
+        next.add(to.coerceIn(0, next.size), moved)
+        originalQueue = next
+    }
+
+    private fun syncOriginalQueueRemoval(item: FfiTrack) {
+        val idx = originalQueue.indexOfFirst { it.sameTrack(item) }
+        if (idx >= 0) originalQueue = originalQueue.filterIndexed { i, _ -> i != idx }
     }
 
     fun moveInQueueNext(index: Int) {
@@ -1505,8 +1520,25 @@ class GlintController(
             Haptics.tick()
             return
         }
-        val target = if (index < cur) cur else (cur + 1).coerceAtMost(currentQueue.lastIndex)
-        queueReorder(index, target)
+        val chosen = currentQueue[index]
+        var adjusted = index
+        var removed = 0
+        var i = cur + 1
+        while (i < currentQueue.size) {
+            if (i != adjusted && currentQueue[i].sameTrack(chosen)) {
+                syncOriginalQueueRemoval(currentQueue.removeAt(i))
+                if (i < adjusted) adjusted--
+                removed++
+            } else i++
+        }
+        if (removed > 0) {
+            _queue.value = currentQueue.toList()
+            publishPlaybackState()
+        }
+        val target = (cur + 1).coerceAtMost(currentQueue.lastIndex)
+        if (adjusted != target) queueReorder(adjusted, target)
+        val isEn = _settings.value.lang.equals("en", ignoreCase = true)
+        emitToast(if (isEn) "Will play next" else "Сыграет следующим")
     }
 
     fun queueClearUpNext() {
@@ -1514,17 +1546,21 @@ class GlintController(
         if (cur + 1 >= currentQueue.size) return
         Haptics.medium()
         while (currentQueue.size > cur + 1) {
-            currentQueue.removeAt(currentQueue.lastIndex)
+            val removed = currentQueue.removeAt(currentQueue.lastIndex)
+            syncOriginalQueueRemoval(removed)
         }
         queueCleared = true
         _queue.value = currentQueue.toList()
         publishPlaybackState()
+        val isEn = _settings.value.lang.equals("en", ignoreCase = true)
+        emitToast(if (isEn) "Queue cleared" else "Очередь очищена")
     }
 
     fun removeFromQueue(index: Int, undoText: String, removedText: String) {
         if (index !in currentQueue.indices || index == currentIndex) return
         Haptics.medium()
         val removed = currentQueue.removeAt(index)
+        syncOriginalQueueRemoval(removed)
         val cur = currentIndex
         if (cur != null && index < cur) {
             currentIndex = cur - 1
@@ -1538,6 +1574,9 @@ class GlintController(
                 Haptics.light()
                 val at = index.coerceIn(0, currentQueue.size)
                 currentQueue.add(at, removed)
+                if (originalQueue.none { it.sameTrack(removed) }) {
+                    originalQueue = originalQueue.toMutableList().also { it.add(at.coerceIn(0, it.size), removed) }
+                }
                 val c = currentIndex
                 if (c != null && at <= c) currentIndex = c + 1
                 _queue.value = currentQueue.toList()
@@ -1636,9 +1675,11 @@ class GlintController(
     }
 
     fun askDownload(tracks: List<FfiTrack>) {
-        val unique = tracks.distinctBy { it.id }
-        val notDone = unique.filter { !isDownloaded(it.id) }
-        val pending = notDone.filter { it.available && !isQueuedOrDownloading(it.id) }
+        val unique = tracks.distinctBy { trackDownloadKey(it) }
+        val notDone = unique.filter { !isDownloaded(it) }
+        val pending = notDone.filter {
+            it.available && !isQueuedOrDownloading(trackDownloadKey(it)) && !isQueuedOrDownloading(it.id)
+        }
         if (pending.isEmpty()) {
             val isEn = _settings.value.lang.equals("en", ignoreCase = true)
             val hasActive = notDone.any { isQueuedOrDownloading(it.id) }
@@ -1676,7 +1717,8 @@ class GlintController(
         Haptics.light()
         val seen = HashSet<String>()
         val toQueue = tracks.filter {
-            it.available && seen.add(it.id) && !isDownloaded(it.id) && !isQueuedOrDownloading(it.id)
+            it.available && seen.add(trackDownloadKey(it)) && !isDownloaded(it) &&
+                !isQueuedOrDownloading(trackDownloadKey(it)) && !isQueuedOrDownloading(it.id)
         }
         if (toQueue.isEmpty()) return
         if (_activeDownloadsCount.value == 0) {
@@ -1862,6 +1904,18 @@ class GlintController(
         scope.launch(Dispatchers.IO) {
             runCatching { api.setPresave(uid, album.id, !exists) }
         }
+    }
+
+    /** Canonical id shared by "12345" and "12345:67890" track representations. */
+    fun trackDownloadKey(track: FfiTrack): String =
+        (track.realId?.takeIf { it.isNotBlank() } ?: track.id).substringBefore(':').ifBlank { track.id }
+
+    fun isDownloaded(track: FfiTrack): Boolean {
+        val key = trackDownloadKey(track)
+        val status = _downloads.value[key]?.status ?: _downloads.value[track.id]?.status
+        return status == FfiDownloadStatus.DONE ||
+            storage.getDownloadedMeta(key) != null ||
+            storage.getDownloadedMeta(track.id) != null
     }
 
     fun isDownloaded(trackId: String): Boolean =

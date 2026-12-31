@@ -208,7 +208,7 @@ private fun DownloadHeroCircle(
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
-    val unique = tracks.distinctBy { it.id }
+    val unique = tracks.distinctBy { controller.trackDownloadKey(it) }
     var done = 0
     var active = 0
     var total = 0
@@ -223,7 +223,7 @@ private fun DownloadHeroCircle(
             else -> {}
         }
     }
-    val allDone = total > 0 && done >= total && active == 0
+    val allDone = total > 0 && done >= total && active == 0 && unique.all { controller.isDownloaded(it) }
     val frac = if (total > 0) done.toFloat() / total.toFloat() else 0f
 
     when {
@@ -590,10 +590,11 @@ fun AlbumDetailScreen(
             }
 
             item(key = "album-colophon") {
+                val isSingle = a.kind.equals("single", ignoreCase = true)
                 val totalSecs = a.tracks.sumOf { it.durationMs.toLong() } / 1000L
                 val metaParts = buildList {
-                    if (a.tracks.isNotEmpty()) add(strings.tracksCount(a.tracks.size))
-                    if (totalSecs >= 60L) add(formatDurationSummary(totalSecs, strings.isEn))
+                    if (!isSingle && a.tracks.isNotEmpty()) add(strings.tracksCount(a.tracks.size))
+                    if (!isSingle && totalSecs >= 60L) add(formatDurationSummary(totalSecs, strings.isEn))
                     a.releaseDate?.let { formatReleaseDate(it, strings.isEn) }?.takeIf { it.isNotBlank() }?.let { add(it) }
                 }
                 if (metaParts.isNotEmpty() || a.labels.isNotEmpty()) {
@@ -1038,8 +1039,8 @@ fun PlaylistDetailScreen(
     }
 
     if (moreOpen) {
-        val allDownloaded = p.tracks.isNotEmpty() && p.tracks.distinctBy { it.id }.all {
-            !it.available || downloads[it.id]?.status == FfiDownloadStatus.DONE
+        val allDownloaded = p.tracks.isNotEmpty() && p.tracks.distinctBy { controller.trackDownloadKey(it) }.all {
+            !it.available || controller.isDownloaded(it)
         }
         GlintBottomSheet(onDismiss = { moreOpen = false }) {
             GlintSheetHeader(

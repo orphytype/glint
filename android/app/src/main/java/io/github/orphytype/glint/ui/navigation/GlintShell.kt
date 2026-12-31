@@ -215,6 +215,7 @@ private fun GlintMainShellContent(
     var liveNpDrag by remember { mutableFloatStateOf(Float.NaN) }
     val nowPlayingProgress = remember { Animatable(0f) }
     var trackMenuTarget by remember { mutableStateOf<FfiTrack?>(null) }
+    var trackMenuQueueIndex by remember { mutableIntStateOf(-1) }
     var waveSheetOpen by remember { mutableStateOf(false) }
     var qualitySheetOpen by remember { mutableStateOf(false) }
     var playlistPickerTrack by remember { mutableStateOf<FfiTrack?>(null) }
@@ -674,7 +675,8 @@ private fun GlintMainShellContent(
                 onSettleOpen = { v -> openNowPlaying(v) },
                 onSettleClose = { v -> closeNowPlaying(v) },
                 onDismiss = { closeNowPlaying() },
-                onOpenTrackMenu = { trackMenuTarget = it },
+                onOpenTrackMenu = { trackMenuQueueIndex = -1; trackMenuTarget = it },
+                onOpenQueueTrackMenu = { t, i -> trackMenuQueueIndex = i; trackMenuTarget = t },
                 onOpenWaveSheet = { waveSheetOpen = true },
                 onOpenQualitySheet = { qualitySheetOpen = true },
                 onShareTrack = ::shareTrack,
@@ -728,7 +730,11 @@ private fun GlintMainShellContent(
             isLiked = likedTracks.contains(track.id),
             isDownloaded = isTrackDone,
             inPlaylistCount = inPlaylistCount,
-            onDismiss = { trackMenuTarget = null },
+            onDismiss = { trackMenuTarget = null; trackMenuQueueIndex = -1 },
+            queueIndex = trackMenuQueueIndex,
+            isCurrentQueueTrack = trackMenuQueueIndex == (playback.queueIndex?.toInt() ?: -1),
+            onQueuePlayNext = { controller.moveInQueueNext(it) },
+            onQueueRemove = { controller.removeFromQueue(it, strings.undo, strings.removedFromQueue) },
             onPlayNext = { controller.queueInsertNext(track) },
             onAddToQueue = { controller.queuePushLast(track) },
             onToggleLike = { controller.toggleLikeTrack(track) },

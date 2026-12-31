@@ -545,6 +545,10 @@ fun TrackActionsBottomSheet(
     onShare: () -> Unit,
     onOpenArtist: ((String) -> Unit)? = null,
     inPlaylistCount: Int = 0,
+    queueIndex: Int = -1,
+    isCurrentQueueTrack: Boolean = false,
+    onQueuePlayNext: (Int) -> Unit = {},
+    onQueueRemove: (Int) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val colors = GlintTheme.colors
@@ -618,9 +622,17 @@ fun TrackActionsBottomSheet(
         }
 
         GlintSheetGroup {
-            GlintSheetRow(GlintIcons.QueueNext, strings.playNext) { onPlayNext(); onDismiss() }
+            if (queueIndex >= 0 && !isCurrentQueueTrack) {
+                GlintSheetRow(GlintIcons.QueueNext, strings.willPlayNext) { onQueuePlayNext(queueIndex); onDismiss() }
+            } else {
+                GlintSheetRow(GlintIcons.QueueNext, strings.playNext) { onPlayNext(); onDismiss() }
+            }
             GlintSheetDivider()
             GlintSheetRow(GlintIcons.Add, strings.addToQueue) { onAddToQueue(); onDismiss() }
+            if (queueIndex >= 0 && !isCurrentQueueTrack) {
+                GlintSheetDivider()
+                GlintSheetRow(GlintIcons.Trash, strings.removeFromQueue, destructive = true) { onQueueRemove(queueIndex); onDismiss() }
+            }
             GlintSheetDivider()
             GlintSheetRow(
                 icon = GlintIcons.Wave,

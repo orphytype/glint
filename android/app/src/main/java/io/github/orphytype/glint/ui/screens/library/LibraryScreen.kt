@@ -171,7 +171,7 @@ fun LibraryScreen(
     }
 
     LaunchedEffect(Unit) {
-        controller.refreshLibrary(force = false)
+        controller.refreshLibrary(force = true)
     }
 
     LaunchedEffect(likedTracks) {
@@ -1052,7 +1052,8 @@ private fun LikedTracksSubView(
         }
         Triple(done, active, total)
     }
-    val allDownloaded = dlTotal > 0 && dlDone >= dlTotal && dlActive == 0
+    val allDownloaded = dlTotal > 0 && dlDone >= dlTotal && dlActive == 0 &&
+        tracks.distinctBy { controller.trackDownloadKey(it) }.all { controller.isDownloaded(it) }
     val dlFrac = if (dlTotal > 0) dlDone.toFloat() / dlTotal.toFloat() else 0f
     val circleBg = if (colors.isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
 
@@ -1090,6 +1091,14 @@ private fun LikedTracksSubView(
                     },
                 )
             }
+            GlintSheetRow(
+                icon = GlintIcons.UpdateRing,
+                label = if (strings.isEn) "Refresh library" else "Обновить медиатеку",
+                onClick = {
+                    moreSheetOpen = false
+                    controller.refreshLibrary(force = true)
+                },
+            )
             GlintSheetGroup(title = if (strings.isEn) "Sort" else "Сортировка") {
                 val sortItems = listOf(
                     LikedSort.Original to (if (strings.isEn) "Default" else "По умолчанию"),
