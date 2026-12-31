@@ -2,7 +2,7 @@ use rune::{Color, Cursor, El, Icon, TextStyle, Transition, col, el, icon, row, t
 use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, State as KitState};
 
 use super::tokens::{self as tok, PaletteV2};
-use crate::fx::{Slot as _, SurfaceGlass, surface_glass_mark};
+use crate::fx::SurfaceGlass;
 use crate::theme::rgba;
 
 /// GPU-rendered Liquid Glass backdrop layer with iOS 26/27 continuous squircle corners
@@ -10,23 +10,22 @@ use crate::theme::rgba;
 /// Falls back to a matching tinted surface until the GPU shader pipeline finishes warming so
 /// controls never vanish on cold start or first tab open.
 pub fn glass_layer(kind: SurfaceGlass, radius: f32, boost: f32, accent: bool, dark_mode: bool) -> El {
+    let boost = boost.clamp(0.0, 1.0);
     let base = el().absolute(0.0, 0.0).w_full().h_full().radius(radius).continuous_corners().transition(Transition::none());
-    if !crate::fx::surface_glass_ready() {
-        let fill = match (kind, dark_mode, accent) {
-            (_, true, true) => rgba(0x3f6bf5, 0.96),
-            (_, false, true) => rgba(0x2d5cf0, 0.96),
-            (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, true, false) => rgba(0x3a3a42, 0.92),
-            (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0xffffff, 0.96),
-            (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard | SurfaceGlass::FrostedPill, true, false) => rgba(0x16171d, 0.84),
-            (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard | SurfaceGlass::FrostedPill, false, false) => rgba(0xfafafd, 0.88),
-            (_, true, false) => rgba(0x1d1d22, 0.96),
-            (_, false, false) => rgba(0xfbfbfd, 0.96),
-        };
-        let border = if dark_mode { rgba(0xffffff, 0.14) } else { rgba(0x111118, 0.10) };
-        return base.fill(fill).border(0.5, border);
-    }
-    let mode_flag = if dark_mode { -1.0 } else { 1.0 };
-    base.effect(surface_glass_mark(kind)).fx_data([0.0, boost, if accent { 1.0 } else { 0.0 }, mode_flag])
+    let frosted = matches!(kind, SurfaceGlass::FrostedPill | SurfaceGlass::FrostedActive | SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard);
+    let fill = match (kind, dark_mode, accent) {
+        (_, true, true) => rgba(0x3f6bf5, 0.96),
+        (_, false, true) => rgba(0x2d5cf0, 0.96),
+        (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, true, false) => rgba(0x3a3a42, 0.78 + 0.10 * boost),
+        (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0xffffff, 0.88),
+        (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard | SurfaceGlass::FrostedPill, true, false) => rgba(0x16171d, 0.68),
+        (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard | SurfaceGlass::FrostedPill, false, false) => rgba(0xfafafd, 0.74),
+        (_, true, false) => rgba(0x1d1d22, 0.96),
+        (_, false, false) => rgba(0xfbfbfd, 0.96),
+    };
+    let border = if dark_mode { rgba(0xffffff, 0.14 + 0.04 * boost) } else { rgba(0x111118, 0.10) };
+    let base = if frosted { base.backdrop_blur(rune::BackdropBlur::new(22.0).saturate(if dark_mode { 1.42 } else { 1.24 })) } else { base };
+    base.fill(fill).border(0.5, border)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

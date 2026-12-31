@@ -62,31 +62,6 @@ fn wave_stops(rgb: [f32; 3], sec: [f32; 3], canvas: [f32; 3], light: bool) -> ([
 }
 
 impl Gfx {
-    pub(super) fn stage_player(&mut self, gpu: &mut Gpu, slot_ref: SlotRef<'_>, ctx: &FrameCtx<'_>, _summary: &mut SlotSummary) {
-        let SlotRef { idx: slot_idx, inst: i, scale: k, data: d } = slot_ref;
-        let cover_pt = (d[1] / 100.0).floor();
-        let seed = d[1] - cover_pt * 100.0;
-        let [sx, sy, sw, sh] = i.rect;
-        let mut half = cover_pt * 0.5 * k;
-        let min_hero = 120.0 * k;
-        if let Some([cx, cy, cw, ch]) = ctx.cover_rect.filter(|r| r[2] >= min_hero && r[3] >= min_hero) {
-            self.song.peak = [(cx + cw * 0.5 - sx) / sw.max(1.0), (cy + ch * 0.5 - sy) / sh.max(1.0)];
-            self.song.peak_primed = true;
-            half = cw.min(ch) * 0.5;
-        } else {
-            self.song.peak = [d[2], d[3]];
-            self.song.peak_primed = true;
-        }
-        let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
-        u.p0 = [d[0], seed, self.song.peak[0], self.song.peak[1]];
-        u.region = rgb4(self.smooth.pal[0], 0.0);
-        u.p4 = rgb4(self.smooth.pal[1], 0.0);
-        u.tint = rgb4(self.smooth.pal[2], half);
-        u.ink = rgb4(ctx.canvas, 1.0);
-        let u = gpu.stage(ctx.device, &u);
-        self.jobs.push((slot_idx, Job { pipe: Pipe::Stage, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
-    }
-
     pub(super) fn stage_shape(&mut self, gpu: &mut Gpu, slot_ref: SlotRef<'_>, ctx: &FrameCtx<'_>, summary: &mut SlotSummary) {
         let SlotRef { idx: slot_idx, inst: i, scale: k, data: d } = slot_ref;
         summary.shapes_present = true;
@@ -120,7 +95,7 @@ impl Gfx {
         if whole {
             hue += 500.0;
         }
-        if hue < 0.0 && !gpu.has_art() {
+        if hue < 0.0 && ctx.st.cover_thumb.is_none() {
             hue = -hue - 1.0;
         }
         let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
@@ -149,7 +124,6 @@ impl Gfx {
                 }
                 if diff > 0.004 {
                     summary.moving = true;
-                    summary.wave_moving = true;
                 }
             }
             let sec_rgb = if has_cover { normalize_cover_rgb(self.smooth.pal[1], is_light) } else { self.wave_rgb };
@@ -195,7 +169,6 @@ impl Gfx {
             u.p3 = rgb4(shadow, appear * wave_alpha);
             if !still && wf < 1.0 {
                 summary.moving = true;
-                summary.wave_moving = true;
             }
             u.tint = rgb4(wash, (print_mode + 8 * wave_form) as f32);
             u.p4 = rgb4(crest, seed as f32);
@@ -203,14 +176,13 @@ impl Gfx {
             u.ink = rgb4(ctx.ink, 1.0);
         }
         let u = gpu.stage(ctx.device, &u);
-        self.jobs.push((slot_idx, Job { pipe, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
+        self.jobs.push((slot_idx, Job { pipe, u }));
         let active_ribbon = pipe == Pipe::Ribbon && (m[0] > 0.0 || m[1] > 0.0);
         if pipe == Pipe::Ribbon {
             summary.ribbon_moving |= !still && active_ribbon;
         } else if fam == 19 {
             let wave_live = ctx.st.headless || ctx.st.player.playing || ctx.flow > 0.0;
             summary.moving |= !still && wave_live;
-            summary.wave_moving |= !still && wave_live;
             summary.audio_reactive |= !still && ctx.st.player.playing;
             summary.flows = true;
         } else {
@@ -218,18 +190,5 @@ impl Gfx {
             summary.moving |= !still && (m[0] > 0.0 || ctx.flow > 0.0);
             summary.flows = true;
         }
-    }
-
-    pub(super) fn stage_butterfly(&mut self, gpu: &mut Gpu, slot_ref: SlotRef<'_>, ctx: &FrameCtx<'_>, summary: &mut SlotSummary) {
-        let SlotRef { idx: slot_idx, inst: i, scale: k, data: d } = slot_ref;
-        summary.shapes_present = true;
-        let Some(b) = ctx.st.swarm.bugs.get(d[0].max(0.0) as usize) else { return };
-        let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
-        u.p0 = [8.0, d[1], d[2], self.shape_t];
-        u.p2 = [b.heading, b.open, b.bank, b.z];
-        u.ink = rgb4(ctx.ink, 1.0);
-        let u = gpu.stage(ctx.device, &u);
-        summary.butterfly_moving |= !ctx.reduced;
-        self.jobs.push((slot_idx, Job { pipe: Pipe::Butterfly, u, region: None, tag: 0, shared: false, sigma: 0.0, bounds: [0.0; 4] }));
     }
 }

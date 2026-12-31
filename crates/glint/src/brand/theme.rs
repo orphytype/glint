@@ -138,6 +138,7 @@ pub fn sheet_border(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
     if light() { rgba(0x111118, 0.085 * a) } else { rgba(0xffffff, 0.085 * a) }
 }
+#[allow(dead_code)]
 pub fn menu_fill(alpha: f32) -> Color {
     surface_bg(4, 0.99 * alpha.clamp(0.0, 1.0))
 }

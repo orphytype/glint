@@ -294,40 +294,34 @@ pub fn caps(s: impl Into<String>, color: Color) -> El {
     text(s).font(th::LABEL).color(color)
 }
 
-pub fn snapshot() -> El {
-    fx::snap_slot(el().key("snapshot").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).motion(rune::Spring::NONE))
-}
-
-#[track_caller]
 pub fn glass_alpha(kind: Glass, radius: f32, alpha: f32) -> El {
     glass_corners(kind, [radius; 4], alpha)
 }
 
-fn caller_tag(loc: &'static std::panic::Location<'static>) -> u16 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for b in loc.file().as_bytes() {
-        h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
-    }
-    h = (h ^ u64::from(loc.line())).wrapping_mul(0x0100_0000_01b3);
-    h = (h ^ u64::from(loc.column())).wrapping_mul(0x0100_0000_01b3);
-    let tag = ((h ^ (h >> 16) ^ (h >> 32)) & 0xffff) as u16;
-    tag.max(1)
-}
-
-#[track_caller]
 pub fn glass_corners(kind: Glass, corners: [f32; 4], alpha: f32) -> El {
-    let tag = caller_tag(std::panic::Location::caller());
     let alpha = alpha.clamp(0.0, 1.0);
     let pane = el().absolute(0.0, 0.0).w_full().h_full().corners(corners).continuous_corners().transition(Transition::none());
-    if fx::glass_enabled() {
-        return pane.effect(fx::glass_tagged(kind, tag)).fx_data([1.0 - alpha, 0.0, 0.0, 0.0]);
+    if alpha <= 0.001 {
+        return pane;
     }
-    let fill = match kind {
-        Glass::Dock | Glass::Card | Glass::Sheet => th::sheet_fill(alpha),
-        Glass::Chip => th::chip_fill(alpha),
-        Glass::Menu => th::menu_fill(alpha),
+    let light = th::light();
+    let (sigma, sat, dark_a, light_a): (f32, f32, f32, f32) = match kind {
+        Glass::Dock => (24.0, 1.48, 0.56, 0.68),
+        Glass::Card => (26.0, 1.52, 0.52, 0.66),
+        Glass::Chip => (18.0, 1.42, 0.58, 0.62),
+        Glass::Menu => (24.0, 1.48, 0.64, 0.72),
+        Glass::Sheet => (28.0, 1.32, 0.80, 0.86),
     };
-    pane.fill(fill)
+    let sat = if light { (sat * 0.85).clamp(1.0, 1.38) } else { sat };
+    let fill = if light {
+        th::rgba(0xf9fafc, light_a * alpha)
+    } else if matches!(kind, Glass::Sheet) {
+        th::rgba(0x121317, dark_a * alpha)
+    } else {
+        th::rgba(0x0b0b0e, dark_a * alpha)
+    };
+    let border = if light { th::rgba(0x111118, 0.10 * alpha) } else { th::rgba(0xffffff, 0.12 * alpha) };
+    pane.backdrop_blur(rune::BackdropBlur::new(sigma * alpha).saturate(sat)).fill(fill).border(0.5, border)
 }
 
 pub fn frost_at(level: u8, radius: f32, skin: f32) -> [El; 1] {
@@ -347,14 +341,11 @@ pub fn frost_at(level: u8, radius: f32, skin: f32) -> [El; 1] {
 }
 
 pub fn snow_overlay(s: &State, festive: f32, strength: f32) -> El {
-    el().key("winter-snow")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .effect(fx::SNOW)
-        .fx_data([festive, strength, s.settings.snow_style.shader_value(), s.settings.snow_density.shader_value()])
-        .transition(Transition::none())
-        .motion(rune::Spring::NONE)
+    let base = el().key("winter-snow").absolute(0.0, 0.0).w_full().h_full().transition(Transition::none()).motion(rune::Spring::NONE);
+    if s.launch.is_some() {
+        return base;
+    }
+    base.effect(fx::SNOW).fx_data([festive, strength, s.settings.snow_style.shader_value(), s.settings.snow_density.shader_value()])
 }
 
 pub fn veil_bottom(h: f32) -> El {
@@ -400,11 +391,7 @@ pub fn dialog_head(key: &str, w: f32, title: &str, badge: Option<El>, body: Vec<
     };
     // Concentric radii: outer 24 with 20/18 padding -> inner controls 12 (mobile: 26 -> 14).
     let card_r = if mobile { 26.0 } else { 24.0 };
-    let card_tr = Transition::asymmetric(
-        Transition::opacity().combined(Transition::scale(0.96)).combined(Transition::offset(0.0, 8.0)),
-        Transition::opacity().combined(Transition::scale(0.97)),
-    )
-    .springs(th::RISE);
+    let card_tr = Transition::asymmetric(Transition::scale(0.96).combined(Transition::offset(0.0, 8.0)), Transition::scale(0.97)).springs(th::RISE);
     let kb = if mobile { keyboard_inset() } else { 0.0 };
     let actions = if mobile || buttons.len() != 2 { col().w_full().pt(4.0).gap(8.0).children(buttons) } else { row().w_full().pt(4.0).gap(10.0).children(buttons) };
     let card = crate::ui::design::sheet_surface(

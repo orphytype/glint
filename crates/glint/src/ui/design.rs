@@ -5,7 +5,7 @@ use rune_kit::{
 };
 
 use crate::app::State;
-use crate::fx::{Slot as _, SurfaceGlass, surface_glass_mark};
+use crate::fx::SurfaceGlass;
 use crate::theme::{self as th, rgb, rgba};
 
 pub fn kit(s: &State) -> Kit {
@@ -222,45 +222,54 @@ pub fn surface_glass_corners(kind: SurfaceGlass, corners: [f32; 4], boost: f32, 
     let alpha = alpha.clamp(0.0, 1.0);
     let boost = boost.clamp(0.0, 1.0);
     let base = el().absolute(0.0, 0.0).w_full().h_full().corners(corners).continuous_corners().transition(Transition::none());
-    let needs_frosted_shader = matches!(kind, SurfaceGlass::FrostedPill | SurfaceGlass::FrostedActive | SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard);
-    if !needs_frosted_shader || !crate::fx::surface_glass_ready() {
-        let is_accent = accent || kind == SurfaceGlass::Accent;
-        let fill = match (kind, dark_mode, is_accent) {
-            (_, true, true) => rgba(0x3f6bf5, 0.96 * alpha),
-            (_, false, true) => rgba(0x2d5cf0, 0.96 * alpha),
-            (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, true, false) => rgba(0xffffff, (0.145 + 0.035 * boost) * alpha),
-            (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0xffffff, 0.96 * alpha),
-            (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard | SurfaceGlass::FrostedPill, true, false) => rgba(0x16171d, 0.84 * alpha),
-            (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard | SurfaceGlass::FrostedPill, false, false) => rgba(0xfafafd, 0.88 * alpha),
-            (_, true, false) => rgba(0xffffff, (0.062 + 0.024 * boost) * alpha),
-            (_, false, false) => rgba(0x111118, (0.052 + 0.020 * boost) * alpha),
-        };
-        let border = match (kind, dark_mode, is_accent) {
-            (_, true, true) => rgba(0xffffff, 0.22 * alpha),
-            (_, false, true) => rgba(0xffffff, 0.24 * alpha),
-            (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, true, false) => rgba(0xffffff, (0.20 + 0.06 * boost) * alpha),
-            (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0x111118, 0.11 * alpha),
-            (_, true, false) => rgba(0xffffff, (0.105 + 0.035 * boost) * alpha),
-            (_, false, false) => rgba(0x111118, 0.085 * alpha),
-        };
-        let top_sheen = if dark_mode {
-            rgba(0xffffff, (if matches!(kind, SurfaceGlass::ControlActive | SurfaceGlass::Accent) { 0.11 } else { 0.055 } + 0.03 * boost) * alpha)
-        } else {
-            rgba(0xffffff, (if is_accent { 0.16 } else { 0.42 }) * alpha)
-        };
-        let bot_sheen = if dark_mode { rgba(0xffffff, (0.028 + 0.015 * boost) * alpha) } else { rgba(0x111118, 0.02 * alpha) };
-        return base.fill(fill).border(0.5, border).child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .corners(corners)
-                .continuous_corners()
-                .linear_gradient(std::f32::consts::PI, [(0.0, top_sheen), (0.34, rune::Color::TRANSPARENT), (0.78, rune::Color::TRANSPARENT), (1.0, bot_sheen)])
-                .transition(Transition::none()),
-        );
-    }
-    let mode_flag = if dark_mode { -1.0 } else { 1.0 };
-    base.effect(surface_glass_mark(kind)).fx_data([1.0 - alpha, boost, if accent { 1.0 } else { 0.0 }, mode_flag])
+    let is_accent = accent || kind == SurfaceGlass::Accent;
+    let frosted = match kind {
+        SurfaceGlass::FrostedDock => Some((24.0f32, 1.46f32)),
+        SurfaceGlass::FrostedCard => Some((26.0, 1.46)),
+        _ => None,
+    };
+    let fill = match (kind, dark_mode, is_accent) {
+        (_, true, true) => rgba(0x3f6bf5, 0.96 * alpha),
+        (_, false, true) => rgba(0x2d5cf0, 0.96 * alpha),
+        (SurfaceGlass::FrostedActive, true, false) => rgba(0xffffff, (0.18 + 0.035 * boost) * alpha),
+        (SurfaceGlass::FrostedActive, false, false) => rgba(0xffffff, 0.90 * alpha),
+        (SurfaceGlass::ControlActive, true, false) => rgba(0xffffff, (0.145 + 0.035 * boost) * alpha),
+        (SurfaceGlass::ControlActive, false, false) => rgba(0xffffff, 0.88 * alpha),
+        (SurfaceGlass::FrostedPill, true, false) => rgba(0x16171d, 0.72 * alpha),
+        (SurfaceGlass::FrostedPill, false, false) => rgba(0xfafafd, 0.80 * alpha),
+        (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard, true, false) => rgba(0x16171d, 0.68 * alpha),
+        (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard, false, false) => rgba(0xfafafd, 0.74 * alpha),
+        (_, true, false) => rgba(0xffffff, (0.062 + 0.024 * boost) * alpha),
+        (_, false, false) => rgba(0x111118, (0.052 + 0.020 * boost) * alpha),
+    };
+    let border = match (kind, dark_mode, is_accent) {
+        (_, true, true) => rgba(0xffffff, 0.22 * alpha),
+        (_, false, true) => rgba(0xffffff, 0.24 * alpha),
+        (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, true, false) => rgba(0xffffff, (0.20 + 0.06 * boost) * alpha),
+        (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0x111118, 0.11 * alpha),
+        (_, true, false) => rgba(0xffffff, (0.105 + 0.035 * boost) * alpha),
+        (_, false, false) => rgba(0x111118, (0.085 + 0.025 * boost) * alpha),
+    };
+    let Some((sigma, sat)) = frosted else {
+        return base.fill(fill).border(0.5, border);
+    };
+    let top_sheen = if dark_mode { rgba(0xffffff, (0.055 + 0.03 * boost) * alpha) } else { rgba(0xffffff, 0.42 * alpha) };
+    let bot_sheen = if dark_mode { rgba(0xffffff, (0.028 + 0.015 * boost) * alpha) } else { rgba(0x111118, 0.02 * alpha) };
+    let base = if alpha > 0.001 {
+        let sat = if dark_mode { sat } else { (sat * 0.85).clamp(1.0, 1.38) };
+        base.backdrop_blur(rune::BackdropBlur::new(sigma * alpha).saturate(sat))
+    } else {
+        base
+    };
+    base.fill(fill).border(0.5, border).child(
+        el().absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .corners(corners)
+            .continuous_corners()
+            .linear_gradient(std::f32::consts::PI, [(0.0, top_sheen), (0.34, rune::Color::TRANSPARENT), (0.78, rune::Color::TRANSPARENT), (1.0, bot_sheen)])
+            .transition(Transition::none()),
+    )
 }
 
 #[inline]

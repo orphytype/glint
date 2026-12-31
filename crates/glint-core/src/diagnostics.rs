@@ -203,7 +203,7 @@ fn build_system_info(settings: &Settings, install_method: &str, win_size: [f32; 
          gpu_adapter = {}\n\
          display = {}\n\
          window = {}x{}\n\
-         settings = theme:{:?} reduce_motion:{} quality:{:?} layout:{:?} butterflies:{}\n",
+         settings = theme:{:?} reduce_motion:{} quality:{:?} layout:{:?}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
         install_method,
@@ -219,7 +219,6 @@ fn build_system_info(settings: &Settings, install_method: &str, win_size: [f32; 
         settings.reduce_motion,
         settings.quality,
         settings.player_layout,
-        settings.butterflies,
     )
 }
 

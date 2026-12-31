@@ -5,7 +5,6 @@ use rune::{Key, KeyEvent, Tx};
 use super::{Load, NpTab, Page, Session, State};
 use crate::core::{diagnostics as diag_log, haptics as haptic};
 use crate::graphics as fx;
-use crate::media::butterflies;
 use crate::platform;
 use crate::ui;
 
@@ -49,7 +48,6 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             | (u16::from(fx::mood_ready()) << 2)
             | (u16::from(fx::ribbon_ready()) << 3)
             | (u16::from(fx::ready()) << 4)
-            | (u16::from(fx::stage_ready()) << 5)
             | (u16::from(fx::bars_ready()) << 6)
             | (u16::from(fx::gpu_up()) << 7)
             | (u16::from(fx::surface_glass_ready()) << 8);
@@ -159,14 +157,7 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     s.ui_animating = visible && (splash_moving || menu_moving || s.scroll_restore.is_some());
 
     let fx_on = visible && fx::wants_tick();
-    let bugs_on = visible && s.bugs_alive();
     let wiping_now = visible && s.np_open && s.np_panel() == NpTab::Lyrics && (ui::np::wiping(s) || ui::np::counting(s));
-    let want_bugs = usize::from(s.settings.butterfly_count.clamp(1, 10));
-    if bugs_on && (s.swarm.seed != s.home_seed || s.swarm.bugs.len() != want_bugs) {
-        s.swarm = butterflies::Swarm::new(s.home_seed, want_bugs);
-        s.bugs_at = s.now;
-        changed = true;
-    }
     if wiping_now {
         if resizing {
             tx.wake_after(Duration::from_millis(50));
@@ -189,30 +180,17 @@ pub fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
     } else {
         s.lyric_next = 0.0;
     }
-    if fx_on || bugs_on {
+    if fx_on {
         if resizing {
             tx.wake_after(Duration::from_millis(50));
         } else if s.now >= s.fx_next {
-            let bug_dt = (s.now - s.bugs_at).clamp(0.0, 0.1) as f32;
-            s.bugs_at = s.now;
-            let mut bug_wait = None;
-            if bugs_on {
-                let scroll = super::page_scroll("home").map_or(0.0, |p| p[0]);
-                let geom = s.bug_geom.borrow();
-                bug_wait = s.swarm.step(s.now, bug_dt, &geom, scroll);
-            }
             if uncapped {
                 s.fx_next = s.now;
-                if !s.ui_animating && !fx_on {
-                    let wait = bug_wait.unwrap_or(Duration::from_millis(1));
-                    tx.wake_after(wait);
-                }
             } else {
-                let wait = if fx_on { Duration::from_secs_f64(fx_step) } else { bug_wait.map_or(Duration::from_secs_f64(fx_step), |d| d.max(Duration::from_secs_f64(fx_step))) };
-                s.fx_next = if fx_on && s.fx_next > 0.0 && s.now - s.fx_next < fx_step { s.fx_next + fx_step } else { s.now + wait.as_secs_f64() };
+                s.fx_next = if s.fx_next > 0.0 && s.now - s.fx_next < fx_step { s.fx_next + fx_step } else { s.now + fx_step };
                 if !s.ui_animating {
                     tx.wake_after(Duration::from_secs_f64((s.fx_next - s.now).max(0.001)));
-                    if fx_on && !changed {
+                    if !changed {
                         s.fx_phase = !s.fx_phase;
                         s.fx_pulse.set([0.0, if s.fx_phase { 1.0 } else { 0.0 }]);
                     }

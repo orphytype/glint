@@ -3,7 +3,7 @@ use rune::login_item::{LoginItemOptions, set_enabled_with};
 pub const BACKGROUND: &str = "--background";
 
 pub fn started_at_login() -> bool {
-    std::env::args().any(|a| a == BACKGROUND)
+    rune::launched_at_login() || std::env::args().any(|a| a == BACKGROUND)
 }
 
 pub fn apply(on: bool) {

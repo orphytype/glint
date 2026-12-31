@@ -1,16 +1,5 @@
 use crate::app::State;
 
-pub(super) struct Song {
-    pub(super) peak: [f32; 2],
-    pub(super) peak_primed: bool,
-}
-
-impl Song {
-    pub(super) fn new() -> Song {
-        Song { peak: [0.5, 0.5], peak_primed: false }
-    }
-}
-
 pub(super) struct Smooth {
     pub(super) pal: [[f32; 3]; 3],
     pub(super) accent: [f32; 3],

@@ -15,7 +15,6 @@ use rune::El;
 
 use crate::app::{Page, State};
 
-pub use garden::bug_spots;
 pub use shared::wave_title;
 
 pub fn page(s: &State, w: f32, h: f32) -> El {

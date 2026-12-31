@@ -9,7 +9,6 @@ use rune_kit::SegmentedControl;
 use crate::app::{Page, State};
 use crate::fx::SurfaceGlass;
 use crate::theme::{self as th, rgb, rgba};
-use crate::ui::kit;
 
 use self::icons as kb;
 use self::primitives::{GlassTone, glass_layer, squircle_glass_btn};
@@ -232,14 +231,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, w: f32, h: f32) -> El {
         .child(row().w_full().justify_center().child(content));
 
     let _ = h;
-    el().key("app")
-        .w_full()
-        .h_full()
-        .fill(p.canvas)
-        .hover_motion_within(rune::Spring::new(0.14, 0.0), rune::Spring::new(0.22, 0.0))
-        .child(scroll)
-        .child(kit::snapshot().key("db-snap-header"))
-        .child(top_bar)
+    el().key("app").w_full().h_full().fill(p.canvas).hover_motion_within(rune::Spring::new(0.14, 0.0), rune::Spring::new(0.22, 0.0)).child(scroll).child(top_bar)
 }
 
 pub fn accent_srgb(s: &State) -> [f32; 3] {

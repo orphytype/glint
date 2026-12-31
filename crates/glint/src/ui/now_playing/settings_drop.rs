@@ -328,7 +328,7 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
         .continuous_corners()
         .shadow(sy, sblur, shadow_col)
         .child(crate::ui::design::surface_glass_alpha(crate::fx::SurfaceGlass::FrostedCard, CARD_R, 0.0, e))
-        .child(col().w_full().child(head).child(body))
+        .child(if e < 0.999 { col().w_full().opacity(e).child(head).child(body) } else { col().w_full().child(head).child(body) })
         .on_press(|_s: &mut State| {})
         .on_secondary_press(|_s: &mut State, _, _| {});
 
@@ -336,7 +336,6 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
         .key("np-drop-holder")
         .absolute(card_x, card_y)
         .w(CARD_W)
-        .opacity(e)
         .origin((cx_in_card / CARD_W).clamp(0.05, 0.95), 0.0)
         .scale(0.95 + 0.05 * e)
         .offset(0.0, -(1.0 - e) * 6.0)

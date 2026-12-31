@@ -1,7 +1,7 @@
 use glint_core::api::{MixCard, Shelf, ShelfItem, ShelfKind, Track};
 use rune::{Align, Cursor, El, TextStyle, Transition, col, el, icon, row};
 
-use super::garden::{bug_layer, garden};
+use super::garden::garden;
 use super::shared::{
     CARD_GAP, album_card_lazy, artist_card_lazy, column, current_soft_cover, fit, heading_side, hscroll, hscroll_range, page_ambient_wash, playlist_card_lazy, row_arrows,
     track_card_lazy,
@@ -17,10 +17,7 @@ pub(super) fn home(s: &State, w: f32, h: f32) -> El {
     crate::app::clear_page_key();
     let rail = kit::rail_w();
     let page_w = (w - rail).max(280.0);
-    let mut top = el().key("home-top").w(page_w).h(h).transition(Transition::none()).instant_changes().child(garden(s, page_w, h));
-    if s.bugs_alive() && s.swarm.seed == s.home_seed && !s.np_open {
-        top = top.child(bug_layer(s));
-    }
+    let top = el().key("home-top").w(page_w).h(h).transition(Transition::none()).instant_changes().child(garden(s, page_w, h));
     row().key("home").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).instant_changes().child(top)
 }
 
@@ -475,13 +472,14 @@ fn shelf_inner(s: &State, p: &str, i: usize, sh: &Shelf, w: f32) -> El {
         .enumerate()
         .map(|(idx, it)| {
             let load = vis.contains(&idx);
-            match it {
+            let card = match it {
                 ShelfItem::Playlist(pl) => playlist_card_lazy(s, pl, size, load),
                 ShelfItem::Album(a) => album_card_lazy(s, a, size, load),
                 ShelfItem::Track(t) => track_card_lazy(s, t, size, i, load),
                 ShelfItem::Artist(ar) => artist_card_lazy(s, ar, size, load),
                 ShelfItem::Mix(m) => mix_card(s, m, size, size, load),
-            }
+            };
+            card.key(format!("{p}shelf-{i}-item-{idx}"))
         })
         .collect();
     let more = sh.playlist_link.map(|(uid, kind)| {

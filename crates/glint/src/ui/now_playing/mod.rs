@@ -105,9 +105,6 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
             }
         }
     }
-    if fx::glass_enabled() {
-        root = root.child(kit::snapshot().key("np-stage-snap"));
-    }
     if !show_controls {
         return root;
     }
@@ -481,9 +478,6 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .child(seg_pill)
                 .child(share_slot);
             root = root.child(panel_hdr);
-            if fx::glass_enabled() {
-                root = root.child(kit::snapshot().key("np-mobile-bar-snap"));
-            }
             root = root.child(dock::mobile_bar_in_np(s, w, safe_b + 12.0));
         }
     }

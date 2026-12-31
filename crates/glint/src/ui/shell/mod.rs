@@ -50,9 +50,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.page == Page::DesignBoard {
         return super::design_board::view(s, cx, w, h);
     }
-    if s.bugs_alive() {
-        measure_bugs(s, cx, h);
-    }
     let safe = cx.safe_area();
     let kb = cx.keyboard_inset();
     let ins = cx.chrome_insets();
@@ -130,26 +127,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }
                 st.child(page)
             };
-            let any_glass_overlay = bar_vis
-                || s.lightbox_visible()
-                || !s.toasts.is_empty()
-                || s.island_pop.t > 0.002
-                || s.settings_visible()
-                || s.whats_new_visible()
-                || s.menu_visible()
-                || s.popover_visible()
-                || s.track_menu_visible()
-                || s.vol_visible()
-                || s.sheet_visible()
-                || s.download_confirm.is_some()
-                || s.delete_download_confirm.is_some()
-                || s.name_dialog.is_some()
-                || s.delete_playlist_confirm.is_some();
-            let need_snap = (mobile && !np_open) || any_glass_overlay;
             app = app.child(stage);
-            if need_snap {
-                app = app.child(kit::snapshot());
-            }
             if mobile {
                 let veil_h = if stage_home { kit::MOBILE_NAV_H + kit::safe_bottom() + 52.0 } else { kit::foot_room() + 68.0 };
                 app = app.child(kit::veil_bottom(veil_h));
@@ -178,10 +156,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             kit::set_under(on_card);
             app = app.child(dock::bar(s, w, false, np_t));
             kit::set_under(on_surface);
-        }
-        let np_top_overlay = s.lightbox_visible() || !s.toasts.is_empty() || s.island_pop.t > 0.002;
-        if (np_open || np_moving) && np_top_overlay && fx::glass_enabled() {
-            app = app.child(kit::snapshot().key("np-top-snap"));
         }
     } else {
         app = app.child(login::page(s));
@@ -280,20 +254,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Some(launch) => app.child(launch),
         None => app,
     }
-}
-
-fn measure_bugs(s: &State, cx: &mut Cx<State>, h: f32) {
-    let Some(layer) = cx.window_layout("bug-layer") else { return };
-    let spots = pages::bug_spots(s)
-        .into_iter()
-        .filter_map(|(key, round)| {
-            let r = cx.window_layout(&key)?;
-            let id = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |a, b| (a ^ b as u64).wrapping_mul(0x100_0000_01b3));
-            Some(crate::butterflies::Spot { id, rect: [r[0] - layer[0], r[1] - layer[1], r[2], r[3]], round })
-        })
-        .collect();
-    let scroll = crate::app::page_scroll("home").map_or(0.0, |p| p[0]);
-    *s.bug_geom.borrow_mut() = crate::butterflies::Geom { layer, scroll, view: [TITLE_H, h - kit::foot_room() + 24.0], spots };
 }
 
 fn fps_hud(s: &State, w: f32, mobile: bool) -> El {

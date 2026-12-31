@@ -248,8 +248,6 @@ strings! {
     Accent => "Accent color", "Цвет акцента";
     AccentAdaptive => "From cover", "В цвет обложки";
     Effects => "Live background", "Живой фон";
-    Butterflies => "Butterflies on Home", "Бабочки на Главной";
-    ButterflyCount => "Butterfly count", "Количество бабочек";
     ReduceMotion => "Reduce animations", "Уменьшить анимации";
     ReduceMotionNote => "Disables smooth transitions and background motion", "Отключает плавные переходы и движение фонов";
     UiScale => "Interface scale", "Масштаб интерфейса";

@@ -278,10 +278,8 @@ impl State {
     }
 
     fn arm_reopen_if_gpu_cold(&mut self) {
-        let cold = !crate::fx::gpu_up()
-            || !crate::fx::glass_settled()
-            || (self.np_open && self.current().is_some() && !crate::fx::stage_settled())
-            || (self.session == crate::app::Session::Live && self.page == crate::app::Page::Home && !crate::fx::wave_settled());
+        let cold =
+            !crate::fx::gpu_up() || !crate::fx::glass_settled() || (self.session == crate::app::Session::Live && self.page == crate::app::Page::Home && !crate::fx::wave_settled());
         if cold && self.launch.is_none() {
             crate::ui::splash::arm_reopen(self);
         }

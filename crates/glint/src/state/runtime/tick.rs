@@ -14,15 +14,6 @@ impl State {
         self.np_open || self.np.t > 0.001 || self.page == Page::Home || self.page == Page::Explore
     }
 
-    pub fn bugs_alive(&self) -> bool {
-        self.page == Page::Home
-            && !self.np_open
-            && self.session != Session::LoggedOut
-            && self.settings.butterflies
-            && !self.settings.reduce_motion
-            && (self.headless || (self.window_visible && !self.system_sleeping && (self.player.playing || self.swarm.is_scared(self.now))))
-    }
-
     pub fn trim_offscreen_covers(&mut self) {
         let mut keep = Vec::with_capacity(2 + self.pinned_items.len());
         if let Some(tpl) = self.current().and_then(|t| t.cover_template()) {

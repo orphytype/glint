@@ -413,8 +413,8 @@ pub(super) fn view(s: &State, w: f32, h: f32) -> El {
     let stage =
         el().key("ny-stage").w(stage_w).h(stage_h).offset(0.0, dy).scale(scale).opacity(alpha).transition(Transition::none()).motion(rune::Spring::NONE).child(card).child(decor);
 
-    let snap = kit::snapshot().key("ny-snap");
-    let blur_scrim = fx::veil_slot(el().key("ny-blur").absolute(0.0, 0.0).w(w).h(h).transition(Transition::none()).motion(rune::Spring::NONE), [-alpha, 0.0, 72.0, 0.50]);
+    let blur_scrim =
+        el().key("ny-blur").absolute(0.0, 0.0).w(w).h(h).backdrop_blur(rune::BackdropBlur::new(24.0 * alpha)).transition(Transition::none()).motion(rune::Spring::NONE);
     let scrim = el().key("ny-scrim").absolute(0.0, 0.0).w(w).h(h).fill(th::rgba(0x03060f, 0.44 * alpha)).on_press(|s: &mut State| s.dismiss_new_year_greeting());
 
     let snow = kit::snow_overlay(s, 0.0, if s.winter_active() { 1.0 } else { 0.85 });
@@ -423,7 +423,6 @@ pub(super) fn view(s: &State, w: f32, h: f32) -> El {
 
     el().key("ny-host")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .child(snap)
         .child(blur_scrim)
         .child(scrim)
         .child(snow)

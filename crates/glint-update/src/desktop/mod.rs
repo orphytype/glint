@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune_update::config::UpdaterConfig;
+use rune_update::config::{RestartStyle, UpdaterConfig};
 use rune_update::hooks::{DefaultHooks, UpdateHooks};
 use rune_update::machine::Attempt;
 use rune_update::model::BuildChannel;
@@ -33,6 +33,9 @@ impl Service {
         config.install_on_quit = true;
         config.initial_delay = Duration::from_secs(3);
         config.check_interval = Duration::from_secs(3600);
+        config.download_idle_timeout = Some(Duration::from_secs(30));
+        config.resume_downloads = true;
+        config.restart_style = RestartStyle::Handover;
         config.user_agent = Some(format!("Glint/{current_version}"));
         config.trust = TrustPolicy {
             ed25519_public_keys: Vec::new(),

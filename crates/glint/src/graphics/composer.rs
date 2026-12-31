@@ -2,15 +2,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::compose::Frame;
-use rune::render::{EffectPhase, EffectSite, Instance};
+use rune::render::{EffectPhase, EffectSite};
 use rune::wgpu;
 use rune_fx::{FxFrame, FxOptions, FxRenderer};
 
-use super::gpu::{Binds, Gpu, Pipe, Region, SharedPyr};
+use super::gpu::{Gpu, Pipe};
 use super::slots::{APPEAR_S, BarMem, FrameCtx};
 use super::{
-    BARS, BARS_READY, BUTTERFLY, FLOW_EASE_S, FLOW_S, FPS_RESET_GEN, GLASS_READY, GPU_UP, Gfx, MOOD_READY, MORPH, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAGE_READY,
-    STAT_PYR_BYTES, STAT_PYR_COUNT, STAT_UBUFS, SURFACE_GLASS_READY, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask, publish_fps,
+    BARS_READY, FLOW_EASE_S, FLOW_S, FPS_RESET_GEN, GPU_UP, Gfx, MOOD_READY, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAT_PYR_BYTES, STAT_PYR_COUNT, STAT_UBUFS,
+    TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask, publish_fps,
 };
 use crate::app::{Page, Session, State};
 use crate::theme;
@@ -30,77 +30,14 @@ fn art_id(key: Option<&str>) -> usize {
     key.map_or(0, |k| k.bytes().fold(0xcbf2_9ce4_8422_2325u64, |a, b| (a ^ b as u64).wrapping_mul(0x100_0000_01b3)) as usize)
 }
 
-fn region_hash(r: &Region) -> u64 {
-    let mut h = (u64::from(r.dims[0]) << 32) | u64::from(r.dims[1]);
-    for v in r.rect {
-        h = (h ^ u64::from(v.to_bits())).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    }
-    h ^ (u64::from(r.base_div) << 8) ^ u64::from(r.levels)
-}
-
-fn look_of(f: &Frame<'_, State>, limit: usize, roi: Option<[f32; 4]>) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    let mut eat = |w: u64| {
-        h = (h ^ w).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        h ^= h >> 29;
-    };
-    let st = &f.rt.state;
-    eat(u64::from(f.size.0) << 32 | u64::from(f.size.1));
-    eat(u64::from(st.settings.reduce_motion) << 8 | u64::from(theme::light()) << 9);
-    for (n, instance) in f.rt.instances.iter().take(limit).enumerate() {
-        let [rx, ry, rw, rh] = instance.rect;
-        if rw <= 0.0 || rh <= 0.0 {
-            continue;
-        }
-        if let Some([x0, y0, x1, y1]) = roi
-            && (rx + rw <= x0 || rx >= x1 || ry + rh <= y0 || ry >= y1)
-        {
-            continue;
-        }
-        let mark = f.rt.marks.get(n).copied().unwrap_or(0);
-        if matches!(mark & 0xff, BARS | MORPH | BUTTERFLY) {
-            continue;
-        }
-        let words = bytemuck::cast_slice::<Instance, u32>(std::slice::from_ref(instance));
-        let (pairs, rem) = words.as_chunks::<2>();
-        for chunk in pairs {
-            eat(u64::from(chunk[0]) | (u64::from(chunk[1]) << 32));
-        }
-        if let Some(&last) = rem.first() {
-            eat(u64::from(last));
-        }
-        eat(u64::from(mark));
-    }
-    h
-}
-
 impl Gfx {
     pub(super) fn draw(&mut self, f: &mut Frame<'_, State>) {
         let (device, queue, size) = (f.device, f.queue, f.size);
+        if size.0 == 0 || size.1 == 0 {
+            return;
+        }
         let pass_size = [size.0, size.1];
         let st = &f.rt.state;
-        if !st.headless
-            && let Some(cap_hz) = st.settings.fps_cap.max_hz()
-        {
-            let monitor_hz = crate::platform::sys::display_refresh_hz();
-            let need_pace = monitor_hz.is_none_or(|hz| hz > cap_hz + 2);
-            if need_pace {
-                let target_us = u64::from(st.settings.fps_cap.step_us()).saturating_sub(1_100);
-                let target = std::time::Duration::from_micros(target_us);
-                if let Some(prev) = self.last_present_at {
-                    let elapsed = prev.elapsed();
-                    if elapsed < target {
-                        let rem = target - elapsed;
-                        if rem > std::time::Duration::from_millis(1) {
-                            std::thread::sleep(rem - std::time::Duration::from_micros(500));
-                        }
-                    }
-                }
-            }
-            self.last_present_at = Some(std::time::Instant::now());
-        } else {
-            self.last_present_at = None;
-        }
         let reduced = st.settings.reduce_motion;
         let accent = if st.page == Page::DesignBoard { crate::ui::design_board::accent_srgb(st) } else { theme::accent_srgb(st.settings.accent, self.smooth.accent) };
         let dt = if st.headless {
@@ -124,9 +61,6 @@ impl Gfx {
         let srgb = f.srgb_blend();
         let (canvas, ink) = (theme::canvas(), theme::ink());
         let playing_level = self.smooth.level > 0.002;
-        if !reduced {
-            self.field_t += dt * (0.12 + self.smooth.level * 1.4);
-        }
         if st.player.playing || playing_level || !self.flowing {
             self.idle = 0.0;
         } else {
@@ -173,68 +107,35 @@ impl Gfx {
                 self.prof = None;
                 self.wave_rgb_init = false;
                 self.wave_fade = 0.0;
-                self.field_fade = 0.0;
                 self.snow_fade = 0.0;
-                Gpu::new(device, f.device_key())
+                Gpu::new(device, f.device_key(), self.pipe_cache_path.clone())
             }
         };
-        if st.session != Session::Live {
-            gpu.ensure_pipes(device, f.format, &[Pipe::Glass, Pipe::SurfaceGlass, Pipe::Veil]);
-        } else {
-            let on_home = st.page == Page::Home && !st.np_open && st.np.t <= 0.001;
-            let overlay = st.settings_open
-                || st.whats_new_open
-                || st.np_settings_open
-                || st.menu_open
-                || st.vol_open
-                || st.popover.is_some()
-                || st.track_menu.is_some()
-                || st.sheet.is_some()
-                || st.download_confirm.is_some()
-                || st.name_dialog.is_some()
-                || st.delete_playlist_confirm.is_some()
-                || st.delete_download_confirm.is_some()
-                || st.np_open
-                || st.np.t > 0.001
-                || st.new_year_open
-                || st.new_year_pop.t > 0.002
-                || st.blizzard_active();
+        if st.session == Session::Live {
             let wave_up = gpu.wave_ready(f.format);
             let launching = st.launch.is_some();
             if st.page == Page::Home {
-                gpu.ensure_pipes(device, f.format, &[Pipe::Wave, Pipe::Glass, Pipe::SurfaceGlass]);
-                if !launching && st.settings.butterflies {
-                    gpu.ensure_pipe(device, f.format, Pipe::Butterfly);
-                }
+                gpu.ensure_pipe(device, f.format, Pipe::Wave);
             }
             let np_wanted = st.np_open || st.np.t > 0.001 || (!launching && st.current().is_some() && (st.page != Page::Home || wave_up));
             if np_wanted {
                 gpu.ensure_pipes(device, f.format, &[Pipe::Bars, Pipe::Ribbon, Pipe::Morph]);
             }
-            if !on_home || overlay {
-                gpu.ensure_glass(device, f.format);
-                if !launching && st.current().is_some() && !st.np_open && st.np.t <= 0.001 && st.page != Page::Home {
-                    gpu.ensure_pipe(device, f.format, Pipe::Bars);
-                }
+            if !launching && st.current().is_some() && !st.np_open && st.np.t <= 0.001 && st.page != Page::Home {
+                gpu.ensure_pipe(device, f.format, Pipe::Bars);
             }
             if st.page == Page::Explore || st.page == Page::Search {
                 gpu.ensure_pipe(device, f.format, Pipe::Ribbon);
             }
-            if st.page == Page::DesignBoard {
-                gpu.ensure_pipes(device, f.format, &[Pipe::SurfaceGlass, Pipe::Glass]);
-            }
         }
         let first_gpu = !GPU_UP.load(Ordering::Relaxed) && !GPU_UP.swap(true, Ordering::Relaxed);
         let ready_up = !READY.load(Ordering::Relaxed) && !READY.swap(true, Ordering::Relaxed);
-        let glass_up = !GLASS_READY.load(Ordering::Relaxed) && gpu.glass_ready(f.format) && !GLASS_READY.swap(true, Ordering::Relaxed);
-        let surface_glass_up = !SURFACE_GLASS_READY.load(Ordering::Relaxed) && gpu.surface_glass_ready(f.format) && !SURFACE_GLASS_READY.swap(true, Ordering::Relaxed);
         let wave_up = !WAVE_READY.load(Ordering::Relaxed) && gpu.wave_ready(f.format) && !WAVE_READY.swap(true, Ordering::Relaxed);
-        let stage_up = !STAGE_READY.load(Ordering::Relaxed) && gpu.stage_ready(f.format) && !STAGE_READY.swap(true, Ordering::Relaxed);
         let bars_up = !BARS_READY.load(Ordering::Relaxed) && gpu.bars_ready(f.format) && !BARS_READY.swap(true, Ordering::Relaxed);
         let mood_up = !MOOD_READY.load(Ordering::Relaxed) && gpu.mood_ready(f.format) && !MOOD_READY.swap(true, Ordering::Relaxed);
         let ribbon_up = !RIBBON_READY.load(Ordering::Relaxed) && gpu.ribbon_ready(f.format) && !RIBBON_READY.swap(true, Ordering::Relaxed);
         let mut building = !gpu.ready();
-        let came_up = first_gpu || ready_up || glass_up || surface_glass_up || wave_up || stage_up || bars_up || mood_up || ribbon_up;
+        let came_up = first_gpu || ready_up || wave_up || bars_up || mood_up || ribbon_up;
         gpu.begin();
         let step_fade = |cur: &mut f32, ready: bool, dur: f32| {
             if st.headless || reduced {
@@ -246,22 +147,21 @@ impl Gfx {
             }
         };
         step_fade(&mut self.wave_fade, gpu.wave_ready(f.format), 0.65);
-        step_fade(&mut self.field_fade, gpu.has_pipe(f.format, Pipe::Field), 0.55);
         step_fade(&mut self.snow_fade, gpu.has_pipe(f.format, Pipe::Snow), 0.50);
-        if let Some(th) = &st.cover_thumb
-            && gpu.set_art(device, queue, art_id(st.palette_key.as_deref()), th)
-        {
-            self.art_change = 0.0;
+        let next_art = art_id(st.palette_key.as_deref());
+        if next_art != self.art_id {
+            if self.art_id != 0 {
+                self.art_change = 0.0;
+            }
+            self.art_id = next_art;
         }
         self.art_change = if reduced { 99.0 } else { self.art_change + dt };
-        let art_fading = gpu.step_art(queue, dt, reduced);
         let cover_mix = (self.art_change / 1.1).clamp(0.0, 1.0);
         let fps_on = off_mask() & OFF_FPS != 0;
         if fps_on && device.features().contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS) {
             self.prof_begin(device, queue, f.encoder);
         }
 
-        let cover_rect = None;
         let ctx = FrameCtx {
             device,
             queue,
@@ -271,8 +171,6 @@ impl Gfx {
             dt,
             t,
             snow_t: if reduced { 7.3 } else { self.snow_t },
-            win_size_pt,
-            ptr_pt,
             reduced,
             playing_level,
             flow,
@@ -281,7 +179,6 @@ impl Gfx {
             ink,
             accent,
             bars_were_up,
-            cover_rect,
         };
         let summary = self.prepare_slots(&mut gpu, &f.rt.instances, &f.rt.marks, &ctx);
         for (_, job) in &self.jobs {
@@ -292,92 +189,10 @@ impl Gfx {
             PIPES_SETTLED_GEN.fetch_add(1, Ordering::Relaxed);
         }
         self.was_building = building;
+        if !building {
+            gpu.flush_pipe_cache();
+        }
 
-        let snap_limit = self
-            .snaps
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(pos, &idx)| {
-                let next = self.snaps.get(pos + 1).copied().unwrap_or(u32::MAX);
-                let start = self.jobs.partition_point(|(n, _)| *n <= idx);
-                self.jobs[start..]
-                    .iter()
-                    .take_while(|(n, _)| *n < next)
-                    .any(|(_, j)| matches!(j.pipe, Pipe::Glass | Pipe::Veil) || (j.pipe == Pipe::SurfaceGlass && j.shared))
-                    .then_some(idx as usize)
-            })
-            .unwrap_or(0);
-        let snap_roi = self.snap_plans.iter().flatten().fold(None, |acc: Option<[f32; 4]>, p| {
-            let r = p.region.rect;
-            Some(match acc {
-                Some(a) => [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])],
-                None => r,
-            })
-        });
-        let pyramid_key = if snap_limit > 0 {
-            let look = look_of(f, snap_limit, snap_roi) ^ ((pass_size[0] as u64) << 32) ^ (pass_size[1] as u64);
-            let ui_dynamic = !reduced
-                && (summary.ribbon_moving || summary.bars_moving || summary.butterfly_moving)
-                && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| {
-                    (summary.bars_moving && job.pipe == Pipe::Bars)
-                        || (summary.butterfly_moving && job.pipe == Pipe::Butterfly)
-                        || (summary.ribbon_moving && job.pipe == Pipe::Ribbon)
-                });
-            let ambient_dynamic = !reduced && summary.wave_moving && self.jobs.iter().take_while(|(n, _)| (*n as usize) < snap_limit).any(|(_, job)| job.pipe == Pipe::Wave);
-            let qual_cap = st.settings.shader_quality.max_pyr_hz();
-            let sh_hz = f64::from(st.settings.shader_fps.hz());
-            let app_hz = st.settings.fps_cap.max_hz().map_or(120.0, f64::from);
-            let max_hz = qual_cap.min(sh_hz).min(app_hz);
-            let min_step = if cfg!(target_os = "android") { 1.0 / 20.0 } else { 1.0 / 30.0 };
-            let key = if ui_dynamic {
-                let pyr_hz = if !st.window_focused {
-                    max_hz.min(12.0)
-                } else if cfg!(target_os = "android") {
-                    max_hz.min(20.0)
-                } else {
-                    max_hz.min(30.0)
-                };
-                self.last_pyr_look = look;
-                self.pyr_dirty = false;
-                look ^ ((f.rt.clock * pyr_hz) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-            } else if ambient_dynamic {
-                let pyr_hz = if !st.window_focused {
-                    max_hz.min(6.0)
-                } else if cfg!(target_os = "android") {
-                    max_hz.min(12.0)
-                } else {
-                    max_hz.min(15.0)
-                };
-                self.last_pyr_look = look;
-                self.pyr_dirty = false;
-                look ^ ((f.rt.clock * pyr_hz) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-            } else if st.headless {
-                self.last_pyr_look = look;
-                self.pyr_dirty = false;
-                look
-            } else if look != self.last_pyr_look {
-                if f.rt.clock - self.last_pyr_at >= min_step {
-                    self.last_pyr_look = look;
-                    self.last_pyr_at = f.rt.clock;
-                    self.pyr_dirty = false;
-                    look
-                } else {
-                    self.pyr_dirty = true;
-                    self.last_pyr_key
-                }
-            } else if self.pyr_dirty && f.rt.clock - self.last_pyr_at >= min_step {
-                self.last_pyr_at = f.rt.clock;
-                self.pyr_dirty = false;
-                look
-            } else {
-                self.last_pyr_key
-            };
-            self.last_pyr_key = key;
-            key
-        } else {
-            self.last_pyr_key
-        };
         self.flowing = summary.flows;
         for m in self.bars.iter_mut().skip(summary.bars_n) {
             m.gone += dt;
@@ -395,12 +210,12 @@ impl Gfx {
         }
         let active_screen = st.active_screen();
         let audio_live = active_screen && !reduced && summary.audio_reactive && (self.smooth.level > 0.002 || self.smooth.beat > 0.01 || self.smooth.stirring());
-        let non_morph_moving = summary.moving || summary.ribbon_moving || summary.snow_moving || audio_live || art_fading;
+        let non_morph_moving = summary.moving || summary.ribbon_moving || summary.snow_moving || audio_live;
         let want_tick = active_screen && (non_morph_moving || summary.morph_moving);
         let base_step = st.settings.fps_cap.step_us().max(st.settings.shader_fps.step_us());
         let tick_us = if !st.window_focused && !summary.moving && !audio_live && !summary.ribbon_moving && summary.snow_moving {
             base_step.max(66_666)
-        } else if (!summary.moving && !audio_live && !summary.ribbon_moving && !art_fading && summary.snow_moving) || (!non_morph_moving && summary.morph_moving) {
+        } else if (!summary.moving && !audio_live && !summary.ribbon_moving && summary.snow_moving) || (!non_morph_moving && summary.morph_moving) {
             base_step.max(33_333)
         } else {
             base_step
@@ -424,136 +239,31 @@ impl Gfx {
 
         let clear = f.rt.clear_color();
         let timing = self.prof.as_ref().is_some_and(|p| p.state == 0);
-        let mut snap: Option<wgpu::TextureView> = None;
-        let mut layer_snap: Option<(SharedPyr, wgpu::TextureView, [f32; 2], [u32; 2])> = None;
-        gpu.ensure_noise_lut(device, queue);
-        gpu.ensure_uniform_capacity(device, gpu.used() + 64);
-        if let Some((buf, bytes)) = gpu.uniform_upload() {
-            queue.write_buffer(buf, 0, bytes);
+        if !self.jobs.is_empty() {
+            gpu.ensure_noise_lut(device, queue);
+            gpu.ensure_uniform_capacity(device, gpu.used() + 64);
+            if let Some((buf, bytes)) = gpu.uniform_upload() {
+                queue.write_buffer(buf, 0, bytes);
+            }
         }
         f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, size);
         let jobs = &self.jobs;
-        let snaps = &self.snaps;
-        let snap_plans = &self.snap_plans;
         let at = &self.at;
         let fx_opt = &mut self.fx;
         f.ui.draw_with_backdrop(f.encoder, f.target, clear, &mut |phase, s: &EffectSite<'_>| {
-            if let Ok(snap_pos) = snaps.binary_search(&s.index) {
-                if let EffectPhase::Backdrop(enc) = phase
-                    && let Some(bd) = s.backdrop
-                {
-                    if s.in_layer {
-                        if let Some(plan) = snap_plans.get(snap_pos).copied().flatten() {
-                            // Rune copies an isolated layer into the pooled full-window backdrop at
-                            // its window-pixel origin (`copy_rect::clamp_full_copy_rect`), so
-                            // `plan.region` stays in window coordinates and `bounds` clamps taps to
-                            // the copied layer rectangle so transparent padding never bleeds in.
-                            let [ox, oy] = s.origin;
-                            let bx0 = ox.ceil().max(0.0);
-                            let by0 = oy.ceil().max(0.0);
-                            let bx1 = (bx0 + s.size[0] as f32).min(pass_size[0] as f32);
-                            let by1 = (by0 + s.size[1] as f32).min(pass_size[1] as f32);
-                            if bx1 > bx0 + 1.0 && by1 > by0 + 1.0 {
-                                let layer_tag = 16 + (snap_pos % 8) as u8;
-                                let bounds = [bx0, by0, bx1, by1];
-                                let down_u = gpu.upload_down_in_layer(device, queue, &plan.region, bounds);
-                                let bounds_hash = (u64::from(bx0.to_bits()) << 32) ^ u64::from(by0.to_bits()) ^ (u64::from(bx1.to_bits()) << 16) ^ u64::from(by1.to_bits());
-                                let layer_key =
-                                    pyramid_key ^ region_hash(&plan.region) ^ bounds_hash ^ ((s.index as u64).wrapping_mul(0x517c_c1b7_2722_0a95)) ^ 0xa5a5_5a5a_f00d_beef;
-                                if gpu.pyramid(device, enc, bd, down_u, &plan.region, layer_tag, layer_key) {
-                                    layer_snap = Some((
-                                        SharedPyr { dims: plan.region.dims, rect: plan.region.rect, tag: layer_tag, base_div: plan.region.base_div, used: gpu.frame_id() },
-                                        bd.clone(),
-                                        s.origin,
-                                        s.size,
-                                    ));
-                                }
-                            }
-                        }
-                    } else {
-                        if let Some(plan) = snap_plans.get(snap_pos).copied().flatten() {
-                            let snap_key = pyramid_key ^ region_hash(&plan.region) ^ ((s.index as u64).wrapping_mul(0x517c_c1b7_2722_0a95));
-                            if gpu.pyramid(device, enc, bd, plan.u, &plan.region, plan.tag, snap_key) {
-                                gpu.record_shared_pyr(plan.region.dims, plan.region.rect, plan.tag, plan.region.base_div);
-                            }
-                        }
-                        let next = snaps.iter().copied().find(|&n| n > s.index).unwrap_or(u32::MAX);
-                        let start = jobs.partition_point(|(n, _)| *n <= s.index);
-                        for (n, other) in &jobs[start..] {
-                            if *n >= next {
-                                break;
-                            }
-                            if !other.shared
-                                && let Some(r) = &other.region
-                            {
-                                let _ = gpu.pyramid(device, enc, bd, other.u, r, other.tag, pyramid_key ^ region_hash(r));
-                            }
-                        }
-                        snap = Some(bd.clone());
-                    }
-                }
+            if jobs.is_empty() && at.is_empty() {
                 return;
             }
             if let Ok(pos) = jobs.binary_search_by_key(&s.index, |(n, _)| *n) {
                 let job = &jobs[pos].1;
-                if s.in_layer {
-                    if job.pipe == Pipe::Veil {
-                        return;
-                    }
-                    if let EffectPhase::Draw(pass) = phase
-                        && gpu.ensure_layer_pipe(device, s.format, job.pipe)
-                    {
-                        let is_frosted_glass = job.pipe == Pipe::Glass || (job.pipe == Pipe::SurfaceGlass && job.shared);
-                        let want = gpu.rect_of(job.u);
-                        let (fb, layer_bd) = if is_frosted_glass {
-                            let from_layer = layer_snap.as_ref().and_then(|(sp, bd, origin, lsize)| {
-                                (*origin == s.origin
-                                    && *lsize == s.size
-                                    && sp.rect[0] <= want[0] + 2.0
-                                    && sp.rect[1] <= want[1] + 2.0
-                                    && sp.rect[2] >= want[2] - 2.0
-                                    && sp.rect[3] >= want[3] - 2.0
-                                    && gpu.has_pyr(sp.dims, sp.tag))
-                                .then_some((*sp, bd))
-                            });
-                            if let Some((sp, bd)) = from_layer { (Some(sp), Some(bd)) } else { (gpu.pyr_covering(want), None) }
-                        } else {
-                            (None, None)
-                        };
-                        let fb_reg = fb.map(|sp| (sp.rect, gpu.pyr_levels(sp.dims, sp.tag).unwrap_or(1), sp.base_div));
-                        let u = gpu.upload_in_layer(device, queue, job.u, s.origin, s.size, job.pipe, is_frosted_glass, fb_reg);
-                        let b = Binds { bd: layer_bd, pyr: fb.map(|sp| sp.dims), tag: fb.map_or(0, |sp| sp.tag) };
-                        gpu.draw(device, pass, s.format, job.pipe, u, b);
-                    }
-                    return;
-                }
                 if let EffectPhase::Draw(pass) = phase {
-                    let is_frosted_glass = job.pipe == Pipe::Glass || (job.pipe == Pipe::SurfaceGlass && job.shared);
-                    if job.pipe == Pipe::Veil {
-                        if snap.is_none() || job.region.is_none_or(|r| !gpu.has_pyr(r.dims, job.tag)) {
-                            return;
+                    if s.in_layer {
+                        if gpu.ensure_layer_pipe(device, s.format, job.pipe) {
+                            let u = gpu.upload_in_layer(device, queue, job.u, s.origin, s.size);
+                            gpu.draw(device, pass, s.format, job.pipe, u);
                         }
-                        let b = Binds { bd: snap.as_ref(), pyr: job.region.map(|r| r.dims), tag: job.tag };
-                        gpu.draw(device, pass, s.format, job.pipe, job.u, b);
-                        return;
-                    }
-                    if is_frosted_glass {
-                        let own_ready = job.region.filter(|r| gpu.has_pyr_rect(r.dims, job.tag, r.rect));
-                        let (u, pyr_dims, tag, bd_ref) = if let Some(r) = own_ready {
-                            (job.u, Some(r.dims), job.tag, snap.as_ref())
-                        } else if let Some(sp) = gpu.pyr_covering(gpu.rect_of(job.u)) {
-                            let levels = gpu.pyr_levels(sp.dims, sp.tag).unwrap_or(1);
-                            let u = gpu.upload_with_region(device, queue, job.u, sp, levels, snap.is_some());
-                            (u, Some(sp.dims), sp.tag, snap.as_ref())
-                        } else {
-                            let u = gpu.upload_without_backdrop(device, queue, job.u);
-                            (u, None, 0, None)
-                        };
-                        let b = Binds { bd: bd_ref, pyr: pyr_dims, tag };
-                        gpu.draw(device, pass, s.format, job.pipe, u, b);
                     } else {
-                        let b = Binds { bd: None, pyr: None, tag: 0 };
-                        gpu.draw(device, pass, s.format, job.pipe, job.u, b);
+                        gpu.draw(device, pass, s.format, job.pipe, job.u);
                     }
                 }
                 return;
@@ -576,7 +286,7 @@ impl Gfx {
         });
         gpu.finish(device, queue, pass_size);
         let evict_gen = f.rt.state.art_evict_gen;
-        let moving = f.rt.state.menu_moving() || f.rt.state.is_resizing();
+        let moving = f.rt.state.menu_moving() || f.rt.state.is_resizing() || f.rt.state.scroll_restore.is_some() || f.rt.state.np_dragging;
         if !moving && (evict_gen != self.last_art_evict_gen || f.rt.clock - self.last_atlas_rest >= 8.0) {
             f.rt.images.rest();
             f.rt.text.rest();

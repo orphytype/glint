@@ -745,9 +745,5 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
         foreground = foreground.child(wave_strip);
     }
 
-    let mut root = el().key("garden").w_full().h(stage_h).transition(Transition::none()).child(aura);
-    if fx::glass_enabled() {
-        root = root.child(kit::snapshot().key("hm-snap"));
-    }
-    root.child(foreground)
+    el().key("garden").w_full().h(stage_h).transition(Transition::none()).child(aura).child(foreground)
 }

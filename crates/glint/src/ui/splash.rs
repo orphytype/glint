@@ -75,8 +75,6 @@ pub fn step(s: &mut State) -> bool {
     }
     let screen_gpu_ready = if !need_gpu {
         true
-    } else if s.np_open && s.current().is_some() {
-        fx::stage_settled() && fx::glass_settled()
     } else if s.session == Session::Live && s.page == Page::Home {
         fx::wave_settled() && fx::glass_settled()
     } else {

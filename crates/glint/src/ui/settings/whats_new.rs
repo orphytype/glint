@@ -154,18 +154,15 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .child(scroll)
             .child(foot)
     } else {
-        ds::sheet_surface(col().key("wn-card").role("dialog").label(S::WhatsNew.get(lang)).w(cw).h(ch).offset(0.0, (1.0 - e) * 14.0), modal_r, 1.0)
+        let content = col().w_full().h_full().child(head).child(scroll).child(foot);
+        let content = if e < 0.999 { content.opacity(e) } else { content };
+        ds::sheet_surface(col().key("wn-card").role("dialog").label(S::WhatsNew.get(lang)).w(cw).h(ch).offset(0.0, (1.0 - e) * 14.0), modal_r, e)
             .shadow(sh_y, sh_blur, shell_shadow)
             .transition(Transition::none())
             .animated_changes()
             .on_press(|_s: &mut State| {})
-            .child(head)
-            .child(scroll)
-            .child(foot)
+            .child(content)
     };
-    if e < 0.999 {
-        card = card.opacity(e);
-    }
     if s.whats_new_open {
         card = card.modal(true, |s: &mut State| s.close_whats_new());
     }

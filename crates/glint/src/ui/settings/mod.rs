@@ -387,21 +387,21 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
             .child(col().w_full().px(pane_px).pt(6.0).pb(32.0).child(list));
 
         let pane = col().key("set-pane").grow(1.0).min_w(0.0).h_full().focusable(true).tab_index(-1).autofocus().child(head).child(scroll);
+        let nav_col = nav.corners([MODAL_R, 0.0, 0.0, MODAL_R]).continuous_corners().fill(veil(if light { 0.025 } else { 0.028 })).instant_changes();
+        let pane_col = pane.instant_changes();
+        let (nav_col, pane_col) = if e < 0.999 { (nav_col.opacity(e), pane_col.opacity(e)) } else { (nav_col, pane_col) };
         ds::sheet_surface(
             row().key("set-card").role("dialog").label(S::Settings.get(lang)).w(cw).h(ch).origin(0.5, 0.5).scale(0.965 + 0.035 * e).offset(0.0, (1.0 - e) * 10.0),
             MODAL_R,
-            1.0,
+            e,
         )
         .shadow(sh_y, sh_blur, shell_shadow)
         .transition(Transition::none())
         .animated_changes()
         .on_press(|_s: &mut State| {})
-        .child(nav.corners([MODAL_R, 0.0, 0.0, MODAL_R]).continuous_corners().fill(veil(if light { 0.025 } else { 0.028 })).instant_changes())
-        .child(pane.instant_changes())
+        .child(nav_col)
+        .child(pane_col)
     };
-    if e < 0.999 {
-        card = card.opacity(e);
-    }
     if s.settings_open {
         card = card.modal(true, |s: &mut State| s.close_settings());
     }

@@ -6,6 +6,7 @@ mod snow_sim;
 mod stage_slots;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -14,39 +15,25 @@ use rune::wgpu;
 use rune_fx::{FxLayer, FxRenderer, FxSlot};
 
 use crate::app::State;
-use audio_signal::{Smooth, Song};
+use audio_signal::Smooth;
 use composer::Prof;
 use gpu::Gpu;
-use slots::{BarMem, Job, SnapPlan};
+use slots::{BarMem, Job};
 use snow_sim::SnowSim;
 
-pub use slots::{Glass, SurfaceGlass, glass_tagged, surface_glass_mark};
+pub use slots::{Glass, SurfaceGlass};
 
-pub const FIELD: u32 = 16;
-pub const GLASS: u32 = 18;
-pub const VEIL: u32 = 19;
-pub const SNAP: u32 = 21;
 pub const MORPH: u32 = 23;
 pub const BARS: u32 = 24;
 pub const WAVE_N: usize = 256;
 pub const COVER_MARK: u32 = 27;
 pub const SHAPE: u32 = 28;
-pub const STAGE: u32 = 29;
-pub const BUTTERFLY: u32 = 30;
-#[allow(dead_code)]
-pub const RIPPLE: u32 = 31;
 pub const SNOW: u32 = 32;
-pub const SURFACE_GLASS: u32 = 33;
 pub const SPARKLES: u32 = 6;
 
-const OFF_GLASS: u16 = 1 << 0;
-const OFF_VEIL: u16 = 1 << 1;
-const OFF_SNAP: u16 = 1 << 2;
-const OFF_FIELD: u16 = 1 << 3;
 const OFF_MORPH: u16 = 1 << 4;
 const OFF_BARS: u16 = 1 << 5;
 const OFF_SHAPES: u16 = 1 << 6;
-const OFF_STAGE: u16 = 1 << 7;
 const OFF_FPS: u16 = 1 << 8;
 
 fn off_mask() -> u16 {
@@ -56,14 +43,9 @@ fn off_mask() -> u16 {
         if let Ok(val) = std::env::var("GLINT_FXOFF") {
             for part in val.split(',') {
                 match part.trim() {
-                    "glass" => m |= OFF_GLASS,
-                    "veil" => m |= OFF_VEIL,
-                    "snap" => m |= OFF_SNAP,
-                    "field" => m |= OFF_FIELD,
                     "morph" => m |= OFF_MORPH,
                     "bars" => m |= OFF_BARS,
                     "shapes" => m |= OFF_SHAPES,
-                    "stage" => m |= OFF_STAGE,
                     "fps" => m |= OFF_FPS,
                     _ => {}
                 }
@@ -76,15 +58,10 @@ fn off_mask() -> u16 {
 fn off_kind(kind: u32) -> bool {
     let m = off_mask();
     match kind {
-        GLASS => m & OFF_GLASS != 0,
-        VEIL => m & OFF_VEIL != 0,
-        SNAP => m & OFF_SNAP != 0,
-        FIELD => m & OFF_FIELD != 0,
         MORPH => m & OFF_MORPH != 0,
         BARS => m & OFF_BARS != 0,
         COVER_MARK => true,
-        SHAPE | BUTTERFLY => m & OFF_SHAPES != 0,
-        STAGE => m & OFF_STAGE != 0,
+        SHAPE => m & OFF_SHAPES != 0,
         _ => false,
     }
 }
@@ -95,10 +72,7 @@ fn hex3(c: [f32; 3]) -> u32 {
 }
 
 pub static READY: AtomicBool = AtomicBool::new(false);
-pub static GLASS_READY: AtomicBool = AtomicBool::new(false);
-pub static SURFACE_GLASS_READY: AtomicBool = AtomicBool::new(false);
 pub static WAVE_READY: AtomicBool = AtomicBool::new(false);
-pub static STAGE_READY: AtomicBool = AtomicBool::new(false);
 pub static BARS_READY: AtomicBool = AtomicBool::new(false);
 pub static MOOD_READY: AtomicBool = AtomicBool::new(false);
 pub static RIBBON_READY: AtomicBool = AtomicBool::new(false);
@@ -210,15 +184,15 @@ pub fn ready() -> bool {
 }
 
 pub fn glass_ready() -> bool {
-    GLASS_READY.load(Ordering::Relaxed)
+    true
 }
 
 pub fn glass_enabled() -> bool {
-    glass_ready()
+    true
 }
 
 pub fn surface_glass_ready() -> bool {
-    SURFACE_GLASS_READY.load(Ordering::Relaxed)
+    true
 }
 
 pub fn wave_ready() -> bool {
@@ -230,15 +204,7 @@ pub fn wave_settled() -> bool {
 }
 
 pub fn glass_settled() -> bool {
-    off_mask() & OFF_GLASS != 0 || GLASS_READY.load(Ordering::Relaxed)
-}
-
-pub fn stage_ready() -> bool {
-    off_mask() & OFF_STAGE == 0 && STAGE_READY.load(Ordering::Relaxed)
-}
-
-pub fn stage_settled() -> bool {
-    off_mask() & OFF_STAGE != 0 || STAGE_READY.load(Ordering::Relaxed)
+    true
 }
 
 pub fn bars_ready() -> bool {
@@ -268,24 +234,13 @@ pub fn release_gpu() {
     drop(parked);
     GPU_UP.store(false, Ordering::Relaxed);
     READY.store(false, Ordering::Relaxed);
-    GLASS_READY.store(false, Ordering::Relaxed);
-    SURFACE_GLASS_READY.store(false, Ordering::Relaxed);
     WAVE_READY.store(false, Ordering::Relaxed);
-    STAGE_READY.store(false, Ordering::Relaxed);
     BARS_READY.store(false, Ordering::Relaxed);
     MOOD_READY.store(false, Ordering::Relaxed);
     RIBBON_READY.store(false, Ordering::Relaxed);
     STAT_PYR_COUNT.store(0, Ordering::Relaxed);
     STAT_PYR_BYTES.store(0, Ordering::Relaxed);
     STAT_UBUFS.store(0, Ordering::Relaxed);
-}
-
-pub fn snap_slot(el: rune::El) -> rune::El {
-    if glass_enabled() || surface_glass_ready() { el.effect(SNAP).effect_backdrop(true) } else { el }
-}
-
-pub fn veil_slot(el: rune::El, data: [f32; 4]) -> rune::El {
-    if glass_enabled() { el.effect(VEIL).effect_data(data) } else { el }
 }
 
 pub trait Slot: Sized {
@@ -312,11 +267,11 @@ pub(super) const FLOW_EASE_S: f32 = 1.5;
 pub struct Gfx {
     fx: Option<FxRenderer>,
     gpu: Option<Gpu>,
+    pipe_cache_path: Option<PathBuf>,
     smooth: Smooth,
     animating: bool,
     drew_own: bool,
     idle: f32,
-    field_t: f32,
     morph_t: f32,
     marker_run: f32,
     morph_on: bool,
@@ -332,24 +287,18 @@ pub struct Gfx {
     wave_rgb: [f32; 3],
     wave_rgb_init: bool,
     wave_fade: f32,
-    field_fade: f32,
     snow_fade: f32,
     snow_t: f32,
     snow_sim: SnowSim,
     prev_frame_at: Option<std::time::Instant>,
-    last_present_at: Option<std::time::Instant>,
     fps_ring: std::collections::VecDeque<(std::time::Instant, f32)>,
     fps_last_draw: Option<std::time::Instant>,
     fps_last_pub: Option<std::time::Instant>,
     fps_was_anim: bool,
     fps_reset_seen: u32,
-    last_pyr_key: u64,
-    last_pyr_look: u64,
-    last_pyr_at: f64,
-    pyr_dirty: bool,
     shapes: HashMap<u32, [f32; 4]>,
     shapes_gone: f32,
-    song: Song,
+    art_id: usize,
     art_change: f32,
     bars: [BarMem; 3],
     bars_live: f32,
@@ -360,12 +309,9 @@ pub struct Gfx {
     wave_mix: f32,
     flowing: bool,
     jobs: Vec<(u32, Job)>,
-    snaps: Vec<u32>,
-    snap_plans: Vec<Option<SnapPlan>>,
     at: Vec<u32>,
     layers: Vec<FxLayer>,
     placements: Vec<FxSlot>,
-    glass_tag_seen: Vec<(u32, u16)>,
     frames: u32,
     upd_ms: f64,
     cpu_ms: f64,
@@ -377,7 +323,7 @@ pub struct Gfx {
 }
 
 impl Gfx {
-    pub fn new() -> Gfx {
+    pub fn new(pipe_cache_path: Option<PathBuf>) -> Gfx {
         let wave_seed = if crate::app::is_headless() {
             0x5a3c_1f7bu32
         } else {
@@ -390,11 +336,11 @@ impl Gfx {
         Gfx {
             fx: None,
             gpu: None,
+            pipe_cache_path,
             smooth: Smooth::new(),
             animating: true,
             drew_own: true,
             idle: 0.0,
-            field_t: 0.0,
             morph_t: 0.0,
             marker_run: 0.0,
             morph_on: false,
@@ -410,24 +356,18 @@ impl Gfx {
             wave_rgb: [0.16, 0.16, 0.18],
             wave_rgb_init: false,
             wave_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
-            field_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
             snow_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
             snow_t: if crate::app::is_headless() { 7.3 } else { 0.0 },
             snow_sim: SnowSim::new(),
             prev_frame_at: None,
-            last_present_at: None,
             fps_ring: std::collections::VecDeque::with_capacity(256),
             fps_last_draw: None,
             fps_last_pub: None,
             fps_was_anim: false,
             fps_reset_seen: 0,
-            last_pyr_key: 0,
-            last_pyr_look: 0,
-            last_pyr_at: -10.0,
-            pyr_dirty: false,
             shapes: HashMap::new(),
             shapes_gone: 1.0,
-            song: Song::new(),
+            art_id: 0,
             art_change: 99.0,
             bars: [BarMem::NEW; 3],
             bars_live: 0.0,
@@ -438,12 +378,9 @@ impl Gfx {
             wave_mix: 0.0,
             flowing: false,
             jobs: Vec::new(),
-            snaps: Vec::new(),
-            snap_plans: Vec::new(),
             at: Vec::new(),
             layers: Vec::new(),
             placements: Vec::new(),
-            glass_tag_seen: Vec::new(),
             frames: 0,
             upd_ms: 0.0,
             cpu_ms: 0.0,

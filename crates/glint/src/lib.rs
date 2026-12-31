@@ -21,7 +21,7 @@ pub(crate) use glint_core::palette;
 pub(crate) use glint_core::storage as store;
 pub(crate) use glint_core::tags as audio_tags;
 pub(crate) use graphics as fx;
-pub(crate) use media::{artwork as art, butterflies, playlists};
+pub(crate) use media::{artwork as art, playlists};
 pub(crate) use network as net;
 pub(crate) use playback as player;
 pub(crate) use state as app;
@@ -123,13 +123,19 @@ pub fn start() {
         ..rune::AppSpec::new("Glint", initial_size, || State::new(None, Store::none(), store::Settings::default(), true), ui::view)
     };
     let saved = (!headless).then(|| store.load_window()).flatten();
-    let hidden = !headless && autostart::started_at_login() && settings.autostart && settings.autostart_hidden && settings.show_tray;
+    let auto_hide = !headless && settings.autostart && settings.autostart_hidden && settings.show_tray;
+    let hidden = auto_hide && autostart::started_at_login();
     let mut app = rune::App::new(spec)
         .app_id("glint")
+        .prewarm_effects(rune::PrewarmEffects::LAYER_BLUR | rune::PrewarmEffects::BACKDROP_BLUR)
+        .offscreen_placement(rune::OffscreenPlacement::ClampToNearest)
         .ambient_fps(settings.fps_cap.hz())
         .unfocused_fps(30.0)
         .trim_heap_at_rest(true)
         .window_options(rune::WindowOptions::default().visible(!hidden));
+    if auto_hide {
+        app = app.windowless_at_login();
+    }
     if let Some(w) = saved {
         app = app.window_placement(rune::WindowPlacement { position: w.position, content_size: w.size, scale: w.scale, maximized: w.maximized, ..Default::default() });
     } else if !headless {
@@ -183,7 +189,8 @@ pub fn start() {
         });
     #[cfg(not(target_os = "android"))]
     let app = app.keep_running();
-    let app = app.compositor(fx::Gfx::new());
+    let pipe_cache_path = store.cache_root().map(|r| r.join(format!("pipelines-{}.bin", env!("CARGO_PKG_VERSION"))));
+    let app = app.compositor(fx::Gfx::new(pipe_cache_path));
     let app = app
         .srgb_blend(true)
         .wheel_line(app::WHEEL_STEP)

@@ -359,8 +359,6 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub autostart: bool,
     pub autostart_hidden: bool,
-    pub butterflies: bool,
-    pub butterfly_count: u8,
     pub fkcensor: bool,
     pub less_ai: bool,
     pub seasonal_icon: bool,
@@ -431,8 +429,6 @@ impl Default for Settings {
             close_to_tray: false,
             autostart: false,
             autostart_hidden: true,
-            butterflies: false,
-            butterfly_count: 3,
             fkcensor: true,
             less_ai: false,
             seasonal_icon: true,
@@ -466,7 +462,6 @@ impl Default for Settings {
 impl Settings {
     pub fn sanitized(mut self) -> Settings {
         self.accent = self.accent.min(ACCENT_COUNT - 1);
-        self.butterfly_count = self.butterfly_count.clamp(1, 10);
         self.crossfade_secs = self.crossfade_secs.min(12);
         if self.output_device.as_deref().is_some_and(|d| d.trim().is_empty()) {
             self.output_device = None;

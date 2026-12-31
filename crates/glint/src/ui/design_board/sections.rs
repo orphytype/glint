@@ -12,7 +12,6 @@ use super::tokens::{self as tok, PaletteV2};
 use crate::app::State;
 use crate::fx::SurfaceGlass;
 use crate::theme::{rgb, rgba};
-use crate::ui::kit;
 
 fn two_col(wide: bool, left: El, right: El) -> El {
     if wide {
@@ -240,22 +239,15 @@ pub fn liquid_specimen(s: &State, p: PaletteV2, wide: bool) -> El {
                 ),
         );
 
-    let frosted_stage = el()
-        .key("db-frost-stage")
-        .w_full()
-        .radius(13.0)
-        .continuous_corners()
-        .child(studio_mesh("db-frost-bg", 13.0, p.accent, p.dark))
-        .child(kit::snapshot().key("db-snap-hero"))
-        .child(
-            col()
-                .w_full()
-                .padding(18.0)
-                .gap(18.0)
-                .child(col().gap(8.0).child(frost_label("Floating controls")).child(frosted_circles))
-                .child(col().gap(8.0).child(frost_label("Frosted pills")).child(frosted_pills))
-                .child(col().gap(8.0).child(frost_label("Toast banner")).child(island_toast)),
-        );
+    let frosted_stage = el().key("db-frost-stage").w_full().radius(13.0).continuous_corners().child(studio_mesh("db-frost-bg", 13.0, p.accent, p.dark)).child(
+        col()
+            .w_full()
+            .padding(18.0)
+            .gap(18.0)
+            .child(col().gap(8.0).child(frost_label("Floating controls")).child(frosted_circles))
+            .child(col().gap(8.0).child(frost_label("Frosted pills")).child(frosted_pills))
+            .child(col().gap(8.0).child(frost_label("Toast banner")).child(island_toast)),
+    );
 
     let right_card = surface_card("db-sec1-frosted", p, col().gap(14.0).child(text("Over artwork".to_owned()).font(tok::font_body_m()).color(p.text)).child(frosted_stage));
 
@@ -773,25 +765,17 @@ pub fn music_composition(s: &State, k: &Kit, p: PaletteV2, wide: bool) -> El {
         );
     }
 
-    let popover_stage = el()
-        .key("db-pop-stage")
-        .w_full()
-        .h(254.0)
-        .radius(13.0)
-        .continuous_corners()
-        .child(studio_mesh("db-pop-bg", 13.0, p.accent, p.dark))
-        .child(kit::snapshot().key("db-snap-pop"))
-        .child(
-            row().w_full().h_full().center().child(
-                el().key("db-popover-card")
-                    .w(236.0)
-                    .radius(16.0)
-                    .continuous_corners()
-                    .shadow(14.0, 34.0, rgba(0x000000, if p.dark { 0.48 } else { 0.14 }))
-                    .child(glass_layer(SurfaceGlass::FrostedCard, 16.0, 0.0, false, p.dark))
-                    .child(menu_rows),
-            ),
-        );
+    let popover_stage = el().key("db-pop-stage").w_full().h(254.0).radius(13.0).continuous_corners().child(studio_mesh("db-pop-bg", 13.0, p.accent, p.dark)).child(
+        row().w_full().h_full().center().child(
+            el().key("db-popover-card")
+                .w(236.0)
+                .radius(16.0)
+                .continuous_corners()
+                .shadow(14.0, 34.0, rgba(0x000000, if p.dark { 0.48 } else { 0.14 }))
+                .child(glass_layer(SurfaceGlass::FrostedCard, 16.0, 0.0, false, p.dark))
+                .child(menu_rows),
+        ),
+    );
 
     let popover_card = surface_card("db-sec5-pop", p, col().gap(12.0).child(text("Track menu".to_owned()).font(tok::font_body_m()).color(p.text)).child(popover_stage));
 
@@ -936,7 +920,6 @@ pub fn music_composition(s: &State, k: &Kit, p: PaletteV2, wide: bool) -> El {
         .radius(18.0)
         .continuous_corners()
         .child(studio_mesh("db-dock-bg", 18.0, cur_a, p.dark))
-        .child(kit::snapshot().key("db-snap-dock"))
         .child(row().w_full().h_full().px(24.0).center().child(dock_pill));
 
     col().w_full().gap(16.0).child(section_head("Music Player", Some("Floating glass navigation and playback controls over content."), p)).child(top_row).child(dock_showcase)

@@ -1,8 +1,5 @@
-mod butterflies;
 mod mobile;
 
-pub(in crate::ui::pages) use butterflies::bug_layer;
-pub use butterflies::bug_spots;
 pub(crate) use mobile::mobile_source_pill;
 
 use crate::fx::{self, Glass, Slot as _};
@@ -778,11 +775,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         .glow_press(19.0)
         .child(mini_icon);
 
-    let mut root = el().key("garden").w_full().h(stage_h).transition(Transition::none()).child(aura);
-    if fx::glass_enabled() && stay > 0.0 {
-        root = root.child(kit::snapshot().key("hm-snap"));
-    }
-    root.child(foreground).child(mini_corner)
+    el().key("garden").w_full().h(stage_h).transition(Transition::none()).child(aura).child(foreground).child(mini_corner)
 }
 
 pub(super) fn finish_wave_arc(s: &mut State, d: &Drag, pitch: f32, tx: &mut Tx) {

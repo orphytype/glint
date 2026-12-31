@@ -321,7 +321,7 @@ pub(super) fn flow_menu(
         items = items.child(el);
     }
     let (sy, sblur, shadow_col) = th::surface_shadow(level, skin);
-    let mut card = el()
+    let card = el()
         .key(format!("{name}-card"))
         .absolute(tx, ty)
         .w(tw)
@@ -334,10 +334,7 @@ pub(super) fn flow_menu(
         .shadow(sy, sblur, shadow_col)
         .children(kit::frost_at(level, radius, skin))
         .transition(Transition::none())
-        .child(items);
-    if ease < 0.999 {
-        card = card.opacity(ease);
-    }
+        .child(if ease < 0.999 { items.opacity(ease) } else { items });
     let card = if modal_card {
         card.modal(true, move |s: &mut State| close(s))
     } else if open {

@@ -290,7 +290,7 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> (Option<El>, El) {
         .child(col().w_full().h_full().px(bar_pad_x).py(11.0).gap(6.0).items_center().justify_center().child(seek_strip).child(ctl_row));
 
     let bar_tr = if settled && !s.settings.reduce_motion {
-        Transition::opacity().combined(Transition::offset(0.0, 12.0)).springs(rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.16, 0.0)))
+        Transition::offset(0.0, 12.0).springs(rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.16, 0.0)))
     } else {
         Transition::none()
     };
