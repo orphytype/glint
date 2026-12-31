@@ -290,7 +290,7 @@ fn updates(s: &State, k: &rune_kit::Kit) -> El {
     });
     let notes_box = notes_preview.and_then(|txt| {
         let parsed = glint_core::release_notes::parse(&txt);
-        (!parsed.is_empty()).then(|| {
+        parsed.sections.iter().any(|s| !s.items.is_empty()).then(|| {
             col()
                 .key("update-notes")
                 .w_full()
