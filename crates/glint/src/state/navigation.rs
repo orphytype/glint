@@ -43,6 +43,7 @@ impl State {
     pub fn reset_scroll_key(&mut self, key: &str) {
         self.scroll_memory.remove(key);
         clear_scroll(key);
+        self.page_scroll_y = 0.0;
         self.scroll_restore = Some((key.to_owned(), 0.0, self.now + 0.6));
     }
 
@@ -54,7 +55,9 @@ impl State {
 
     pub(crate) fn restore_scroll_key(&mut self, key: &str) {
         clear_scroll(key);
-        self.scroll_restore = self.scroll_memory.get(key).copied().filter(|y| *y > 1.0).map(|y| (key.to_owned(), y, self.now + 4.0));
+        let saved = self.scroll_memory.get(key).copied().unwrap_or(0.0);
+        self.page_scroll_y = saved;
+        self.scroll_restore = (saved > 1.0).then(|| (key.to_owned(), saved, self.now + 4.0));
     }
 
     pub(crate) fn kick_page_transition(&mut self, dir: f32) {
@@ -107,6 +110,7 @@ impl State {
             let dir = if matches!(page, Page::Album(_) | Page::Playlist(..) | Page::Artist(_) | Page::Downloads) { 1.0 } else { 0.0 };
             self.reset_scroll(&page);
             self.page = page.clone();
+            glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Select);
             self.kick_page_transition(dir);
             self.art_trim_at = Some(self.now + 0.25);
             self.enter(page);
@@ -119,6 +123,7 @@ impl State {
         let key = self.scroll_key_for(to);
         self.scroll_memory.remove(&key);
         clear_scroll(&key);
+        self.page_scroll_y = 0.0;
         self.scroll_restore = Some((key, 0.0, self.now + 0.6));
     }
 

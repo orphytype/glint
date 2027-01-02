@@ -18,3 +18,4 @@ pub mod storage;
 pub mod tags;
 
 pub use lang::Lang;
+pub(crate) mod zerolang_dsp;

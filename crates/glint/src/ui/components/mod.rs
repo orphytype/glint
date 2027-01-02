@@ -18,8 +18,8 @@ use crate::theme::{self as th, Pal};
 pub use controls::{
     MENU_ROW, bar_play_btn, bone_box, bone_box_phase, bone_fill, bone_hero_fade, bone_surface, bone_surface_phase, btn_modal_cancel, btn_modal_danger, btn_modal_primary,
     btn_modal_primary_enabled, btn_select, btn_small, btn_small_primary, btn_text, field_icon_btn, field_surface, ibtn, ibtn_gop, menu_row, menu_row_h, menu_row_trailing,
-    more_link, np_play_btn_quiet, play_circle_btn, play_load_morph, play_pause_morph, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, skeleton_transition,
-    skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
+    more_link, np_play_btn_quiet, play_circle_btn, play_load_morph, play_pause_morph, quiet_btn, quiet_off, quiet_toggle, search_clear, search_field, segmented_glass,
+    skeleton_transition, skip_btn, sort_button, sort_button_sm, swap_glyph, tab_body, tab_pill_w, tab_pill_with_w, tab_strip, tab_track, text_bone,
 };
 pub use marquee::{clear_cache as clear_marquee_cache, marquee, marquee_hover, marquee_on};
 pub use media::{
@@ -31,14 +31,14 @@ pub use rows::{
     track_list_header, track_row, track_row_lazy,
 };
 
-pub const TITLE_H: f32 = 52.0;
+pub const TITLE_H: f32 = 56.0;
 #[cfg_attr(target_os = "android", allow(dead_code))]
 pub const CAPTION_H: f32 = TITLE_H;
 pub const STAGE_R: f32 = 18.0;
-pub const RAIL_W: f32 = 60.0;
-pub const CHROME: f32 = 36.0;
+pub const RAIL_W: f32 = 72.0;
+pub const CHROME: f32 = 40.0;
 pub const CHROME_INSET: f32 = (TITLE_H - CHROME) * 0.5;
-pub const BAR_H: f32 = 72.0;
+pub const BAR_H: f32 = 74.0;
 pub const BAR_GAP: f32 = 14.0;
 pub const DOCK_ZONE: f32 = BAR_H + BAR_GAP + 48.0;
 pub const PAGE_PAD: f32 = 36.0;
@@ -48,6 +48,7 @@ pub const MOBILE_BREAKPOINT: f32 = 720.0;
 pub const TABLET_BREAKPOINT: f32 = 1040.0;
 pub const MOBILE_TOP_H: f32 = 50.0;
 pub const MOBILE_NAV_H: f32 = 54.0;
+pub const MOBILE_NAV_LIFT: f32 = 10.0;
 pub const MOBILE_BAR_H: f32 = 60.0;
 pub const MOBILE_PAD: f32 = 14.0;
 pub const TABLET_PAD: f32 = 20.0;
@@ -155,7 +156,7 @@ pub fn set_bar_on(on: bool) {
 pub fn foot_room() -> f32 {
     let bar = BAR_ON.load(Ordering::Relaxed);
     if is_mobile() {
-        let base = safe_bottom().max(keyboard_inset()) + MOBILE_NAV_H;
+        let base = safe_bottom().max(keyboard_inset()) + MOBILE_NAV_H + MOBILE_NAV_LIFT;
         if bar { base + MOBILE_BAR_H + 22.0 } else { base + 18.0 }
     } else if bar {
         DOCK_ZONE
@@ -312,7 +313,7 @@ pub fn glass_corners(kind: Glass, corners: [f32; 4], alpha: f32) -> El {
         Glass::Menu => (24.0, 1.48, 0.64, 0.72),
         Glass::Sheet => (28.0, 1.32, 0.80, 0.86),
     };
-    let sat = if light { (sat * 0.85).clamp(1.0, 1.38) } else { sat };
+    let target_sat = if light { (sat * 0.85).clamp(1.0, 1.38) } else { sat };
     let fill = if light {
         th::rgba(0xf9fafc, light_a * alpha)
     } else if matches!(kind, Glass::Sheet) {
@@ -321,7 +322,15 @@ pub fn glass_corners(kind: Glass, corners: [f32; 4], alpha: f32) -> El {
         th::rgba(0x0b0b0e, dark_a * alpha)
     };
     let border = if light { th::rgba(0x111118, 0.10 * alpha) } else { th::rgba(0xffffff, 0.12 * alpha) };
-    pane.backdrop_blur(rune::BackdropBlur::new(sigma * alpha).saturate(sat)).fill(fill).border(0.5, border)
+    let blur_t = ((alpha - 0.12) / 0.88).clamp(0.0, 1.0);
+    let blur_sigma = sigma * blur_t * blur_t;
+    let pane = if blur_sigma > 0.35 {
+        let sat = 1.0 + (target_sat - 1.0) * blur_t;
+        pane.backdrop_blur(rune::BackdropBlur::new(blur_sigma).saturate(sat))
+    } else {
+        pane
+    };
+    pane.fill(fill).border(0.5, border)
 }
 
 pub fn frost_at(level: u8, radius: f32, skin: f32) -> [El; 1] {
@@ -348,21 +357,106 @@ pub fn snow_overlay(s: &State, festive: f32, strength: f32) -> El {
     base.effect(fx::SNOW).fx_data([festive, strength, s.settings.snow_style.shader_value(), s.settings.snow_density.shader_value()])
 }
 
-pub fn veil_bottom(h: f32) -> El {
-    let mobile = is_mobile();
-    let bg = th::bg();
-    el().key("veil-bottom")
-        .pin(Some(rail_w()), None, Some(0.0), Some(0.0))
+fn progressive_blur_band(key: &'static str, top_edge: bool, h: f32, fade: f32, sigma: f32, sat: f32) -> Option<El> {
+    if sigma <= 0.35 || h < 2.0 {
+        return None;
+    }
+    let mut band = el()
+        .key(key)
+        .pin(Some(0.0), if top_edge { Some(0.0) } else { None }, Some(0.0), if top_edge { None } else { Some(0.0) })
         .h(h)
-        .linear_gradient(
-            std::f32::consts::PI,
-            if mobile {
-                [(0.0, bg.alpha(0.0)), (0.36, bg.alpha(0.24)), (0.72, bg.alpha(0.68)), (1.0, bg.alpha(0.94))]
-            } else {
-                [(0.0, bg.alpha(0.0)), (0.42, bg.alpha(0.18)), (0.76, bg.alpha(0.52)), (1.0, bg.alpha(0.82))]
-            },
-        )
         .transition(Transition::none())
+        .motion(rune::Spring::NONE);
+    band = if top_edge { band.clip_fade(0.0, 0.0, 0.0, fade) } else { band.clip_fade(0.0, fade, 0.0, 0.0) };
+    Some(
+        band.child(el().absolute(0.0, 0.0).w_full().h_full().backdrop_blur(rune::BackdropBlur::new(sigma).saturate(sat)).transition(Transition::none()).motion(rune::Spring::NONE)),
+    )
+}
+
+pub fn veil_bottom(h: f32, accent: Color, vis: f32) -> El {
+    let mobile = is_mobile();
+    let light = th::light();
+    let bg = th::bg();
+    let v = vis.clamp(0.0, 1.0);
+    let mut root = el().key("veil-bottom").pin(Some(rail_w()), None, Some(0.0), Some(0.0)).h(h).transition(Transition::none()).motion(rune::Spring::NONE);
+    if v > 0.01 {
+        let (s1, s2, s3) = if mobile { (5.5 * v, 10.5 * v, 14.0 * v) } else { (4.5 * v, 8.5 * v, 0.0) };
+        let (sat1, sat2, sat3) = if light { (1.14, 1.22, 1.28) } else { (1.24, 1.38, 1.46) };
+        root = root
+            .children(progressive_blur_band("vb-blur-1", false, h, h * 0.48, s1, 1.0 + (sat1 - 1.0) * v))
+            .children(progressive_blur_band("vb-blur-2", false, (h * 0.64).round(), h * 0.34, s2, 1.0 + (sat2 - 1.0) * v))
+            .children(progressive_blur_band("vb-blur-3", false, (h * 0.36).round(), h * 0.22, s3, 1.0 + (sat3 - 1.0) * v));
+        let tint_max = if light { 0.06 } else { 0.095 } * v;
+        root = root.child(
+            el().key("vb-tint")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .linear_gradient(std::f32::consts::PI, [(0.0, accent.alpha(0.0)), (0.48, accent.alpha(tint_max * 0.46)), (1.0, accent.alpha(tint_max))])
+                .transition(Transition::none()),
+        );
+    }
+    root.child(
+        el().key("vb-scrim")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .linear_gradient(
+                std::f32::consts::PI,
+                if mobile {
+                    if light {
+                        [(0.0, bg.alpha(0.0)), (0.36, bg.alpha(0.14 * v)), (0.72, bg.alpha(0.38 * v)), (1.0, bg.alpha(0.66 * v))]
+                    } else {
+                        [(0.0, bg.alpha(0.0)), (0.36, bg.alpha(0.10 * v)), (0.72, bg.alpha(0.30 * v)), (1.0, bg.alpha(0.56 * v))]
+                    }
+                } else {
+                    [(0.0, bg.alpha(0.0)), (0.42, bg.alpha(0.12 * v)), (0.76, bg.alpha(0.36 * v)), (1.0, bg.alpha(0.68 * v))]
+                },
+            )
+            .transition(Transition::none()),
+    )
+}
+
+pub fn veil_top(h: f32, accent: Color, t: f32) -> Option<El> {
+    let t = t.clamp(0.0, 1.0);
+    if t <= 0.004 {
+        return None;
+    }
+    let e = t * t * (3.0 - 2.0 * t);
+    let light = th::light();
+    let bg = th::bg();
+    let (sat1, sat2, sat3) = if light { (1.14, 1.22, 1.28) } else { (1.24, 1.38, 1.46) };
+    let tint_max = if light { 0.055 } else { 0.085 } * e;
+    let scrim_max = if light { 0.62 } else { 0.54 } * e;
+    Some(
+        el().key("veil-top")
+            .pin(Some(rail_w()), Some(0.0), Some(0.0), None)
+            .h(h)
+            .transition(Transition::none())
+            .motion(rune::Spring::NONE)
+            .children(progressive_blur_band("vt-blur-1", true, h, h * 0.48, 5.0 * e, 1.0 + (sat1 - 1.0) * e))
+            .children(progressive_blur_band("vt-blur-2", true, (h * 0.64).round(), h * 0.34, 9.5 * e, 1.0 + (sat2 - 1.0) * e))
+            .children(progressive_blur_band("vt-blur-3", true, (h * 0.36).round(), h * 0.22, 13.0 * e, 1.0 + (sat3 - 1.0) * e))
+            .child(
+                el().key("vt-tint")
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .linear_gradient(std::f32::consts::PI, [(0.0, accent.alpha(tint_max)), (0.52, accent.alpha(tint_max * 0.42)), (1.0, accent.alpha(0.0))])
+                    .transition(Transition::none()),
+            )
+            .child(
+                el().key("vt-scrim")
+                    .absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .linear_gradient(
+                        std::f32::consts::PI,
+                        [(0.0, bg.alpha(scrim_max)), (0.42, bg.alpha(scrim_max * 0.50)), (0.76, bg.alpha(scrim_max * 0.16)), (1.0, bg.alpha(0.0))],
+                    )
+                    .transition(Transition::none()),
+            ),
+    )
 }
 
 pub fn empty(p: &Pal, art: Ill, msg: &str) -> El {
@@ -449,20 +543,26 @@ pub fn scroll_page_bleed_top(key: impl Into<String>, body: El) -> El {
     page_shell(key, body.transition(Transition::none()), 0.0, true)
 }
 
-fn page_shell(key: impl Into<String>, body: El, top_pad: f32, clamp_overscroll: bool) -> El {
+fn page_shell(key: impl Into<String>, body: El, top_pad: f32, _clamp_overscroll: bool) -> El {
     let key: String = key.into();
     let watch_key = key.clone();
     crate::app::set_page_key(&key);
     let mobile = is_mobile();
-    let mut sc = col().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).scroll(ScrollSpec { stick_bottom: false });
-    if clamp_overscroll {
-        sc = sc.overscroll_behavior_y(rune::OverscrollBehavior::None);
-    }
+    let sc = col().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).scroll(ScrollSpec { stick_bottom: false }).overscroll_behavior_y(rune::OverscrollBehavior::None);
     sc.on_wheel(move |s: &mut State, _e: rune::WheelEvent, _tx: &mut Tx| {
         s.scroll_restore = None;
         false
     })
-    .on_scroll_offset(move |p: rune::ScrollPos| crate::app::report_scroll(&watch_key, p))
+    .on_scroll_offset_state(move |s: &mut State, p: rune::ScrollPos, tx: &mut Tx| {
+        crate::app::report_scroll(&watch_key, p);
+        let y = p.offset[1].max(0.0);
+        let old_t = ((s.page_scroll_y - 1.0) / 28.0).clamp(0.0, 1.0);
+        let new_t = ((y - 1.0) / 28.0).clamp(0.0, 1.0);
+        s.page_scroll_y = y;
+        if (new_t - old_t).abs() < 0.025 && (new_t == 0.0) == (old_t == 0.0) && (new_t == 1.0) == (old_t == 1.0) {
+            tx.live_only();
+        }
+    })
     .transition(Transition::none())
     .child(row().w_full().justify_center().transition(Transition::none()).child(body.w_full().max_w(PAGE_MAX).px(page_pad()).pt(top_pad).pb(foot_room()).gap(if mobile {
         18.0
@@ -663,36 +763,62 @@ pub fn list_state<T>(l: &Load<T>, s: &State) -> Option<El> {
 pub fn switch(key: impl Into<String>, on: bool, enabled: bool, name: &str, f: impl Fn(&mut State) + 'static) -> El {
     let key = key.into();
     let touch = is_mobile();
-    let (w, h, kw, kh) = if touch { (54.0, 28.0, 32.0, 24.0) } else { (48.0, 24.0, 28.0, 20.0) };
+    let (w, h, kw, kh) = if touch { (54.0, 30.0, 30.0, 24.0) } else { (52.0, 28.0, 28.0, 22.0) };
     let pad = (h - kh) * 0.5;
     let r = h * 0.5;
+    let kr = kh * 0.5;
     let light = th::light();
-    let (track, hov, border, knob_col) = if on {
+    let (track_tint, hov, track_border, knob_tint, knob_rim) = if on {
         if light {
-            (th::rgba(0x2ea870, 0.84), th::rgba(0x279965, 0.90), th::rgba(0x2ea870, 0.20), th::rgb(0xffffff))
+            (th::rgba(0x16a34a, 0.34), th::rgba(0x16a34a, 0.44), th::rgba(0x15803d, 0.42), th::rgba(0xffffff, 0.96), th::rgba(0x111118, 0.16))
         } else {
-            (th::rgba(0x48c78a, 0.44), th::rgba(0x52d495, 0.54), th::rgba(0x7ef0b8, 0.28), th::rgb(0xffffff))
+            (th::rgba(0x34d399, 0.32), th::rgba(0x34d399, 0.42), th::rgba(0x6ee7b7, 0.44), th::rgba(0xffffff, 0.84), th::rgba(0xffffff, 0.62))
         }
     } else if light {
-        (th::rgba(0x111118, 0.095), th::rgba(0x111118, 0.14), th::rgba(0x111118, 0.08), th::rgb(0xffffff))
+        (th::rgba(0x111118, 0.105), th::rgba(0x111118, 0.145), th::rgba(0x111118, 0.17), th::rgba(0xffffff, 0.96), th::rgba(0x111118, 0.16))
     } else {
-        (th::rgba(0xffffff, 0.085), th::rgba(0xffffff, 0.13), th::rgba(0xffffff, 0.075), th::rgba(0xf4f5fa, 0.78))
+        (th::rgba(0xffffff, 0.055), th::rgba(0xffffff, 0.095), th::rgba(0xffffff, 0.15), th::rgba(0xffffff, 0.72), th::rgba(0xffffff, 0.44))
     };
+    let track_glass = crate::ui::design::surface_glass_layer(if on { fx::SurfaceGlass::ControlActive } else { fx::SurfaceGlass::Control }, r, if on { 0.18 } else { 0.0 }, false);
+    let track_sheen = el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .radius(r)
+        .continuous_corners()
+        .linear_gradient(std::f32::consts::PI, [(0.0, th::rgba(0xffffff, if light { 0.20 } else { 0.08 })), (0.42, Color::TRANSPARENT)])
+        .transition(Transition::none());
     let x = if on { w - kw - pad } else { pad };
+    let knob_glass = crate::ui::design::surface_glass_layer(fx::SurfaceGlass::ControlActive, kr, 0.24, false);
     let knob_el = el()
         .key(format!("{key}-knob"))
         .absolute(x, pad)
         .w(kw)
         .h(kh)
-        .radius(kh * 0.5)
+        .radius(kr)
         .continuous_corners()
-        .fill(knob_col)
-        .shadow(1.5, 5.0, th::rgba(0x000000, if light { 0.16 } else { 0.34 }))
-        .motion(rune::Spring::new(0.24, 0.10));
-    let mut sw = el().key(key).role("switch").label(name).checked(on).w(w).h(h).radius(r).continuous_corners().fill(track).border(0.5, border).child(knob_el);
+        .fill(knob_tint)
+        .border(0.75, knob_rim)
+        .shadow(0.0, 3.0, th::rgba(0x000000, if light { 0.14 } else { 0.28 }))
+        .motion(rune::Spring::new(0.24, 0.10))
+        .child(knob_glass);
+    let mut sw = el()
+        .key(key)
+        .role("switch")
+        .label(name)
+        .checked(on)
+        .w(w)
+        .h(h)
+        .radius(r)
+        .continuous_corners()
+        .child(track_glass)
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(track_tint).border(0.7, track_border).transition(Transition::none()))
+        .child(track_sheen)
+        .child(knob_el);
     if enabled {
         sw = sw.cursor(rune::Cursor::Pointer).hov(hov).glow_press(r).on_press(move |s: &mut State| {
             crate::haptic::tick();
+            glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Toggle);
             f(s);
         });
     } else {

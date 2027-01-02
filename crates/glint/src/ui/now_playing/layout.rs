@@ -1,7 +1,7 @@
 use rune::{ArenaDecision, ArenaEvent, ArenaMember, ArenaOutput, ArenaPointerKind, ArenaResolution, ContactTracker, El, GesturePhase, Icon, RecognizerOutput, Spring, Tx, col};
 
-use crate::app::{NpTab, Popover, State, Station, WaveChoice};
-use crate::i18n::{Lang, S};
+use crate::app::{NpTab, State};
+use crate::i18n::Lang;
 use crate::store::PlayerLayout;
 use crate::theme::{self as th, Pal};
 use crate::ui::icons as ui_icons;
@@ -34,27 +34,6 @@ pub(super) struct StageCtx<'a> {
     pub(super) vol_icon: &'static Icon,
 }
 
-pub(super) fn wave_choices_for(s: &State, t: &glint_core::api::Track, full_title: &str) -> Vec<WaveChoice> {
-    let lang = s.lang;
-    let mut choices = vec![WaveChoice { station: Station::Track(t.id.clone()), kind: S::ByTrack.get(lang).to_owned(), name: full_title.to_owned() }];
-    for a in t.artists.iter().take(3) {
-        choices.push(WaveChoice { station: Station::Artist(a.id.clone()), kind: S::ByArtist.get(lang).to_owned(), name: a.name.clone() });
-    }
-    if let Some(al) = t.albums.first() {
-        choices.push(WaveChoice { station: Station::Album(al.id.clone()), kind: S::ByRelease.get(lang).to_owned(), name: al.title.clone() });
-    }
-    choices
-}
-
-pub(super) fn trigger_wave_action(s: &mut State, t: &glint_core::api::Track, full_title: &str, anchor: &'static str) {
-    let choices = wave_choices_for(s, t, full_title);
-    if choices.len() > 1 {
-        s.open_popover(Popover::Waves { choices, anchor: anchor.into() });
-    } else {
-        s.start_station(&Station::Track(t.id.clone()), full_title);
-    }
-}
-
 pub(super) const STANDARD_COVER_MIN: f32 = 210.0;
 pub(super) const STANDARD_COVER_MAX: f32 = 392.0;
 pub(super) const FOCUS_COVER_MIN: f32 = 230.0;
@@ -73,7 +52,7 @@ pub(super) const MOBILE_DOCK_GAP: f32 = 14.0;
 
 pub(super) fn standard_controls_h(h: f32) -> f32 {
     if kit::is_mobile() {
-        return 20.0 + 32.0 + 66.0 + 16.0 + 24.0 + 4.0 + 16.0 + 22.0 + 62.0;
+        return 66.0 + 16.0 + 24.0 + 3.0 + 16.0 + 16.0 + 66.0;
     }
     let tight = h < 660.0;
     if tight { 16.0 + 66.0 + 12.0 + 22.0 + 4.0 + 16.0 + 14.0 + 48.0 + 16.0 + 42.0 } else { 22.0 + 68.0 + 18.0 + 24.0 + 6.0 + 16.0 + 20.0 + 56.0 + 24.0 + 42.0 }
@@ -81,7 +60,7 @@ pub(super) fn standard_controls_h(h: f32) -> f32 {
 
 pub(super) fn classic_rest(h: f32) -> f32 {
     if kit::is_mobile() {
-        return standard_controls_h(h) + MOBILE_DOCK_H + MOBILE_DOCK_GAP + 46.0;
+        return standard_controls_h(h) + MOBILE_DOCK_H + MOBILE_DOCK_GAP + kit::MOBILE_TOP_H + 14.0;
     }
     standard_controls_h(h) + 20.0
 }
@@ -332,8 +311,8 @@ pub fn cover_side(s: &State, w: f32, h: f32) -> f32 {
     };
     let avail_h = (h - safe_v).max(320.0);
     // Leave side margin on mobile so previous/next queue covers peek cleanly on both edges.
-    let max_w = if kit::is_mobile() { (w - 76.0).clamp(232.0, 360.0) } else { (w - 2.0 * pad).max(240.0) };
-    let top_res = if kit::is_mobile() { 20.0 } else { TITLE_H + 40.0 };
+    let max_w = if kit::is_mobile() { (w - 68.0).clamp(240.0, 380.0) } else { (w - 2.0 * pad).max(240.0) };
+    let top_res = if kit::is_mobile() { 8.0 } else { TITLE_H + 40.0 };
     match mode {
         PlayerLayout::Standard => {
             let rest = classic_rest(avail_h);

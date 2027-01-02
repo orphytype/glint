@@ -147,32 +147,32 @@ pub fn kit(s: &State) -> Kit {
 
     let bm = |height, padding_x, radius, icon| ButtonMetrics { height, padding_x, radius, icon };
     k.metrics.button = Some(BySize {
-        mini: bm(26.0, 10.0, 8.0, 13.5),
-        small: bm(32.0, 12.0, 10.0, 14.5),
-        regular: bm(36.0, 14.0, 11.0, 15.5),
-        large: bm(40.0, 16.0, 13.0, 16.5),
-        extra_large: bm(44.0, 18.0, 14.0, 18.0),
+        mini: bm(28.0, 11.0, 9.0, 14.5),
+        small: bm(35.0, 13.0, 11.0, 16.0),
+        regular: bm(40.0, 16.0, 12.0, 17.0),
+        large: bm(44.0, 18.0, 14.0, 18.0),
+        extra_large: bm(48.0, 20.0, 15.0, 19.5),
     });
     let ibm = |size, icon| IconButtonMetrics { size, radius: size * 0.5, icon };
-    k.metrics.icon_button = Some(BySize { mini: ibm(26.0, 13.5), small: ibm(30.0, 15.0), regular: ibm(34.0, 16.5), large: ibm(38.0, 18.0), extra_large: ibm(42.0, 19.5) });
-    k.metrics.segmented = Some(SegmentedMetrics { height: 34.0, padding_x: 13.0, radius: 17.0, inset: 3.0, gap: 2.0 });
+    k.metrics.icon_button = Some(BySize { mini: ibm(28.0, 14.5), small: ibm(33.0, 16.5), regular: ibm(38.0, 18.0), large: ibm(42.0, 19.5), extra_large: ibm(46.0, 21.0) });
+    k.metrics.segmented = Some(SegmentedMetrics { height: 38.0, padding_x: 15.0, radius: 19.0, inset: 3.0, gap: 2.0 });
     k.metrics.segmented_look = Some(SegmentedLook {
-        track_fill: if dark { rgba(0xffffff, 0.048) } else { rgba(0x111118, 0.05) },
-        track_border_width: 0.0,
-        track_border_color: rune::Color::TRANSPARENT,
-        indicator_fill: if dark { rgba(0xffffff, 0.135) } else { rgb(0xffffff) },
-        indicator_border_width: 0.0,
-        indicator_border_color: rune::Color::TRANSPARENT,
+        track_fill: if dark { rgba(0xffffff, 0.068) } else { rgba(0x111118, 0.058) },
+        track_border_width: 0.6,
+        track_border_color: if dark { rgba(0xffffff, 0.14) } else { rgba(0x111118, 0.10) },
+        indicator_fill: if dark { rgba(0xffffff, 0.175) } else { rgb(0xffffff) },
+        indicator_border_width: 0.75,
+        indicator_border_color: if dark { rgba(0xffffff, 0.30) } else { rgba(0x111118, 0.11) },
         ..SegmentedLook::flat(&k)
     });
     k.metrics.switch_look = Some(SwitchLook::kit(&k));
-    k.metrics.field = Some(FieldMetrics { height: input_h(), large_height: 44.0, padding_x: 12.0, radius: 11.0, focus_width: 1.5, focus_offset: -0.5 });
+    k.metrics.field = Some(FieldMetrics { height: input_h(), large_height: 48.0, padding_x: 14.0, radius: 12.0, focus_width: 1.5, focus_offset: -0.5 });
     k.metrics.focus_ring = Some(FocusRingMetrics { width: 2.0, offset: 2.0 });
-    k.metrics.badge = Some(BadgeMetrics { height: 22.0, padding_x: 8.0, radius: 7.0, border_width: 0.5 });
+    k.metrics.badge = Some(BadgeMetrics { height: 24.0, padding_x: 9.0, radius: 8.0, border_width: 0.5 });
     k.metrics.keybind = Some(KeybindMetrics {
-        height: 22.0,
-        padding_x: 6.5,
-        radius: 6.5,
+        height: 24.0,
+        padding_x: 7.5,
+        radius: 7.0,
         border_width: 0.5,
         border_color: border_strong,
         fill: Some(control),
@@ -185,16 +185,16 @@ pub fn kit(s: &State) -> Kit {
         mark: on_accent,
         unchecked_fill: Some(k.c.bg_base),
         unchecked_border: Some(if dark { rgba(0xffffff, 0.24) } else { rgba(0x111118, 0.24) }),
-        size: 17.0,
-        radius: 5.5,
+        size: 19.0,
+        radius: 6.0,
         border_width: 1.0,
     });
 
     let face = |t: TextStyle| t.family(th::SANS);
     let ty = &mut k.ty;
-    ty.ui = TextStyle::new(13.5, 520.0).family(th::SANS).lh(18.0);
-    ty.ui_medium = TextStyle::new(13.5, 600.0).family(th::SANS).lh(18.0);
-    ty.ui_compact = TextStyle::new(12.5, 520.0).family(th::SANS).lh(16.0);
+    ty.ui = TextStyle::new(15.0, 520.0).family(th::SANS).lh(20.0);
+    ty.ui_medium = TextStyle::new(15.0, 600.0).family(th::SANS).lh(20.0);
+    ty.ui_compact = TextStyle::new(13.8, 520.0).family(th::SANS).lh(18.0);
     ty.small = face(ty.small);
     ty.small_medium = face(ty.small_medium);
     ty.body = face(ty.body);
@@ -232,36 +232,52 @@ pub fn surface_glass_corners(kind: SurfaceGlass, corners: [f32; 4], boost: f32, 
         (_, true, true) => rgba(0x3f6bf5, 0.96 * alpha),
         (_, false, true) => rgba(0x2d5cf0, 0.96 * alpha),
         (SurfaceGlass::FrostedActive, true, false) => rgba(0xffffff, (0.18 + 0.035 * boost) * alpha),
-        (SurfaceGlass::FrostedActive, false, false) => rgba(0xffffff, 0.90 * alpha),
+        (SurfaceGlass::FrostedActive | SurfaceGlass::ControlActive, false, false) => rgba(0xffffff, 0.92 * alpha),
         (SurfaceGlass::ControlActive, true, false) => rgba(0xffffff, (0.145 + 0.035 * boost) * alpha),
-        (SurfaceGlass::ControlActive, false, false) => rgba(0xffffff, 0.88 * alpha),
         (SurfaceGlass::FrostedPill, true, false) => rgba(0x16171d, 0.72 * alpha),
-        (SurfaceGlass::FrostedPill, false, false) => rgba(0xfafafd, 0.80 * alpha),
+        (SurfaceGlass::FrostedPill, false, false) => rgba(0xf2f4fa, 0.84 * alpha),
         (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard, true, false) => rgba(0x16171d, 0.68 * alpha),
-        (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard, false, false) => rgba(0xfafafd, 0.74 * alpha),
+        (SurfaceGlass::FrostedDock | SurfaceGlass::FrostedCard, false, false) => rgba(0xf2f4fa, 0.80 * alpha),
         (_, true, false) => rgba(0xffffff, (0.062 + 0.024 * boost) * alpha),
-        (_, false, false) => rgba(0x111118, (0.052 + 0.020 * boost) * alpha),
+        (_, false, false) => rgba(0x111118, (0.068 + 0.025 * boost) * alpha),
     };
     let border = match (kind, dark_mode, is_accent) {
         (_, true, true) => rgba(0xffffff, 0.22 * alpha),
         (_, false, true) => rgba(0xffffff, 0.24 * alpha),
         (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, true, false) => rgba(0xffffff, (0.20 + 0.06 * boost) * alpha),
-        (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0x111118, 0.11 * alpha),
+        (SurfaceGlass::ControlActive | SurfaceGlass::FrostedActive, false, false) => rgba(0x111118, (0.17 + 0.04 * boost) * alpha),
         (_, true, false) => rgba(0xffffff, (0.105 + 0.035 * boost) * alpha),
-        (_, false, false) => rgba(0x111118, (0.085 + 0.025 * boost) * alpha),
+        (_, false, false) => rgba(0x111118, (0.13 + 0.03 * boost) * alpha),
     };
+    let rim = (alpha > 0.001 && crate::fx::surface_glass_ready()).then(|| {
+        el().absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .corners(corners)
+            .continuous_corners()
+            .effect(crate::fx::SURFACE_GLASS)
+            .effect_data([kind as u32 as f32, boost, if is_accent { 1.0 } else { 0.0 }, alpha])
+            .transition(Transition::none())
+    });
     let Some((sigma, sat)) = frosted else {
-        return base.fill(fill).border(0.5, border);
+        let styled = base.fill(fill).border(0.5, border);
+        return match rim {
+            Some(r) => styled.child(r),
+            None => styled,
+        };
     };
-    let top_sheen = if dark_mode { rgba(0xffffff, (0.055 + 0.03 * boost) * alpha) } else { rgba(0xffffff, 0.42 * alpha) };
-    let bot_sheen = if dark_mode { rgba(0xffffff, (0.028 + 0.015 * boost) * alpha) } else { rgba(0x111118, 0.02 * alpha) };
-    let base = if alpha > 0.001 {
-        let sat = if dark_mode { sat } else { (sat * 0.85).clamp(1.0, 1.38) };
-        base.backdrop_blur(rune::BackdropBlur::new(sigma * alpha).saturate(sat))
+    let top_sheen = if dark_mode { rgba(0xffffff, (0.055 + 0.03 * boost) * alpha) } else { rgba(0xffffff, 0.52 * alpha) };
+    let bot_sheen = if dark_mode { rgba(0xffffff, (0.028 + 0.015 * boost) * alpha) } else { rgba(0x111118, 0.06 * alpha) };
+    let blur_t = ((alpha - 0.12) / 0.88).clamp(0.0, 1.0);
+    let blur_sigma = sigma * blur_t * blur_t;
+    let base = if blur_sigma > 0.35 {
+        let target_sat = if dark_mode { sat } else { (sat * 0.85).clamp(1.0, 1.38) };
+        let sat = 1.0 + (target_sat - 1.0) * blur_t;
+        base.backdrop_blur(rune::BackdropBlur::new(blur_sigma).saturate(sat))
     } else {
         base
     };
-    base.fill(fill).border(0.5, border).child(
+    let styled = base.fill(fill).border(0.5, border).child(
         el().absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -269,7 +285,11 @@ pub fn surface_glass_corners(kind: SurfaceGlass, corners: [f32; 4], boost: f32, 
             .continuous_corners()
             .linear_gradient(std::f32::consts::PI, [(0.0, top_sheen), (0.34, rune::Color::TRANSPARENT), (0.78, rune::Color::TRANSPARENT), (1.0, bot_sheen)])
             .transition(Transition::none()),
-    )
+    );
+    match rim {
+        Some(r) => styled.child(r),
+        None => styled,
+    }
 }
 
 #[inline]
@@ -284,7 +304,7 @@ pub fn is_touch() -> bool {
 
 #[inline]
 pub fn input_h() -> f32 {
-    if super::kit::is_mobile() { 40.0 } else { 36.0 }
+    if super::kit::is_mobile() { 42.0 } else { 40.0 }
 }
 
 #[inline]
@@ -294,13 +314,7 @@ pub fn btn_h() -> f32 {
 
 #[inline]
 pub fn btn_sm_h() -> f32 {
-    if super::kit::is_mobile() {
-        34.0
-    } else if super::kit::is_tablet() {
-        33.0
-    } else {
-        32.0
-    }
+    if super::kit::is_mobile() || super::kit::is_tablet() { 36.0 } else { 35.0 }
 }
 
 #[inline]

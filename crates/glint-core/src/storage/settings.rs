@@ -327,6 +327,24 @@ pub enum VolumeStyle {
     Inline,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiSoundTheme {
+    #[default]
+    Paper,
+    Glass,
+    Soft,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiSoundLevel {
+    Subtle,
+    #[default]
+    Normal,
+    Strong,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -385,6 +403,10 @@ pub struct Settings {
     pub snow_density: SnowDensity,
     pub new_year_greeted: u16,
     pub new_year_upcoming_greeted: u16,
+    pub ui_sounds: bool,
+    pub ui_sound_theme: UiSoundTheme,
+    pub ui_sound_level: UiSoundLevel,
+    pub ui_sound_typing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -455,6 +477,10 @@ impl Default for Settings {
             snow_density: SnowDensity::Normal,
             new_year_greeted: 0,
             new_year_upcoming_greeted: 0,
+            ui_sounds: true,
+            ui_sound_theme: UiSoundTheme::Paper,
+            ui_sound_level: UiSoundLevel::Normal,
+            ui_sound_typing: true,
         }
     }
 }

@@ -212,8 +212,12 @@ fn playlist_choices(s: &State, t: &glint_core::api::Track) -> Vec<Entry> {
     }
     for p in own.into_iter().take(10) {
         let (uid, kind, title) = (p.owner_uid(), p.kind, p.title.clone());
+        let in_pl = s.playlist_has_track(uid, kind, &t.id);
         let tr = t.clone();
-        out.push(Entry::Row(menu_row(format!("tm-pl-{uid}-{kind}"), &icons::NOTE, &p.title, false).on_press(move |s: &mut State| s.add_to_playlist(uid, kind, &title, &tr))));
+        let trail = in_pl.then_some((&icons::CHECK, 14.0, if th::light() { th::rgb(0x16a34a) } else { th::rgb(0x34d399) }));
+        out.push(Entry::Row(
+            kit::menu_row_trailing(format!("tm-pl-{uid}-{kind}"), &icons::NOTE, &p.title, in_pl, trail).on_press(move |s: &mut State| s.add_to_playlist(uid, kind, &title, &tr)),
+        ));
     }
     out
 }
@@ -255,11 +259,12 @@ fn mobile_track_header(s: &State, t: &glint_core::api::Track) -> El {
 
 fn mobile_playlist_picker(s: &State, t: &glint_core::api::Track) -> (El, Vec<Entry>) {
     let lang = s.lang;
+    let light = th::light();
     let header = row()
         .w_full()
         .px(2.0)
         .py(4.0)
-        .gap(12.0)
+        .gap(11.0)
         .items_center()
         .child(
             row()
@@ -269,9 +274,9 @@ fn mobile_playlist_picker(s: &State, t: &glint_core::api::Track) -> (El, Vec<Ent
                 .w(36.0)
                 .h(36.0)
                 .radius(18.0)
+                .continuous_corners()
                 .center()
                 .cursor(Cursor::Pointer)
-                .fill(th::veil(0.08))
                 .hov(th::glass_hover())
                 .glow_press(18.0)
                 .on_press(|s: &mut State| {
@@ -279,74 +284,96 @@ fn mobile_playlist_picker(s: &State, t: &glint_core::api::Track) -> (El, Vec<Ent
                         m.pl_pinned = false;
                     }
                 })
+                .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 18.0, 0.0, false))
                 .child(icon(&icons::CHEVRON_LEFT, 17.0).color(th::text())),
         )
+        .child(kit::cover_sm(s, t.cover_template(), 38.0, 9.0))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .gap(1.0)
-                .child(label(S::AddToPlaylist.get(lang), TextStyle::new(16.5, 680.0).family(th::SANS).lh(21.0), th::text()).truncate().min_w(0.0))
+                .gap(1.5)
+                .child(label(S::AddToPlaylist.get(lang), TextStyle::new(16.0, 680.0).family(th::SANS).lh(20.0), th::text()).truncate().min_w(0.0))
                 .child(label(t.full_title(), TextStyle::new(12.5, 450.0).family(th::SANS).lh(16.0), th::text2()).truncate().min_w(0.0)),
         );
 
     let mut entries: Vec<Entry> = Vec::new();
     let tr_new = t.clone();
-    entries.push(Entry::Row(
+    entries.push(Entry::Block(
         row()
             .key("tm-pl-new")
             .role("button")
             .label(S::NewPlaylist.get(lang))
             .w_full()
-            .h(58.0)
-            .px(10.0)
-            .gap(12.0)
-            .radius(13.0)
-            .items_center()
+            .h(48.0)
+            .px(14.0)
+            .mb(6.0)
+            .gap(10.0)
+            .radius(14.0)
+            .continuous_corners()
+            .center()
             .cursor(Cursor::Pointer)
             .hov(th::glass_hover())
-            .glow_press(13.0)
+            .glow_press(14.0)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.ask_new_playlist(Some(tr_new.clone()));
                 tx.focus_when_shown("name-field", false);
             })
-            .child(row().w(44.0).h(44.0).radius(10.0).center().fill(th::veil(0.08)).child(icon(&icons::PLUS, 19.0).color(th::text())))
-            .child(label(S::NewPlaylist.get(lang), TextStyle::new(15.0, 580.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0)),
+            .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 14.0, 0.08, false))
+            .child(icon(&icons::PLUS, 17.0).color(th::text()))
+            .child(label(S::NewPlaylist.get(lang), TextStyle::new(14.5, 620.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0)),
+        54.0,
     ));
 
     let own = s.own_playlists();
     if own.is_empty() {
-        entries.push(Entry::Divider);
-        entries.push(Entry::Row(row().key("tm-pl-none").w_full().h(MENU_ROW).px(12.0).items_center().child(label(S::NoOwnPlaylists.get(lang), th::SMALL, th::text3()))));
+        entries.push(Entry::Block(row().key("tm-pl-none").w_full().h(52.0).px(12.0).center().child(label(S::NoOwnPlaylists.get(lang), th::SMALL, th::text3())), 52.0));
     } else {
-        entries.push(Entry::Divider);
+        let green_fg = if light { th::rgb(0x16a34a) } else { th::rgb(0x34d399) };
+        let green_bg = if light { th::rgba(0x16a34a, 0.14) } else { th::rgba(0x34d399, 0.18) };
+        let green_rim = if light { th::rgba(0x16a34a, 0.34) } else { th::rgba(0x34d399, 0.42) };
         for p in own.into_iter().take(30) {
             let (uid, kind, title) = (p.owner_uid(), p.kind, p.title.clone());
+            let in_pl = s.playlist_has_track(uid, kind, &t.id);
             let tr = t.clone();
             let count_sub = p.track_count.map(|n| lang.tracks(n as usize));
             let mut info =
-                col().grow(1.0).min_w(0.0).gap(2.0).child(label(p.title.clone(), TextStyle::new(15.0, 580.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0));
+                col().grow(1.0).min_w(0.0).gap(2.0).child(label(p.title.clone(), TextStyle::new(15.0, 600.0).family(th::SANS).lh(19.0), th::text()).truncate().min_w(0.0));
             if let Some(sub) = count_sub {
-                info = info.child(label(sub, TextStyle::new(12.0, 440.0).family(th::SANS).lh(15.0), th::text2()).truncate().min_w(0.0));
+                info = info.child(label(sub, TextStyle::new(12.5, 440.0).family(th::SANS).lh(16.0), th::text2()).truncate().min_w(0.0));
             }
-            entries.push(Entry::Row(
+            let badge = if in_pl {
+                row().w(28.0).h(28.0).radius(14.0).center().fill(green_bg).border(0.75, green_rim).child(icon(&icons::CHECK, 14.0).color(green_fg))
+            } else {
+                row().w(28.0).h(28.0).radius(14.0).center().fill(th::veil(if light { 0.065 } else { 0.075 })).child(icon(&icons::PLUS, 14.0).color(th::text2()))
+            };
+            let cover = el()
+                .w(46.0)
+                .h(46.0)
+                .radius(11.0)
+                .continuous_corners()
+                .child(kit::cover_sm(s, p.cover_template(), 46.0, 11.0))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(11.0).continuous_corners().border(0.5, th::veil(0.11)));
+            entries.push(Entry::Block(
                 row()
                     .key(format!("tm-pl-{uid}-{kind}"))
                     .role("button")
                     .label(p.title.as_str())
                     .w_full()
-                    .h(58.0)
+                    .h(62.0)
                     .px(10.0)
                     .gap(12.0)
-                    .radius(13.0)
+                    .radius(14.0)
+                    .continuous_corners()
                     .items_center()
                     .cursor(Cursor::Pointer)
                     .hov(th::glass_hover())
-                    .glow_press(13.0)
+                    .glow_press(14.0)
                     .on_press(move |s: &mut State| s.add_to_playlist(uid, kind, &title, &tr))
-                    .child(kit::cover_sm(s, p.cover_template(), 44.0, 10.0))
+                    .child(cover)
                     .child(info)
-                    .child(icon(&icons::PLUS, 16.0).color(th::text3())),
+                    .child(badge),
+                62.0,
             ));
         }
     }

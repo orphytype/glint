@@ -284,6 +284,38 @@ impl State {
         });
     }
 
+    pub fn playlist_has_track(&self, uid: i64, kind: i64, track_id: &str) -> bool {
+        if self.playlist_track_ids.get(&(uid, kind)).is_some_and(|ids| ids.contains(track_id)) {
+            return true;
+        }
+        let key = format!("{uid}:{kind}");
+        if self.local_playlists.get(&key).is_some_and(|e| e.local_tracks.iter().any(|t| t.id == track_id)) {
+            return true;
+        }
+        self.page == Page::Playlist(uid, kind) && self.detail.tracks.iter().any(|t| t.id == track_id)
+    }
+
+    pub fn prefetch_own_playlist_tracks(&mut self) {
+        let targets: Vec<(i64, i64)> = self
+            .own_playlists()
+            .into_iter()
+            .take(20)
+            .map(|p| (p.owner_uid(), p.kind))
+            .filter(|k| !self.playlist_track_ids.contains_key(k) && !self.playlist_membership_loading.contains(k))
+            .collect();
+        for (uid, kind) in targets {
+            self.playlist_membership_loading.insert((uid, kind));
+            let (b, fc, fc_on) = (self.backend.clone(), self.fkcensor.clone(), self.settings.fkcensor);
+            self.job(async move { b.playlist(uid, kind, &fc, fc_on).await }, move |s, _, res| {
+                s.playlist_membership_loading.remove(&(uid, kind));
+                if let Ok(p) = res {
+                    let ids: std::collections::HashSet<String> = p.resolved_tracks().map(|t| t.id.clone()).collect();
+                    s.playlist_track_ids.insert((uid, kind), ids);
+                }
+            });
+        }
+    }
+
     pub fn add_to_playlist(&mut self, uid: i64, kind: i64, title: &str, track: &Track) {
         self.close_track_menu();
         let pending = (uid, kind, track.id.clone());
@@ -299,6 +331,7 @@ impl State {
             s.playlist_add_jobs.remove(&pending);
             match res {
                 Ok((true, t)) => {
+                    s.playlist_track_ids.entry((uid, kind)).or_default().insert(t.id.clone());
                     if let Load::Ready(v) = &mut s.library.playlists
                         && let Some(p) = v.iter_mut().find(|p| p.owner_uid() == uid && p.kind == kind)
                     {
@@ -310,7 +343,8 @@ impl State {
                     let text = format!("{} «{title}»", s.tr(S::AddedToPlaylist));
                     s.toast_success_in(crate::app::ToastGroup::Playlist, text);
                 }
-                Ok((false, _)) => {
+                Ok((false, t)) => {
+                    s.playlist_track_ids.entry((uid, kind)).or_default().insert(t.id);
                     let text = format!("{} «{title}»", s.tr(S::AlreadyInPlaylist));
                     s.toast_in(crate::app::ToastGroup::Playlist, text);
                 }
@@ -322,6 +356,9 @@ impl State {
     pub fn remove_from_playlist(&mut self, uid: i64, kind: i64, track: &Track) {
         self.close_track_menu();
         let (b, id) = (self.backend.clone(), track.id.clone());
+        if let Some(ids) = self.playlist_track_ids.get_mut(&(uid, kind)) {
+            ids.remove(&id);
+        }
         if self.page == Page::Playlist(uid, kind)
             && let Some(at) = self.detail.tracks.iter().position(|t| t.id == id)
         {
@@ -439,37 +476,68 @@ impl State {
                 }
                 drag.dy = d.dy;
                 let len = if queue { self.player.queue.len() } else { self.detail.tracks.len() };
-                if len > 1 {
+                if len > 1 && drag.cur < len {
                     let row_h = if queue { crate::ui::kit::queue_row_h() } else { crate::ui::kit::ROW_H };
-                    let raw = (drag.start as f32 + (d.dy / row_h).round()) as isize;
-                    let min_idx = if queue && self.player.index.is_some_and(|c| drag.start > c) { self.player.index.map_or(0, |c| (c + 1) as isize) } else { 0 };
-                    let target = raw.clamp(min_idx, len as isize - 1) as usize;
-                    if target != drag.cur && drag.cur < len {
+                    let min_idx = if queue && self.player.index.is_some_and(|c| drag.start > c) { self.player.index.map_or(0, |c| c + 1) } else { 0 };
+                    let max_idx = len - 1;
+                    let mut residual = drag.dy - (drag.cur as f32 - drag.start as f32) * row_h;
+                    let threshold = row_h * 0.52;
+                    let mut moved = false;
+                    while residual > threshold && drag.cur < max_idx {
+                        let next_idx = drag.cur + 1;
                         if queue {
-                            if glint_core::playback::queue::reorder(&mut self.player.queue, &mut self.player.index, drag.cur, target) {
+                            if glint_core::playback::queue::reorder(&mut self.player.queue, &mut self.player.index, drag.cur, next_idx) {
                                 self.invalidate_next();
                                 self.playback_dirty = true;
                             }
                         } else {
                             let item = self.detail.tracks.remove(drag.cur);
-                            self.detail.tracks.insert(target, item);
+                            self.detail.tracks.insert(next_idx, item);
                             self.detail.unsorted = None;
                         }
-                        drag.cur = target;
+                        drag.cur = next_idx;
+                        residual -= row_h;
+                        moved = true;
+                    }
+                    while residual < -threshold && drag.cur > min_idx {
+                        let prev_idx = drag.cur - 1;
+                        if queue {
+                            if glint_core::playback::queue::reorder(&mut self.player.queue, &mut self.player.index, drag.cur, prev_idx) {
+                                self.invalidate_next();
+                                self.playback_dirty = true;
+                            }
+                        } else {
+                            let item = self.detail.tracks.remove(drag.cur);
+                            self.detail.tracks.insert(prev_idx, item);
+                            self.detail.unsorted = None;
+                        }
+                        drag.cur = prev_idx;
+                        residual += row_h;
+                        moved = true;
+                    }
+                    if moved {
                         crate::haptic::tick();
                         tx.animated();
                     }
                 }
                 if d.phase == rune::Phase::Up {
                     self.row_drag = None;
-                    if drag.start != drag.cur {
+                    if d.cancelled() && drag.cur != drag.start && drag.cur < len && drag.start < len {
+                        if queue {
+                            if glint_core::playback::queue::reorder(&mut self.player.queue, &mut self.player.index, drag.cur, drag.start) {
+                                self.invalidate_next();
+                                self.playback_dirty = true;
+                            }
+                        } else {
+                            let item = self.detail.tracks.remove(drag.cur);
+                            self.detail.tracks.insert(drag.start, item);
+                            self.detail.unsorted = None;
+                        }
+                    } else if drag.start != drag.cur {
                         crate::haptic::light();
-                    }
-                    if !queue
-                        && drag.start != drag.cur
-                        && let Page::Playlist(uid, kind) = self.page
-                    {
-                        self.persist_playlist_move(uid, kind, drag.start, drag.cur);
+                        if !queue && let Page::Playlist(uid, kind) = self.page {
+                            self.persist_playlist_move(uid, kind, drag.start, drag.cur);
+                        }
                     }
                 } else {
                     self.row_drag = Some(drag);

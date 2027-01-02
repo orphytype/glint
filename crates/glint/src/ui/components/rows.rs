@@ -13,12 +13,12 @@ use crate::theme::{self as th, veil};
 use crate::ui::icons;
 use crate::ui::np::icons as np_icons;
 
-pub const ROW_H: f32 = 54.0;
-pub const ROW_COVER: f32 = 40.0;
-pub const ROW_COVER_R: f32 = 8.0;
-pub const QUEUE_ROW_H: f32 = 62.0;
-pub const QUEUE_ROW_COVER: f32 = 46.0;
-pub const QUEUE_ROW_COVER_R: f32 = 10.0;
+pub const ROW_H: f32 = 60.0;
+pub const ROW_COVER: f32 = 44.0;
+pub const ROW_COVER_R: f32 = 9.0;
+pub const QUEUE_ROW_H: f32 = 68.0;
+pub const QUEUE_ROW_COVER: f32 = 50.0;
+pub const QUEUE_ROW_COVER_R: f32 = 11.0;
 
 pub fn row_h() -> f32 {
     if super::is_mobile() { 58.0 } else { ROW_H }
@@ -39,21 +39,21 @@ fn row_title_style() -> TextStyle {
 fn row_artist_style() -> TextStyle {
     if super::is_mobile() { TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.5) } else { ROW_ARTIST }
 }
-const QUEUE_TITLE: TextStyle = TextStyle::new(15.0, 580.0).family(th::SANS).tracking(-0.12).lh(20.0);
-const QUEUE_ARTIST: TextStyle = TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.5);
-const QUEUE_TIME: TextStyle = TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.0).features("'tnum' 1");
-pub const ROW_PAD: f32 = 7.0;
-const ROW_PR: f32 = 12.0;
-const ROW_GAP: f32 = 14.0;
-const ROW_TITLE: TextStyle = TextStyle::new(15.0, 500.0).family(th::SANS).lh(20.0);
-const ROW_ARTIST: TextStyle = TextStyle::new(13.0, 400.0).family(th::SANS).lh(17.5);
-const ROW_TIME: TextStyle = TextStyle::new(13.0, 400.0).family(th::SANS).lh(17.0).features("'tnum' 1");
-const ROW_BTN: f32 = 32.0;
-const ROW_GLYPH: f32 = 17.5;
-const ROW_DUR_W: f32 = 44.0;
+const QUEUE_TITLE: TextStyle = TextStyle::new(16.0, 580.0).family(th::SANS).tracking(-0.12).lh(21.5);
+const QUEUE_ARTIST: TextStyle = TextStyle::new(14.0, 440.0).family(th::SANS).lh(19.0);
+const QUEUE_TIME: TextStyle = TextStyle::new(14.0, 440.0).family(th::SANS).lh(18.5).features("'tnum' 1");
+pub const ROW_PAD: f32 = 8.0;
+const ROW_PR: f32 = 14.0;
+const ROW_GAP: f32 = 15.0;
+const ROW_TITLE: TextStyle = TextStyle::new(16.0, 500.0).family(th::SANS).lh(21.5);
+const ROW_ARTIST: TextStyle = TextStyle::new(14.0, 400.0).family(th::SANS).lh(19.0);
+const ROW_TIME: TextStyle = TextStyle::new(14.0, 400.0).family(th::SANS).lh(18.5).features("'tnum' 1");
+const ROW_BTN: f32 = 36.0;
+const ROW_GLYPH: f32 = 19.0;
+const ROW_DUR_W: f32 = 48.0;
 pub const ROW_TIME_INSET: f32 = 2.0;
 const ROW_ACTIONS: f32 = ROW_BTN * 2.0 + ROW_DUR_W + 8.0;
-const ROW_NUM: f32 = 22.0;
+const ROW_NUM: f32 = 24.0;
 const ROW_NUM_GAP: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,7 +266,7 @@ pub fn np_like_button(s: &State, track: &Track, size: f32, glyph: f32) -> El {
 fn like_button_with(s: &State, track: &Track, size: f32, glyph_px: f32, hearts: (&'static Icon, &'static Icon), quiet: bool, on: bool, hover_only: bool) -> El {
     let t = track.clone();
     let name = if on { S::Unlike.get(s.lang) } else { S::Like.get(s.lang) };
-    let rest = if quiet { th::text3() } else { th::text2() };
+    let rest = if quiet { th::text().alpha(0.85) } else { th::text2() };
     let mut glyph = icon(if on { hearts.1 } else { hearts.0 }, glyph_px).color(if on { th::like_red() } else { rest });
     if quiet && !on {
         glyph = glyph.gcol(th::text());
@@ -658,13 +658,7 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
         .radius(if big_q { 15.0 } else { 13.0 })
         .continuous_corners()
         .cursor(Cursor::Pointer)
-        .fill(if is_dragging {
-            th::glass_press()
-        } else if playing {
-            if queue { Color::TRANSPARENT } else { th::block_fill() }
-        } else {
-            Color::TRANSPARENT
-        })
+        .fill(if is_dragging { th::surface_selected() } else { Color::TRANSPARENT })
         .hov(th::glass_hover())
         .press(th::glass_press())
         .on_press(move |s: &mut State| {
@@ -739,12 +733,17 @@ fn track_row_at(s: &State, t: &Track, src: ListSrc, qi: Option<usize>, num: Opti
             .touch_drag_axis(true)
             .claims_drag_axis(true);
     }
+    let any_drag = s.row_drag.as_ref().is_some_and(|d| d.queue == queue);
     if is_dragging {
-        r = r.cursor(Cursor::Grabbing);
+        r = r.cursor(Cursor::Grabbing).border(0.75, th::border_strong()).shadow(0.0, 12.0, th::rgba(0x000000, if th::light() { 0.16 } else { 0.38 })).scale(1.02);
+    } else if any_drag {
+        r = r.opacity(0.58);
     }
     if let Some(drag) = active_drag {
         let residual = drag.dy - (drag.cur as f32 - drag.start as f32) * rh;
         r = r.offset(0.0, residual).raise().instant_changes();
+    } else if any_drag {
+        r = r.animated_changes().motion(rune::Spring::new(0.24, 0.86));
     } else if can_swipe_mobile {
         if swipe_dx.abs() > 0.5 {
             r = r.offset(swipe_dx, 0.0).instant_changes();

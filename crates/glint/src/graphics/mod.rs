@@ -4,6 +4,7 @@ mod gpu;
 mod slots;
 mod snow_sim;
 mod stage_slots;
+pub(crate) mod zerolang_kernels;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,6 +31,7 @@ pub const COVER_MARK: u32 = 27;
 pub const SHAPE: u32 = 28;
 pub const SNOW: u32 = 32;
 pub const SPARKLES: u32 = 6;
+pub const SURFACE_GLASS: u32 = 34;
 
 const OFF_MORPH: u16 = 1 << 4;
 const OFF_BARS: u16 = 1 << 5;
@@ -76,6 +78,7 @@ pub static WAVE_READY: AtomicBool = AtomicBool::new(false);
 pub static BARS_READY: AtomicBool = AtomicBool::new(false);
 pub static MOOD_READY: AtomicBool = AtomicBool::new(false);
 pub static RIBBON_READY: AtomicBool = AtomicBool::new(false);
+pub static SURFACE_GLASS_READY: AtomicBool = AtomicBool::new(false);
 pub static GPU_UP: AtomicBool = AtomicBool::new(false);
 pub static PIPES_SETTLED_GEN: AtomicU64 = AtomicU64::new(0);
 
@@ -147,8 +150,7 @@ pub fn wants_tick() -> bool {
 
 fn refresh_tick_step() {
     let app_us = crate::store::FpsCap::from_code(FPS_CAP_CODE.load(Ordering::Relaxed)).step_us();
-    let sh_us = crate::store::ShaderFps::from_code(SHADER_FPS_CODE.load(Ordering::Relaxed)).step_us();
-    TICK_STEP_US.store(app_us.max(sh_us), Ordering::Relaxed);
+    TICK_STEP_US.store(app_us, Ordering::Relaxed);
 }
 
 pub fn set_fps_cap(cap: crate::store::FpsCap) {
@@ -192,7 +194,7 @@ pub fn glass_enabled() -> bool {
 }
 
 pub fn surface_glass_ready() -> bool {
-    true
+    SURFACE_GLASS_READY.load(Ordering::Relaxed)
 }
 
 pub fn wave_ready() -> bool {
@@ -238,6 +240,7 @@ pub fn release_gpu() {
     BARS_READY.store(false, Ordering::Relaxed);
     MOOD_READY.store(false, Ordering::Relaxed);
     RIBBON_READY.store(false, Ordering::Relaxed);
+    SURFACE_GLASS_READY.store(false, Ordering::Relaxed);
     STAT_PYR_COUNT.store(0, Ordering::Relaxed);
     STAT_PYR_BYTES.store(0, Ordering::Relaxed);
     STAT_UBUFS.store(0, Ordering::Relaxed);
@@ -290,6 +293,8 @@ pub struct Gfx {
     snow_fade: f32,
     snow_t: f32,
     snow_sim: SnowSim,
+    shader_bg_accum: f32,
+    shader_bg_size: [u32; 2],
     prev_frame_at: Option<std::time::Instant>,
     fps_ring: std::collections::VecDeque<(std::time::Instant, f32)>,
     fps_last_draw: Option<std::time::Instant>,
@@ -359,6 +364,8 @@ impl Gfx {
             snow_fade: if crate::app::is_headless() { 1.0 } else { 0.0 },
             snow_t: if crate::app::is_headless() { 7.3 } else { 0.0 },
             snow_sim: SnowSim::new(),
+            shader_bg_accum: 1.0,
+            shader_bg_size: [0, 0],
             prev_frame_at: None,
             fps_ring: std::collections::VecDeque::with_capacity(256),
             fps_last_draw: None,

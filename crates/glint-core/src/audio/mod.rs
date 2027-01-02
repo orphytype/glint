@@ -1,6 +1,7 @@
 mod dsp;
 mod io;
 mod playback;
+pub mod ui_sfx;
 
 use std::time::Duration;
 

@@ -230,18 +230,19 @@ fn mood_color(q: vec2<f32>, qs: vec2<f32>, f: f32, seed: f32, t_raw: f32, hue: f
 }
 
 @fragment
-fn fs_mood(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let p = frag.xy;
-    let k = max(u.misc.w, 1.0);
-    let fam = i32(floor(u.p0.x + 0.001));
-    let seed = u.p0.y;
-    let t = u.p0.w;
-    let hov = clamp(u.p1.x, 0.0, 1.0);
-    let on = clamp(u.p1.y, 0.0, 1.0);
-    let appear = clamp(u.p1.z, 0.0, 1.0);
-    let light = u.view.w > 0.5;
-    let size = max(min(u.rect.z, u.rect.w), 1.0);
-    let c = u.rect.xy + u.rect.zw * 0.5;
+fn fs_mood(in: VOutInst) -> @location(0) vec4<f32> {
+    let iu = inst_u[in.idx];
+    let p = in.pos.xy;
+    let k = max(iu.misc.w, 1.0);
+    let fam = i32(floor(iu.p0.x + 0.001));
+    let seed = iu.p0.y;
+    let t = iu.p0.w;
+    let hov = clamp(iu.p1.x, 0.0, 1.0);
+    let on = clamp(iu.p1.y, 0.0, 1.0);
+    let appear = clamp(iu.p1.z, 0.0, 1.0);
+    let light = iu.view.w > 0.5;
+    let size = max(min(iu.rect.z, iu.rect.w), 1.0);
+    let c = iu.rect.xy + iu.rect.zw * 0.5;
     let rad = max(shape_r(fam, size, k) * (1.0 + 0.04 * hov), 1.0);
 
     var amp = 0.0;
@@ -259,19 +260,19 @@ fn fs_mood(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dpx = f / max(g, 1e-5);
     let cov = clamp(0.5 - dpx, 0.0, 1.0);
     let ring = clamp(1.3 * k - abs(dpx - 4.5 * k) + 0.5, 0.0, 1.0) * on;
-    let clip = rect_clip(p) * appear;
+    let clip = clip_alpha(p + iu.misc.xy, iu.clip, iu.fade) * appear;
     if ((cov <= 0.001 && ring <= 0.001) || clip <= 0.001) {
         discard;
     }
 
     var col = vec3<f32>(0.0);
     if (cov > 0.001) {
-        col = mood_color(q, qs, f, seed, t, u.p0.z, light);
+        col = mood_color(q, qs, f, seed, t, iu.p0.z, light);
         let cell = max(1.0, round(k * clamp(size / k / 70.0, 1.5, 2.5)));
-        let thr = bayer8(floor((p - u.rect.xy) / cell));
+        let thr = bayer8(floor((p - iu.rect.xy) / cell));
         col = floor(col * 4.0 + vec3<f32>(thr)) * 0.25;
     }
-    let rgb = work(col) * cov + work(u.ink.rgb) * ring * (1.0 - cov);
+    let rgb = work_srgb(col, iu.view.z) * cov + work_srgb(iu.ink.rgb, iu.view.z) * ring * (1.0 - cov);
     let a = max(cov, ring);
     return vec4<f32>(rgb * clip, a * clip);
 }

@@ -85,6 +85,8 @@ pub struct State {
     pub track_max_quality: HashMap<String, crate::net::StreamQuality>,
     pub max_quality_jobs: HashSet<String>,
     pub playlist_add_jobs: HashSet<(i64, i64, String)>,
+    pub playlist_track_ids: HashMap<(i64, i64), HashSet<String>>,
+    pub playlist_membership_loading: HashSet<(i64, i64)>,
     pub download_order: Vec<String>,
     pub download_activity: Option<DownloadActivity>,
     pub download_source: Option<Page>,
@@ -243,6 +245,7 @@ pub struct State {
     pub seek_hover: Option<(&'static str, f32, f32)>,
     pub scroll_memory: HashMap<String, f32>,
     pub scroll_restore: Option<(String, f32, f64)>,
+    pub page_scroll_y: f32,
     pub window_visible: bool,
     pub window_focused: bool,
     pub system_sleeping: bool,
@@ -326,6 +329,13 @@ pub struct State {
 impl State {
     pub fn new(app: Option<AppHandle<State>>, store: Store, mut settings: Settings, headless: bool) -> State {
         settings.stage.card = false;
+        glint_core::audio::ui_sfx::configure(
+            !headless && settings.ui_sounds,
+            settings.ui_sound_theme,
+            settings.ui_sound_level,
+            settings.ui_sound_typing,
+            settings.output_device.as_deref(),
+        );
         let lang = settings.lang.as_deref().and_then(Lang::from_code).unwrap_or_else(crate::i18n::system_lang);
         let eq = EqSettings { enabled: settings.eq_enabled, preamp_db: settings.eq_preamp, gains_db: settings.eq_gains };
         const COVER_DISK_MAX: u64 = 128 << 20;
@@ -354,6 +364,8 @@ impl State {
             track_max_quality: HashMap::new(),
             max_quality_jobs: HashSet::new(),
             playlist_add_jobs: HashSet::new(),
+            playlist_track_ids: HashMap::new(),
+            playlist_membership_loading: HashSet::new(),
             download_order: Vec::new(),
             download_activity: None,
             download_source: None,
@@ -550,6 +562,7 @@ impl State {
             wave_arc_last_slot: 0,
             scroll_memory: HashMap::new(),
             scroll_restore: None,
+            page_scroll_y: 0.0,
             lib_head_hover: None,
             wave_hover: None,
             seek_hover: None,

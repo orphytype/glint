@@ -105,12 +105,13 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
 
     let content_w = page_w.min(1960.0);
     let content_x = ((page_w - content_w) * 0.5).max(0.0).round();
+    let compact_t = ((content_w - 680.0) / 360.0).clamp(0.0, 1.0);
     let wide_t = ((content_w - 1280.0) / 680.0).clamp(0.0, 1.0);
-    let stage_frac = 0.54 + 0.10 * wide_t;
+    let stage_frac = (0.56 - 0.02 * compact_t) + 0.10 * wide_t;
     let stage_w = (content_w * stage_frac).clamp(280.0, 1260.0).round();
     let arc_w = (content_w - stage_w).max(220.0);
 
-    let u = (stage_w / 680.0).min(stage_h / 760.0).clamp(0.58, 1.14);
+    let u = (stage_w / 460.0).min(stage_h / 660.0).clamp(0.84, 1.14);
     let arc_u = (arc_w / 480.0).min(stage_h / 760.0).clamp(0.62, 1.15);
 
     let cell_hov = th::glass_hover();
@@ -122,36 +123,36 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     let page_alpha = smooth(page_t / 0.76);
     let stay = ((1.0 - recede) * page_alpha).clamp(0.0, 1.0);
 
-    let btn_s = even(32.0 * u, 28.0, 34.0);
-    let play_s = even(36.0 * u, 32.0, 38.0);
-    let play_ic = even(22.0 * u, 18.0, 24.0);
-    let ic_sm = even(17.0 * u, 14.0, 18.0);
-    let ic_md = even(18.0 * u, 15.0, 19.0);
-    let deck_px = (12.0 * u).clamp(10.0, 14.0).round();
-    let div_mx = (6.0 * u).clamp(4.0, 8.0).round();
-    let play_mx = (3.0 * u).clamp(2.0, 5.0).round();
-    let base_deck_w = (2.0 * deck_px + 6.0 * btn_s + play_s + 2.0 * play_mx + 2.0 * (1.0 + 2.0 * div_mx) + 12.0).clamp(276.0, 344.0).round();
-    let deck_h = even(46.0 * u, 42.0, 50.0);
+    let btn_s = even(36.0 * u, 32.0, 40.0);
+    let play_s = even(42.0 * u, 36.0, 46.0);
+    let play_ic = even(25.0 * u, 20.0, 28.0);
+    let ic_sm = even(19.0 * u, 16.0, 21.0);
+    let ic_md = even(20.0 * u, 17.0, 22.0);
+    let deck_px = (14.0 * u).clamp(12.0, 16.0).round();
+    let div_mx = (7.0 * u).clamp(5.0, 9.0).round();
+    let play_mx = (4.0 * u).clamp(3.0, 6.0).round();
+    let base_deck_w = (2.0 * deck_px + 6.0 * btn_s + play_s + 2.0 * play_mx + 2.0 * (1.0 + 2.0 * div_mx) + 12.0).clamp(312.0, 392.0).round();
+    let deck_h = even(52.0 * u, 48.0, 58.0);
     let deck_r = deck_h * 0.5;
 
-    let eyebrow_h = even(30.0 * u, 26.0, 32.0);
+    let eyebrow_h = even(32.0 * u, 28.0, 34.0);
     let cover_mt = (16.0 * u).clamp(10.0, 20.0).round();
-    let title_sz = (23.0 * u).clamp(16.0, 27.0).round();
+    let title_sz = (25.0 * u).clamp(18.0, 30.0).round();
     let title_lh = title_sz + 5.0;
     let title_mt = (16.0 * u).clamp(10.0, 20.0).round();
-    let art_sz = (14.5 * u).clamp(12.0, 16.0);
+    let art_sz = (15.5 * u).clamp(13.0, 17.5);
     let art_lh = (art_sz + 5.0).round();
     let art_mt = (3.0 * u).clamp(2.0, 5.0).round();
     let bar_mt = (18.0 * u).clamp(12.0, 22.0).round();
     let chrome_h = eyebrow_h + cover_mt + title_mt + (title_lh + 8.0) + art_mt + art_lh + bar_mt + deck_h;
-    let deck_w = base_deck_w.min((stage_w - 32.0).max(264.0));
-    let max_cover_h = (stage_h - chrome_h - 56.0).clamp(140.0, 232.0);
+    let deck_w = base_deck_w.min((stage_w - 28.0).max(296.0));
+    let max_cover_h = (stage_h - chrome_h - 48.0).clamp(160.0, 268.0);
     let cov_mult = match s.settings.home_look.cover_size {
         0 => 0.72,
         2 => 1.08,
         _ => 0.86,
     };
-    let cover_side = even((deck_w / 1.5 * cov_mult).min(max_cover_h * cov_mult.max(1.0)), 104.0, 268.0);
+    let cover_side = even((deck_w / 1.45 * cov_mult).min(max_cover_h * cov_mult.max(1.0)), 120.0, 304.0);
     let cover_r = (cover_side * 0.13).clamp(20.0, 28.0).round();
     let eyebrow_cap = if has_track { (cover_side - 14.0).clamp(112.0, 250.0) } else { (stage_w - 32.0).clamp(160.0, 260.0) };
     let (eyebrow, eyebrow_h) = stage_eyebrow(s, cur, wave_on, eyebrow_cap, u, stay);
@@ -164,9 +165,9 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
     } else {
         stage_h * 0.5
     };
-    let fx_x = (stage_cx / page_w).clamp(0.20, 0.65);
+    let fx_x = (stage_cx / page_w + 0.07 * (1.0 - compact_t)).clamp(0.24, 0.65);
     let fx_y = (cover_cy / stage_h).clamp(0.28, 0.68);
-    let min_w_frac = (stage_w / page_w).clamp(0.42, 0.78);
+    let min_w_frac = (stage_w / page_w + 0.24 * (1.0 - compact_t)).clamp(0.46, 0.88);
     fx::set_wave_frame(fx_x, fx_y, min_w_frac, 1.02);
 
     let aura_sat = if has_track && s.palette_key.is_some() { if s.palette.wave[1] <= 0.12 { 0.08 } else { (s.palette.wave[1] * 1.4).clamp(0.25, 1.0) } } else { 1.0 };
@@ -262,9 +263,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
                         .h(hint_d)
                         .radius(hint_d * 0.5)
                         .center()
-                        .fill(th::chip_fill(1.0))
-                        .border(1.0, th::chip_border(1.0))
-                        .child(icon(&ni::EXPAND, hint_ic).color(th::rgb(0xffffff))),
+                        .child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::FrostedPill, hint_d * 0.5, 0.0, false))
+                        .child(icon(&ni::EXPAND, hint_ic).color(th::text())),
                 );
             let cov = el()
                 .key("hm-cover")
@@ -531,18 +531,22 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         stage_content = stage_content.child(recede_el(wave_btn, stay, 6.0).mt(btn_mt));
     }
 
-    let stage = el().key("hm-stage").w(stage_w).h(stage_h).transition(Transition::none()).instant_changes().child(stage_content);
+    let stage_top = if stage_h >= 520.0 { (kit::TITLE_H * 0.32).round() } else { 0.0 };
+    let stage = el().key("hm-stage").w(stage_w).h(stage_h).pt(stage_top).transition(Transition::none()).instant_changes().child(stage_content);
 
-    let ic_box = even(72.0 * arc_u, 48.0, 78.0);
-    let pitch = (stage_h / 7.2).clamp(80.0, 102.0).round();
+    let arc_top = kit::TITLE_H + 6.0;
+    let arc_bot = 14.0;
+    let arc_h = (stage_h - arc_top - arc_bot).max(260.0);
+    let ic_box = even(66.0 * arc_u, 44.0, 72.0);
+    let pitch = (arc_h / 6.6).clamp(76.0, 100.0).round();
     let item_h = (ic_box + 8.0).max(60.0);
-    let center_y = stage_h * 0.5;
-    let half_h = (stage_h * 0.5).max(200.0);
+    let center_y = arc_h * 0.5;
+    let half_h = (arc_h * 0.5).max(160.0);
     let arc_pos = s.wave_arc;
-    let vis_span = (stage_h / (2.0 * pitch) + 1.35).max(3.5);
-    let fade_edge = (stage_h * 0.14).clamp(56.0, 116.0).round();
+    let vis_span = (arc_h / (2.0 * pitch) + 1.25).max(3.2);
+    let fade_edge = (arc_h * 0.14).clamp(44.0, 108.0).round();
 
-    let mut arc = el().key("hm-arc").w(arc_w).h(stage_h).offset(26.0 * recede, 0.0).clip_fade(0.0, fade_edge, 0.0, fade_edge).transition(Transition::none()).on_wheel(
+    let mut arc = el().key("hm-arc").w(arc_w).h(arc_h).offset(26.0 * recede, 0.0).clip_fade(0.0, fade_edge, 0.0, fade_edge).transition(Transition::none()).on_wheel(
         move |s: &mut State, e: rune::WheelEvent, tx: &mut Tx| {
             if e.mods.ctrl || e.mods.cmd || e.dy == 0.0 || e.dx.abs() > e.dy.abs() {
                 return false;
@@ -559,8 +563,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         },
     );
 
-    let pad_l = (arc_w * 0.032).clamp(6.0, 18.0).round();
-    let curve = (arc_w * 0.115).clamp(18.0, 54.0).round();
+    let pad_l = (4.0 + 12.0 * compact_t).round();
+    let curve = (8.0 + 38.0 * compact_t).round();
     let arc_x = |rel: f32| -> (f32, f32) {
         let ny = (rel * pitch) / half_h;
         let bow = 1.0 - ny * ny;
@@ -623,8 +627,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
             let w = &s.wheel_waves[idx];
             let (x, focus) = arc_x(rel);
             let edge_op = (1.0 - (rel.abs() / vis_span).powf(2.4)).clamp(0.0, 1.0);
-            let ic_side = ((ic_box - 6.0) + 6.0 * focus).round().max(42.0);
-            let fs = (17.0 * arc_u).clamp(13.5, 19.0).round();
+            let ic_side = ((ic_box - 6.0) + 6.0 * focus).round().max(38.0);
+            let fs = (16.0 * arc_u).clamp(13.0, 17.5).round();
             let label_style = TextStyle::new(fs, 680.0).family(th::SANS).tracking(-0.2).lh(fs + 4.0);
             let max_row_w = (arc_w - x - 16.0).max(160.0);
             let chrome_w = row_pl + ic_box + item_gap + row_pr;
@@ -660,7 +664,7 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
                 && (w.description.contains("артист") || w.description.contains("Артист") || w.description.contains("artist") || w.description.contains("Artist"));
             let name_w = kit::measure_w(&w.name, label_style).ceil();
             let (text_w, text_el) = if show_desc {
-                let desc_sz = (12.5 * arc_u).clamp(10.5, 13.5);
+                let desc_sz = (12.0 * arc_u).clamp(10.0, 13.0);
                 let desc_style = TextStyle::new(desc_sz, 520.0).family(th::SANS).lh(desc_sz + 3.0);
                 let desc_col = th::text().alpha(0.50);
                 let desc_w = kit::measure_w(&w.description, desc_style).ceil();
@@ -678,7 +682,8 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
                 let block = el().w(tw).min_w(0.0).child(label(w.name.clone(), label_style, label_col).wrap().max_lines(2).w(tw));
                 (tw, block)
             };
-            let row_w = (chrome_w + text_w).min(max_row_w).round();
+            let min_row_w = (248.0 * arc_u).clamp(210.0, 272.0).min(max_row_w);
+            let row_w = (chrome_w + text_w).clamp(min_row_w, max_row_w).round();
 
             let item_op = (if chosen { edge_op.max(0.65) } else { edge_op }) * stay;
             let click_id = key_id;
@@ -750,7 +755,9 @@ pub(in crate::ui::pages) fn garden(s: &State, cw: f32, h: f32) -> El {
         arc = arc.child(fallback_item);
     }
 
-    let foreground = row().key("hm-band").absolute(content_x, 0.0).w(content_w).h(stage_h).items_center().transition(Transition::none()).instant_changes().child(stage).child(arc);
+    let arc_wrap = el().key("hm-arc-wrap").w(arc_w).h(stage_h).transition(Transition::none()).child(arc.absolute(0.0, arc_top));
+    let foreground =
+        row().key("hm-band").absolute(content_x, 0.0).w(content_w).h(stage_h).items_center().transition(Transition::none()).instant_changes().child(stage).child(arc_wrap);
 
     let mini_color = if s.mini_open { s.pal().accent } else { th::text().alpha(0.82) };
     let mini_icon = icon(&ni::MINI, 17.0).color(mini_color.alpha(mini_color.a * stay));

@@ -2,14 +2,16 @@ const WAVE_REF_ASPECT: f32 = 752.0 / 700.0;
 
 struct WaveVOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) f_a: vec4<f32>, // (tilt_a, drift_a, inv_w_a2, oct_y)
-    @location(1) f_b: vec4<f32>, // (tilt_b, drift_b, inv_w_b2, bass_inv)
-    @location(2) c_r01: vec4<f32>, // (r0.xy, r1.xy)
-    @location(3) c_r2z: vec4<f32>, // (r2_cs.xy, lz, env_core_k)
-    @location(4) c_wrp: vec4<f32>, // (wrp.xyz, zoom)
-    @location(5) c_m: vec4<f32>, // (m.xyz, print3_ang)
-    @location(6) c_l12: vec4<f32>, // (l1.xy, l2.xy)
-    @location(7) c_l3: vec4<f32>, // (l3.xy, print3_cos, print3_sin)
+    @location(0) @interpolate(flat) f_a: vec4<f32>,
+    @location(1) @interpolate(flat) f_b: vec4<f32>,
+    @location(2) @interpolate(flat) c_r01: vec4<f32>,
+    @location(3) @interpolate(flat) c_r2z: vec4<f32>,
+    @location(4) @interpolate(flat) c_wrp: vec4<f32>,
+    @location(5) @interpolate(flat) c_m: vec4<f32>,
+    @location(6) @interpolate(flat) c_l12: vec4<f32>,
+    @location(7) @interpolate(flat) c_l3: vec4<f32>,
+    @location(8) @interpolate(flat) f_glass: vec4<f32>,
+    @location(9) @interpolate(flat) f_glass2: vec4<f32>,
 };
 
 @vertex
@@ -74,7 +76,22 @@ fn vs_wave(@builtin(vertex_index) vi: u32) -> WaveVOut {
     out.c_wrp = vec4<f32>(wrp, zoom);
     out.c_m = vec4<f32>(m, print3_ang);
     out.c_l12 = vec4<f32>(l1, l2);
+    let k = max(u.misc.w, 0.25);
+    let tempo_n = u.p2.x;
+    let is_active = u.p2.w;
     out.c_l3 = vec4<f32>(l3, cos(print3_ang), sin(print3_ang));
+    out.f_glass = vec4<f32>(
+        -(0.21 + 0.07 * mids + 0.04 * bass),
+        0.58 + 0.42 * mids,
+        (0.03 + 0.04 * bass) * is_active,
+        (2.2 + 5.5 * highs) * k,
+    );
+    out.f_glass2 = vec4<f32>(
+        0.32 + 0.78 * highs + 0.14 * tempo_n,
+        0.98 + 0.22 * energy,
+        0.44 + 0.24 * highs,
+        -bpm_ph * 0.62 + t0 * 0.45 + seed,
+    );
     return out;
 }
 
@@ -112,7 +129,10 @@ fn fluted_field(
     let b_lit = beam_b * tide_b;
     let cross_glow = a_lit * b_lit;
 
-    let pulse = (0.5 + 0.5 * sin(sqrt(r2 + 0.02) * 2.1 - bpm_ph * 0.48)) * (0.10 + 0.20 * bass) * is_active;
+    var pulse = 0.0;
+    if (is_active > 0.001) {
+        pulse = (0.5 + 0.5 * sin(sqrt(r2 + 0.02) * 2.1 - bpm_ph * 0.48)) * (0.10 + 0.20 * bass) * is_active;
+    }
     let body = (0.10 + 0.68 * a_lit + 0.44 * b_lit + pulse) * env_wide;
     let mid = (a_lit * a_lit * 0.64 + b_lit * b_lit * 0.52) * env_wide;
     let crest = (cross_glow * 0.95 + a_lit * a_lit * 0.30 + env_core * (0.42 + 0.26 * bass)) * env_wide;
@@ -322,9 +342,9 @@ fn fs_wave_stage(in: WaveVOut) -> @location(0) vec4<f32> {
         edge_fade = left_fade * right_fade * vert_fade;
     }
 
-    let k = max(u.misc.w, 1.0);
+    let k = max(u.misc.w, 0.25);
     let light = u.view.w > 0.5;
-    let ref_h = max(min(size.y, max(size.x * 0.85, 420.0)), 1.0);
+    let ref_h = max(min(size.y, max(size.x * 0.85, 420.0 * min(k, 1.0))), 1.0);
     let ref_size = vec2<f32>(ref_h * WAVE_REF_ASPECT, ref_h);
     let zoom = max(u.region.w, 0.35);
     let uv = (p_px - focal) / (ref_size * zoom) + vec2<f32>(0.50, 0.48);
@@ -364,20 +384,20 @@ fn fs_wave_stage(in: WaveVOut) -> @location(0) vec4<f32> {
     } else {
         let p_norm = ((p_px - focal) / (ref_size * zoom)) * 2.18;
         let flute_px = 32.0 * k;
-        let rel_x = (p_px.x - focal.x) / max(flute_px, 8.0);
+        let rel_x = p_px.x / max(flute_px, 8.0);
         let flute_id = floor(rel_x);
         let f = fract(rel_x) * 2.0 - 1.0;
 
         let nx = f * 0.86;
         let nz = sqrt(max(1.0 - nx * nx, 0.10));
-        let flute_cx = ((flute_id + 0.5) * flute_px / (ref_size.x * zoom)) * 2.18;
+        let flute_cx = (((flute_id + 0.5) * flute_px - focal.x) / (ref_size.x * zoom)) * 2.18;
         let x_stepped = mix(p_norm.x, flute_cx, 0.38);
-        let refr_x = -nx * (0.21 + 0.07 * mids + 0.04 * bass);
-        let rib_wave = sin(flute_id * 0.44 - bpm_ph * 0.62 + t0 * 0.45 + seed);
+        let refr_x = nx * in.f_glass.x;
+        let rib_wave = sin(flute_id * 0.44 + in.f_glass2.w);
         let rib_step = (nx * nx - 0.35) * 0.13 + sin(flute_id * 1.618 + seed * 2.1) * 0.055;
         let p_sample = vec2<f32>(
             x_stepped + refr_x,
-            p_norm.y + rib_step * (0.58 + 0.42 * mids) - rib_wave * (0.03 + 0.04 * bass) * is_active,
+            p_norm.y + rib_step * in.f_glass.y - rib_wave * in.f_glass.z,
         );
 
         let fld = fluted_field(p_sample, t0, t1, bpm_ph, seed, bass, is_active, in.f_a, in.f_b, in.c_r2z.w);
@@ -387,7 +407,7 @@ fn fs_wave_stage(in: WaveVOut) -> @location(0) vec4<f32> {
             discard;
         }
 
-        let disp_px = (2.2 + 5.5 * highs) * k * nx;
+        let disp_px = in.f_glass.w * nx;
         let disp_b = clamp(d_body_x * disp_px, -0.22, 0.22);
         let disp_c = clamp(d_crest_x * disp_px, -0.26, 0.26);
 
@@ -396,31 +416,23 @@ fn fs_wave_stage(in: WaveVOut) -> @location(0) vec4<f32> {
         let lit_side = smoothstep(0.56, 0.93, f) * (1.0 - smoothstep(0.93, 1.0, f));
         let opp_glint = smoothstep(0.70, 0.96, -f) * (1.0 - smoothstep(0.96, 1.0, -f)) * 0.32;
         let rib_shimmer = 0.56 + 0.44 * rib_wave;
-        let glass_spec = (lit_side + opp_glint) * (0.32 + 0.78 * highs + 0.14 * tempo_n) * rib_shimmer;
+        let glass_spec = (lit_side + opp_glint) * in.f_glass2.x * rib_shimmer;
 
         let lum_base = (fld.x * 0.58 + fld.y * 0.48 + fld.z * 0.62) * lens_curve * edge_groove;
-        let lum_r = max(lum_base + (disp_b * 0.58 + disp_c * 0.62) * lens_curve, 0.0);
-        let lum_g = max(lum_base, 0.0);
-        let lum_b = max(lum_base - (disp_b * 0.58 + disp_c * 0.62) * lens_curve, 0.0);
+        let disp_l = (disp_b * 0.58 + disp_c * 0.62) * lens_curve;
+        let lum_rgb = max(vec3<f32>(lum_base) + vec3<f32>(disp_l, 0.0, -disp_l), vec3<f32>(0.0));
 
-        let lift = (0.98 + 0.22 * energy) * edge_fade;
-        let r_s = (lum_r * lift) / (1.0 + 0.48 * lum_r * lift);
-        let g_s = (lum_g * lift) / (1.0 + 0.48 * lum_g * lift);
-        let b_s = (lum_b * lift) / (1.0 + 0.48 * lum_b * lift);
-        let avg_s = (r_s + g_s + b_s) * (1.0 / 3.0);
+        let lift = in.f_glass2.y * edge_fade;
+        let lum_lifted = lum_rgb * lift;
+        let rgb_s = lum_lifted / (vec3<f32>(1.0) + 0.48 * lum_lifted);
+        let avg_s = dot(rgb_s, vec3<f32>(1.0 / 3.0));
 
         let base_col = mix(deep_col, wash, 0.36 + 0.46 * fld.w);
         let crest_col = mix(wash, hi_col, 0.48 + 0.42 * fld.w);
         let pearl = vec3<f32>(0.97, 0.98, 1.0);
 
-        let c_r = clamp((fld.z + disp_c) * 1.18, 0.0, 1.0);
-        let c_g = clamp(fld.z * 1.18, 0.0, 1.0);
-        let c_b = clamp((fld.z - disp_c) * 1.18, 0.0, 1.0);
-        let refr_rgb = vec3<f32>(
-            mix(base_col.r, crest_col.r, c_r) * r_s,
-            mix(base_col.g, crest_col.g, c_g) * g_s,
-            mix(base_col.b, crest_col.b, c_b) * b_s,
-        );
+        let c_rgb = clamp((vec3<f32>(fld.z) + vec3<f32>(disp_c, 0.0, -disp_c)) * 1.18, vec3<f32>(0.0), vec3<f32>(1.0));
+        let refr_rgb = mix(base_col, crest_col, c_rgb) * rgb_s;
         let spec_amt = glass_spec * smoothstep(0.06, 0.55, avg_s) * edge_fade;
 
         rgb = mix(shadow, base_col * select(0.72, 0.86, light), clamp(avg_s * select(0.92, 0.58, light), 0.0, 1.0));
@@ -429,7 +441,7 @@ fn fs_wave_stage(in: WaveVOut) -> @location(0) vec4<f32> {
             rgb = mix(rgb, pearl, spec_amt * 0.55);
         } else {
             rgb = mix(rgb, clamp(refr_rgb * 1.28, vec3<f32>(0.0), vec3<f32>(1.0)), clamp(avg_s * 0.94, 0.0, 1.0));
-            rgb = mix(rgb, mix(crest_col, pearl, 0.44 + 0.24 * highs), clamp(spec_amt * 0.78, 0.0, 0.72));
+            rgb = mix(rgb, mix(crest_col, pearl, in.f_glass2.z), clamp(spec_amt * 0.78, 0.0, 0.72));
         }
         alpha = clip * smoothstep(0.0, 0.055, avg_s * 0.96 + spec_amt * 0.45);
     }

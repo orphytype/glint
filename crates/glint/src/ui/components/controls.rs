@@ -6,8 +6,8 @@ use crate::i18n::{Lang, S};
 use crate::theme::{self as th, veil};
 use crate::ui::icons;
 
-const BTN_H: f32 = 38.0;
-pub const MENU_ROW: f32 = 36.0;
+const BTN_H: f32 = 40.0;
+pub const MENU_ROW: f32 = 40.0;
 
 pub fn btn_h() -> f32 {
     crate::ui::design::btn_h()
@@ -17,9 +17,9 @@ pub fn menu_row_h() -> f32 {
     if super::is_mobile() { 48.0 } else { MENU_ROW }
 }
 
-const MENU_GLYPH: f32 = 16.0;
+const MENU_GLYPH: f32 = 17.5;
 const TAB_SPRING: rune::Spring = rune::Spring::new(0.26, 0.08);
-const TAB_PILL_H: f32 = 30.0;
+const TAB_PILL_H: f32 = 34.0;
 
 pub fn ctl_radius(h: f32) -> f32 {
     crate::ui::design::pill_r(h)
@@ -75,7 +75,7 @@ pub fn quiet_toggle(key: impl Into<String>, ic: &'static Icon, glyph: f32, size:
 
 pub fn quiet_off(key: impl Into<String>, ic: &'static Icon, glyph: f32, size: f32, name: &str) -> El {
     let key: String = key.into();
-    row().key(key).role("button").label(name).help(name).disabled(true).w(size).h(size).center().child(icon(ic, glyph).color(veil(0.16)))
+    row().key(key).role("button").label(name).help(name).disabled(true).w(size).h(size).center().child(icon(ic, glyph).color(th::text().alpha(0.26)))
 }
 
 pub fn skip_btn(s: &State, forward: bool, key: &str, ic: &'static Icon, glyph: f32, size: f32, color: Color) -> El {
@@ -306,9 +306,11 @@ fn play_btn_with(s: &State, size: f32, glyph: f32, key: &str, quiet: bool, obsid
 
 pub fn field_surface(base: El) -> El {
     let r = 12.0;
-    let fill = if th::light() { th::rgba(0x111118, 0.048) } else { th::rgba(0xffffff, 0.055) };
-    let border = if th::light() { th::rgba(0x111118, 0.09) } else { th::rgba(0xffffff, 0.095) };
-    base.radius(r).continuous_corners().fill(fill).border(0.5, border).hov(th::glass_fill())
+    base.radius(r)
+        .continuous_corners()
+        .hov_group()
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.16, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(Color::TRANSPARENT).hov(th::glass_hover()))
 }
 
 pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>) -> El {
@@ -316,9 +318,19 @@ pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>
     let mobile = super::is_mobile();
     let h = if mobile { h.max(42.0) } else { h };
     let big = h > BTN_H + 2.0;
-    let r = if mobile { 14.0 } else { 12.0 };
-    let fill = if th::light() { th::rgba(0x111118, 0.048) } else { th::rgba(0xffffff, 0.055) };
-    let border = if th::light() { th::rgba(0x111118, 0.09) } else { th::rgba(0xffffff, 0.095) };
+    let r = if mobile { 15.0 } else { (h * 0.36).clamp(11.0, 14.0).round() };
+    let light = th::light();
+    let sheen = el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .radius(r)
+        .continuous_corners()
+        .linear_gradient(
+            std::f32::consts::PI,
+            [(0.0, th::rgba(0xffffff, if light { 0.42 } else { 0.075 })), (0.42, Color::TRANSPARENT), (1.0, th::rgba(0xffffff, if light { 0.08 } else { 0.03 }))],
+        )
+        .transition(Transition::none());
     row()
         .key(key)
         .h(h)
@@ -327,10 +339,11 @@ pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>
         .gap(9.0)
         .radius(r)
         .continuous_corners()
-        .fill(fill)
-        .border(0.5, border)
-        .hov(th::glass_fill())
+        .hov_group()
         .items_center()
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.22, false))
+        .child(sheen)
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(Color::TRANSPARENT).hov(th::glass_hover()))
         .child(
             icon(
                 &icons::SEARCH,
@@ -342,7 +355,8 @@ pub fn search_field(key: impl Into<String>, h: f32, input: El, clear: Option<El>
                     15.5
                 },
             )
-            .color(th::text3()),
+            .color(th::text2())
+            .gcol(th::text()),
         )
         .child(row().grow(1.0).min_w(0.0).h_full().items_center().clip_rounded(0.0).child(input))
         .children(clear)
@@ -483,10 +497,26 @@ pub fn btn_modal_primary_enabled(key: impl Into<String>, name: &str, ic: Option<
         }
         return b.child(btn_text(name.to_owned(), st, th::text3()).truncate());
     }
-    let bg = th::solid();
-    let hov = th::solid().alpha(0.90);
-    let press = th::solid().alpha(0.78);
-    modal_pill(key, name, Some(bg), hov, press, th::on_solid(), ic)
+    let key: String = key.into();
+    let mobile = super::is_mobile();
+    let h = if mobile { 46.0 } else { 40.0 };
+    let r = if mobile { 14.0 } else { 12.0 };
+    let st = TextStyle::new(if mobile { 15.0 } else { 13.5 }, 650.0).family(th::SANS).lh(18.0);
+    let mut b = row().key(key).role("button").label(name).grow(1.0).min_w(0.0).h(h).px(16.0).gap(7.0).radius(r).continuous_corners().center().cursor(Cursor::Pointer);
+    if mobile {
+        b = b.w_full();
+    }
+    if th::light() {
+        b = b.shadow(2.0, 9.0, th::rgba(0x111118, 0.09));
+    }
+    b = b
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, r, 0.30, false))
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(r).continuous_corners().fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+        .glow_press(r);
+    if let Some(i) = ic {
+        b = b.child(icon(i, 15.5).color(th::text()));
+    }
+    b.child(btn_text(name.to_owned(), st, th::text()).truncate())
 }
 
 pub fn btn_modal_danger(key: impl Into<String>, name: &str, ic: Option<&'static Icon>) -> El {
@@ -518,28 +548,12 @@ pub fn btn_small_primary(key: impl Into<String>, name: &str, ic: Option<&'static
     let pad = if crate::ui::design::is_touch() { 15.0 } else { 13.0 };
     let tw = super::measure_w(name, st).ceil();
     let w = if ic.is_some() { (pad - 3.0) + 15.0 + 7.0 + tw + pad } else { pad + tw + pad };
-    let radius = crate::ui::design::squircle_r(h);
-    let ink = th::on_solid();
-    let bg = th::solid();
-    let mut r = row()
-        .key(key)
-        .role("button")
-        .label(name)
-        .w(w + 2.0)
-        .h(h)
-        .gap(7.0)
-        .center()
-        .radius(radius)
-        .continuous_corners()
-        .cursor(Cursor::Pointer)
-        .fill(bg)
-        .hov(bg.alpha(0.88))
-        .press(bg.alpha(0.76));
+    let mut r = surface_pill_kind(row().key(key).role("button").label(name).gap(7.0).center(), w + 2.0, h, crate::fx::SurfaceGlass::ControlActive, 0.30);
     r = if ic.is_some() { r.pl(pad - 3.0).pr(pad) } else { r.px(pad) };
     if let Some(i) = ic {
-        r = r.child(icon(i, 15.0).color(ink));
+        r = r.child(icon(i, 15.0).color(th::text()));
     }
-    r.child(btn_text(name.to_owned(), st, ink))
+    r.child(btn_text(name.to_owned(), st, th::text()))
 }
 
 pub fn btn_select(key: impl Into<String>, current: &str, w: f32, open: bool) -> El {
@@ -637,7 +651,7 @@ pub fn tab_pill_with_w(key: impl Into<String>, name: &str, count: Option<usize>,
     let mobile = super::is_mobile();
     let ink = if on { th::text() } else { th::text2() };
     let style = if mobile { TextStyle::new(13.0, 540.0).family(th::SANS).lh(17.0) } else { th::BODY_M };
-    let r = 9.0;
+    let r = TAB_PILL_H * 0.5;
     let mut r_el = row()
         .key(key)
         .role("tab")
@@ -676,7 +690,7 @@ pub fn tab_track(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El 
     let track_h = TAB_PILL_H + 6.0;
     let inner_r = TAB_PILL_H * 0.5;
     let outer_r = track_h * 0.5;
-    let track_fill = if th::light() { th::rgba(0x111118, 0.05) } else { th::rgba(0xffffff, 0.048) };
+    let track_fill = if th::light() { th::rgba(0x111118, 0.075) } else { th::rgba(0xffffff, 0.048) };
     let plate = el()
         .key(format!("{key}-plate"))
         .absolute(x, 3.0)
@@ -688,6 +702,30 @@ pub fn tab_track(key: impl Into<String>, tabs: Vec<(El, f32)>, at: usize) -> El 
         .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, inner_r, 0.10, false));
     let items = row().absolute(0.0, 0.0).h(track_h).px(3.0).gap(2.0).items_center().transition(Transition::none()).children(tabs.into_iter().map(|(e, _)| e));
     el().key(key).w(total).h(track_h).radius(outer_r).continuous_corners().fill(track_fill).transition(Transition::none()).child(plate).child(items)
+}
+
+pub fn segmented_glass(key: impl Into<String>, names: &[&str], current: usize, pick: impl Fn(&mut State, usize) + Clone + 'static) -> El {
+    let key: String = key.into();
+    let mobile = super::is_mobile();
+    let at = current.min(names.len().saturating_sub(1));
+    let tabs: Vec<(El, f32)> = names
+        .iter()
+        .enumerate()
+        .map(|(idx, &name)| {
+            let tw = tab_pill_w(name, None);
+            let pick = pick.clone();
+            let pill = tab_pill_with_w(format!("{key}-i{idx}"), name, None, idx == at, tw).on_press(move |s: &mut State| {
+                glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Select);
+                pick(s, idx);
+            });
+            (pill, tw)
+        })
+        .collect();
+    let track = tab_track(key.clone(), tabs, at);
+    if mobile && names.len() >= 4 {
+        return super::wheel_to_page(row().key(format!("{key}-scroll")).w_full().min_w(0.0).scroll_x().scroll_edge_fade(18.0).child(track));
+    }
+    track
 }
 
 pub fn menu_row(key: impl Into<String>, ic: &'static Icon, text: &str, on: bool) -> El {

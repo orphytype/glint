@@ -246,6 +246,8 @@ impl State {
         self.track_menu = None;
         self.close_popover();
         self.popover = None;
+        self.playlist_track_ids.clear();
+        self.playlist_membership_loading.clear();
         self.sheet_open = false;
         self.sheet = None;
         self.sheet_drag = super::Pop::default();

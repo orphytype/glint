@@ -9,7 +9,7 @@ Experimental native Android client for Glint (`Glint Exp`), built with Kotlin, J
 <img src="../assets/readme/header-flourish.svg" width="680" alt="">
 
 <p>
-  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.21.1-native.apk"><img src="https://img.shields.io/badge/Download-Glint--0.21.1--android--native.apk-7F52FF?style=for-the-badge&logo=android&logoColor=white&labelColor=14171d" alt="Download Native Android APK"></a>
+  <a href="https://github.com/orphytype/glint/releases/latest/download/Glint-0.22.0-native.apk"><img src="https://img.shields.io/badge/Download-Glint--0.22.0--android--native.apk-7F52FF?style=for-the-badge&logo=android&logoColor=white&labelColor=14171d" alt="Download Native Android APK"></a>
   <a href="../README.md"><img src="https://img.shields.io/badge/Main%20README-Desktop%20%26%20RUNE-1f232b?style=for-the-badge&labelColor=14171d" alt="Back to main README"></a>
 </p>
 

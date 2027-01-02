@@ -128,12 +128,20 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 st.child(page)
             };
             app = app.child(stage);
+            let veil_accent = s.pal().accent;
+            let veil_vis = (1.0 - np_t).clamp(0.0, 1.0);
+            if !stage_home && veil_vis > 0.01 {
+                let scroll_y = crate::app::page_scroll(&crate::app::page_key()).map_or(s.page_scroll_y, |[y, _]| y);
+                let top_t = ((scroll_y - 1.0) / 28.0).clamp(0.0, 1.0) * veil_vis;
+                let top_veil_h = if mobile { kit::safe_top() + kit::MOBILE_TOP_H + 34.0 } else { TITLE_H + 34.0 };
+                app = app.children(kit::veil_top(top_veil_h, veil_accent, top_t));
+            }
             if mobile {
-                let veil_h = if stage_home { kit::MOBILE_NAV_H + kit::safe_bottom() + 52.0 } else { kit::foot_room() + 68.0 };
-                app = app.child(kit::veil_bottom(veil_h));
+                let veil_h = if stage_home { kit::MOBILE_NAV_H + kit::MOBILE_NAV_LIFT + kit::safe_bottom() + 56.0 } else { kit::foot_room() + 62.0 };
+                app = app.child(kit::veil_bottom(veil_h, veil_accent, veil_vis));
             } else if !stage_home {
-                let veil_h = if bar_on { BAR_H + BAR_GAP + 28.0 } else { 40.0 };
-                app = app.child(kit::veil_bottom(veil_h));
+                let veil_h = if bar_on { BAR_H + BAR_GAP + 32.0 } else { 44.0 };
+                app = app.child(kit::veil_bottom(veil_h, veil_accent, veil_vis));
             }
             if mobile {
                 app = app.child(dock::mobile_nav(s, w, np_t));
@@ -276,8 +284,8 @@ fn fps_hud(s: &State, w: f32, mobile: bool) -> El {
         .motion(rune::Spring::NONE)
         .child(kit::label("— FPS", st, fg).w(label_w).align(rune::Align::Center).live_text(&s.lives.fps_hud));
     if mobile {
-        let x = ((w - pill_w) * 0.5).max(8.0).round();
-        pill.absolute(x, kit::safe_top() + 2.0)
+        let x = (w - pill_w - 16.0 - kit::chrome_trailing()).max(8.0).round();
+        pill.absolute(x, kit::safe_top() + kit::MOBILE_TOP_H + 4.0)
     } else if cfg!(target_os = "macos") {
         pill.pin(None, Some(8.0), Some(14.0), None)
     } else {

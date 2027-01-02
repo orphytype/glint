@@ -14,13 +14,11 @@ use rune::{Cursor, El, TextStyle, Transition, Tx, el, icon, row};
 use self::classic::classic_stage;
 use self::focus::focus_stage;
 use self::icons as np_icons;
-use self::layout::{
-    FOCUS_BAR_RESERVE, MOBILE_DOCK_GAP, MOBILE_DOCK_H, QUEUE_MAX, StageCtx, active_layout, attach_np_dismiss, ease_out, mobile_cover_step, notice, smooth, trigger_wave_action,
-};
+use self::layout::{FOCUS_BAR_RESERVE, MOBILE_DOCK_GAP, MOBILE_DOCK_H, QUEUE_MAX, StageCtx, active_layout, attach_np_dismiss, ease_out, mobile_cover_step, notice, smooth};
 use super::dock;
 use super::icons as ui_icons;
 use super::kit::{self, GlowPress as _, Hover as _, label};
-use crate::app::{NpTab, Popover, Source, State};
+use crate::app::{NpTab, Popover, Source, State, Station, WaveChoice};
 use crate::i18n::S;
 use crate::store::{PlayerLayout, Repeat};
 use crate::theme as th;
@@ -119,31 +117,8 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     } else {
         &np_icons::VOLUME
     };
-    let stage_ctx = StageCtx {
-        s,
-        t,
-        full_title: full_title.clone(),
-        lang,
-        light,
-        tab,
-        mobile,
-        tight_h,
-        w,
-        h,
-        x,
-        side,
-        cover_h,
-        safe_t,
-        safe_b,
-        seed,
-        come,
-        c_body,
-        front,
-        settled,
-        slide,
-        repeat_icon,
-        vol_icon,
-    };
+    let stage_ctx =
+        StageCtx { s, t, full_title, lang, light, tab, mobile, tight_h, w, h, x, side, cover_h, safe_t, safe_b, seed, come, c_body, front, settled, slide, repeat_icon, vol_icon };
     let (left_col, focus_bar) = match mode {
         PlayerLayout::Standard => (Some(classic_stage(stage_ctx)), None),
         PlayerLayout::Focus => {
@@ -158,20 +133,28 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
     if !mobile_panel {
         root = root.children(left_col).children(focus_bar);
         if mobile {
-            let dock_w = (w - 36.0).clamp(256.0, side).round();
+            let dock_w = (w - 40.0).clamp(256.0, side).round();
             let util_glyph = 18.5;
             let q_open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == "np-quality");
-            let wave_active = matches!(s.player.source, Source::Wave { .. }) || (s.popover_open && matches!(s.popover, Some(Popover::Waves { .. })));
-            let wave_track = t.clone();
-            let wave_title = full_title;
             let l_missing = s.lyrics_missing();
 
             let side_circle = |key: &'static str, ic: &'static rune::Icon, glyph_sz: f32, active: bool, disabled: bool, show_dot: bool, lbl: &str| {
                 let sz = 38.0;
                 let r = sz * 0.5;
                 if disabled {
-                    return row().key(key).role("button").label(lbl).help(lbl).disabled(true).w(sz).h(sz).radius(r).center().child(icon(ic, glyph_sz).color(th::veil(0.22)));
+                    return row()
+                        .key(key)
+                        .role("button")
+                        .label(lbl)
+                        .help(lbl)
+                        .disabled(true)
+                        .w(sz)
+                        .h(sz)
+                        .radius(r)
+                        .center()
+                        .child(icon(ic, glyph_sz).color(th::text().alpha(0.24)));
                 }
+                let rest_alpha = if show_dot { 0.64 } else { 0.72 };
                 let mut btn = row()
                     .key(key)
                     .role("button")
@@ -187,7 +170,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                     .fill(if active && !show_dot { th::surface_selected() } else { th::rgba(0, 0.0) })
                     .hov(th::surface_hover())
                     .glow_press(r)
-                    .child(icon(ic, glyph_sz).color(if active { th::text() } else { th::text().alpha(0.68) }));
+                    .child(icon(ic, glyph_sz).color(if active { th::text() } else { th::text().alpha(rest_alpha) }));
                 if active && show_dot {
                     btn = btn.child(el().key(format!("{key}-dot")).absolute((sz - 4.0) * 0.5, sz - 5.5).w(4.0).h(4.0).radius(2.0).fill(th::text().alpha(0.92)));
                 }
@@ -225,43 +208,81 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 });
             }
 
-            // Apple-Music-style centered frosted capsule combining Wave and Quality controls.
-            let pill_half = |key: &'static str, active: bool, lbl: &str, glyph: El| {
-                row()
-                    .key(key)
-                    .role("button")
-                    .label(lbl)
-                    .help(lbl)
-                    .checked(active)
-                    .w(44.0)
-                    .h(32.0)
-                    .radius(16.0)
-                    .continuous_corners()
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .fill(if active { th::surface_selected() } else { th::rgba(0, 0.0) })
-                    .hov(th::surface_hover())
-                    .glow_press(16.0)
-                    .child(glyph)
+            let is_wave = matches!(s.player.source, Source::Wave { .. });
+            let w_open = s.popover_open && matches!(&s.popover, Some(Popover::Waves { anchor, .. }) if anchor == "np-wave");
+            let wave_choices = {
+                let mut choices = vec![WaveChoice { station: Station::Track(t.id.clone()), kind: S::ByTrack.get(lang).to_owned(), name: t.full_title() }];
+                if let Some(a) = t.artists.iter().find(|a| !a.id.is_empty()) {
+                    choices.push(WaveChoice { station: Station::Artist(a.id.clone()), kind: S::ByArtist.get(lang).to_owned(), name: a.name.clone() });
+                }
+                if let Some(al) = t.albums.iter().find(|al| !al.id.is_empty()) {
+                    choices.push(WaveChoice { station: Station::Album(al.id.clone()), kind: S::ByRelease.get(lang).to_owned(), name: al.title.clone() });
+                }
+                choices.push(WaveChoice { station: Station::Collection, kind: S::WaveTitle.get(lang).to_owned(), name: S::Collection.get(lang).to_owned() });
+                choices
             };
-            let wave_glyph_el = kit::wave_glyph(16.5, if wave_active { th::text() } else { th::text().alpha(0.78) });
-            let wave_btn = pill_half("np-wave-btn", wave_active, S::WaveByTrack.get(lang), wave_glyph_el)
-                .on_press(move |s: &mut State| trigger_wave_action(s, &wave_track, &wave_title, "np-wave-btn"));
-            let q_icon_el = icon(np_icons::quality_icon(s.settings.quality), 18.0).color(if q_open { th::text() } else { th::text().alpha(0.78) });
-            let quality_btn =
-                pill_half("np-quality", q_open, S::Quality.get(lang), q_icon_el).on_press(|s: &mut State| s.open_popover(Popover::Quality { anchor: "np-quality".into() }));
-
-            let center_capsule = row()
-                .key("np-mobile-capsule")
+            let wave_btn = row()
+                .key("np-wave")
+                .role("button")
+                .label(S::WaveTitle.get(lang))
+                .help(S::WaveTitle.get(lang))
+                .checked(is_wave || w_open)
                 .h(38.0)
-                .px(3.0)
-                .gap(2.0)
+                .pl(15.0)
+                .pr(12.0)
                 .radius(19.0)
                 .continuous_corners()
-                .items_center()
-                .child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
+                .center()
+                .cursor(Cursor::Pointer)
+                .hov(th::glass_hover())
+                .press(th::glass_press())
+                .glow_press(19.0)
+                .on_press(move |s: &mut State| {
+                    crate::haptic::light();
+                    s.open_popover(Popover::Waves { choices: wave_choices.clone(), anchor: "np-wave".into() });
+                })
+                .child(icon(&np_icons::WAVE, 17.0).color(if is_wave || w_open { th::text() } else { th::text().alpha(0.78) }));
+            let capsule_div = el().w(1.0).h(15.0).fill(th::text().alpha(if light { 0.14 } else { 0.18 }));
+            let q_icon_el = icon(np_icons::quality_icon(s.settings.quality), 21.0).color(if q_open { th::text() } else { th::text().alpha(0.88) });
+            let quality_btn = row()
+                .key("np-quality")
+                .role("button")
+                .label(S::Quality.get(lang))
+                .help(S::Quality.get(lang))
+                .checked(q_open)
+                .h(38.0)
+                .pl(12.0)
+                .pr(14.0)
+                .radius(19.0)
+                .continuous_corners()
+                .center()
+                .cursor(Cursor::Pointer)
+                .hov(th::glass_hover())
+                .press(th::glass_press())
+                .glow_press(19.0)
+                .on_press(|s: &mut State| {
+                    crate::haptic::light();
+                    s.open_popover(Popover::Quality { anchor: "np-quality".into() });
+                })
+                .child(q_icon_el);
+
+            let mut center_capsule = row().key("np-mobile-capsule").h(38.0).radius(19.0).continuous_corners().items_center();
+            if light {
+                center_capsule = center_capsule.shadow(2.0, 10.0, th::rgba(0x111118, 0.08));
+            }
+            let center_capsule = center_capsule
+                .child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::FrostedActive, 19.0, 0.25, false))
+                .child(
+                    el().absolute(0.0, 0.0)
+                        .w_full()
+                        .h_full()
+                        .radius(19.0)
+                        .continuous_corners()
+                        .fill(if light { th::rgba(0xffffff, 0.36) } else { th::rgba(0xffffff, 0.09) })
+                        .transition(Transition::none()),
+                )
                 .child(wave_btn)
-                .child(el().w(1.0).h(15.0).fill(th::veil(if light { 0.14 } else { 0.18 })))
+                .child(capsule_div)
                 .child(quality_btn);
 
             let mut dock_row = row()
@@ -361,105 +382,100 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
         }
         root = root.child(pane.child(body.instant_changes()));
         if mobile_panel {
-            let hdr_y = safe_t + 6.0;
+            let hdr_y = safe_t;
             let hdr_w = (w - 32.0).max(240.0);
             let hdr_x = ((w - hdr_w) * 0.5).round();
-            let back_btn = row()
-                .key("np-panel-back")
-                .role("button")
-                .label(S::BackToPlayer.get(lang))
-                .help(S::BackToPlayer.get(lang))
-                .w(36.0)
-                .h(36.0)
-                .radius(18.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .fill(th::veil(if light { 0.08 } else { 0.12 }))
-                .hov(th::glass_hover())
-                .glow_press(18.0)
-                .on_press(|s: &mut State| {
-                    crate::haptic::tick();
-                    s.set_np_tab(NpTab::Closed);
-                })
-                .child(icon(&ui_icons::CHEVRON_DOWN, 19.5).color(th::text().alpha(0.92)));
+            let panel_circle = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon, ic_sz: f32| {
+                let mut b = row().key(key).role("button").label(lbl).help(lbl).w(38.0).h(38.0).radius(19.0).center().cursor(Cursor::Pointer).glow_press(19.0);
+                if light {
+                    b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+                }
+                b.child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
+                    .child(el().absolute(0.0, 0.0).w_full().h_full().radius(19.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+                    .child(icon(ic, ic_sz).color(th::text().alpha(0.92)))
+            };
+            let back_btn = panel_circle("np-panel-back", S::BackToPlayer.get(lang), &ui_icons::CHEVRON_DOWN, 19.0).on_press(|s: &mut State| {
+                crate::haptic::tick();
+                s.set_np_tab(NpTab::Closed);
+            });
             let seg_style = TextStyle::new(13.0, 620.0).family(th::SANS).tracking(-0.1).lh(16.0);
             let q_on = tab == NpTab::Queue;
             let l_on = tab == NpTab::Lyrics;
             let l_missing = s.lyrics_missing();
-            let q_seg = row()
+            let mut q_seg = row()
                 .key("np-seg-queue")
                 .role("button")
                 .label(S::Queue.get(lang))
                 .checked(q_on)
-                .h(30.0)
+                .h(32.0)
                 .px(14.0)
-                .radius(15.0)
+                .radius(16.0)
                 .center()
                 .cursor(Cursor::Pointer)
-                .fill(if q_on { th::veil(if light { 0.14 } else { 0.18 }) } else { th::rgba(0, 0.0) })
-                .hov(th::glass_hover())
-                .glow_press(15.0)
+                .glow_press(16.0)
                 .on_press(|s: &mut State| {
                     crate::haptic::tick();
                     s.set_np_tab(NpTab::Queue);
                     s.queue_placed = None;
                     crate::app::clear_scroll("np-queue");
-                })
-                .child(label(S::Queue.get(lang), seg_style, if q_on { th::text() } else { th::text2() }));
+                });
+            if q_on {
+                q_seg = q_seg.child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::ControlActive, 16.0, 0.25, false));
+            }
+            q_seg = q_seg.child(el().absolute(0.0, 0.0).w_full().h_full().radius(16.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover())).child(label(
+                S::Queue.get(lang),
+                seg_style,
+                if q_on { th::text() } else { th::text2() },
+            ));
             let mut l_seg = row()
                 .key("np-seg-lyrics")
                 .role("button")
                 .label(if l_missing { S::NoLyricsShort.get(lang) } else { S::Lyrics.get(lang) })
                 .checked(l_on)
-                .h(30.0)
+                .h(32.0)
                 .px(14.0)
-                .radius(15.0)
-                .center()
-                .fill(if l_on { th::veil(if light { 0.14 } else { 0.18 }) } else { th::rgba(0, 0.0) })
-                .child(label(
-                    S::Lyrics.get(lang),
-                    seg_style,
-                    if l_missing {
-                        th::fade(th::text3(), 0.45)
-                    } else if l_on {
-                        th::text()
-                    } else {
-                        th::text2()
-                    },
-                ));
-            if !l_missing {
-                l_seg = l_seg.cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(15.0).on_press(|s: &mut State| {
-                    crate::haptic::tick();
-                    s.set_np_tab(NpTab::Lyrics);
-                });
+                .radius(16.0)
+                .center();
+            if l_on {
+                l_seg = l_seg.child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::ControlActive, 16.0, 0.25, false));
             }
-            let seg_pill =
-                row().key("np-panel-seg").h(36.0).px(3.0).py(3.0).gap(2.0).radius(18.0).items_center().fill(th::veil(if light { 0.08 } else { 0.12 })).child(q_seg).child(l_seg);
+            if !l_missing {
+                l_seg = l_seg
+                    .cursor(Cursor::Pointer)
+                    .glow_press(16.0)
+                    .child(el().absolute(0.0, 0.0).w_full().h_full().radius(16.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()))
+                    .on_press(|s: &mut State| {
+                        crate::haptic::tick();
+                        s.set_np_tab(NpTab::Lyrics);
+                    });
+            }
+            l_seg = l_seg.child(label(
+                S::Lyrics.get(lang),
+                seg_style,
+                if l_missing {
+                    th::fade(th::text3(), 0.45)
+                } else if l_on {
+                    th::text()
+                } else {
+                    th::text2()
+                },
+            ));
+            let mut seg_pill = row().key("np-panel-seg").h(38.0).px(3.0).py(3.0).gap(2.0).radius(19.0).continuous_corners().items_center();
+            if light {
+                seg_pill = seg_pill.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+            }
+            let seg_pill = seg_pill.child(crate::ui::design::surface_glass_layer(fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false)).child(q_seg).child(l_seg);
             let share_slot = if let Some(track) = s.current() {
                 let track_link = match track.albums.first() {
                     Some(a) => format!("https://music.yandex.ru/album/{}/track/{}", a.id, track.id),
                     None => format!("https://music.yandex.ru/track/{}", track.id),
                 };
                 let share_title = format!("{} — {}", track.artists_line(), track.full_title());
-                row()
-                    .key("np-panel-share")
-                    .role("button")
-                    .label(S::Share.get(lang))
-                    .help(S::Share.get(lang))
-                    .w(36.0)
-                    .h(36.0)
-                    .radius(18.0)
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .fill(th::veil(if light { 0.08 } else { 0.12 }))
-                    .hov(th::glass_hover())
-                    .glow_press(18.0)
-                    .on_press(move |_s: &mut State, tx: &mut Tx| {
-                        State::share_link(tx, share_title.clone(), track_link.clone(), "np-panel-share");
-                    })
-                    .child(icon(&ui_icons::SHARE, 18.5).color(th::text().alpha(0.92)))
+                panel_circle("np-panel-share", S::Share.get(lang), &ui_icons::SHARE, 18.5).on_press(move |_s: &mut State, tx: &mut Tx| {
+                    State::share_link(tx, share_title.clone(), track_link.clone(), "np-panel-share");
+                })
             } else {
-                el().w(36.0).h(36.0)
+                el().w(38.0).h(38.0)
             };
             let hdr_tr = if settled && !s.settings.reduce_motion {
                 Transition::opacity().combined(Transition::offset(0.0, -10.0)).springs(rune::SpringPair::new(rune::Spring::new(0.28, 0.0), rune::Spring::new(0.18, 0.0)))
@@ -470,7 +486,7 @@ pub fn page(s: &State, w: f32, h: f32, come: f32, front: bool, settled: bool) ->
                 .key("np-mobile-panel-hdr")
                 .absolute(hdr_x, hdr_y)
                 .w(hdr_w)
-                .h(40.0)
+                .h(kit::MOBILE_TOP_H)
                 .items_center()
                 .justify_between()
                 .transition(hdr_tr)

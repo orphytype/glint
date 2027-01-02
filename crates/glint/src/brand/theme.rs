@@ -128,9 +128,6 @@ pub fn glass_hover() -> Color {
 pub fn glass_press() -> Color {
     if light() { rgba(0x111118, 0.13) } else { rgba(0xffffff, 0.15) }
 }
-pub fn pill_active() -> Color {
-    if light() { rgb(0xffffff) } else { surface_bg(5, 1.0) }
-}
 pub fn sheet_fill(alpha: f32) -> Color {
     surface_bg(3, 0.99 * alpha.clamp(0.0, 1.0))
 }
@@ -142,22 +139,12 @@ pub fn sheet_border(alpha: f32) -> Color {
 pub fn menu_fill(alpha: f32) -> Color {
     surface_bg(4, 0.99 * alpha.clamp(0.0, 1.0))
 }
-pub fn block_fill() -> Color {
-    if light() { rgb(0xffffff) } else { rgb(0x111114) }
-}
 pub fn block_sep() -> Color {
     if light() { rgba(0x111118, 0.075) } else { rgba(0xffffff, 0.07) }
 }
 pub fn chip_fill(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
     if light() { rgba(0x111118, 0.055 * a) } else { rgba(0xffffff, 0.072 * a) }
-}
-pub fn chip_hover() -> Color {
-    glass_hover()
-}
-pub fn chip_border(alpha: f32) -> Color {
-    let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0x111118, 0.09 * a) } else { rgba(0xffffff, 0.09 * a) }
 }
 pub fn scrim(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
@@ -222,20 +209,20 @@ const fn display(size: f32, lh: f32) -> TextStyle {
     TextStyle::new(size, SERIF_W).family(DISPLAY).tracking(-size * 0.008).lh(lh)
 }
 
-pub const RELEASE: TextStyle = TextStyle::new(32.0, 750.0).family(SANS).tracking(-0.8).lh(37.0);
-pub const RELEASE_S: TextStyle = TextStyle::new(25.0, 720.0).family(SANS).tracking(-0.55).lh(30.0);
-pub const BYLINE_M: TextStyle = TextStyle::new(14.5, 460.0).family(SANS).lh(20.0);
-pub const H1: TextStyle = TextStyle::new(18.0, 660.0).family(SANS).tracking(-0.3).lh(23.0);
-pub const SECTION: TextStyle = TextStyle::new(18.0, 660.0).family(SANS).tracking(-0.3).lh(23.0);
-pub const H2: TextStyle = TextStyle::new(17.5, 650.0).family(SANS).tracking(-0.25).lh(22.0);
-pub const H3: TextStyle = TextStyle::new(14.0, 620.0).family(SANS).lh(19.0);
-pub const BODY: TextStyle = TextStyle::new(14.0, 400.0).family(SANS).lh(20.0);
-pub const BODY_M: TextStyle = TextStyle::new(14.0, 500.0).family(SANS).lh(20.0);
-pub const SMALL: TextStyle = TextStyle::new(12.5, 400.0).family(SANS).lh(17.0);
-pub const LEAD: TextStyle = TextStyle::new(15.5, 400.0).family(SANS).lh(24.0);
-pub const LABEL: TextStyle = TextStyle::new(12.0, 500.0).family(SANS).tracking(0.1).lh(16.0);
-pub const TIME: TextStyle = TextStyle::new(12.5, 450.0).family(SANS).lh(16.0).features("'tnum' 1");
-pub const MONO: TextStyle = TextStyle::new(12.0, 450.0).family(SANS).tracking(0.2).lh(16.0).features("'tnum' 1");
+pub const RELEASE: TextStyle = TextStyle::new(35.0, 750.0).family(SANS).tracking(-0.85).lh(41.0);
+pub const RELEASE_S: TextStyle = TextStyle::new(28.0, 720.0).family(SANS).tracking(-0.6).lh(34.0);
+pub const BYLINE_M: TextStyle = TextStyle::new(16.0, 460.0).family(SANS).lh(22.0);
+pub const H1: TextStyle = TextStyle::new(20.0, 660.0).family(SANS).tracking(-0.35).lh(26.0);
+pub const SECTION: TextStyle = TextStyle::new(20.0, 660.0).family(SANS).tracking(-0.35).lh(26.0);
+pub const H2: TextStyle = TextStyle::new(19.0, 650.0).family(SANS).tracking(-0.28).lh(24.0);
+pub const H3: TextStyle = TextStyle::new(15.5, 620.0).family(SANS).lh(21.0);
+pub const BODY: TextStyle = TextStyle::new(15.5, 400.0).family(SANS).lh(22.0);
+pub const BODY_M: TextStyle = TextStyle::new(15.5, 500.0).family(SANS).lh(22.0);
+pub const SMALL: TextStyle = TextStyle::new(13.8, 400.0).family(SANS).lh(19.0);
+pub const LEAD: TextStyle = TextStyle::new(17.0, 400.0).family(SANS).lh(26.0);
+pub const LABEL: TextStyle = TextStyle::new(13.0, 500.0).family(SANS).tracking(0.1).lh(17.5);
+pub const TIME: TextStyle = TextStyle::new(13.5, 450.0).family(SANS).lh(18.0).features("'tnum' 1");
+pub const MONO: TextStyle = TextStyle::new(13.0, 450.0).family(SANS).tracking(0.2).lh(17.5).features("'tnum' 1");
 pub const LYRIC: TextStyle = display(48.0, 55.0);
 pub const LYRIC_S: TextStyle = display(42.0, 48.0);
 pub const LYRIC_XS: TextStyle = display(35.0, 40.0);
@@ -256,7 +243,7 @@ pub fn lyric_face(style: TextStyle, font: u8) -> TextStyle {
     t
 }
 
-pub const ASIDE: TextStyle = TextStyle::new(21.0, SERIF_W).family(DISPLAY).lh(26.0);
+pub const ASIDE: TextStyle = TextStyle::new(23.0, SERIF_W).family(DISPLAY).lh(29.0);
 
 pub const SOFT: rune::SpringPair = rune_motion::tokens::pair::REFLOW;
 

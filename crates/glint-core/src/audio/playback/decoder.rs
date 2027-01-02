@@ -224,6 +224,16 @@ impl Track {
             FrameRead::Ready => {}
             other => return other,
         }
+        if self.channels == 2 && out.len() >= 2 {
+            let Some(l) = self.ahead.next_sample() else {
+                return FrameRead::Eof;
+            };
+            let r = self.ahead.next_sample().unwrap_or(0.0);
+            let (ol, or) = self.eq.process_stereo(l, r);
+            out[0] = ol;
+            out[1] = or;
+            return FrameRead::Ready;
+        }
         for (c, slot) in out.iter_mut().enumerate().take(self.channels) {
             match self.ahead.next_sample() {
                 Some(s) => *slot = self.eq.process(c, s),

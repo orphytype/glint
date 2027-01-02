@@ -10,7 +10,7 @@ use super::gpu::{Gpu, Pipe};
 use super::slots::{APPEAR_S, BarMem, FrameCtx};
 use super::{
     BARS_READY, FLOW_EASE_S, FLOW_S, FPS_RESET_GEN, GPU_UP, Gfx, MOOD_READY, OFF_FPS, PIPES_SETTLED_GEN, READY, RIBBON_READY, STAT_PYR_BYTES, STAT_PYR_COUNT, STAT_UBUFS,
-    TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask, publish_fps,
+    SURFACE_GLASS_READY, TICK_STEP_US, WANTS_TICK, WAVE_READY, off_mask, publish_fps,
 };
 use crate::app::{Page, Session, State};
 use crate::theme;
@@ -112,6 +112,7 @@ impl Gfx {
             }
         };
         if st.session == Session::Live {
+            gpu.ensure_pipe(device, f.format, Pipe::LiquidGlass);
             let wave_up = gpu.wave_ready(f.format);
             let launching = st.launch.is_some();
             if st.page == Page::Home {
@@ -134,8 +135,9 @@ impl Gfx {
         let bars_up = !BARS_READY.load(Ordering::Relaxed) && gpu.bars_ready(f.format) && !BARS_READY.swap(true, Ordering::Relaxed);
         let mood_up = !MOOD_READY.load(Ordering::Relaxed) && gpu.mood_ready(f.format) && !MOOD_READY.swap(true, Ordering::Relaxed);
         let ribbon_up = !RIBBON_READY.load(Ordering::Relaxed) && gpu.ribbon_ready(f.format) && !RIBBON_READY.swap(true, Ordering::Relaxed);
+        let surface_glass_up = !SURFACE_GLASS_READY.load(Ordering::Relaxed) && gpu.surface_glass_ready(f.format) && !SURFACE_GLASS_READY.swap(true, Ordering::Relaxed);
         let mut building = !gpu.ready();
-        let came_up = first_gpu || ready_up || wave_up || bars_up || mood_up || ribbon_up;
+        let came_up = first_gpu || ready_up || wave_up || bars_up || mood_up || ribbon_up || surface_glass_up;
         gpu.begin();
         let step_fade = |cur: &mut f32, ready: bool, dur: f32| {
             if st.headless || reduced {
@@ -181,8 +183,22 @@ impl Gfx {
             bars_were_up,
         };
         let summary = self.prepare_slots(&mut gpu, &f.rt.instances, &f.rt.marks, &ctx);
+        let bg_scale = match st.settings.shader_quality {
+            crate::store::ShaderQuality::Low => 0.5f32,
+            crate::store::ShaderQuality::Medium => 0.75f32,
+            crate::store::ShaderQuality::High => 1.0f32,
+        };
+        let shader_step_s = st.settings.shader_fps.step_us() as f32 / 1_000_000.0;
+        let use_offscreen_bg = !st.is_resizing() && (bg_scale < 0.999 || shader_step_s > 0.020);
+        let mut need_blit = false;
         for (_, job) in &self.jobs {
             gpu.ensure_pipe(device, f.format, job.pipe);
+            if use_offscreen_bg && matches!(job.pipe, Pipe::Wave | Pipe::Snow) {
+                need_blit = true;
+            }
+        }
+        if need_blit {
+            gpu.ensure_pipe(device, f.format, Pipe::Blit);
         }
         building |= !gpu.ready();
         if self.was_building && !building {
@@ -212,7 +228,7 @@ impl Gfx {
         let audio_live = active_screen && !reduced && summary.audio_reactive && (self.smooth.level > 0.002 || self.smooth.beat > 0.01 || self.smooth.stirring());
         let non_morph_moving = summary.moving || summary.ribbon_moving || summary.snow_moving || audio_live;
         let want_tick = active_screen && (non_morph_moving || summary.morph_moving);
-        let base_step = st.settings.fps_cap.step_us().max(st.settings.shader_fps.step_us());
+        let base_step = st.settings.fps_cap.step_us();
         let tick_us = if !st.window_focused && !summary.moving && !audio_live && !summary.ribbon_moving && summary.snow_moving {
             base_step.max(66_666)
         } else if (!summary.moving && !audio_live && !summary.ribbon_moving && summary.snow_moving) || (!non_morph_moving && summary.morph_moving) {
@@ -239,17 +255,50 @@ impl Gfx {
 
         let clear = f.rt.clear_color();
         let timing = self.prof.as_ref().is_some_and(|p| p.state == 0);
+        let mut scaled_wave_slot: Option<usize> = None;
+        let mut scaled_snow_slot: Option<usize> = None;
         if !self.jobs.is_empty() {
             gpu.ensure_noise_lut(device, queue);
             gpu.ensure_uniform_capacity(device, gpu.used() + 64);
-            if let Some((buf, bytes)) = gpu.uniform_upload() {
-                queue.write_buffer(buf, 0, bytes);
+            gpu.upload_uniforms(queue);
+            if use_offscreen_bg {
+                self.shader_bg_accum += dt;
+                let scaled_size = [((pass_size[0] as f32) * bg_scale).round().max(1.0) as u32, ((pass_size[1] as f32) * bg_scale).round().max(1.0) as u32];
+                let size_changed = self.shader_bg_size != scaled_size;
+                let due = st.headless || size_changed || shader_step_s <= 0.020 || self.shader_bg_accum >= shader_step_s;
+                let mut redrew = false;
+                for (_, job) in &self.jobs {
+                    if job.pipe == Pipe::Wave && scaled_wave_slot.is_none() {
+                        if due || !gpu.has_scaled_target(Pipe::Wave, f.format, scaled_size) {
+                            if gpu.render_scaled(device, queue, f.encoder, f.format, Pipe::Wave, job.u, pass_size, bg_scale) {
+                                scaled_wave_slot = Some(job.u);
+                                redrew = true;
+                            }
+                        } else {
+                            scaled_wave_slot = Some(job.u);
+                        }
+                    } else if job.pipe == Pipe::Snow && scaled_snow_slot.is_none() {
+                        if due || !gpu.has_scaled_target(Pipe::Snow, f.format, scaled_size) {
+                            if gpu.render_scaled(device, queue, f.encoder, f.format, Pipe::Snow, job.u, pass_size, bg_scale) {
+                                scaled_snow_slot = Some(job.u);
+                                redrew = true;
+                            }
+                        } else {
+                            scaled_snow_slot = Some(job.u);
+                        }
+                    }
+                }
+                if redrew {
+                    self.shader_bg_accum = 0.0;
+                    self.shader_bg_size = scaled_size;
+                }
             }
         }
         f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, size);
         let jobs = &self.jobs;
         let at = &self.at;
         let fx_opt = &mut self.fx;
+        let mut skip_until_pos: usize = 0;
         f.ui.draw_with_backdrop(f.encoder, f.target, clear, &mut |phase, s: &EffectSite<'_>| {
             if jobs.is_empty() && at.is_empty() {
                 return;
@@ -262,6 +311,25 @@ impl Gfx {
                             let u = gpu.upload_in_layer(device, queue, job.u, s.origin, s.size);
                             gpu.draw(device, pass, s.format, job.pipe, u);
                         }
+                    } else if job.pipe == Pipe::Wave && scaled_wave_slot == Some(job.u) {
+                        gpu.draw_scaled_blit(device, pass, s.format, Pipe::Wave, job.u);
+                    } else if job.pipe == Pipe::Snow && scaled_snow_slot == Some(job.u) {
+                        gpu.draw_scaled_blit(device, pass, s.format, Pipe::Snow, job.u);
+                    } else if job.pipe.is_instanced() {
+                        if pos < skip_until_pos {
+                            return;
+                        }
+                        let mut count = 1usize;
+                        while pos + count < jobs.len() {
+                            let (next_idx, ref next_job) = jobs[pos + count];
+                            if next_idx == s.index + count as u32 && next_job.pipe == job.pipe && next_job.u == job.u + count {
+                                count += 1;
+                            } else {
+                                break;
+                            }
+                        }
+                        gpu.draw_instanced(device, pass, s.format, job.pipe, job.u, count);
+                        skip_until_pos = pos + count;
                     } else {
                         gpu.draw(device, pass, s.format, job.pipe, job.u);
                     }

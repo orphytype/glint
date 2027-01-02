@@ -1,8 +1,8 @@
 use rune::{Align, Color, Cursor, Drag, El, Phase, TextStyle, Transition, Tx, col, el, icon, row};
 
 use super::icons as np_icons;
-use super::layout::{MOBILE_DOCK_GAP, MOBILE_DOCK_H, StageCtx, bar_accent, ease_out, mobile_cover_step, smooth, trigger_wave_action};
-use crate::app::{NpTab, Page, Popover, Source, State};
+use super::layout::{MOBILE_DOCK_GAP, MOBILE_DOCK_H, StageCtx, bar_accent, ease_out, mobile_cover_step, smooth};
+use crate::app::{NpTab, Page, Popover, State};
 use crate::i18n::S;
 use crate::store::Repeat;
 use crate::theme as th;
@@ -103,7 +103,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
     let StageCtx { s, t, full_title, lang, light, tab, mobile, tight_h, w, h, x, side, cover_h, safe_t, safe_b, seed, come, c_body, front, settled, slide, repeat_icon, vol_icon } =
         ctx;
 
-    let ctl = if mobile { (w - 36.0).clamp(256.0, side).round() } else { cover_h.max(264.0).min(side) };
+    let ctl = if mobile { (w - 40.0).clamp(256.0, side).round() } else { cover_h.max(264.0).min(side) };
     let cover_r = (cover_h * 0.064).clamp(18.0, 24.0).round();
     let opening_anim = mobile && !settled && !s.np_dragging && come < 0.999;
     let open_scale = if opening_anim { 0.90 + 0.10 * ease_out(come) } else { 1.0 };
@@ -137,42 +137,14 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
         el().key("np-cover-gap").w(cover_h).h(cover_h)
     };
 
-    // Android-inspired metadata block: bold title + circular More button on row 1,
-    // clickable artist avatar chips on row 2.
     let info = {
         let more_sz = 36.0;
-        let more_glyph = 19.0;
-        let title_style = TextStyle::new(22.5, 760.0).family(th::SANS).tracking(-0.45).lh(27.0);
+        let more_glyph = 20.0;
+        let title_style = TextStyle::new(if mobile { 23.0 } else { 22.5 }, if mobile { 800.0 } else { 760.0 }).family(th::SANS).tracking(-0.4).lh(27.0);
         let artist_style = TextStyle::new(if mobile { 15.0 } else { 14.5 }, 500.0).family(th::SANS).lh(19.0);
-        let more_btn = kit::quiet_btn("np-more", &ui_icons::MORE, more_glyph, more_sz, th::text().alpha(0.78), S::More.get(lang))
+        let more_btn = kit::quiet_btn("np-more", &ui_icons::MORE, more_glyph, more_sz, th::text().alpha(0.80), S::More.get(lang))
             .on_press(|s: &mut State| s.open_player_menu(rune::PopupAnchor::Key("np-more".into())));
         let text_w = (ctl - more_sz - 10.0).max(120.0);
-        let source_pill = (mobile && s.playing_from.is_some()).then(|| {
-            let from = s.playing_from.as_ref().expect("checked");
-            let src_text = from.line_for_track(lang, Some(t));
-            let glyph = kit::source_glyph(from, th::text().alpha(0.80), 12.5);
-            let mut pill = row()
-                .key("np-mobile-src")
-                .h(26.0)
-                .max_w((ctl - 16.0).max(120.0))
-                .px(10.0)
-                .gap(5.5)
-                .radius(13.0)
-                .continuous_corners()
-                .items_center()
-                .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 13.0, 0.0, false))
-                .child(glyph)
-                .child(label(src_text.clone(), TextStyle::new(11.5, 600.0).family(th::SANS).lh(14.5), th::text().alpha(0.90)).truncate().min_w(0.0));
-            if let Some(target) = from.page.clone().or_else(|| from.wave.then(|| s.wave_source_page()).flatten())
-                && front
-            {
-                pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).hov(th::glass_hover()).glow_press(13.0).on_press(move |s: &mut State| {
-                    s.set_np(false);
-                    s.go(target.clone());
-                });
-            }
-            row().w(ctl).pb(6.0).child(pill)
-        });
         let head = row()
             .w(ctl)
             .h(36.0)
@@ -181,7 +153,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             .child(col().grow(1.0).min_w(0.0).child(kit::roll("np-title", &full_title, kit::track_title(s, t, "np-title-link", title_style, text_w))))
             .child(more_btn);
         let artists = artist_chips_row(s, t, ctl, artist_style, front);
-        col().key("np-info").w(ctl).gap(4.0).children(source_pill).child(head).child(kit::roll("np-artist", &t.artists_line(), artists))
+        col().key("np-info").w(ctl).gap(if mobile { 6.0 } else { 4.0 }).child(head).child(kit::roll("np-artist", &t.artists_line(), artists))
     };
 
     let seek_h = if tight_h && !mobile { 22.0 } else { 24.0 };
@@ -201,7 +173,13 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
     let times = row()
         .w(ctl)
         .h(16.0)
-        .mt(if tight_h && !mobile { 4.0 } else { 6.0 })
+        .mt(if mobile {
+            3.0
+        } else if tight_h {
+            4.0
+        } else {
+            6.0
+        })
         .items_center()
         .child(label("0:00", time_style, th::text().alpha(0.62)).live_text(&s.lives.clock).w(58.0))
         .child(row().grow(1.0).h_full())
@@ -209,14 +187,14 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
 
     // Airy Android-style symmetrical transport row: Dislike — [Prev | Play/Pause | Next] — Like
     let play_btn = if mobile {
-        62.0
+        66.0
     } else if tight_h {
         48.0
     } else {
         56.0
     };
     let play_glyph = if mobile {
-        36.0
+        46.0
     } else if tight_h {
         29.0
     } else {
@@ -229,9 +207,9 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
     } else {
         46.0
     };
-    let skip_glyph = if mobile { 26.0 } else { 25.0 };
+    let skip_glyph = if mobile { 27.0 } else { 25.0 };
     let side_btn = 42.0;
-    let side_glyph = 20.5;
+    let side_glyph = if mobile { 21.5 } else { 20.5 };
 
     let bad = t.clone();
     let disliked = s.is_disliked(&t.id);
@@ -251,7 +229,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
         .w(ctl)
         .h(play_btn)
         .mt(if mobile {
-            22.0
+            16.0
         } else if tight_h {
             14.0
         } else {
@@ -279,7 +257,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
         .key("np-controls")
         .w(ctl)
         .mt(if mobile {
-            20.0
+            0.0
         } else if tight_h {
             16.0
         } else {
@@ -295,7 +273,6 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
     // Desktop Android-style Bottom Arch: Queue · Shuffle · [Wave | Quality | Volume] · Repeat · Lyrics
     if !mobile {
         let q_open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == "np-quality");
-        let wave_active = matches!(s.player.source, Source::Wave { .. }) || (s.popover_open && matches!(s.popover, Some(Popover::Waves { .. })));
         let l_missing = s.lyrics_missing();
 
         let queue_btn = arch_circle_btn("np-queue-btn", &np_icons::QUEUE, 18.0, tab == NpTab::Queue, false, false, S::Queue.get(lang)).on_press(|s: &mut State| {
@@ -325,12 +302,6 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             });
         }
 
-        let wave_track = t.clone();
-        let wave_title = full_title.clone();
-        let wave_glyph = kit::wave_glyph(15.5, if wave_active { th::text() } else { th::text().alpha(0.80) });
-        let wave_btn = capsule_cell("np-wave-btn", wave_active, S::WaveByTrack.get(lang), wave_glyph)
-            .on_press(move |s: &mut State| trigger_wave_action(s, &wave_track, &wave_title, "np-wave-btn"));
-
         let q_glyph = icon(np_icons::quality_icon(s.settings.quality), 17.5).color(if q_open { th::text() } else { th::text().alpha(0.84) });
         let quality_btn =
             capsule_cell("np-quality", q_open, S::Quality.get(lang), q_glyph).on_press(|s: &mut State| s.open_popover(Popover::Quality { anchor: "np-quality".into() }));
@@ -354,13 +325,7 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
         if light {
             center_capsule = center_capsule.shadow(2.0, 10.0, th::rgba(0x111118, 0.08));
         }
-        let center_capsule = center_capsule
-            .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 18.0, 0.0, false))
-            .child(wave_btn)
-            .child(sep())
-            .child(quality_btn)
-            .child(sep())
-            .child(vol_btn);
+        let center_capsule = center_capsule.child(ds::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 18.0, 0.0, false)).child(quality_btn).child(sep()).child(vol_btn);
 
         let bottom_arch = row()
             .key("np-std-arch")
@@ -386,27 +351,20 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
     }
 
     if mobile {
-        // Match np-mobile-panel-hdr position and button geometry 1-to-1.
-        let top_y = safe_t + 6.0;
+        let top_y = safe_t;
         let hdr_w = (w - 32.0).max(240.0);
         let dock_reserve = MOBILE_DOCK_H + MOBILE_DOCK_GAP + safe_b;
         let full_h = (h - top_y - dock_reserve - 6.0).max(380.0);
         let top_icon_btn = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon, ic_sz: f32| {
-            row()
-                .key(key)
-                .role("button")
-                .label(lbl)
-                .help(lbl)
-                .w(38.0)
-                .h(38.0)
-                .radius(19.0)
-                .center()
-                .transition(Transition::none())
-                .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
-                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(19.0).fill(Color::TRANSPARENT).hov(th::glass_hover()))
+            let mut b = row().key(key).role("button").label(lbl).help(lbl).w(38.0).h(38.0).radius(19.0).center().transition(Transition::none());
+            if light {
+                b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+            }
+            b.child(ds::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(19.0).fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
                 .child(icon(ic, ic_sz).color(th::text().alpha(0.92)))
         };
-        let mut close_btn = top_icon_btn("np-close", S::CollapsePlayer.get(lang), &ui_icons::CHEVRON_DOWN, 18.5);
+        let mut close_btn = top_icon_btn("np-close", S::CollapsePlayer.get(lang), &ui_icons::CHEVRON_DOWN, 19.0);
         if front {
             close_btn = close_btn.cursor(Cursor::Pointer).glow_press(19.0).on_press(|s: &mut State| {
                 crate::haptic::light();
@@ -418,13 +376,38 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             None => format!("https://music.yandex.ru/track/{}", t.id),
         };
         let share_title = format!("{} — {}", t.artists_line(), full_title);
-        let mut share_btn = top_icon_btn("np-share", S::Share.get(lang), &ui_icons::SHARE, 18.0);
+        let mut share_btn = top_icon_btn("np-share", S::Share.get(lang), &ui_icons::SHARE, 18.5);
         if front {
             share_btn = share_btn.cursor(Cursor::Pointer).glow_press(19.0).on_press(move |_s: &mut State, tx: &mut Tx| {
                 State::share_link(tx, share_title.clone(), track_link.clone(), "np-share");
             });
         }
-        let mut top_bar = row().key("np-mobile-topbar").w(hdr_w).h(40.0).items_center().justify_between().child(close_btn).child(share_btn);
+        let src_max_w = (hdr_w - 38.0 * 2.0 - 20.0).max(96.0);
+        let top_source_pill = s.playing_from.as_ref().map(|from| {
+            let src_text = from.line_for_track(lang, Some(t));
+            let glyph = kit::source_glyph(from, th::text().alpha(0.84), 13.0);
+            let mut pill = row().key("np-mobile-src").h(32.0).max_w(src_max_w).px(12.0).gap(6.0).radius(16.0).continuous_corners().items_center();
+            if light {
+                pill = pill.shadow(2.0, 8.0, th::rgba(0x111118, 0.07));
+            }
+            pill = pill
+                .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 16.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(16.0).continuous_corners().fill(Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+                .child(glyph)
+                .child(label(src_text.clone(), TextStyle::new(12.5, 600.0).family(th::SANS).lh(15.0), th::text().alpha(0.92)).truncate().min_w(0.0));
+            if let Some(target) = from.page.clone().or_else(|| from.wave.then(|| s.wave_source_page()).flatten())
+                && front
+            {
+                pill = pill.role("link").label(src_text).cursor(Cursor::Pointer).glow_press(16.0).on_press(move |s: &mut State| {
+                    crate::haptic::tick();
+                    s.set_np(false);
+                    s.go(target.clone());
+                });
+            }
+            pill
+        });
+        let center_slot = row().key("np-mobile-top-center").grow(1.0).min_w(0.0).h_full().center().children(top_source_pill);
+        let mut top_bar = row().key("np-mobile-topbar").w(hdr_w).h(kit::MOBILE_TOP_H).gap(10.0).items_center().child(close_btn).child(center_slot).child(share_btn);
         if c_body < 0.999 {
             top_bar = top_bar.opacity(c_body);
         }
@@ -546,10 +529,11 @@ pub(super) fn classic_stage(ctx: StageCtx<'_>) -> El {
             .animated_changes()
             .motion(slide)
             .child(top_bar)
-            .child(el().grow(0.75).min_h(10.0))
+            .child(el().grow(0.65).min_h(8.0))
             .child(cover_carousel)
+            .child(el().grow(0.58).min_h(14.0))
             .child(controls)
-            .child(el().grow(0.30).min_h(8.0))
+            .child(el().grow(0.95).min_h(12.0))
     } else {
         let top_pad = safe_t + TITLE_H + 8.0;
         let col_h = (h - top_pad - safe_b - 18.0).max(320.0);

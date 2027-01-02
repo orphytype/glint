@@ -625,4 +625,16 @@ strings! {
     SupportDev => "Support development", "Поддержать разработку";
     SupportDevNote => "Glint is free and made in spare time. Tips help keep updates coming.", "Glint бесплатный и делается в свободное время. Донат помогает развивать проект дальше.";
     SupportDevAction => "Open CloudTips", "Открыть CloudTips";
+    UiSounds => "Interface sounds", "Звуки интерфейса";
+    UiSoundsHint => "Tactile synthesized sounds for taps, toggles, modals and notifications", "Тактильные синтезированные звуки нажатий, переключателей, окон и уведомлений";
+    UiSoundThemeLabel => "Sound pack", "Звуковая тема";
+    UiSoundPaper => "Paper", "Бумага";
+    UiSoundGlass => "Glass", "Стекло";
+    UiSoundSoft => "Soft", "Мягкий";
+    UiSoundLevelLabel => "Intensity", "Насыщенность";
+    UiSoundSubtle => "Subtle", "Тихо";
+    UiSoundNormal => "Normal", "Обычно";
+    UiSoundStrong => "Strong", "Ярко";
+    UiSoundTyping => "Typing sounds", "Звуки клавиш";
+    UiSoundTypingHint => "Play soft keystrokes while typing in search and inputs", "Мягкие звуки нажатий клавиш при вводе в поиск и поля";
 }

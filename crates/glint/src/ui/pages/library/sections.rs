@@ -7,7 +7,6 @@ use crate::ui::pages::shared::{Preview, facts_line};
 use crate::ui::shapes::Ill;
 use glint_core::api::{Album, Artist, Playlist, Track};
 use rune::{Align, Cursor, El, GrowthSpec, TextStyle, col, el, icon, row, text_input};
-use rune_kit::SegmentedControl;
 
 use super::filters::dl_filter_bar;
 use crate::app::{DislikeTab, DownloadState, Load, Page, State};
@@ -29,28 +28,42 @@ pub(super) fn mobile_seg_switch(
     on_left: fn(&mut State),
     on_right: fn(&mut State),
 ) -> El {
-    let light = th::light();
-    let active_bg = if light { th::rgb(0xffffff) } else { th::rgba(0xffffff, 0.14) };
+    let track_fill = if th::light() { th::rgba(0x111118, 0.075) } else { th::rgba(0xffffff, 0.048) };
     let seg = |k: &'static str, title: &str, on: bool, f: fn(&mut State)| {
-        row()
+        let mut r = row()
             .key(k)
             .role("tab")
             .label(title)
             .checked(on)
             .grow(1.0)
             .min_w(0.0)
-            .h(36.0)
+            .h(34.0)
             .px(12.0)
-            .radius(18.0)
+            .radius(17.0)
+            .continuous_corners()
             .center()
             .cursor(Cursor::Pointer)
-            .fill(if on { active_bg } else { rune::Color::TRANSPARENT })
-            .hov(if on { active_bg } else { th::glass_hover() })
-            .glow_press(18.0)
-            .on_press(f)
-            .child(label(title.to_owned(), TextStyle::new(13.5, if on { 620.0 } else { 500.0 }).family(th::SANS).lh(17.0), if on { th::text() } else { th::text2() }).truncate())
+            .hov(th::veil(if on { 0.0 } else { 0.05 }))
+            .glow_press(17.0)
+            .on_press(move |s: &mut State| {
+                glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Select);
+                f(s);
+            });
+        if on {
+            r = r.child(ds::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, 17.0, 0.12, false));
+        }
+        r.child(label(title.to_owned(), TextStyle::new(13.5, if on { 620.0 } else { 500.0 }).family(th::SANS).lh(17.0), if on { th::text() } else { th::text2() }).truncate())
     };
-    row().key(key).w_full().padding(4.0).gap(4.0).radius(22.0).fill(th::glass_fill()).child(seg(left_k, left_l, left_on, on_left)).child(seg(right_k, right_l, !left_on, on_right))
+    row()
+        .key(key)
+        .w_full()
+        .padding(3.0)
+        .gap(2.0)
+        .radius(20.0)
+        .continuous_corners()
+        .fill(track_fill)
+        .child(seg(left_k, left_l, left_on, on_left))
+        .child(seg(right_k, right_l, !left_on, on_right))
 }
 
 pub(super) fn mobile_artist_row(s: &State, a: &Artist, idx: usize, load_art: bool) -> El {
@@ -94,23 +107,36 @@ pub(super) fn mobile_artist_row(s: &State, a: &Artist, idx: usize, load_art: boo
 pub(super) fn mobile_playlist_row(s: &State, pl: &Playlist, idx: usize, load_art: bool) -> El {
     let lang = s.lang;
     let row_w = (s.win_w.get() - 2.0 * kit::page_pad()).max(260.0);
-    let cov = 56.0;
-    let text_w = (row_w - 8.0 - 8.0 - cov - 14.0 - 24.0 - 10.0).max(100.0);
+    let cov = 52.0;
+    let text_w = (row_w - 6.0 - 6.0 - cov - 12.0 - 20.0 - 10.0).max(100.0);
     let (uid, kind) = (pl.owner_uid(), pl.kind);
     let page = Page::Playlist(uid, kind);
     let preview = Preview { title: pl.title.clone(), cover: pl.cover_template().map(str::to_owned), artists: Vec::new(), year: None };
     let pic = if load_art { kit::cover_sm(s, pl.cover_template(), cov, 12.0) } else { kit::cover_placeholder(cov, 12.0) };
-    let art = el().w(cov).h(cov).radius(12.0).child(pic).child(el().absolute(0.0, 0.0).w_full().h_full().radius(12.0).border(1.0, th::veil(0.09)));
+    let art = el()
+        .w(cov)
+        .h(cov)
+        .radius(12.0)
+        .continuous_corners()
+        .child(pic)
+        .child(el().absolute(0.0, 0.0).w_full().h_full().radius(12.0).continuous_corners().border(0.5, th::veil(0.11)));
+    let is_own = s.library.playlist_tab == crate::app::PlaylistTab::Own;
     let (owner_label, is_ym) = crate::app::playlist_owner_display(pl.owner.as_ref(), lang);
     let tracks_txt = pl.track_count.map(|n| lang.tracks(n as usize)).unwrap_or_default();
-    let sub = if is_ym { if owner_label.is_empty() { S::Playlist.get(lang).to_owned() } else { owner_label } } else { facts_line([tracks_txt, owner_label]) };
-    let name_style = TextStyle::new(16.0, 580.0).family(th::SANS).lh(21.0);
-    let sub_style = TextStyle::new(13.5, 430.0).family(th::SANS).lh(18.0);
+    let sub = if is_own {
+        if tracks_txt.is_empty() { S::Playlist.get(lang).to_owned() } else { tracks_txt }
+    } else if is_ym {
+        if owner_label.is_empty() { S::Playlist.get(lang).to_owned() } else { owner_label }
+    } else {
+        facts_line([tracks_txt, owner_label])
+    };
+    let name_style = TextStyle::new(15.5, 600.0).family(th::SANS).lh(20.0);
+    let sub_style = TextStyle::new(13.0, 440.0).family(th::SANS).lh(17.0);
     let info = col()
         .w(text_w)
         .max_w(text_w)
         .min_w(0.0)
-        .gap(2.5)
+        .gap(2.0)
         .justify_center()
         .child(kit::fade_text(format!("m-pl-n-{idx}-{}", pl.key()), pl.title.clone(), name_style, th::text(), text_w))
         .child(kit::fade_text(format!("m-pl-s-{idx}-{}", pl.key()), if sub.is_empty() { S::Playlist.get(lang).to_owned() } else { sub }, sub_style, th::text2(), text_w));
@@ -120,10 +146,11 @@ pub(super) fn mobile_playlist_row(s: &State, pl: &Playlist, idx: usize, load_art
         .label(pl.title.as_str())
         .w(row_w)
         .max_w(row_w)
-        .h(72.0)
-        .px(8.0)
-        .gap(14.0)
+        .h(66.0)
+        .px(6.0)
+        .gap(12.0)
         .radius(14.0)
+        .continuous_corners()
         .items_center()
         .cursor(Cursor::Pointer)
         .hov(th::veil(0.05))
@@ -131,41 +158,29 @@ pub(super) fn mobile_playlist_row(s: &State, pl: &Playlist, idx: usize, load_art
         .on_press(move |s: &mut State| s.go_preview(page.clone(), &preview))
         .child(art)
         .child(info)
-        .child(row().w(24.0).h(24.0).center().child(icon(&icons::CHEVRON_RIGHT, 16.0).color(th::text3())))
+        .child(row().w(20.0).h(20.0).center().child(icon(&icons::CHEVRON_RIGHT, 15.0).color(th::text3().alpha(0.75))))
 }
 
 pub(super) fn mobile_new_playlist_row(s: &State) -> El {
     let lang = s.lang;
-    let row_w = (s.win_w.get() - 2.0 * kit::page_pad()).max(260.0);
-    let cov = 56.0;
     let title = S::NewPlaylist.get(lang);
-    let subtitle = if lang == Lang::Ru { "Соберите свою подборку треков" } else { "Create your own mix" };
-    let tile = row().w(cov).h(cov).radius(12.0).center().fill(th::veil(0.08)).border(1.0, th::veil(0.10)).child(icon(&icons::PLUS, 22.0).color(th::text()));
-    let info = col().grow(1.0).min_w(0.0).gap(2.0).justify_center().child(label(title.to_owned(), TextStyle::new(16.0, 620.0).family(th::SANS).lh(21.0), th::text())).child(label(
-        subtitle.to_owned(),
-        TextStyle::new(13.0, 430.0).family(th::SANS).lh(17.0),
-        th::text2(),
-    ));
     row()
         .key("lib-m-new-pl")
         .role("button")
         .label(title)
-        .w(row_w)
-        .max_w(row_w)
-        .h(72.0)
-        .px(8.0)
-        .gap(14.0)
-        .radius(14.0)
-        .items_center()
+        .h(40.0)
+        .px(16.0)
+        .gap(8.0)
+        .radius(20.0)
+        .continuous_corners()
+        .center()
         .cursor(Cursor::Pointer)
-        .fill(th::veil(0.035))
-        .border(1.0, th::veil(0.06))
-        .hov(th::veil(0.07))
-        .glow_press(14.0)
+        .hov(th::glass_hover())
+        .glow_press(20.0)
         .on_press(|s: &mut State| s.ask_new_playlist(None))
-        .child(tile)
-        .child(info)
-        .child(row().w(24.0).h(24.0).center().child(icon(&icons::CHEVRON_RIGHT, 16.0).color(th::text3())))
+        .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, 20.0, 0.08, false))
+        .child(icon(&icons::PLUS, 16.0).color(th::text()))
+        .child(label(title.to_owned(), TextStyle::new(14.0, 600.0).family(th::SANS).lh(18.0), th::text()))
 }
 
 pub(super) fn mobile_album_tile(s: &State, a: &Album, size: f32, load_art: bool) -> El {
@@ -378,18 +393,11 @@ pub(super) fn dislikes_view(s: &State) -> El {
             ))
             .child(label(note, th::SMALL, th::text3()))
     } else {
-        let k = ds::kit(s);
         let sel = if dtab == DislikeTab::Tracks { 0 } else { 1 };
-        row().key("lib-dis-tabs").items_center().child(
-            SegmentedControl::new(&[t_label.as_str(), a_label.as_str()], Some(sel))
-                .as_tabs()
-                .fit()
-                .on_pick(|s: &mut State, idx, _tx| {
-                    s.library.dislike_tab = if idx == 0 { DislikeTab::Tracks } else { DislikeTab::Artists };
-                    s.reset_scroll_key(LibTab::Dislikes.scroll_key());
-                })
-                .build(&k),
-        )
+        row().key("lib-dis-tabs").items_center().child(kit::segmented_glass("lib-dis-seg", &[t_label.as_str(), a_label.as_str()], sel, |s, idx| {
+            s.library.dislike_tab = if idx == 0 { DislikeTab::Tracks } else { DislikeTab::Artists };
+            s.reset_scroll_key(LibTab::Dislikes.scroll_key());
+        }))
     };
     let content = match dtab {
         DislikeTab::Tracks => match &s.library.disliked_tracks {

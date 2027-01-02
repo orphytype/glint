@@ -233,7 +233,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     let mobile = kit::is_mobile() || w < 640.0;
     let p = s.sheet_pop.t;
     let a = p.clamp(0.0, 1.0);
-    let ease = ease_out_cubic(a);
+    let ease = if s.sheet_open { ease_out_cubic(a) } else { a * a * (3.0 - 2.0 * a) };
     let drag = s.sheet_drag.t.max(0.0);
 
     let head = head_of(s, what);
@@ -294,7 +294,7 @@ pub fn sheet(s: &State, cx: &Cx<State>, w: f32, h: f32) -> El {
     };
     let mut card = crate::ui::design::sheet_surface_corners(base, [sheet_r, sheet_r, 0.0, 0.0], 1.0)
         .shadow(0.0, 30.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * ease))
-        .offset(0.0, (1.0 - ease) * (ch + 24.0) + drag)
+        .offset(0.0, if s.sheet_open { ((1.0 - ease) * (ch + 64.0) + drag).round() } else { (drag + (1.0 - ease) * (ch + 64.0 - drag).max(0.0)).round() })
         .transition(Transition::none())
         .on_press(|_s: &mut State| {})
         .child(col().w_full().h(ch).children(grab).child(scroll));

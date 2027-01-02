@@ -9,6 +9,7 @@ use crate::audio::drive::{Drive, DriveTracker};
 use crate::audio::tone::{self, Tone};
 
 pub const FFT_SIZE: usize = 2048;
+const HALF_FFT: usize = FFT_SIZE / 2;
 const RING: usize = 8192;
 pub(crate) const TAP_BLOCK: usize = 256;
 const F_LOW: f32 = 20.0;
@@ -69,8 +70,9 @@ impl TapShared {
 pub struct Analyzer {
     fft: Arc<dyn Fft<f32>>,
     window: Vec<f32>,
+    twiddles: Vec<Complex<f32>>,
     samples: Vec<f32>,
-    spectrum: Vec<Complex<f32>>,
+    half_buf: Vec<Complex<f32>>,
     scratch: Vec<Complex<f32>>,
     bands: Vec<f32>,
     target: Vec<f32>,
@@ -84,6 +86,7 @@ pub struct Analyzer {
     cached_rate: u32,
     cached_bands: usize,
     band_edges: Vec<(usize, usize, f32)>,
+    chroma_lut: tone::ChromaLut,
 }
 
 impl Default for Analyzer {
@@ -94,18 +97,25 @@ impl Default for Analyzer {
 
 impl Analyzer {
     pub fn new() -> Analyzer {
-        let fft = FftPlanner::<f32>::new().plan_fft_forward(FFT_SIZE);
+        let fft = FftPlanner::<f32>::new().plan_fft_forward(HALF_FFT);
         let scratch = vec![Complex::new(0.0, 0.0); fft.get_inplace_scratch_len()];
         let window = (0..FFT_SIZE).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / FFT_SIZE as f32).cos()).collect();
+        let twiddles = (0..=HALF_FFT / 2)
+            .map(|k| {
+                let ang = -std::f32::consts::TAU * k as f32 / FFT_SIZE as f32;
+                Complex::new(ang.cos(), ang.sin())
+            })
+            .collect();
         Analyzer {
             fft,
             window,
+            twiddles,
             samples: vec![0.0; FFT_SIZE],
-            spectrum: vec![Complex::new(0.0, 0.0); FFT_SIZE],
+            half_buf: vec![Complex::new(0.0, 0.0); HALF_FFT],
             scratch,
             bands: Vec::new(),
             target: Vec::new(),
-            tone_mag: Vec::new(),
+            tone_mag: vec![0.0; HALF_FFT],
             level: 0.0,
             tone: Tone::default(),
             drive: DriveTracker::default(),
@@ -115,6 +125,7 @@ impl Analyzer {
             cached_rate: 0,
             cached_bands: 0,
             band_edges: Vec::new(),
+            chroma_lut: tone::ChromaLut::default(),
         }
     }
 
@@ -141,17 +152,34 @@ impl Analyzer {
 
         if playing {
             if self.cached_rate != rate_u32 || self.cached_bands != n {
-                rebuild_band_edges(rate, FFT_SIZE / 2, n, &mut self.band_edges);
+                rebuild_band_edges(rate, HALF_FFT, n, &mut self.band_edges);
                 self.cached_rate = rate_u32;
                 self.cached_bands = n;
             }
             tap.latest(&mut self.samples);
-            for ((c, s), w) in self.spectrum.iter_mut().zip(&self.samples).zip(&self.window) {
-                *c = Complex::new(s * w, 0.0);
+            for k in 0..HALF_FFT {
+                let re = self.samples[k * 2] * self.window[k * 2];
+                let im = self.samples[k * 2 + 1] * self.window[k * 2 + 1];
+                self.half_buf[k] = Complex::new(re, im);
             }
-            self.fft.process_with_scratch(&mut self.spectrum, &mut self.scratch);
-            band_levels(&self.spectrum[..FFT_SIZE / 2], &self.band_edges, &mut self.target);
-            self.tone = tone::read_into(&self.spectrum[..FFT_SIZE / 2], rate, FFT_SIZE, &mut self.tone_mag);
+            self.fft.process_with_scratch(&mut self.half_buf, &mut self.scratch);
+            self.tone_mag.resize(HALF_FFT, 0.0);
+            self.tone_mag[0] = (self.half_buf[0].re + self.half_buf[0].im).abs();
+            let q = HALF_FFT / 2;
+            self.tone_mag[q] = Complex::new(self.half_buf[q].re, -self.half_buf[q].im).norm();
+            for k in 1..q {
+                let m = HALF_FFT - k;
+                let zk = self.half_buf[k];
+                let zm = self.half_buf[m].conj();
+                let even = (zk + zm) * 0.5;
+                let diff = (zk - zm) * 0.5;
+                let odd = Complex::new(diff.im, -diff.re);
+                let t = self.twiddles[k] * odd;
+                self.tone_mag[k] = (even + t).norm();
+                self.tone_mag[m] = (even - t).norm();
+            }
+            band_levels_from_mag(&self.tone_mag, &self.band_edges, &mut self.target);
+            self.tone = tone::read_from_mag_lut(&self.tone_mag, rate, FFT_SIZE, &mut self.chroma_lut);
             let norm = 4.0 / FFT_SIZE as f32;
             self.scaled.clear();
             self.scaled.extend(self.tone_mag.iter().map(|m| m * norm));
@@ -207,14 +235,22 @@ fn rebuild_band_edges(rate: f32, bins_len: usize, n: usize, out: &mut Vec<(usize
     }
 }
 
-fn band_levels(bins: &[Complex<f32>], edges: &[(usize, usize, f32)], out: &mut [f32]) {
+fn band_levels_from_mag(mag: &[f32], edges: &[(usize, usize, f32)], out: &mut [f32]) {
     let norm = 4.0 / FFT_SIZE as f32;
     let inv_range = 1.0 / (DB_CEIL - DB_FLOOR);
     for (&(lo_bin, hi_bin, tilt), o) in edges.iter().zip(out.iter_mut()) {
-        let slice = &bins[lo_bin..hi_bin];
-        let peak = slice.iter().map(|c| c.norm()).fold(0.0f32, f32::max) * norm;
-        let energy = (slice.iter().map(Complex::norm_sqr).sum::<f32>() / slice.len().max(1) as f32).sqrt() * norm * 1.8;
-        let amplitude = peak.max(energy);
+        let slice = &mag[lo_bin..hi_bin];
+        let mut peak = 0.0f32;
+        let mut sum_sq = 0.0f32;
+        for &m in slice {
+            if m > peak {
+                peak = m;
+            }
+            sum_sq += m * m;
+        }
+        let peak_n = peak * norm;
+        let energy = (sum_sq / slice.len().max(1) as f32).sqrt() * norm * 1.8;
+        let amplitude = peak_n.max(energy);
         let db = 20.0 * amplitude.max(1e-9).log10() + tilt;
         *o = ((db - DB_FLOOR) * inv_range).clamp(0.0, 1.0);
     }

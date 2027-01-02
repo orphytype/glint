@@ -312,19 +312,19 @@ pub(super) fn island(s: &State, win_w: f32, win_h: f32) -> El {
 fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) -> El {
     let lang = s.lang;
     let light = th::light();
-    let top_y = kit::safe_top().max(10.0) + 6.0;
+    let top_y = kit::safe_top() + (kit::MOBILE_TOP_H - 38.0) * 0.5;
     let drag_y = s.toast_drag_y.t;
     let drag_fade = (1.0 - (-drag_y / 46.0).clamp(0.0, 1.0)).clamp(0.15, 1.0);
     let final_alpha = (alpha * drag_fade).clamp(0.0, 1.0);
     let enter_y = -28.0 * (1.0 - p);
     let scale = (0.76 + 0.24 * p).clamp(0.72, 1.05);
-    let max_w = (win_w - 24.0).clamp(200.0, 368.0);
-    let r = 21.0;
+    let max_w = (win_w - 116.0).clamp(180.0, 320.0);
+    let r = 19.0;
 
     let mut shake_x = 0.0f32;
     let mut sweep_layer: Option<El> = None;
     let morph_spring = rune::Spring::new(0.32, 0.14);
-    let mut inner = row().key("notif-m-row").items_center().gap(8.0).px(14.0).py(10.0).max_w(max_w).animated_changes().motion(morph_spring);
+    let mut inner = row().key("notif-m-row").items_center().gap(8.0).px(14.0).py(8.0).max_w(max_w).animated_changes().motion(morph_spring);
     let is_open_updates = matches!(&content, Content::Toast(t) if matches!(t.action, Some(ToastAction::OpenUpdates)));
     match content {
         Content::Toast(t) => {
@@ -383,14 +383,13 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
 
     let mut pill = el()
         .key("notif-m-pill")
-        .min_h(40.0)
+        .transition(Transition::none())
+        .min_h(38.0)
         .radius(r)
         .continuous_corners()
         .clip_rounded(r)
         .shadow(10.0, 26.0, th::rgba(0x000000, if light { 0.16 * final_alpha } else { 0.44 * final_alpha }))
         .offset(shake_x, enter_y + drag_y)
-        .scale(scale)
-        .opacity(final_alpha)
         .animated_changes()
         .motion(morph_spring)
         .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
@@ -417,9 +416,10 @@ fn mobile_island(s: &State, win_w: f32, p: f32, alpha: f32, content: Content) ->
     if let Some(sweep) = sweep_layer {
         pill = pill.child(sweep);
     }
-    pill = pill.child(inner);
+    let _ = scale;
+    pill = pill.child(if final_alpha < 0.999 { inner.opacity(final_alpha) } else { inner });
 
-    row().key("notif-host").pin(Some(0.0), Some(top_y), Some(0.0), None).justify_center().child(pill)
+    row().key("notif-host").pin(Some(0.0), Some(top_y), Some(0.0), None).justify_center().transition(Transition::none()).child(pill)
 }
 
 fn glass_capsule_bg(key: String, r: f32, alpha: f32, light: bool) -> El {
@@ -464,7 +464,7 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
     let r = 18.0;
     let morph_spring = rune::Spring::new(0.32, 0.14);
 
-    let mut stack = col().key("notif-d-stack").gap(8.0).items_end().animated_changes().motion(morph_spring);
+    let mut stack = col().key("notif-d-stack").gap(8.0).items_end().transition(Transition::none()).animated_changes().motion(morph_spring);
 
     if let Some(a) = dl {
         let p = s.island_pop.t;
@@ -491,21 +491,19 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
                 .child(badge)
                 .child(label(text, TextStyle::new(13.0, 500.0).family(th::SANS).lh(17.0), th::text()).truncate().min_w(0.0));
             let slide_y = (1.0 - p) * 14.0;
-            let scale = (0.86 + 0.14 * p).clamp(0.82, 1.04);
             let card = el()
                 .key("notif-d-dl")
+                .transition(Transition::none())
                 .min_h(44.0)
                 .radius(r)
                 .continuous_corners()
                 .clip_rounded(r)
                 .shadow(10.0, 28.0, th::rgba(0x000000, if light { 0.16 * alpha } else { 0.42 * alpha }))
                 .offset(0.0, slide_y)
-                .scale(scale)
-                .opacity(alpha)
                 .animated_changes()
                 .motion(morph_spring)
                 .child(glass_capsule_bg("notif-d-dl-bg".into(), r, alpha, light))
-                .child(body);
+                .child(if alpha < 0.999 { body.opacity(alpha) } else { body });
             stack = stack.child(card);
         }
     }
@@ -522,8 +520,6 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
         let slide_y = (1.0 - p) * 16.0;
         let m = t.morph_t.clamp(0.0, 1.0);
         let morphing = t.prev.is_some() && m < 0.996;
-        let morph_pulse = if morphing { (m * std::f32::consts::PI).sin().clamp(0.0, 1.0) } else { 0.0 };
-        let scale = ((0.84 + 0.16 * p) * (1.0 + 0.012 * morph_pulse)).clamp(0.80, 1.05);
 
         let badge = morph_badge(&pfx, t, 26.0, 13.5, light, true);
         let txt_col = text_color_for(t.error, light);
@@ -568,14 +564,13 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
         let is_open_updates = matches!(t.action, Some(ToastAction::OpenUpdates));
         let mut card = el()
             .key(format!("notif-d-{id}"))
+            .transition(Transition::none())
             .min_h(44.0)
             .radius(r)
             .continuous_corners()
             .clip_rounded(r)
             .shadow(10.0, 28.0, th::rgba(0x000000, if light { 0.16 * alpha } else { 0.42 * alpha }))
             .offset(shake_x, slide_y)
-            .scale(scale)
-            .opacity(alpha)
             .cursor(Cursor::Pointer)
             .animated_changes()
             .motion(morph_spring)
@@ -593,10 +588,10 @@ fn desktop_toasts(s: &State, win_w: f32, _win_h: f32) -> El {
         if morphing && let Some(sweep) = morph_rim_sweep(format!("notif-d-sweep-{id}"), t.kind, r, m, light) {
             card = card.child(sweep);
         }
-        card = card.child(r_row);
+        card = card.child(if alpha < 0.999 { r_row.opacity(alpha) } else { r_row });
 
         stack = stack.child(card);
     }
 
-    row().key("notif-host").pin(None, None, Some(right), Some(bottom)).child(stack)
+    row().key("notif-host").pin(None, None, Some(right), Some(bottom)).transition(Transition::none()).child(stack)
 }

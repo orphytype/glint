@@ -4,7 +4,7 @@ members = ["crates/glint", "crates/glint-core", "crates/glint-update"]
 default-members = ["crates/glint", "crates/glint-core", "crates/glint-update"]
 
 [workspace.package]
-version = "0.21.1"
+version = "0.22.0"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.101"
@@ -13,13 +13,13 @@ repository = "https://github.com/orphytype/glint"
 
 [workspace.dependencies]
 # RUNE is pre-release: pin a rev of `dev` (it is never rewritten). Same rev for every RUNE crate.
-rune = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9", default-features = false, features = ["full-runtime", "desktop-shell", "native-file-dialog", "retained-paint", "partial-damage", "layer-effects", "uber-shaders", "wgsl-compiler", "virtual-list", "icons", "jpeg", "png", "webp", "text-edit", "text-full", "json", "dx12-backend", "metal-backend", "metal-wgsl-compiler", "wayland-csd-frame", "wayland-csd-title", "x11", "dbus"] }
-rune-fx = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9" }
-rune-motion = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9" }
-rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9" }
-procwatch = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9" }
-rune-update = { git = "https://github.com/anomalyco/rune", rev = "ac9d103e3622c4b952013478ea397279378899c9", default-features = false, features = ["in-app", "net", "tar-zst", "delta"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108", default-features = false, features = ["full-runtime", "desktop-shell", "native-file-dialog", "retained-paint", "partial-damage", "layer-effects", "uber-shaders", "wgsl-compiler", "virtual-list", "icons", "jpeg", "png", "webp", "text-edit", "text-full", "json", "dx12-backend", "metal-backend", "metal-wgsl-compiler", "wayland-csd-frame", "wayland-csd-title", "x11", "dbus"] }
+rune-fx = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108" }
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108" }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108" }
+procwatch = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108" }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108", default-features = false, features = ["in-app", "net", "tar-zst", "delta"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 reqwest = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }

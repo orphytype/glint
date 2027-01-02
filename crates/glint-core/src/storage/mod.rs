@@ -12,7 +12,7 @@ pub use downloads::{DownloadStore, DownloadedTrack};
 pub use io::{protect, unprotect};
 pub use settings::{
     ACCENT_COUNT, FpsCap, HomePlayerLook, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, SEARCH_HISTORY, Settings, ShaderFps, ShaderQuality, SnowDensity,
-    SnowStyle, StageLook, ThemeMode, UiScale, VolumeStyle, WaveLook, WaveTune,
+    SnowStyle, StageLook, ThemeMode, UiScale, UiSoundLevel, UiSoundTheme, VolumeStyle, WaveLook, WaveTune,
 };
 pub use snapshots::{HomeSnapshot, LibrarySnapshot, PlaybackSnapshot};
 

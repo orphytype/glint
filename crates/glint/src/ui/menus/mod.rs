@@ -220,8 +220,10 @@ pub(super) fn bottom_sheet(
     let pulled = drag_y.max(0.0);
     let tablet = cfg!(any(target_os = "android", target_os = "ios")) && kit::is_tablet();
     let sheet_r = crate::ui::design::sheet_r();
-    let slide_y = ((1.0 - e) * (est_h + 28.0) + pulled).round();
-    let scrim_a = (e * (1.0 - (pulled / (est_h + 64.0)).clamp(0.0, 0.85))).clamp(0.0, 1.0);
+    let travel = (est_h + 120.0).max(win_h * 0.72);
+    let ease_t = if open { e } else { e * e * (3.0 - 2.0 * e) };
+    let slide_y = if open { ((1.0 - ease_t) * travel + pulled).round() } else { (pulled + (1.0 - ease_t) * (travel - pulled).max(0.0)).round() };
+    let scrim_a = (ease_t * (1.0 - (pulled / (est_h + 64.0)).clamp(0.0, 0.85))).clamp(0.0, 1.0);
     let base_sheet = col()
         .key(format!("{name}-bs-card"))
         .shadow(0.0, 28.0, th::rgba(0x000000, if light { 0.16 } else { 0.56 } * scrim_a))
@@ -301,14 +303,9 @@ pub(super) fn flow_menu(
     let skin = (e * 1.6).clamp(0.0, 1.0);
     let skin = 1.0 - (1.0 - skin).powi(2);
 
-    // Origin-aware entrance: scale from 0.94 with a short 6 px slide from the trigger edge
-    // instead of ballooning from 0x0.
-    let anchor_cx = fx + fw * 0.5;
+    let _ = (fx, fw);
     let anchor_cy = fy + fh * 0.5;
-    let ox = ((anchor_cx - tx) / tw.max(1.0)).clamp(0.0, 1.0);
-    let oy = ((anchor_cy - ty) / th_.max(1.0)).clamp(0.0, 1.0);
-    let dy = if anchor_cy > ty + th_ * 0.5 { 6.0 } else { -6.0 };
-    let scale = 0.94 + 0.06 * ease;
+    let dy = if anchor_cy > ty + th_ * 0.5 { 8.0 } else { -8.0 };
 
     let mut items = col().key(format!("{name}-items")).w(tw).h(th_).padding(PAD).transition(Transition::none());
     for entry in entries {
@@ -328,8 +325,6 @@ pub(super) fn flow_menu(
         .h(th_)
         .radius(radius)
         .continuous_corners()
-        .origin(ox, oy)
-        .scale(scale)
         .offset(0.0, (1.0 - ease) * dy)
         .shadow(sy, sblur, shadow_col)
         .children(kit::frost_at(level, radius, skin))

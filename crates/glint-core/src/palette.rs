@@ -1,3 +1,5 @@
+include!(concat!(env!("OUT_DIR"), "/srgb_lut.rs"));
+
 fn to_linear(c: f32) -> f32 {
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
@@ -7,12 +9,21 @@ fn to_srgb(c: f32) -> f32 {
     if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
 }
 
-pub fn rgb_to_oklab(c: [f32; 3]) -> [f32; 3] {
-    let (r, g, b) = (to_linear(c[0]), to_linear(c[1]), to_linear(c[2]));
+fn linear_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
     let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
     let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
     let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
     [0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s, 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s]
+}
+
+pub fn rgb_to_oklab(c: [f32; 3]) -> [f32; 3] {
+    linear_to_oklab(to_linear(c[0]), to_linear(c[1]), to_linear(c[2]))
+}
+
+#[inline]
+fn rgb8_to_oklab4(r: u8, g: u8, b: u8) -> [f32; 4] {
+    let lab = linear_to_oklab(SRGB_TO_LIN[usize::from(r)], SRGB_TO_LIN[usize::from(g)], SRGB_TO_LIN[usize::from(b)]);
+    [lab[0], lab[1], lab[2], 0.0]
 }
 
 fn oklab_to_linear([ll, a, b]: [f32; 3]) -> [f32; 3] {
@@ -92,14 +103,15 @@ impl Palette {
             return Palette::idle();
         }
         let step = (((w * h) as f32 / 1024.0).sqrt().ceil() as usize).max(1);
-        let mut points: Vec<[f32; 3]> = Vec::with_capacity(1100);
+        let mut points: Vec<[f32; 4]> = Vec::with_capacity(1100);
         for y in (0..h).step_by(step) {
+            let row = y * w;
             for x in (0..w).step_by(step) {
-                let i = (y * w + x) * 4;
+                let i = (row + x) * 4;
                 if rgba[i + 3] < 128 {
                     continue;
                 }
-                points.push(rgb_to_oklab([rgba[i] as f32 / 255.0, rgba[i + 1] as f32 / 255.0, rgba[i + 2] as f32 / 255.0]));
+                points.push(rgb8_to_oklab4(rgba[i], rgba[i + 1], rgba[i + 2]));
             }
         }
         if points.len() < 8 {
@@ -175,45 +187,91 @@ impl Palette {
     }
 }
 
-fn kmeans(points: &[[f32; 3]], k: usize) -> Vec<([f32; 3], f32)> {
-    let dist2 = |a: &[f32; 3], b: &[f32; 3]| (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
+#[inline]
+fn dist2_4(a: &[f32; 4], b: &[f32; 4]) -> f32 {
+    let d0 = a[0] - b[0];
+    let d1 = a[1] - b[1];
+    let d2 = a[2] - b[2];
+    d0 * d0 + d1 * d1 + d2 * d2
+}
+
+fn assign_nearest(points: &[[f32; 4]], centres: &[[f32; 4]], out_idx: &mut [u32]) {
+    crate::zerolang_dsp::kmeans_assign(points, centres, out_idx);
+}
+
+fn kmeans(points: &[[f32; 4]], k: usize) -> Vec<([f32; 3], f32)> {
     let n = points.len();
-    let mean = points.iter().fold([0.0; 3], |m, p| [m[0] + p[0] / n as f32, m[1] + p[1] / n as f32, m[2] + p[2] / n as f32]);
-    let first = points.iter().min_by(|a, b| dist2(a, &mean).total_cmp(&dist2(b, &mean))).copied().unwrap_or(mean);
-    let mut centres = vec![first];
-    while centres.len() < k {
-        let far = points
-            .iter()
-            .max_by(|a, b| {
-                let da = centres.iter().map(|c| dist2(a, c)).fold(f32::MAX, f32::min);
-                let db = centres.iter().map(|c| dist2(b, c)).fold(f32::MAX, f32::min);
-                da.total_cmp(&db)
-            })
-            .copied()
-            .unwrap_or(first);
-        if centres.iter().any(|c| dist2(c, &far) < 1e-6) {
+    let k = k.min(6);
+    if n == 0 || k == 0 {
+        return Vec::new();
+    }
+    let inv_n = 1.0 / n as f32;
+    let mut sum_m = [0.0f32; 3];
+    for p in points {
+        sum_m[0] += p[0];
+        sum_m[1] += p[1];
+        sum_m[2] += p[2];
+    }
+    let mean = [sum_m[0] * inv_n, sum_m[1] * inv_n, sum_m[2] * inv_n, 0.0];
+    let first = points.iter().min_by(|a, b| dist2_4(a, &mean).total_cmp(&dist2_4(b, &mean))).copied().unwrap_or(mean);
+
+    let mut centres = [[0.0f32; 4]; 6];
+    centres[0] = first;
+    let mut kc = 1usize;
+    let mut min_d = vec![f32::MAX; n];
+    for (d, p) in min_d.iter_mut().zip(points.iter()) {
+        *d = dist2_4(p, &first);
+    }
+    while kc < k {
+        let mut best_idx = 0usize;
+        let mut best_val = -1.0f32;
+        for (i, &d) in min_d.iter().enumerate() {
+            if d > best_val {
+                best_val = d;
+                best_idx = i;
+            }
+        }
+        let far = points[best_idx];
+        if best_val < 1e-6 {
             break;
         }
-        centres.push(far);
-    }
-    let mut counts = vec![0usize; centres.len()];
-    for _ in 0..12 {
-        let mut sums = vec![[0.0f32; 3]; centres.len()];
-        counts.iter_mut().for_each(|c| *c = 0);
-        for p in points {
-            let Some((i, _)) = centres.iter().enumerate().map(|(i, c)| (i, dist2(p, c))).min_by(|a, b| a.1.total_cmp(&b.1)) else {
-                continue;
-            };
-            sums[i][0] += p[0];
-            sums[i][1] += p[1];
-            sums[i][2] += p[2];
-            counts[i] += 1;
-        }
-        for (i, c) in centres.iter_mut().enumerate() {
-            if counts[i] > 0 {
-                *c = [sums[i][0] / counts[i] as f32, sums[i][1] / counts[i] as f32, sums[i][2] / counts[i] as f32];
+        centres[kc] = far;
+        kc += 1;
+        for (d, p) in min_d.iter_mut().zip(points.iter()) {
+            let nd = dist2_4(p, &far);
+            if nd < *d {
+                *d = nd;
             }
         }
     }
-    centres.into_iter().zip(counts).filter(|(_, n)| *n > 0).map(|(c, n)| (c, n as f32 / points.len() as f32)).collect()
+
+    let mut out_idx = vec![0u32; n];
+    let mut counts = [0usize; 6];
+    for _ in 0..12 {
+        let mut sums = [[0.0f32; 3]; 6];
+        counts[..kc].fill(0);
+        assign_nearest(points, &centres[..kc], &mut out_idx);
+        for (&ci, p) in out_idx.iter().zip(points.iter()) {
+            let i = ci as usize;
+            if i < kc {
+                sums[i][0] += p[0];
+                sums[i][1] += p[1];
+                sums[i][2] += p[2];
+                counts[i] += 1;
+            }
+        }
+        for i in 0..kc {
+            if counts[i] > 0 {
+                let inv = 1.0 / counts[i] as f32;
+                centres[i] = [sums[i][0] * inv, sums[i][1] * inv, sums[i][2] * inv, 0.0];
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(kc);
+    for i in 0..kc {
+        if counts[i] > 0 {
+            out.push(([centres[i][0], centres[i][1], centres[i][2]], counts[i] as f32 * inv_n));
+        }
+    }
+    out
 }

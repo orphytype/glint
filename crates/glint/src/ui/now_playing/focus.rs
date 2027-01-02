@@ -1,8 +1,8 @@
 use rune::{Align, Color, Cursor, El, TextStyle, Transition, Tx, col, el, icon, row};
 
 use super::icons as np_icons;
-use super::layout::{FOCUS_BAR_H, StageCtx, bar_accent, smooth, trigger_wave_action};
-use crate::app::{NpTab, Popover, Source, State};
+use super::layout::{FOCUS_BAR_H, StageCtx, bar_accent, smooth};
+use crate::app::{NpTab, Popover, State};
 use crate::i18n::S;
 use crate::store::Repeat;
 use crate::theme as th;
@@ -231,13 +231,7 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> (Option<El>, El) {
             },
         );
 
-    let wave_active = matches!(s.player.source, Source::Wave { .. }) || (s.popover_open && matches!(s.popover, Some(Popover::Waves { .. })));
-    let wave_track = t.clone();
-    let wave_title = full_title;
-    let wave_btn = (bar_w >= 720.0).then(|| {
-        focus_circle_btn("np-wave-btn", kit::wave_glyph(15.5, if wave_active { th::text() } else { th::text2() }), wave_active, false, S::WaveByTrack.get(lang))
-            .on_press(move |s: &mut State| trigger_wave_action(s, &wave_track, &wave_title, "np-wave-btn"))
-    });
+    let _ = full_title;
     let q_open = s.popover_open && matches!(&s.popover, Some(Popover::Quality { anchor }) if anchor == "np-quality");
     let quality_btn = (bar_w >= 760.0).then(|| {
         focus_circle_btn(
@@ -251,7 +245,7 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> (Option<El>, El) {
     });
 
     let inline_vol = s.settings.volume_style == crate::store::VolumeStyle::Inline && side_w >= 260.0;
-    let vol_w = (side_w - 4.0 * 36.0 - small_btn - 24.0).clamp(58.0, 96.0);
+    let vol_w = (side_w - 3.0 * 36.0 - small_btn - 24.0).clamp(58.0, 96.0);
     let vol_btn = if inline_vol {
         kit::quiet_btn("np-mute", vol_icon, small_glyph, small_btn, th::text2(), S::Mute.get(lang)).on_wheel(dock::volume_wheel).on_press(State::toggle_mute)
     } else {
@@ -268,7 +262,7 @@ pub(super) fn focus_stage(ctx: StageCtx<'_>) -> (Option<El>, El) {
             })
             .on_press(State::toggle_mute)
     };
-    let mut right_zone = row().w(side_w).gap(4.0).justify_end().items_center().children(wave_btn).children(quality_btn).child(vol_btn);
+    let mut right_zone = row().w(side_w).gap(4.0).justify_end().items_center().children(quality_btn).child(vol_btn);
     if inline_vol {
         right_zone = right_zone.child(row().mr(4.0).items_center().child(dock::volume_slider(s, "np-vol", vol_w)));
     }

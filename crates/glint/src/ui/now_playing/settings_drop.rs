@@ -11,14 +11,14 @@ use crate::ui::{
     menu,
 };
 
-pub const BTN_S: f32 = 36.0;
+pub const BTN_S: f32 = 38.0;
 const BTN_GAP: f32 = 8.0;
 const DROP_GAP: f32 = 8.0;
-const CARD_W: f32 = 324.0;
+const CARD_W: f32 = 356.0;
 const CARD_R: f32 = 20.0;
 const PAD_X: f32 = 16.0;
-const TRAY_W: f32 = 176.0;
-const TRAY_H: f32 = 32.0;
+const TRAY_W: f32 = 194.0;
+const TRAY_H: f32 = 36.0;
 const TRAY_PAD: f32 = 3.0;
 const TRAY_SPRING: rune::Spring = rune::Spring::new(0.28, 0.12);
 const LYRIC_FACES: [&str; 2] = ["Onest", "Cormorant"];
@@ -117,7 +117,7 @@ fn section_label(text: &str) -> El {
 }
 
 fn inline_row(name: &str, control: El) -> El {
-    row().w_full().h(38.0).gap(12.0).items_center().child(label(name.to_owned(), th::BODY, th::text()).truncate().grow(1.0).min_w(0.0)).child(control)
+    row().w_full().h(42.0).gap(12.0).items_center().child(label(name.to_owned(), th::BODY, th::text()).truncate().grow(1.0).min_w(0.0)).child(control)
 }
 
 fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
@@ -125,11 +125,10 @@ fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
     let at = items.iter().position(|(l, _)| *l == current).unwrap_or(0);
     let tray_w = CARD_W - 2.0 * PAD_X;
     let inner_w = tray_w - 2.0 * TRAY_PAD;
-    let inner_h = 34.0 - 2.0 * TRAY_PAD;
+    let inner_h = 38.0 - 2.0 * TRAY_PAD;
     let seg = inner_w / 2.0;
-    let outer_r = 17.0;
+    let outer_r = 19.0;
     let inner_r = inner_h * 0.5;
-    let track_fill = if th::light() { th::rgba(0x111118, 0.05) } else { th::rgba(0xffffff, 0.048) };
     let thumb = el()
         .key("np-drop-layout-thumb")
         .absolute(TRAY_PAD + at as f32 * seg, TRAY_PAD)
@@ -137,8 +136,8 @@ fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
         .h(inner_h)
         .radius(inner_r)
         .continuous_corners()
-        .fill(th::pill_active())
-        .motion(TRAY_SPRING);
+        .motion(TRAY_SPRING)
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, inner_r, 0.22, false));
     let mut line = row().absolute(TRAY_PAD, TRAY_PAD).w(inner_w).h(inner_h);
     for (idx, (layout, name)) in items.into_iter().enumerate() {
         let on = at == idx;
@@ -158,10 +157,17 @@ fn layout_tray(current: PlayerLayout, lang: Lang) -> El {
                     s.settings.player_layout = layout;
                     s.mark_settings_dirty();
                 })
-                .child(kit::btn_text(name.to_owned(), TextStyle::new(13.0, if on { 600.0 } else { 480.0 }).family(th::SANS).lh(16.0), if on { th::text() } else { th::text2() })),
+                .child(kit::btn_text(name.to_owned(), TextStyle::new(14.0, if on { 600.0 } else { 480.0 }).family(th::SANS).lh(18.0), if on { th::text() } else { th::text2() })),
         );
     }
-    el().key("np-drop-layout-tray").w(tray_w).h(34.0).radius(outer_r).continuous_corners().fill(track_fill).child(thumb).child(line)
+    el().key("np-drop-layout-tray")
+        .w(tray_w)
+        .h(38.0)
+        .radius(outer_r)
+        .continuous_corners()
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, outer_r, 0.06, false))
+        .child(thumb)
+        .child(line)
 }
 
 fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usize, cell: impl Fn(usize, bool) -> El, set: impl Fn(&mut State, usize) + Clone + 'static) -> El {
@@ -171,7 +177,6 @@ fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usiz
     let seg = inner_w / N as f32;
     let outer_r = TRAY_H * 0.5;
     let inner_r = inner_h * 0.5;
-    let track_fill = if th::light() { th::rgba(0x111118, 0.05) } else { th::rgba(0xffffff, 0.048) };
     let thumb = el()
         .key(format!("{key}-thumb"))
         .absolute(TRAY_PAD + at as f32 * seg, TRAY_PAD)
@@ -179,8 +184,8 @@ fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usiz
         .h(inner_h)
         .radius(inner_r)
         .continuous_corners()
-        .fill(th::pill_active())
-        .motion(TRAY_SPRING);
+        .motion(TRAY_SPRING)
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::ControlActive, inner_r, 0.22, false));
     let mut line = row().absolute(TRAY_PAD, TRAY_PAD).w(inner_w).h(inner_h);
     for (j, &lbl) in labels.iter().enumerate() {
         let on = at == j;
@@ -202,7 +207,14 @@ fn pill_tray<const N: usize>(key: &'static str, labels: [&str; N], current: usiz
                 .child(cell(j, on)),
         );
     }
-    el().key(key).w(TRAY_W).h(TRAY_H).radius(outer_r).continuous_corners().fill(track_fill).child(thumb).child(line)
+    el().key(key)
+        .w(TRAY_W)
+        .h(TRAY_H)
+        .radius(outer_r)
+        .continuous_corners()
+        .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, outer_r, 0.06, false))
+        .child(thumb)
+        .child(line)
 }
 
 fn font_picker(current: u8) -> El {
@@ -273,11 +285,10 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
     let t = if s.headless && s.np_settings_open && s.np_settings_pop.t == 0.0 { 1.0 } else { s.np_settings_pop.t.clamp(0.0, 1.0) };
     let e = 1.0 - (1.0 - t).powi(3);
     let lang = s.lang;
-    let (bx, by) = btn_origin(lead);
+    let (_, by) = btn_origin(lead);
     let card_x = (16.0 + lead).min((win_w - CARD_W - 16.0).max(12.0));
     let card_y = by + BTN_S + DROP_GAP;
     let _ = win_h;
-    let cx_in_card = (bx + BTN_S * 0.5 - card_x).clamp(32.0, CARD_W - 32.0);
 
     let changed = menu::look_changed(s) || s.settings.player_layout != PlayerLayout::Focus;
     let reset = changed.then(|| {
@@ -300,12 +311,12 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
     });
     let head = row()
         .w_full()
-        .h(46.0)
+        .h(50.0)
         .pl(PAD_X)
         .pr(12.0)
         .gap(8.0)
         .items_center()
-        .child(label(S::PlayerSettings.get(lang).to_owned(), TextStyle::new(14.5, 640.0).family(th::SANS).lh(18.0), th::text()).truncate().grow(1.0).min_w(0.0))
+        .child(label(S::PlayerSettings.get(lang).to_owned(), TextStyle::new(16.0, 640.0).family(th::SANS).lh(20.0), th::text()).truncate().grow(1.0).min_w(0.0))
         .children(reset);
 
     let screen_section = col().w_full().gap(8.0).child(section_label(S::SetPlayerScreen.get(lang))).child(layout_tray(s.settings.player_layout, lang));
@@ -327,21 +338,14 @@ pub fn droplet_menu(s: &State, lead: f32, win_w: f32, win_h: f32) -> El {
         .radius(CARD_R)
         .continuous_corners()
         .shadow(sy, sblur, shadow_col)
+        .transition(Transition::none())
+        .motion(rune::Spring::NONE)
         .child(crate::ui::design::surface_glass_alpha(crate::fx::SurfaceGlass::FrostedCard, CARD_R, 0.0, e))
         .child(if e < 0.999 { col().w_full().opacity(e).child(head).child(body) } else { col().w_full().child(head).child(body) })
         .on_press(|_s: &mut State| {})
         .on_secondary_press(|_s: &mut State, _, _| {});
 
-    let holder = el()
-        .key("np-drop-holder")
-        .absolute(card_x, card_y)
-        .w(CARD_W)
-        .origin((cx_in_card / CARD_W).clamp(0.05, 0.95), 0.0)
-        .scale(0.95 + 0.05 * e)
-        .offset(0.0, -(1.0 - e) * 6.0)
-        .transition(Transition::none())
-        .motion(rune::Spring::NONE)
-        .child(card);
+    let holder = el().key("np-drop-holder").absolute(card_x, card_y).w(CARD_W).offset(0.0, -(1.0 - e) * 8.0).transition(Transition::none()).motion(rune::Spring::NONE).child(card);
 
     el().key("np-drop-layer")
         .absolute(0.0, 0.0)

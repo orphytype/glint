@@ -28,6 +28,7 @@ impl State {
 
     pub fn start_station(&mut self, station: &Station, name: &str) {
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let id = station.id();
         let (kind, page) = match station {
             Station::Track(tid) => (S::WaveByTrack, self.track_album_page(tid)),
@@ -384,6 +385,7 @@ impl State {
             return;
         }
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let skipped = self.player.pos_ms as f64 / 1000.0;
         self.wave_event(WaveEvent::Skip, skipped);
         let Some(i) = self.player.index else { return };
@@ -443,6 +445,7 @@ impl State {
             return;
         }
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let Some(i) = self.player.index else { return };
         let wrap = self.player.repeat != Repeat::Off;
         if let Some(pi) = self.prev_playable_index(i, wrap) {
@@ -457,6 +460,7 @@ impl State {
             return;
         }
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let Some(i) = self.player.index else { return };
         if self.player.pos_ms > 3500 && !self.player.loading {
             self.seek_ms(0);
@@ -552,6 +556,7 @@ impl State {
         self.player.queue_cleared = false;
         self.mark_ynison_dirty();
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let text = self.tr(S::PlayNextToast);
         self.toast_in(crate::app::ToastGroup::Queue, text);
         self.invalidate_next();
@@ -574,6 +579,7 @@ impl State {
         self.player.queue_cleared = false;
         self.mark_ynison_dirty();
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let text = self.tr(S::PlayNextToast);
         self.toast_in(crate::app::ToastGroup::Queue, text);
         self.invalidate_next();
@@ -591,6 +597,7 @@ impl State {
         self.player.queue_cleared = false;
         self.mark_ynison_dirty();
         crate::haptic::medium();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Tap);
         let text = self.tr(if next { S::PlayNextToast } else { S::QueuedToast });
         self.toast_in(crate::app::ToastGroup::Queue, text);
         if next {

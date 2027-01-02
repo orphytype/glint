@@ -341,6 +341,7 @@ impl State {
         self.close_volume();
         self.sheet_drag = Pop::default();
         self.sheet_dragging = false;
+        self.prefetch_own_playlist_tracks();
         self.track_menu = Some(TrackMenu { track, queue_index, anchor, player: false, pl_hover: false, pl_panel_hover: false, pl_bridge_hover: false, pl_pinned: false });
         self.tmenu_open = true;
         crate::haptic::tick();
@@ -443,6 +444,7 @@ impl State {
         self.close_volume();
         if again {
             self.popover_open = false;
+            glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Close);
             return;
         }
         if self.popover.is_none() {
@@ -453,9 +455,13 @@ impl State {
         self.popover = Some(p);
         self.popover_open = true;
         crate::haptic::tick();
+        glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Open);
     }
 
     pub fn close_popover(&mut self) {
+        if self.popover_open {
+            glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Close);
+        }
         self.popover_open = false;
     }
 

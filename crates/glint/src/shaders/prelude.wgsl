@@ -17,6 +17,7 @@ struct U {
 };
 
 @group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> inst_u: array<U>;
 
 fn srgb_to_lin(c: vec3<f32>) -> vec3<f32> {
     let clamped = max(c, vec3<f32>(0.0));
@@ -32,8 +33,12 @@ fn lin_to_srgb(c: vec3<f32>) -> vec3<f32> {
     return select(hi, lo, clamped <= vec3<f32>(0.0031308));
 }
 
+fn work_srgb(c: vec3<f32>, srgb_flag: f32) -> vec3<f32> {
+    return select(srgb_to_lin(c), max(c, vec3<f32>(0.0)), srgb_flag > 0.5);
+}
+
 fn work(c: vec3<f32>) -> vec3<f32> {
-    return select(srgb_to_lin(c), max(c, vec3<f32>(0.0)), u.view.z > 0.5);
+    return work_srgb(c, u.view.z);
 }
 
 fn luma(c: vec3<f32>) -> f32 {
@@ -105,6 +110,11 @@ struct VOut {
     @builtin(position) pos: vec4<f32>,
 };
 
+struct VOutInst {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) @interpolate(flat) idx: u32,
+};
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VOut {
     let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
@@ -112,5 +122,17 @@ fn vs(@builtin(vertex_index) vi: u32) -> VOut {
     let inv_view = 1.0 / max(u.view.xy, vec2<f32>(1.0));
     var out: VOut;
     out.pos = vec4<f32>(p.x * inv_view.x * 2.0 - 1.0, 1.0 - p.y * inv_view.y * 2.0, 0.0, 1.0);
+    return out;
+}
+
+@vertex
+fn vs_inst(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOutInst {
+    let iu = inst_u[ii];
+    let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
+    let p = mix(iu.bounds.xy, iu.bounds.zw, corner);
+    let inv_view = 1.0 / max(iu.view.xy, vec2<f32>(1.0));
+    var out: VOutInst;
+    out.pos = vec4<f32>(p.x * inv_view.x * 2.0 - 1.0, 1.0 - p.y * inv_view.y * 2.0, 0.0, 1.0);
+    out.idx = ii;
     return out;
 }

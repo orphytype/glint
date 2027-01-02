@@ -5,7 +5,7 @@ use crate::app::{LightboxItem, Page, Sheet, State, Station};
 use crate::i18n::{Lang, S};
 use crate::theme as th;
 use crate::ui::icons;
-use crate::ui::kit::{self, GlowPress as _, label};
+use crate::ui::kit::{self, GlowPress as _, Hover as _, label};
 use crate::ui::pages::shared::{column, facts_line};
 
 fn mobile_hero_circle_bones(count: usize) -> El {
@@ -90,9 +90,17 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
         name_block = name_block.child(label(listeners_txt, TextStyle::new(13.5, 500.0).family(th::SANS).lh(17.0), th::text2()).align(Align::Center));
     }
 
-    let circle_bg = if light { th::rgba(0x000000, 0.07) } else { th::rgba(0xffffff, 0.14) };
     let cap_style = TextStyle::new(12.0, 500.0).family(th::SANS).lh(15.0);
-    let action_circle = |key: &'static str, ic: &'static rune::Icon, ic_col: rune::Color, bg_col: rune::Color, cap: &str| {
+    let action_circle = |key: &'static str, ic: &'static rune::Icon, ic_col: rune::Color, primary: bool, cap: &str| {
+        let kind = if primary { crate::fx::SurfaceGlass::FrostedActive } else { crate::fx::SurfaceGlass::FrostedPill };
+        let mut circle = row().w(52.0).h(52.0).radius(26.0).continuous_corners().center().glow_press(26.0);
+        if light {
+            circle = circle.shadow(2.0, 10.0, th::rgba(0x111118, if primary { 0.11 } else { 0.07 }));
+        }
+        let circle = circle
+            .child(crate::ui::design::surface_glass_layer(kind, 26.0, if primary { 0.28 } else { 0.0 }, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(26.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+            .child(icon(ic, if primary { 23.0 } else { 21.0 }).color(ic_col));
         col()
             .key(key)
             .role("button")
@@ -101,7 +109,7 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
             .gap(6.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(row().w(52.0).h(52.0).radius(26.0).center().fill(bg_col).glow_press(26.0).child(icon(ic, 21.0).color(ic_col)))
+            .child(circle)
             .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(76.0))
     };
 
@@ -126,7 +134,7 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
                 }
             }
         };
-        actions = actions.child(action_circle("d-m-like", like_ic, like_col, circle_bg, like_cap).on_press(|s: &mut State| s.toggle_detail_like()));
+        actions = actions.child(action_circle("d-m-like", like_ic, like_col, false, like_cap).on_press(|s: &mut State| s.toggle_detail_like()));
     }
     if let Some(Page::Artist(id)) = &d.page {
         let aid = id.clone();
@@ -135,16 +143,15 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
             Lang::Ru => "Волна",
             Lang::En => "Wave",
         };
-        actions = actions.child(
-            action_circle("d-m-wave", &icons::SPARKLE, th::text(), circle_bg, wave_cap).on_press(move |s: &mut State| s.start_station(&Station::Artist(aid.clone()), &title)),
-        );
+        actions = actions
+            .child(action_circle("d-m-wave", &icons::SPARKLE, th::text(), false, wave_cap).on_press(move |s: &mut State| s.start_station(&Station::Artist(aid.clone()), &title)));
     }
     if !d.tracks.is_empty() {
         let own = d.page.as_ref().is_some_and(|p| s.queue_from(p));
         let playing = own && s.player.playing;
         let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        actions = actions.child(action_circle("d-m-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
+        actions = actions.child(action_circle("d-m-play", play_ic, th::text(), true, play_cap).on_press(|s: &mut State| {
             if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
                 s.toggle_pause();
             } else {
@@ -164,7 +171,7 @@ pub(super) fn mobile_artist_hero(s: &State, w: f32) -> El {
         } else {
             S::Dislike.get(lang)
         };
-        actions = actions.child(action_circle("d-m-dislike", &icons::DISLIKE, dis_col, circle_bg, dis_cap).on_press(|s: &mut State| s.toggle_detail_dislike_artist()));
+        actions = actions.child(action_circle("d-m-dislike", &icons::DISLIKE, dis_col, false, dis_cap).on_press(|s: &mut State| s.toggle_detail_dislike_artist()));
     }
 
     // Place the full-height tap target above the gradient scrim and below the action buttons
@@ -285,9 +292,17 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         (!sub_line.is_empty()).then(|| label(sub_line, sub_style, th::text2()).align(Align::Center).truncate().max_w(sub_max_w))
     };
 
-    let circle_bg = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.14) };
     let cap_style = TextStyle::new(11.5, 520.0).family(th::SANS).lh(14.5);
-    let action_circle = |key: &'static str, ic: &'static rune::Icon, ic_col: rune::Color, bg_col: rune::Color, cap: &str| {
+    let glass_circle_50 = |primary: bool| {
+        let kind = if primary { crate::fx::SurfaceGlass::FrostedActive } else { crate::fx::SurfaceGlass::FrostedPill };
+        let mut c = el().w(50.0).h(50.0).radius(25.0).continuous_corners().glow_press(25.0);
+        if light {
+            c = c.shadow(2.0, 10.0, th::rgba(0x111118, if primary { 0.11 } else { 0.07 }));
+        }
+        c.child(crate::ui::design::surface_glass_layer(kind, 25.0, if primary { 0.28 } else { 0.0 }, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(25.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+    };
+    let action_circle = |key: &'static str, ic: &'static rune::Icon, ic_col: rune::Color, primary: bool, cap: &str| {
         col()
             .key(key)
             .role("button")
@@ -296,7 +311,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
             .gap(6.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(row().w(50.0).h(50.0).radius(25.0).center().fill(bg_col).glow_press(25.0).child(icon(ic, 21.0).color(ic_col)))
+            .child(glass_circle_50(primary).child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(ic, if primary { 22.0 } else { 21.0 }).color(ic_col))))
             .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(72.0))
     };
 
@@ -314,11 +329,11 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         };
         let del_title = d.title.clone();
         actions = actions
-            .child(action_circle("d-m-edit", &icons::EDIT, th::text(), circle_bg, edit_cap).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            .child(action_circle("d-m-edit", &icons::EDIT, th::text(), false, edit_cap).on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.ask_edit_playlist(uid, kind);
                 tx.focus_when_shown("name-field", false);
             }))
-            .child(action_circle("d-m-delete", &icons::TRASH, th::like_red(), circle_bg, del_cap).on_press(move |s: &mut State| {
+            .child(action_circle("d-m-delete", &icons::TRASH, th::like_red(), false, del_cap).on_press(move |s: &mut State| {
                 s.ask_delete_playlist(uid, kind, del_title.clone());
             }));
     }
@@ -342,7 +357,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 }
             }
         };
-        actions = actions.child(action_circle("d-like", like_ic, like_col, circle_bg, like_cap).on_press(|s: &mut State| s.toggle_detail_like()));
+        actions = actions.child(action_circle("d-like", like_ic, like_col, false, like_cap).on_press(|s: &mut State| s.toggle_detail_like()));
     }
     if !d.tracks.is_empty() {
         let (dl_done, dl_active, dl_total) = s.download_progress_of(&d.tracks);
@@ -359,11 +374,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(50.0)
-                        .h(50.0)
-                        .radius(25.0)
-                        .fill(circle_bg)
-                        .glow_press(25.0)
+                    glass_circle_50(false)
                         .child(kit::progress_ring("d-dl-ring", 50.0, frac, true).absolute(0.0, 0.0))
                         .child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::CLOSE, 20.0).color(th::text()))),
                 )
@@ -382,14 +393,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 .gap(6.0)
                 .items_center()
                 .cursor(Cursor::Pointer)
-                .child(
-                    el().w(50.0)
-                        .h(50.0)
-                        .radius(25.0)
-                        .fill(circle_bg)
-                        .glow_press(25.0)
-                        .child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::CHECK, 21.0).color(th::rgb(0x3dd27f)))),
-                )
+                .child(glass_circle_50(false).child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::CHECK, 21.0).color(th::rgb(0x3dd27f)))))
                 .child(label(cap.to_owned(), cap_style, th::text2()).align(Align::Center).truncate().max_w(72.0))
                 .on_press(|s: &mut State| s.delete_detail_downloads())
         } else if dl_done > 0 {
@@ -404,11 +408,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(50.0)
-                        .h(50.0)
-                        .radius(25.0)
-                        .fill(circle_bg)
-                        .glow_press(25.0)
+                    glass_circle_50(false)
                         .child(kit::progress_ring("d-dl-ring", 50.0, frac, false).absolute(0.0, 0.0))
                         .child(row().absolute(0.0, 0.0).w(50.0).h(50.0).center().child(icon(&icons::DOWNLOAD, 21.0).color(th::text()))),
                 )
@@ -419,7 +419,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
                 Lang::Ru => "Скачать",
                 Lang::En => "Download",
             };
-            action_circle("d-dl", &icons::DOWNLOAD, th::text(), circle_bg, cap).on_press(|s: &mut State| s.download_detail())
+            action_circle("d-dl", &icons::DOWNLOAD, th::text(), false, cap).on_press(|s: &mut State| s.download_detail())
         };
         actions = actions.child(dl_btn);
     }
@@ -428,7 +428,7 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
         let playing = own && s.player.playing;
         let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        actions = actions.child(action_circle("d-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
+        actions = actions.child(action_circle("d-play", play_ic, th::text(), true, play_cap).on_press(|s: &mut State| {
             if s.detail.page.as_ref().is_some_and(|p| s.queue_from(p)) {
                 s.toggle_pause();
             } else {
@@ -445,13 +445,13 @@ pub(super) fn mobile_collection_hero(s: &State, w: f32) -> El {
             Lang::En => "Wave",
         };
         actions = actions
-            .child(action_circle("d-wave", &icons::SPARKLE, th::text(), circle_bg, wave_cap).on_press(move |s: &mut State| s.start_station(&Station::Album(aid.clone()), &title)));
+            .child(action_circle("d-wave", &icons::SPARKLE, th::text(), false, wave_cap).on_press(move |s: &mut State| s.start_station(&Station::Album(aid.clone()), &title)));
     } else if !d.tracks.is_empty() {
         let shuf_cap = match lang {
             Lang::Ru => "Вперемешку",
             Lang::En => "Shuffle",
         };
-        actions = actions.child(action_circle("d-shuffle", &icons::SHUFFLE, th::text(), circle_bg, shuf_cap).on_press(|s: &mut State| {
+        actions = actions.child(action_circle("d-shuffle", &icons::SHUFFLE, th::text(), false, shuf_cap).on_press(|s: &mut State| {
             let list = s.detail.tracks.clone();
             s.play_all(list, true);
         }));

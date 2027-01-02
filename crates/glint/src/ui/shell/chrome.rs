@@ -12,47 +12,74 @@ use crate::ui::{
 
 fn header_context(s: &State) -> El {
     let lang = s.lang;
-    let title_style = TextStyle::new(14.0, 580.0).family(th::SANS).tracking(-0.15).lh(18.0);
-    let crumb_style = TextStyle::new(13.5, 500.0).family(th::SANS).lh(18.0);
-    let sep = || icon(&icons::CHEVRON_RIGHT, 13.0).color(th::text3());
+    let reduce = s.settings.reduce_motion;
+    let crumb_style = TextStyle::new(15.5, 560.0).family(th::SANS).tracking(-0.15).lh(20.0);
+    let soft = if reduce { rune::Spring::NONE } else { rune::Spring::new(0.28, 0.0) };
+    let tr_root = || {
+        if reduce { Transition::none() } else { Transition::opacity().springs(rune::SpringPair::new(rune::Spring::new(0.22, 0.0), rune::Spring::new(0.14, 0.0))) }
+    };
+    let tr_leaf = || {
+        if reduce {
+            Transition::none()
+        } else {
+            Transition::asymmetric(Transition::offset(-6.0, 0.0).combined(Transition::opacity()), Transition::offset(-4.0, 0.0).combined(Transition::opacity()))
+                .springs(rune::SpringPair::new(rune::Spring::new(0.24, 0.0), rune::Spring::new(0.16, 0.0)))
+        }
+    };
+    let tr_sep = || {
+        if reduce { Transition::none() } else { Transition::opacity().springs(rune::SpringPair::new(rune::Spring::new(0.20, 0.0), rune::Spring::new(0.14, 0.0))) }
+    };
+
+    let sep =
+        |key: &'static str| row().key(key).h(32.0).items_center().transition(tr_sep()).animated_changes().motion(soft).child(icon(&icons::CHEVRON_RIGHT, 14.5).color(th::text3()));
     let crumb_btn = |key: &'static str, text: String, on_press: fn(&mut State)| {
         row()
             .key(key)
             .role("button")
             .label(text.as_str())
-            .h(28.0)
-            .px(8.0)
-            .radius(14.0)
+            .h(32.0)
+            .px(10.0)
+            .radius(16.0)
             .items_center()
             .cursor(Cursor::Pointer)
             .no_window_drag()
+            .hov_group()
             .hov(th::glass_hover())
             .press(th::glass_press())
+            .transition(tr_root())
+            .animated_changes()
+            .motion(soft)
             .on_press(on_press)
-            .child(label(text, crumb_style, th::text2()).truncate())
+            .child(label(text, crumb_style, th::text2()).gcol(th::text()).truncate())
     };
-    let current_text = |text: String| label(text, title_style, th::text()).truncate().min_w(0.0);
+    let crumb_text = |key: String, text: String, tr: Transition, max_w: Option<f32>| {
+        let mut lbl = label(text, crumb_style, th::text()).truncate().min_w(0.0);
+        if let Some(mw) = max_w {
+            lbl = lbl.max_w(mw);
+        }
+        row().key(key).h(32.0).px(10.0).radius(16.0).items_center().min_w(0.0).transition(tr).animated_changes().motion(soft).child(lbl)
+    };
 
-    let mut trail = row().key("header-context").min_w(0.0).gap(6.0).items_center();
+    let mut trail = row().key("header-context").min_w(0.0).gap(2.0).items_center().transition(Transition::none()).animated_changes().motion(soft);
     match &s.page {
         Page::Home => {
-            trail = trail.child(current_text(S::Home.get(lang).to_owned()));
+            trail = trail.child(crumb_text("hdr-home".to_owned(), S::Home.get(lang).to_owned(), tr_root(), None));
         }
         Page::Explore => {
-            trail = trail.child(current_text(S::Explore.get(lang).to_owned()));
+            trail = trail.child(crumb_text("hdr-explore".to_owned(), S::Explore.get(lang).to_owned(), tr_root(), None));
         }
         Page::Search => {
             let q = s.search.edit.text.trim();
             if q.is_empty() {
-                trail = trail.child(current_text(S::Search.get(lang).to_owned()));
+                trail = trail.child(crumb_text("hdr-search-root".to_owned(), S::Search.get(lang).to_owned(), tr_root(), None));
             } else {
                 trail = trail
                     .child(crumb_btn("hdr-search-root", S::Search.get(lang).to_owned(), |s: &mut State| {
                         s.search.edit.clear();
                         s.run_search(String::new());
                     }))
-                    .child(sep())
-                    .child(label(q.to_owned(), title_style, th::text()).truncate().max_w(260.0));
+                    .child(sep("hdr-search-sep"))
+                    .child(crumb_text("hdr-search-q".to_owned(), q.to_owned(), tr_leaf(), Some(260.0)));
             }
         }
         Page::Library => {
@@ -66,14 +93,14 @@ fn header_context(s: &State) -> El {
                 LibTab::Dislikes => Some(S::MyDislikes),
             };
             match sub_name {
-                None => trail = trail.child(current_text(S::Collection.get(lang).to_owned())),
+                None => trail = trail.child(crumb_text("hdr-lib-root".to_owned(), S::Collection.get(lang).to_owned(), tr_root(), None)),
                 Some(sub) => {
                     trail = trail
                         .child(crumb_btn("hdr-lib-root", S::Collection.get(lang).to_owned(), |s: &mut State| {
                             s.load_library_tab(LibTab::Overview);
                         }))
-                        .child(sep())
-                        .child(current_text(sub.get(lang).to_owned()));
+                        .child(sep("hdr-lib-sep"))
+                        .child(crumb_text(format!("hdr-lib-{:?}", s.library.tab), sub.get(lang).to_owned(), tr_leaf(), None));
                 }
             }
         }
@@ -81,27 +108,27 @@ fn header_context(s: &State) -> El {
             if s.detail.showing_all {
                 let artist_name = if s.detail.title.is_empty() { S::Artist.get(lang).to_owned() } else { s.detail.title.clone() };
                 trail = trail
-                    .child(crumb_btn("hdr-artist-back", artist_name, |s: &mut State| {
+                    .child(crumb_btn("hdr-artist-root", artist_name, |s: &mut State| {
                         s.detail.showing_all = false;
                     }))
-                    .child(sep())
-                    .child(current_text(S::AllTracks.get(lang).to_owned()));
+                    .child(sep("hdr-artist-sep"))
+                    .child(crumb_text("hdr-artist-all".to_owned(), S::AllTracks.get(lang).to_owned(), tr_leaf(), None));
             } else {
-                trail = trail.child(current_text(S::Artist.get(lang).to_owned()));
+                trail = trail.child(crumb_text("hdr-artist-root".to_owned(), S::Artist.get(lang).to_owned(), tr_root(), None));
             }
         }
         Page::Album(_) => {
             let kind = crate::app::release_kind_name(s.detail.release_kind.as_deref());
-            trail = trail.child(current_text(kind.get(lang).to_owned()));
+            trail = trail.child(crumb_text("hdr-album".to_owned(), kind.get(lang).to_owned(), tr_root(), None));
         }
         Page::Playlist(..) => {
-            trail = trail.child(current_text(S::Playlist.get(lang).to_owned()));
+            trail = trail.child(crumb_text("hdr-playlist".to_owned(), S::Playlist.get(lang).to_owned(), tr_root(), None));
         }
         Page::Downloads => {
-            trail = trail.child(current_text(S::DownloadManager.get(lang).to_owned()));
+            trail = trail.child(crumb_text("hdr-downloads".to_owned(), S::DownloadManager.get(lang).to_owned(), tr_root(), None));
         }
         Page::DesignBoard => {
-            trail = trail.child(current_text("Design Board".to_owned()));
+            trail = trail.child(crumb_text("hdr-design".to_owned(), "Design Board".to_owned(), tr_root(), None));
         }
     }
     trail
@@ -143,42 +170,42 @@ pub(super) fn titlebar(s: &State, w: f32, lead: f32, trail: f32, logged_in: bool
         let nav_vis = (1.0 - (np_t / 0.48).clamp(0.0, 1.0)).clamp(0.0, 1.0);
         let nav_vis = nav_vis * nav_vis * (3.0 - 2.0 * nav_vis);
         let nav_btn = |key: &'static str, ic: &'static rune::Icon, tip: &'static str, enabled: bool, on_press: fn(&mut State)| {
-            let mut b = row().key(key).role("button").label(tip).help(tip).disabled(!enabled).w(30.0).h(30.0).radius(15.0).center().no_window_drag();
+            let mut b = row().key(key).role("button").label(tip).help(tip).disabled(!enabled).w(34.0).h(34.0).radius(17.0).center().no_window_drag();
             if enabled {
                 b = b
                     .cursor(Cursor::Pointer)
                     .hov_group()
                     .on_press(on_press)
-                    .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 15.0, 0.0, false))
-                    .child(el().absolute(0.0, 0.0).w_full().h_full().radius(15.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()));
+                    .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::Control, 17.0, 0.0, false))
+                    .child(el().absolute(0.0, 0.0).w_full().h_full().radius(17.0).fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()));
             } else {
                 b = b.fill(th::veil(0.03)).border(0.5, th::border_subtle());
             }
-            b.child(icon(ic, 14.5).color(if enabled { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()))
+            b.child(icon(ic, 16.0).color(if enabled { th::text2() } else { th::fade(th::text3(), 0.45) }).gcol(th::text()))
         };
         let back = nav_btn("back", &icons::CHEVRON_LEFT, S::Back.get(s.lang), s.can_back(), |s: &mut State| s.back());
         let fwd = nav_btn("forward", &icons::CHEVRON_RIGHT, S::Forward.get(s.lang), s.can_forward(), |s: &mut State| s.go_forward());
         let ear_max_w = (w - RAIL_W - trail - 220.0).max(200.0);
+        let ear_spring = if s.settings.reduce_motion { rune::Spring::NONE } else { rune::Spring::new(0.28, 0.0) };
         let ear_body = row()
             .key("titlebar-nav")
             .h(TITLE_H)
             .max_w(ear_max_w)
             .pl(pl)
-            .pr(20.0)
+            .pr(16.0)
             .items_center()
             .gap(6.0)
             .fill(th::chrome_bg())
             .corners([0.0, 0.0, kit::STAGE_R, 0.0])
             .continuous_corners()
             .transition(Transition::none())
-            .motion(rune::Spring::NONE)
-            .instant_changes()
+            .animated_changes()
+            .motion(ear_spring)
             .window_drag()
             .child(back)
             .child(fwd)
-            .child(el().w(6.0))
             .child(header_context(s));
-        let ear_fillet = concave_fillet_tl("ear-fillet-r", kit::STAGE_R, false, th::chrome_bg()).ml(-1.0);
+        let ear_fillet = concave_fillet_tl("ear-fillet-r", kit::STAGE_R, false, th::chrome_bg()).ml(-1.0).animated_changes().motion(ear_spring);
         let mut ear_wrap = row()
             .key("titlebar-ear")
             .h(TITLE_H)
@@ -231,22 +258,14 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
             },
             _ => None,
         };
-        let top_btn_fill = th::chip_fill(1.0);
-        let top_btn_hov = th::chip_hover();
+        let light = th::light();
         let top_btn = |key: &'static str, lbl: &'static str, ic: &'static rune::Icon| {
-            row()
-                .key(key)
-                .role("button")
-                .label(lbl)
-                .w(38.0)
-                .h(38.0)
-                .radius(19.0)
-                .continuous_corners()
-                .center()
-                .cursor(Cursor::Pointer)
-                .fill(top_btn_fill)
-                .hov(top_btn_hov)
-                .glow_press(19.0)
+            let mut b = row().key(key).role("button").label(lbl).w(38.0).h(38.0).radius(19.0).continuous_corners().center().cursor(Cursor::Pointer).glow_press(19.0);
+            if light {
+                b = b.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+            }
+            b.child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(19.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
                 .child(icon(ic, 18.0).color(th::text()))
         };
         if is_home {
@@ -328,10 +347,9 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
                 .gap(8.0)
                 .radius(19.0)
                 .continuous_corners()
-                .clip_rounded(19.0)
-                .fill(top_btn_fill)
                 .items_center()
                 .transition(Transition::none())
+                .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
                 .child(icon(&icons::SEARCH, 16.0).color(th::text2()))
                 .child(input)
                 .children(clear);
@@ -361,7 +379,7 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
             );
         } else if is_collection {
             let dl_active = s.download_activity.map_or(0, |a| a.active);
-            let dl_btn = row()
+            let mut dl_btn = row()
                 .key("mtop-downloads")
                 .role("button")
                 .label(S::DownloadManager.get(lang))
@@ -371,32 +389,21 @@ pub(super) fn mobile_topbar(s: &State, logged_in: bool, np: bool, _np_t: f32) ->
                 .continuous_corners()
                 .center()
                 .cursor(Cursor::Pointer)
-                .fill(top_btn_fill)
-                .hov(top_btn_hov)
                 .glow_press(19.0)
-                .on_press(|s: &mut State| s.open_downloads_manager())
+                .on_press(|s: &mut State| s.open_downloads_manager());
+            if light {
+                dl_btn = dl_btn.shadow(2.0, 8.0, th::rgba(0x111118, 0.08));
+            }
+            let dl_btn = dl_btn
+                .child(crate::ui::design::surface_glass_layer(crate::fx::SurfaceGlass::FrostedPill, 19.0, 0.0, false))
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(19.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
                 .child(if dl_active > 0 { kit::spin(icon(&icons::SPINNER, 17.0).color(th::rgb(0x3dd27f))) } else { icon(&icons::DOWNLOAD, 18.0).color(th::text()) });
             r = r.child(dl_btn).child(top_btn("mtop-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| s.open_settings()));
         } else if is_home {
-            let mut settings_btn = row()
-                .key("mtop-home-settings")
-                .role("button")
-                .label(S::Settings.get(lang))
-                .w(38.0)
-                .h(38.0)
-                .radius(19.0)
-                .continuous_corners()
-                .clip_rounded(19.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .hov(top_btn_hov)
-                .glow_press(19.0)
-                .on_press(|s: &mut State| {
-                    crate::haptic::tick();
-                    s.open_settings();
-                });
-            settings_btn = if crate::fx::glass_enabled() { settings_btn.child(kit::glass_alpha(crate::fx::Glass::Chip, 19.0, 1.0)) } else { settings_btn.fill(top_btn_fill) };
-            r = r.child(settings_btn.child(icon(&icons::NAV_SETTINGS, 18.0).color(th::text())));
+            r = r.child(top_btn("mtop-home-settings", S::Settings.get(lang), &icons::NAV_SETTINGS).on_press(|s: &mut State| {
+                crate::haptic::tick();
+                s.open_settings();
+            }));
         }
     }
     r

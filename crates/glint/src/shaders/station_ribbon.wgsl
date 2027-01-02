@@ -1,22 +1,23 @@
 @fragment
-fn fs_ribbon(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let p = frag.xy;
-    let k = max(u.misc.w, 1.0);
-    let seed = u.p0.y;
-    let packed = u.p0.z;
-    let t_raw = u.p0.w;
-    let hov = clamp(u.p1.x, 0.0, 1.0);
-    let on = clamp(u.p1.y, 0.0, 1.0);
-    let music = clamp(u.p1.w, 0.0, 1.0);
-    let light = u.view.w > 0.5;
+fn fs_ribbon(in: VOutInst) -> @location(0) vec4<f32> {
+    let iu = inst_u[in.idx];
+    let p = in.pos.xy;
+    let k = max(iu.misc.w, 1.0);
+    let seed = iu.p0.y;
+    let packed = iu.p0.z;
+    let t_raw = iu.p0.w;
+    let hov = clamp(iu.p1.x, 0.0, 1.0);
+    let on = clamp(iu.p1.y, 0.0, 1.0);
+    let music = clamp(iu.p1.w, 0.0, 1.0);
+    let light = iu.view.w > 0.5;
 
-    let half = u.rect.zw * 0.5;
-    let c = u.rect.xy + half;
-    let rad = min(select(14.0 * k, u.radii.x, u.radii.x > 0.0), min(half.x, half.y));
+    let half = iu.rect.zw * 0.5;
+    let c = iu.rect.xy + half;
+    let rad = min(select(14.0 * k, iu.radii.x, iu.radii.x > 0.0), min(half.x, half.y));
     let d = sd_box_r(p - c, half, rad);
     let cov = clamp(0.5 - d, 0.0, 1.0);
-    let clip = rect_clip(p);
-    let fade = clamp(1.0 - u.p2.y, 0.0, 1.0);
+    let clip = clip_alpha(p + iu.misc.xy, iu.clip, iu.fade);
+    let fade = clamp(1.0 - iu.p2.y, 0.0, 1.0);
     let out_a = cov * clip * fade;
     if (out_a <= 0.001) {
         discard;
@@ -27,11 +28,12 @@ fn fs_ribbon(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let csat = (idx - 16.0 * floor(idx * (1.0 / 16.0) + 0.0001)) * (1.0 / 15.0);
     let clight = floor(idx * (1.0 / 16.0) + 0.0001) * (1.0 / 15.0);
 
-    let size = max(u.rect.zw, vec2<f32>(1.0));
-    let uv = (p - u.rect.xy) / size;
+    let size = max(iu.rect.zw, vec2<f32>(1.0));
+    let uv = (p - iu.rect.xy) / size;
     let aspect = size.x / size.y;
     let x = uv.x * aspect;
     let t = t_raw * 0.42 + seed * 3.1;
+    let dy_scale = size.y / k;
 
     var ground = sh_hsl(hue - 14.0 + 22.0 * uv.x, 0.50 * csat, 0.06 + 0.045 * clight + 0.05 * uv.x * uv.x);
     if (light) {
@@ -40,7 +42,9 @@ fn fs_ribbon(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 
     let rsat = 0.90 * csat;
     let rl = mix(0.38, 0.62, clight);
-    let swell = 1.0 + 0.65 * music * on + 0.20 * hov;
+    let music_on = music * on;
+    let swell = 1.0 + 0.65 * music_on + 0.20 * hov;
+    let thick_base = 1.8 + hov + 0.9 * music_on;
     var glow = vec3<f32>(0.0);
     for (var i = 0; i < 4; i = i + 1) {
         let fi = f32(i);
@@ -48,9 +52,11 @@ fn fs_ribbon(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let y0 = 0.5 + (fi - 1.5) * 0.12
             + 0.16 * swell * sin(x * freq + t * (0.68 + 0.14 * fi) + fi * 1.7)
             + 0.045 * sin(x * freq * 1.7 + t * 0.48 + fi * 4.0);
-        let dy = (uv.y - y0) * size.y / k;
-        let thick = 1.8 + 1.2 * fi + hov + 0.9 * music * on;
-        let core = exp(-dy * dy / (thick * thick));
+        let dy = (uv.y - y0) * dy_scale;
+        let thick = thick_base + 1.2 * fi;
+        let inv_t = 1.0 / thick;
+        let dy_t = dy * inv_t;
+        let core = exp(-dy_t * dy_t);
         let halo = exp(-abs(dy) / (11.0 + 5.0 * fi)) * 0.36;
         let rc = sh_hsl(hue + (fi - 1.5) * 10.0 + 18.0 * (uv.x - 0.5), rsat, rl + 0.05 * fi + 0.07 * uv.x);
         glow = glow + rc * (core * 0.92 + halo) * (0.52 + 0.13 * fi);
@@ -76,12 +82,12 @@ fn fs_ribbon(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     let cell = max(1.0, round(k * 1.5));
-    let cp = floor((p - u.rect.xy) / cell);
+    let cp = floor((p - iu.rect.xy) / cell);
     let grain = hash21(cp + vec2<f32>(seed * 7.1, seed * 3.3)) - 0.5;
     col = clamp(col + grain * 0.02, vec3<f32>(0.0), vec3<f32>(1.0));
     let steps = mix(20.0, 6.0, clamp(a * 1.4, 0.0, 1.0));
     let thr = bayer8(cp);
     let q = col * steps;
     col = (floor(q) + step(vec3<f32>(thr), fract(q))) / steps;
-    return out_px(work(col), out_a);
+    return out_px(work_srgb(col, iu.view.z), out_a);
 }

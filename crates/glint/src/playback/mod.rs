@@ -321,18 +321,51 @@ impl State {
             }
             Err(e) => {
                 if matches!(e, glint_core::api::Error::Network(_)) || !self.network.online {
-                    if let Some(i) = self.next_downloaded() {
-                        self.play_index(i);
-                        return;
+                    if self.settings.offline_mode {
+                        if let Some(i) = self.next_downloaded() {
+                            self.play_index(i);
+                            return;
+                        }
+                        if self.play_offline_collection_fallback() {
+                            return;
+                        }
                     }
-                    if self.play_offline_collection_fallback() {
-                        return;
-                    }
+                    self.handle_network_stall(token, start_ms);
+                    return;
                 }
                 self.error_toast(&e);
                 self.skip_failed();
             }
         }
+    }
+
+    fn handle_network_stall(&mut self, token: u64, start_ms: u64) {
+        if token != self.player.token {
+            return;
+        }
+        self.player.loading = true;
+        if self.player.fail_streak == 0 {
+            self.player.fail_streak = 1;
+            let msg = match self.lang {
+                crate::i18n::Lang::Ru => "Нет подключения к интернету",
+                crate::i18n::Lang::En => "No internet connection",
+            };
+            self.toast_error_in(crate::app::ToastGroup::Network, msg);
+        }
+        let Some(track) = self.current().cloned() else { return };
+        let (b, q, downloads, fkcensor, fkcensor_on) =
+            (self.backend.clone(), self.settings.quality.api(), self.download_store.clone(), self.fkcensor.clone(), self.settings.fkcensor);
+        self.job(
+            async move {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                b.audio_stream(&track, q, downloads, &fkcensor, fkcensor_on).await
+            },
+            move |s, _, res| {
+                if s.player.token == token && s.player.loading {
+                    s.on_audio(token, q, res, start_ms);
+                }
+            },
+        );
     }
 
     fn measure_waveform(&mut self, data: glint_core::audio::AudioData, ext: &'static str, dur: Option<u64>) {
@@ -519,9 +552,13 @@ impl State {
             }
             Event::Error { token, message: _ } => {
                 if token == self.player.token {
-                    let text = self.tr(S::PlaybackFailed);
-                    self.toast_error_in(crate::app::ToastGroup::Playback, text);
-                    self.skip_failed();
+                    if !self.network.online {
+                        self.handle_network_stall(token, self.player.pos_ms);
+                    } else {
+                        let text = self.tr(S::PlaybackFailed);
+                        self.toast_error_in(crate::app::ToastGroup::Playback, text);
+                        self.skip_failed();
+                    }
                 } else if self.player.next.is_some_and(|(t, _)| t == token) {
                     self.player.next = None;
                     self.player.next_audio = None;

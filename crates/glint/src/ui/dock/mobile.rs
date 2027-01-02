@@ -18,7 +18,8 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
         (Page::Library, &icons::NAV_LIBRARY, &icons::NAV_LIBRARY_ON, S::Collection),
     ];
     let safe_b = kit::safe_bottom();
-    let total_h = kit::MOBILE_NAV_H + safe_b;
+    let lift = kit::MOBILE_NAV_LIFT;
+    let total_h = kit::MOBILE_NAV_H + safe_b + lift;
     let np_e = np_t.clamp(0.0, 1.0);
     let np_e = 1.0 - (1.0 - np_e).powi(3);
     let dy = (total_h + 12.0) * np_e;
@@ -44,6 +45,7 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
             .glow_press(13.0)
             .on_press(move |s: &mut State| {
                 crate::haptic::tick();
+                glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Select);
                 s.close_settings();
                 if target == Page::Library {
                     s.open_collection();
@@ -59,7 +61,7 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
         .key("mobile-nav")
         .pin(Some(0.0), None, Some(0.0), Some(0.0))
         .h(total_h)
-        .pb(safe_b)
+        .pb(safe_b + lift)
         .offset(0.0, dy)
         .transition(Transition::none())
         .instant_changes()
@@ -69,7 +71,7 @@ pub fn mobile_nav(s: &State, _w: f32, np_t: f32) -> El {
 
 pub fn mobile_bar(s: &State, w: f32, np_open: bool, np_t: f32) -> El {
     let safe_b = kit::safe_bottom();
-    let bottom = kit::MOBILE_NAV_H + safe_b + 8.0;
+    let bottom = kit::MOBILE_NAV_H + safe_b + kit::MOBILE_NAV_LIFT + 8.0;
     let smooth = |x: f32| {
         let x = x.clamp(0.0, 1.0);
         x * x * (3.0 - 2.0 * x)

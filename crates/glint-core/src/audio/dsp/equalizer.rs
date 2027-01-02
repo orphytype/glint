@@ -123,13 +123,25 @@ pub struct EqFilter {
     bypass: bool,
     preamp: f64,
     coefs: [Coef; BANDS],
+    coefs_raw: [[f64; 5]; BANDS],
     active: usize,
     state: Vec<[[f64; 2]; BANDS]>,
+    state_stereo: [[f64; 4]; BANDS],
 }
 
 impl EqFilter {
     pub fn new(channels: usize, rate: u32) -> EqFilter {
-        EqFilter { rate: f64::from(rate.max(1)), seen: 0, bypass: true, preamp: 1.0, coefs: [Coef::default(); BANDS], active: 0, state: vec![[[0.0; 2]; BANDS]; channels.max(1)] }
+        EqFilter {
+            rate: f64::from(rate.max(1)),
+            seen: 0,
+            bypass: true,
+            preamp: 1.0,
+            coefs: [Coef::default(); BANDS],
+            coefs_raw: [[0.0; 5]; BANDS],
+            active: 0,
+            state: vec![[[0.0; 2]; BANDS]; channels.max(1)],
+            state_stereo: [[0.0; 4]; BANDS],
+        }
     }
 
     pub fn refresh(&mut self, shared: &EqShared) {
@@ -143,7 +155,9 @@ impl EqFilter {
         let before = self.active;
         for (hz, gain) in BAND_HZ.iter().zip(s.gains_db) {
             if gain.abs() >= 0.05 && f64::from(*hz) < self.rate * 0.45 {
-                self.coefs[active] = peaking(self.rate, f64::from(*hz), Q, f64::from(gain));
+                let c = peaking(self.rate, f64::from(*hz), Q, f64::from(gain));
+                self.coefs[active] = c;
+                self.coefs_raw[active] = [c.b0, c.b1, c.b2, c.a1, c.a2];
                 active += 1;
             }
         }
@@ -158,6 +172,18 @@ impl EqFilter {
 
     pub fn reset(&mut self) {
         self.state.fill([[0.0; 2]; BANDS]);
+        self.state_stereo.fill([0.0; 4]);
+    }
+
+    #[inline]
+    #[optimize(speed)]
+    pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
+        if self.bypass {
+            return (l, r);
+        }
+        let mut lr = [f64::from(l), f64::from(r)];
+        crate::zerolang_dsp::eq_biquad_stereo(&mut lr, self.preamp, &self.coefs_raw, &mut self.state_stereo, self.active);
+        (lr[0] as f32, lr[1] as f32)
     }
 
     #[inline]

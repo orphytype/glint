@@ -246,7 +246,7 @@ fn chart_track_row(s: &State, t: &Track, shelf_idx: usize, rank: usize, show_ran
         .items_center()
         .cursor(Cursor::Pointer)
         .hov_group()
-        .fill(if playing { th::veil(0.07) } else { rune::Color::TRANSPARENT })
+        .fill(rune::Color::TRANSPARENT)
         .hov(th::veil(0.06))
         .press(th::veil(0.10))
         .on_press(move |s: &mut State| s.play_shelf_track(shelf_idx, &id));

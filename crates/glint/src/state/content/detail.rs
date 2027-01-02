@@ -70,6 +70,8 @@ impl State {
         if own && p.kind != 3 {
             self.apply_local_playlist(p.uid, p.kind, &mut tracks);
         }
+        let ids: std::collections::HashSet<String> = tracks.iter().map(|t| t.id.clone()).collect();
+        self.playlist_track_ids.insert((p.uid, p.kind), ids);
         self.detail.tracks = tracks;
         let desc = p.description.as_deref().map(str::trim).unwrap_or_default().to_owned();
         let mut facts = self.length_facts();

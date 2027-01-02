@@ -42,7 +42,7 @@ pub(super) fn search(s: &State, w: f32) -> El {
         .single_line()
         .grow(1.0)
         .color(th::text())
-        .placeholder(S::SearchHint.get(lang), th::text3())
+        .placeholder(S::SearchHint.get(lang), th::text2().alpha(0.72))
         .caret(s.caret_color(s.search.edit.focused, p.accent), p.accent.alpha(0.30))
         .on_edit(|s: &mut State| &mut s.search.edit)
         .on_submit(|s: &mut State, _tx: &mut Tx| {

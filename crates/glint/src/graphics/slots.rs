@@ -3,7 +3,7 @@ use rune::wgpu;
 use rune_fx::{Fx, FxLayer, FxSlot, Shape, SparkleParams, rgb};
 
 use super::gpu::{Gpu, Pipe, U};
-use super::{BARS, Gfx, MORPH, SHAPE, SNOW, SPARKLES, WAVE_N, hex3, off_kind};
+use super::{BARS, Gfx, MORPH, SHAPE, SNOW, SPARKLES, SURFACE_GLASS, WAVE_N, hex3, off_kind};
 use crate::app::State;
 use crate::theme;
 
@@ -185,6 +185,17 @@ impl Gfx {
                 }
                 BARS => self.stage_bars(gpu, SlotRef { idx: n as u32, inst: i, scale: k, data: d }, ctx, &mut summary),
                 SHAPE => self.stage_shape(gpu, SlotRef { idx: n as u32, inst: i, scale: k, data: d }, ctx, &mut summary),
+                SURFACE_GLASS => {
+                    let alpha = d[3].clamp(0.0, 1.0);
+                    if alpha <= 0.001 {
+                        continue;
+                    }
+                    let mut u = base(i, k, ctx.pass_size, ctx.srgb, 0.0, 0.0, true);
+                    u.p0 = [d[0], d[1].clamp(0.0, 1.0), d[2], alpha];
+                    u.tint = rgb4(ctx.accent, 1.0);
+                    let u = gpu.stage(ctx.device, &u);
+                    self.jobs.push((n as u32, Job { pipe: Pipe::LiquidGlass, u }));
+                }
                 SNOW => {
                     let festive = d[0].clamp(0.0, 1.0);
                     let strength = d[1].clamp(0.0, 1.0);

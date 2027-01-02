@@ -37,22 +37,38 @@ pub struct U {
     pub p4: [f32; 4],
 }
 
-fn make_ubuf(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, stride: u32, cap: usize) -> (wgpu::Buffer, wgpu::BindGroup) {
+struct ScaledTarget {
+    format: wgpu::TextureFormat,
+    size: [u32; 2],
+    _tex: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+fn make_ubuf(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, stride: u32, cap: usize) -> (wgpu::Buffer, wgpu::Buffer, wgpu::BindGroup) {
     let buf = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("glint uniforms"),
         size: (cap as u64) * u64::from(stride),
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
+    let ibuf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("glint instances"),
+        size: (cap as u64) * (size_of::<U>() as u64),
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
     let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("glint uniforms"),
         layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &buf, offset: 0, size: wgpu::BufferSize::new(size_of::<U>() as u64) }),
-        }],
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &buf, offset: 0, size: wgpu::BufferSize::new(size_of::<U>() as u64) }),
+            },
+            wgpu::BindGroupEntry { binding: 1, resource: ibuf.as_entire_binding() },
+        ],
     });
-    (buf, bind)
+    (buf, ibuf, bind)
 }
 
 pub struct Gpu {
@@ -73,9 +89,12 @@ pub struct Gpu {
     wave: Option<(wgpu::Texture, wgpu::TextureView)>,
     snow_tex: Option<(wgpu::Texture, wgpu::TextureView)>,
     snow_valid: bool,
+    scaled_wave: Option<ScaledTarget>,
+    scaled_snow: Option<ScaledTarget>,
     shadow: Vec<U>,
     shadow_bytes: Vec<u8>,
     ubuf: wgpu::Buffer,
+    ibuf: wgpu::Buffer,
     ubind: wgpu::BindGroup,
     ustride: u32,
     ucap: usize,
@@ -109,23 +128,37 @@ impl Gpu {
         let ustride = (size_of::<U>() as u32).div_ceil(align) * align;
         let u_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("glint uniforms"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(size_of::<U>() as u64) },
-                count: None,
-            }],
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<U>() as u64),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<U>() as u64),
+                    },
+                    count: None,
+                },
+            ],
         });
-        let (ubuf, ubind) = make_ubuf(device, &u_layout, ustride, INITIAL_U_SLOTS);
+        let (ubuf, ibuf, ubind) = make_ubuf(device, &u_layout, ustride, INITIAL_U_SLOTS);
         let t_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("glint textures"), entries: &[tex(0), tex(1), smp(2), tex(3), smp(4)] });
         let gfx_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("glint gfx"), bind_group_layouts: &[Some(&u_layout), Some(&t_layout)], immediate_size: 0 });
         let pipe_cache = match cache_path.as_deref().and_then(|p| std::fs::read(p).ok()) {
-            Some(bytes) if !bytes.is_empty() => {
-                // SAFETY: bytes were persisted by glint from `PipelineCache::get_data()`;
-                // rune-gpu validates backend headers and falls back cleanly on mismatch.
-                unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("glint-pipes"), data: Some(&bytes), fallback: true }) }
-            }
+            Some(bytes) if !bytes.is_empty() =>
+            // SAFETY: bytes comes from a previously written pipeline cache file for this adapter.
+            unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("glint-pipes"), data: Some(&bytes), fallback: true }) },
             _ => device.create_empty_pipeline_cache(Some("glint-pipes")),
         };
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -174,9 +207,12 @@ impl Gpu {
             wave: None,
             snow_tex: None,
             snow_valid: false,
+            scaled_wave: None,
+            scaled_snow: None,
             shadow: Vec::new(),
             shadow_bytes: Vec::new(),
             ubuf,
+            ibuf,
             ubind,
             ustride,
             ucap: INITIAL_U_SLOTS,
@@ -258,15 +294,20 @@ impl Gpu {
         while cap < need {
             cap *= 2;
         }
-        let (buf, bind) = make_ubuf(device, &self.u_layout, self.ustride, cap);
+        let (buf, ibuf, bind) = make_ubuf(device, &self.u_layout, self.ustride, cap);
         self.ubuf = buf;
+        self.ibuf = ibuf;
         self.ubind = bind;
         self.ucap = cap;
     }
 
-    pub fn uniform_upload(&self) -> Option<(&wgpu::Buffer, &[u8])> {
+    pub fn upload_uniforms(&self, queue: &wgpu::Queue) {
+        if self.used == 0 {
+            return;
+        }
         let len = self.used * self.ustride as usize;
-        (len > 0).then_some((&self.ubuf, &self.shadow_bytes[..len]))
+        queue.write_buffer(&self.ubuf, 0, &self.shadow_bytes[..len]);
+        queue.write_buffer(&self.ibuf, 0, bytemuck::cast_slice(&self.shadow[..self.used]));
     }
 
     fn upload_dynamic(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, v: &U) -> usize {
@@ -274,8 +315,10 @@ impl Gpu {
         let slot = self.stage(device, v);
         if self.ucap != old_cap {
             queue.write_buffer(&self.ubuf, 0, &self.shadow_bytes[..self.used * self.ustride as usize]);
+            queue.write_buffer(&self.ibuf, 0, bytemuck::cast_slice(&self.shadow[..self.used]));
         } else {
             queue.write_buffer(&self.ubuf, slot as u64 * u64::from(self.ustride), bytemuck::bytes_of(v));
+            queue.write_buffer(&self.ibuf, slot as u64 * (size_of::<U>() as u64), bytemuck::bytes_of(v));
         }
         slot
     }
@@ -310,14 +353,8 @@ impl Gpu {
         slot
     }
 
-    pub fn draw(&mut self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, pipe: Pipe, u: usize) {
-        let Some(pipeline) = self.pipes.get(&(format, pipe)) else { return };
-        let (bd, pyr): (&wgpu::TextureView, &wgpu::TextureView) = match pipe {
-            Pipe::Bars => (&self.dummy, self.wave.as_ref().map_or(&self.dummy, |h| &h.1)),
-            Pipe::Snow => (&self.dummy, self.snow_tex.as_ref().map_or(&self.dummy, |h| &h.1)),
-            Pipe::Wave | Pipe::Morph | Pipe::Mood | Pipe::Ribbon => (&self.dummy, &self.dummy),
-        };
-        let bind_idx = if let Some(idx) = self.binds.iter().position(|(a, c, _, _)| a == bd && c == pyr) {
+    fn bind_group_for(&mut self, device: &wgpu::Device, bd: wgpu::TextureView, pyr: wgpu::TextureView) -> usize {
+        if let Some(idx) = self.binds.iter().position(|(a, c, _, _)| a == &bd && c == &pyr) {
             self.binds[idx].3 = self.frame;
             idx
         } else {
@@ -327,16 +364,152 @@ impl Gpu {
                 label: Some("glint textures"),
                 layout: &self.t_layout,
                 entries: &[
-                    view(0, bd),
-                    view(1, pyr),
+                    view(0, &bd),
+                    view(1, &pyr),
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                     view(3, lut),
                     wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.noise_smp) },
                 ],
             });
-            self.binds.push((bd.clone(), pyr.clone(), group, self.frame));
+            self.binds.push((bd, pyr, group, self.frame));
             self.binds.len() - 1
+        }
+    }
+
+    fn ensure_scaled_target(slot: &mut Option<ScaledTarget>, device: &wgpu::Device, format: wgpu::TextureFormat, size: [u32; 2], label: &str) -> wgpu::TextureView {
+        if let Some(existing) = slot.as_ref()
+            && existing.format == format
+            && existing.size == size
+        {
+            return existing.view.clone();
+        }
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let out = view.clone();
+        *slot = Some(ScaledTarget { format, size, _tex: tex, view });
+        out
+    }
+
+    pub fn has_scaled_target(&self, pipe: Pipe, format: wgpu::TextureFormat, size: [u32; 2]) -> bool {
+        if !self.pipes.contains_key(&(format, Pipe::Blit)) {
+            return false;
+        }
+        match pipe {
+            Pipe::Wave => self.scaled_wave.as_ref().is_some_and(|t| t.format == format && t.size == size),
+            Pipe::Snow => self.scaled_snow.as_ref().is_some_and(|t| t.format == format && t.size == size),
+            _ => false,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_scaled(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        format: wgpu::TextureFormat,
+        pipe: Pipe,
+        u: usize,
+        pass_size: [u32; 2],
+        scale: f32,
+    ) -> bool {
+        if !matches!(pipe, Pipe::Wave | Pipe::Snow) {
+            return false;
+        }
+        if !self.pipes.contains_key(&(format, pipe)) || !self.pipes.contains_key(&(format, Pipe::Blit)) {
+            return false;
+        }
+        let sw = ((pass_size[0] as f32) * scale).round().max(1.0) as u32;
+        let sh = ((pass_size[1] as f32) * scale).round().max(1.0) as u32;
+        let sx = sw as f32 / pass_size[0].max(1) as f32;
+        let sy = sh as f32 / pass_size[1].max(1) as f32;
+        let sk = 0.5 * (sx + sy);
+        let mut v = self.shadow.get(u).copied().unwrap_or_default();
+        v.rect = [v.rect[0] * sx, v.rect[1] * sy, v.rect[2] * sx, v.rect[3] * sy];
+        v.bounds = [v.bounds[0] * sx, v.bounds[1] * sy, v.bounds[2] * sx, v.bounds[3] * sy];
+        v.clip = [v.clip[0] * sx, v.clip[1] * sy, v.clip[2] * sx, v.clip[3] * sy];
+        v.radii = [v.radii[0] * sk, v.radii[1] * sk, v.radii[2] * sk, v.radii[3] * sk];
+        v.view[0] = sw as f32;
+        v.view[1] = sh as f32;
+        v.misc[3] *= sk;
+        if pipe == Pipe::Snow {
+            v.p3 = [v.p3[0] * sx, v.p3[1] * sy, v.p3[2] * sx, v.p3[3] * sy];
+        }
+        let su = self.upload_dynamic(device, queue, &v);
+        let target_view = match pipe {
+            Pipe::Wave => Self::ensure_scaled_target(&mut self.scaled_wave, device, format, [sw, sh], "glint scaled wave"),
+            Pipe::Snow => Self::ensure_scaled_target(&mut self.scaled_snow, device, format, [sw, sh], "glint scaled snow"),
+            _ => return false,
         };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("glint scaled bg"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        self.draw(device, &mut pass, format, pipe, su);
+        true
+    }
+
+    pub fn draw_scaled_blit(&mut self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, pipe: Pipe, u: usize) {
+        let Some(src_view) = (match pipe {
+            Pipe::Wave => self.scaled_wave.as_ref().map(|t| t.view.clone()),
+            Pipe::Snow => self.scaled_snow.as_ref().map(|t| t.view.clone()),
+            _ => None,
+        }) else {
+            return;
+        };
+        let bd = self.dummy.clone();
+        let bind_idx = self.bind_group_for(device, bd, src_view);
+        let Some(pipeline) = self.pipes.get(&(format, Pipe::Blit)) else { return };
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &self.ubind, &[u as u32 * self.ustride]);
+        pass.set_bind_group(1, &self.binds[bind_idx].2, &[]);
+        pass.draw(0..4, 0..1);
+    }
+
+    pub fn draw_instanced(&mut self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, pipe: Pipe, first: usize, count: usize) {
+        if count == 0 {
+            return;
+        }
+        let bd = self.dummy.clone();
+        let pyr = self.dummy.clone();
+        let bind_idx = self.bind_group_for(device, bd, pyr);
+        let Some(pipeline) = self.pipes.get(&(format, pipe)) else { return };
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &self.ubind, &[0]);
+        pass.set_bind_group(1, &self.binds[bind_idx].2, &[]);
+        pass.draw(0..4, (first as u32)..((first + count) as u32));
+    }
+
+    pub fn draw(&mut self, device: &wgpu::Device, pass: &mut wgpu::RenderPass<'_>, format: wgpu::TextureFormat, pipe: Pipe, u: usize) {
+        if pipe.is_instanced() {
+            self.draw_instanced(device, pass, format, pipe, u, 1);
+            return;
+        }
+        let (bd, pyr) = match pipe {
+            Pipe::Bars => (self.dummy.clone(), self.wave.as_ref().map_or_else(|| self.dummy.clone(), |h| h.1.clone())),
+            Pipe::Snow => (self.dummy.clone(), self.snow_tex.as_ref().map_or_else(|| self.dummy.clone(), |h| h.1.clone())),
+            Pipe::Wave | Pipe::Morph | Pipe::Mood | Pipe::Ribbon | Pipe::LiquidGlass | Pipe::Blit => (self.dummy.clone(), self.dummy.clone()),
+        };
+        let bind_idx = self.bind_group_for(device, bd, pyr);
+        let Some(pipeline) = self.pipes.get(&(format, pipe)) else { return };
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.ubind, &[u as u32 * self.ustride]);
         pass.set_bind_group(1, &self.binds[bind_idx].2, &[]);

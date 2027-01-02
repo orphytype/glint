@@ -4,7 +4,7 @@ use super::{figure, found_mark, group, is_desktop_ui, item, item_key, item_respo
 use crate::app::State;
 use crate::i18n::{Lang, S};
 use crate::keys::{self, Act};
-use crate::store::{FpsCap, ShaderFps, ShaderQuality, SnowDensity, SnowStyle, ThemeMode, UiScale};
+use crate::store::{FpsCap, ShaderFps, ShaderQuality, SnowDensity, SnowStyle, ThemeMode, UiScale, UiSoundLevel, UiSoundTheme};
 use crate::theme::{self as th, veil};
 use crate::ui::{
     design as ds, dock, icons,
@@ -59,8 +59,8 @@ fn account_card(s: &State) -> El {
     } else {
         kit::btn_small("set-signout", S::SignOutAccount.get(lang), Some(&icons::SIGN_OUT)).on_press(|s: &mut State| s.sign_out())
     };
-    let card_fill = if th::light() { th::rgba(0xffffff, 0.70) } else { th::rgba(0xffffff, 0.042) };
-    let card_border = if th::light() { th::rgba(0x111118, 0.06) } else { th::rgba(0xffffff, 0.055) };
+    let card_fill = if th::light() { th::rgba(0xffffff, 0.82) } else { th::rgba(0xffffff, 0.040) };
+    let card_border = if th::light() { th::rgba(0x111118, 0.09) } else { th::rgba(0xffffff, 0.075) };
     row()
         .key("set-account")
         .w_full()
@@ -76,6 +76,51 @@ fn account_card(s: &State) -> El {
         .child(dock::account_picture(s, if mobile { 42.0 } else { 44.0 }, &first))
         .child(info)
         .child(sign_out)
+}
+
+fn sound_group(s: &State, k: &rune_kit::Kit) -> El {
+    let lang = s.lang;
+    let on = s.settings.ui_sounds;
+    let sw = toggle(k, on, S::UiSounds.get(lang), |s| {
+        s.settings.ui_sounds = !s.settings.ui_sounds;
+        s.mark_settings_dirty();
+        if s.settings.ui_sounds {
+            glint_core::audio::ui_sfx::preview(s.settings.ui_sound_theme, s.settings.ui_sound_level, glint_core::audio::ui_sfx::Cue::Toggle);
+        }
+    });
+    let mut rows = vec![item(S::UiSounds.get(lang), Some(S::UiSoundsHint.get(lang)), sw)];
+    if on {
+        let themes = [UiSoundTheme::Paper, UiSoundTheme::Glass, UiSoundTheme::Soft];
+        let theme_ctrl = segmented(
+            k,
+            &[S::UiSoundPaper.get(lang), S::UiSoundGlass.get(lang), S::UiSoundSoft.get(lang)],
+            themes.iter().position(|t| *t == s.settings.ui_sound_theme).unwrap_or(0),
+            move |s, i| {
+                s.settings.ui_sound_theme = themes[i];
+                s.mark_settings_dirty();
+                glint_core::audio::ui_sfx::preview(s.settings.ui_sound_theme, s.settings.ui_sound_level, glint_core::audio::ui_sfx::Cue::Success);
+            },
+        );
+        let levels = [UiSoundLevel::Subtle, UiSoundLevel::Normal, UiSoundLevel::Strong];
+        let level_ctrl = segmented(
+            k,
+            &[S::UiSoundSubtle.get(lang), S::UiSoundNormal.get(lang), S::UiSoundStrong.get(lang)],
+            levels.iter().position(|l| *l == s.settings.ui_sound_level).unwrap_or(1),
+            move |s, i| {
+                s.settings.ui_sound_level = levels[i];
+                s.mark_settings_dirty();
+                glint_core::audio::ui_sfx::preview(s.settings.ui_sound_theme, s.settings.ui_sound_level, glint_core::audio::ui_sfx::Cue::Tap);
+            },
+        );
+        let typing_sw = toggle(k, s.settings.ui_sound_typing, S::UiSoundTyping.get(lang), |s| {
+            s.settings.ui_sound_typing = !s.settings.ui_sound_typing;
+            s.mark_settings_dirty();
+        });
+        rows.push(item_responsive(S::UiSoundThemeLabel.get(lang), None, theme_ctrl));
+        rows.push(item_responsive(S::UiSoundLevelLabel.get(lang), None, level_ctrl));
+        rows.push(item(S::UiSoundTyping.get(lang), Some(S::UiSoundTypingHint.get(lang)), typing_sw));
+    }
+    group("set-ui-sfx", None, rows, None)
 }
 
 fn holiday_group(s: &State, k: &rune_kit::Kit) -> El {
@@ -148,9 +193,9 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         item_responsive(S::Language.get(lang), None, language),
         item_responsive(S::UiScale.get(lang), None, ui_scale),
         item_responsive(S::WaveStyle.get(lang), None, wave_style),
-        item(S::SeasonalIcon.get(lang), Some(S::SeasonalIconNote.get(lang)), seasonal_icon),
-        item(S::ReduceMotion.get(lang), Some(S::ReduceMotionNote.get(lang)), motion),
     ];
+    let behavior_rows =
+        vec![item(S::SeasonalIcon.get(lang), Some(S::SeasonalIconNote.get(lang)), seasonal_icon), item(S::ReduceMotion.get(lang), Some(S::ReduceMotionNote.get(lang)), motion)];
 
     let refresh_lbl = match crate::platform::sys::display_refresh_hz() {
         Some(hz) if hz != 60 && hz != 120 && lang == Lang::Ru => format!("{hz} Гц"),
@@ -194,9 +239,12 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
 
     let offline = toggle(k, s.settings.offline_mode, S::OfflineMode.get(lang), |s| s.set_offline_mode(!s.settings.offline_mode));
 
+    let behavior_title = if lang == Lang::Ru { "Интерфейс и ощущения" } else { "Experience" };
     let mut groups = vec![
         account_card(s),
         group("set-appearance", Some(S::SetAppearance.get(lang)), appearance_rows, None),
+        group("set-behavior", Some(behavior_title), behavior_rows, None),
+        sound_group(s, k),
         group("set-performance", Some(S::SetPerformance.get(lang)), perf_rows, None),
     ];
     if crate::app::is_holiday_season() {

@@ -355,6 +355,15 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     let typing = tx.text_focused();
+    if typing && !ev.mods.ctrl && !ev.mods.cmd && !ev.mods.alt {
+        match &ev.key {
+            Key::Backspace | Key::Delete => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::TypeBackspace),
+            Key::Text(t) if t == " " => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::TypeSpace),
+            Key::Text(t) if t == "\n" || t == "\r" => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::TypeEnter),
+            Key::Text(t) if !t.is_empty() => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::TypeChar),
+            _ => {}
+        }
+    }
     if s.lightbox_open {
         match ev.key {
             Key::Escape => {

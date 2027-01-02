@@ -117,7 +117,10 @@ fn filter_bar_with(s: &State, tracks: &[Track], bar_key: &'static str, prefix: &
                 .center()
                 .cursor(Cursor::Pointer)
                 .glow_press(r)
-                .on_press(move |s: &mut State| on_pick(s, click_id.clone()));
+                .on_press(move |s: &mut State| {
+                    glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Select);
+                    on_pick(s, click_id.clone());
+                });
             if th::light() {
                 pill = pill.shadow(2.0, 7.0, th::rgba(0x111118, if on { 0.08 } else { 0.05 }));
             }
@@ -143,7 +146,6 @@ pub(super) fn filter_bar(s: &State, tracks: &[Track]) -> Option<El> {
         } else {
             s.library.track_filter = id;
         }
-        s.reset_scroll_key(LibTab::Tracks.scroll_key());
     })
 }
 

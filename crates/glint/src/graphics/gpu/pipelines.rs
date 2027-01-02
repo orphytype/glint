@@ -11,9 +11,15 @@ pub enum Pipe {
     Mood,
     Ribbon,
     Snow,
+    LiquidGlass,
+    Blit,
 }
 
 impl Pipe {
+    pub fn is_instanced(self) -> bool {
+        matches!(self, Pipe::Mood | Pipe::LiquidGlass | Pipe::Morph | Pipe::Ribbon)
+    }
+
     fn entry(self) -> &'static str {
         match self {
             Pipe::Morph => "fs_morph",
@@ -22,6 +28,17 @@ impl Pipe {
             Pipe::Mood => "fs_mood",
             Pipe::Ribbon => "fs_ribbon",
             Pipe::Snow => "fs_snow",
+            Pipe::LiquidGlass => "fs_liquid_glass",
+            Pipe::Blit => "fs_blit",
+        }
+    }
+
+    fn vertex_entry(self) -> &'static str {
+        match self {
+            Pipe::Wave => "vs_wave",
+            Pipe::Morph => "vs_morph",
+            Pipe::Mood | Pipe::LiquidGlass | Pipe::Ribbon => "vs_inst",
+            _ => "vs",
         }
     }
 
@@ -31,7 +48,7 @@ impl Pipe {
 }
 
 const LAYER: wgpu::TextureFormat = HDR;
-const LAYER_PIPES: [Pipe; 5] = [Pipe::Morph, Pipe::Bars, Pipe::Wave, Pipe::Mood, Pipe::Ribbon];
+const LAYER_PIPES: [Pipe; 6] = [Pipe::Morph, Pipe::Bars, Pipe::Wave, Pipe::Mood, Pipe::Ribbon, Pipe::LiquidGlass];
 
 fn shader_source(pipe: Pipe) -> String {
     const COMMON: &str = include_str!("../../shaders/prelude.wgsl");
@@ -45,13 +62,15 @@ fn shader_source(pipe: Pipe) -> String {
         Pipe::Mood => include_str!("../../shaders/mood_shapes.wgsl"),
         Pipe::Ribbon => include_str!("../../shaders/station_ribbon.wgsl"),
         Pipe::Snow => include_str!("../../shaders/winter_snow.wgsl"),
+        Pipe::LiquidGlass => include_str!("../../shaders/liquid_glass_rim.wgsl"),
+        Pipe::Blit => include_str!("../../shaders/blit_scaled.wgsl"),
     };
     let mut src = format!("{CLIP_WGSL}\n{COMMON}\n{GFX_HEAD}\n");
     if matches!(pipe, Pipe::Mood) {
         src.push_str(NOISE);
         src.push('\n');
     }
-    if matches!(pipe, Pipe::Morph | Pipe::Wave | Pipe::Mood | Pipe::Ribbon) {
+    if matches!(pipe, Pipe::Morph | Pipe::Wave | Pipe::Mood | Pipe::Ribbon | Pipe::LiquidGlass) {
         src.push_str(SHAPE_HELPERS);
         src.push('\n');
     }
@@ -128,8 +147,7 @@ impl Gpu {
                             &cached_module.insert((mod_key, m)).1
                         }
                     };
-                    let vertex = if pipe == Pipe::Wave { "vs_wave" } else { "vs" };
-                    let built = build_pipe(device, module, &self.gfx_layout, &self.pipe_cache, vertex, pipe, target);
+                    let built = build_pipe(device, module, &self.gfx_layout, &self.pipe_cache, pipe.vertex_entry(), pipe, target);
                     self.pipes.entry((target, pipe)).or_insert(built);
                     self.cache_dirty = true;
                 }
@@ -157,9 +175,8 @@ impl Gpu {
                             &cached_module.insert((mod_key, m)).1
                         }
                     };
-                    let vertex = if pipe == Pipe::Wave { "vs_wave" } else { "vs" };
                     let t0 = std::time::Instant::now();
-                    let built = build_pipe(&device, module, &gfx_layout, &pipe_cache, vertex, pipe, target);
+                    let built = build_pipe(&device, module, &gfx_layout, &pipe_cache, pipe.vertex_entry(), pipe, target);
                     if std::env::var_os("GLINT_PIPE_TIMES").is_some() {
                         eprintln!("PIPE {:?} {:?} {:.0} ms", pipe, target, t0.elapsed().as_secs_f64() * 1000.0);
                     }
@@ -196,6 +213,10 @@ impl Gpu {
 
     pub fn ribbon_ready(&self, format: wgpu::TextureFormat) -> bool {
         self.pipes.contains_key(&(format, Pipe::Ribbon))
+    }
+
+    pub fn surface_glass_ready(&self, format: wgpu::TextureFormat) -> bool {
+        self.pipes.contains_key(&(format, Pipe::LiquidGlass))
     }
 
     pub fn has_pipe(&mut self, format: wgpu::TextureFormat, pipe: Pipe) -> bool {

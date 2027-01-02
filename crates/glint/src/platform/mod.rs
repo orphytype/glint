@@ -52,7 +52,7 @@ pub fn set_window_icon(seasonal: bool) {
 
 pub fn sync_seasonal_icon(seasonal: bool) {
     #[cfg(target_os = "android")]
-    sys::android::set_seasonal_icon(seasonal);
+    android::set_seasonal_icon(seasonal);
     #[cfg(not(target_os = "android"))]
     set_window_icon(seasonal);
 }

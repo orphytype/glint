@@ -9,7 +9,6 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 
 use rune::{Align, Cursor, El, GrowthSpec, TextStyle, Transition, col, el, icon, row, text_input};
-use rune_kit::SegmentedControl;
 
 type GridCacheKey = (LibTab, PlaylistTab, usize, usize, String, u8, u8);
 static GRID_CACHE: Mutex<Option<(GridCacheKey, Arc<[usize]>)>> = Mutex::new(None);
@@ -124,9 +123,17 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         name_block = name_block.child(label(summary, sub_style, th::text().alpha(0.76)).align(Align::Center));
     }
 
-    let circle_bg = if light { th::rgba(0x000000, 0.08) } else { th::rgba(0xffffff, 0.16) };
     let cap_style = TextStyle::new(12.0, 500.0).family(th::SANS).lh(15.0);
-    let action_circle = |key: &'static str, ic: &'static rune::Icon, ic_col: rune::Color, bg_col: rune::Color, cap: &str| {
+    let glass_circle_58 = |primary: bool| {
+        let kind = if primary { crate::fx::SurfaceGlass::FrostedActive } else { crate::fx::SurfaceGlass::FrostedPill };
+        let mut c = el().w(58.0).h(58.0).radius(29.0).continuous_corners().glow_press(29.0);
+        if light {
+            c = c.shadow(2.0, 10.0, th::rgba(0x111118, if primary { 0.11 } else { 0.07 }));
+        }
+        c.child(crate::ui::design::surface_glass_layer(kind, 29.0, if primary { 0.28 } else { 0.0 }, false))
+            .child(el().absolute(0.0, 0.0).w_full().h_full().radius(29.0).continuous_corners().fill(rune::Color::TRANSPARENT).hov(th::glass_hover()).press(th::glass_press()))
+    };
+    let action_circle = |key: &'static str, ic: &'static rune::Icon, ic_col: rune::Color, primary: bool, cap: &str| {
         col()
             .key(key)
             .role("button")
@@ -135,7 +142,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
             .gap(7.0)
             .items_center()
             .cursor(Cursor::Pointer)
-            .child(row().w(58.0).h(58.0).radius(29.0).center().fill(bg_col).glow_press(29.0).child(icon(ic, 23.0).color(ic_col)))
+            .child(glass_circle_58(primary).child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(ic, if primary { 24.0 } else { 23.0 }).color(ic_col))))
             .child(label(cap.to_owned(), cap_style, th::text().alpha(0.84)).align(Align::Center).truncate().max_w(88.0))
     };
 
@@ -155,11 +162,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(58.0)
-                        .h(58.0)
-                        .radius(29.0)
-                        .fill(circle_bg)
-                        .glow_press(29.0)
+                    glass_circle_58(false)
                         .child(kit::progress_ring("lib-dl-ring", 58.0, frac, true).absolute(0.0, 0.0))
                         .child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::CLOSE, 21.0).color(th::text()))),
                 )
@@ -178,14 +181,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
                 .gap(7.0)
                 .items_center()
                 .cursor(Cursor::Pointer)
-                .child(
-                    el().w(58.0)
-                        .h(58.0)
-                        .radius(29.0)
-                        .fill(circle_bg)
-                        .glow_press(29.0)
-                        .child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::CHECK, 23.0).color(th::rgb(0x3dd27f)))),
-                )
+                .child(glass_circle_58(false).child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::CHECK, 23.0).color(th::rgb(0x3dd27f)))))
                 .child(label(cap.to_owned(), cap_style, th::text().alpha(0.84)).align(Align::Center).truncate().max_w(88.0))
                 .on_press(|s: &mut State| {
                     let list = s.library.tracks.get().cloned().unwrap_or_default();
@@ -203,11 +199,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
                 .items_center()
                 .cursor(Cursor::Pointer)
                 .child(
-                    el().w(58.0)
-                        .h(58.0)
-                        .radius(29.0)
-                        .fill(circle_bg)
-                        .glow_press(29.0)
+                    glass_circle_58(false)
                         .child(kit::progress_ring("lib-dl-ring", 58.0, frac, false).absolute(0.0, 0.0))
                         .child(row().absolute(0.0, 0.0).w(58.0).h(58.0).center().child(icon(&icons::DOWNLOAD, 22.0).color(th::text()))),
                 )
@@ -221,7 +213,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
                 Lang::Ru => "Скачать",
                 Lang::En => "Download",
             };
-            action_circle("lib-dl", &icons::DOWNLOAD, th::text(), circle_bg, cap).on_press(|s: &mut State| {
+            action_circle("lib-dl", &icons::DOWNLOAD, th::text(), false, cap).on_press(|s: &mut State| {
                 let list = s.library.tracks.get().cloned().unwrap_or_default();
                 s.ask_download(list);
             })
@@ -232,7 +224,7 @@ fn mobile_liked_hero(s: &State, w: f32) -> El {
         let playing = own && s.player.playing;
         let play_ic = if playing { &icons::PAUSE } else { &icons::PLAY };
         let play_cap = if playing { S::Pause.get(lang) } else { S::Play.get(lang) };
-        actions = actions.child(action_circle("lib-play", play_ic, th::on_solid(), th::solid(), play_cap).on_press(|s: &mut State| {
+        actions = actions.child(action_circle("lib-play", play_ic, th::text(), true, play_cap).on_press(|s: &mut State| {
             if s.queue_from(&Page::Library) && s.playing_from.as_ref().is_some_and(|f| f.kind == S::Liked) {
                 s.toggle_pause();
             } else {
@@ -429,32 +421,42 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                 |s| s.library.playlist_tab = PlaylistTab::Own,
                 |s| s.library.playlist_tab = PlaylistTab::Liked,
             );
-            let search_row = row().w_full().gap(8.0).items_center().child(field.grow(1.0).min_w(0.0)).children(sort_btn);
+            let m_new_btn = (pl_tab == PlaylistTab::Own).then(|| {
+                let sz = ds::input_h();
+                let r = sz * 0.5;
+                row()
+                    .key("lib-m-new-pl-btn")
+                    .role("button")
+                    .label(S::NewPlaylist.get(lang))
+                    .help(S::NewPlaylist.get(lang))
+                    .w(sz)
+                    .h(sz)
+                    .radius(r)
+                    .continuous_corners()
+                    .center()
+                    .cursor(Cursor::Pointer)
+                    .hov(th::glass_hover())
+                    .glow_press(r)
+                    .on_press(|s: &mut State| s.ask_new_playlist(None))
+                    .child(ds::surface_glass_layer(crate::fx::SurfaceGlass::Control, r, 0.06, false))
+                    .child(icon(&icons::PLUS, 18.0).color(th::text()))
+            });
+            let search_row = row().w_full().gap(8.0).items_center().child(field.grow(1.0).min_w(0.0)).children(sort_btn).children(m_new_btn);
             col().key("lib-bar").w_full().gap(10.0).child(seg).child(search_row)
         } else {
-            let k = ds::kit(s);
             let sel = if pl_tab == PlaylistTab::Own { 0 } else { 1 };
-            let pills = SegmentedControl::new(&[S::PlaylistsCreated.get(lang), S::PlaylistsLiked.get(lang)], Some(sel))
-                .as_tabs()
-                .fit()
-                .on_pick(|s: &mut State, idx, _tx| {
-                    s.library.playlist_tab = if idx == 0 { PlaylistTab::Own } else { PlaylistTab::Liked };
-                })
-                .build(&k);
+            let pills = kit::segmented_glass("lib-pl-tabs", &[S::PlaylistsCreated.get(lang), S::PlaylistsLiked.get(lang)], sel, |s, idx| {
+                s.library.playlist_tab = if idx == 0 { PlaylistTab::Own } else { PlaylistTab::Liked };
+            });
             let right = row().gap(8.0).items_center().child(field.w(240.0)).children(sort_btn).children(new_pl);
             row().key("lib-bar").w_full().gap(12.0).items_center().justify_between().child(pills).child(right)
         }
     } else if tab == LibTab::Albums && !mobile {
-        let k = ds::kit(s);
         let sel = DiscKind::ALL.iter().position(|&dk| dk == s.library.album_kind).unwrap_or(0);
         let labels = [DiscKind::All.name().get(lang), DiscKind::Albums.name().get(lang), DiscKind::Singles.name().get(lang), DiscKind::Compilations.name().get(lang)];
-        let kinds = SegmentedControl::new(&labels, Some(sel))
-            .as_tabs()
-            .fit()
-            .on_pick(|s: &mut State, idx, _tx| {
-                s.library.album_kind = DiscKind::ALL.get(idx).copied().unwrap_or(DiscKind::All);
-            })
-            .build(&k);
+        let kinds = kit::segmented_glass("lib-alb-tabs", &labels, sel, |s, idx| {
+            s.library.album_kind = DiscKind::ALL.get(idx).copied().unwrap_or(DiscKind::All);
+        });
         let right = row().gap(8.0).items_center().child(field.w(240.0)).children(sort_btn);
         row().key("lib-bar").w_full().gap(12.0).items_center().justify_between().child(kinds).child(right)
     } else if mobile {
@@ -599,7 +601,7 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
         LibTab::Playlists => match active_playlists {
             Load::Ready(v) if v.is_empty() => {
                 if mobile && s.library.playlist_tab == PlaylistTab::Own && q.is_empty() {
-                    col().w_full().gap(16.0).child(mobile_new_playlist_row(s)).child(nothing(Ill::Shelf))
+                    col().w_full().gap(14.0).items_center().child(nothing(Ill::Shelf)).child(mobile_new_playlist_row(s))
                 } else {
                     nothing(Ill::Shelf)
                 }
@@ -607,7 +609,7 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
             Load::Ready(v) => {
                 let pl_tab = s.library.playlist_tab;
                 let sort = s.library.playlist_sort;
-                let shown = cached_grid_indices((LibTab::Playlists, pl_tab, v.as_ptr() as usize, v.len(), q.clone(), sort as u8, 0), || {
+                let shown = cached_grid_indices((LibTab::Playlists, pl_tab, v.as_ptr() as usize, v.len(), q, sort as u8, 0), || {
                     let mut idx = pick(v.len(), &|i| vec![v[i].title.clone()]);
                     sort.sort_indices(v, &mut idx);
                     idx
@@ -617,7 +619,7 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                 } else if mobile {
                     let n = shown.len();
                     let key = "lib-pl-m-rows";
-                    let rows_el = col()
+                    col()
                         .key(key)
                         .w_full()
                         .no_scroll_anchor()
@@ -625,7 +627,7 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                         .growth(GrowthSpec::default())
                         .virtual_rows(
                             n,
-                            72.0,
+                            66.0,
                             move |_s: &State, i: usize| Cow::Owned(format!("m-pl-k-{i}")),
                             move |s: &State, i: usize| {
                                 let load = true;
@@ -635,12 +637,11 @@ pub(in crate::ui::pages) fn library(s: &State, w: f32) -> El {
                                 };
                                 match shown.get(i).and_then(|&idx| src.get().and_then(|v| v.get(idx))) {
                                     Some(pl) => mobile_playlist_row(s, pl, i, load),
-                                    None => el().h(72.0),
+                                    None => el().h(66.0),
                                 }
                             },
                         )
-                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range));
-                    if pl_tab == PlaylistTab::Own && q.is_empty() { col().w_full().gap(8.0).child(mobile_new_playlist_row(s)).child(rows_el) } else { rows_el }
+                        .on_visible_rows(move |_s: &mut State, range: std::ops::Range<usize>| record_visible_rows(key, range))
                 } else {
                     let row_h = card_row_h(card, false);
                     virtual_grid("lib-pl-grid", shown.len(), cols, row_h, move |s, i, load| {

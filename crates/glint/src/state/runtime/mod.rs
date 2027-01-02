@@ -24,6 +24,10 @@ impl State {
         let was_online = self.network.online;
         self.network = status;
         if !was_online && status.online {
+            self.player.fail_streak = 0;
+            if self.player.loading && self.current().is_some() {
+                self.reload_current();
+            }
             self.retry_current_page();
             self.backfill_offline_art();
             let msg = match self.lang {
@@ -235,6 +239,13 @@ impl State {
 
     pub(super) fn push_toast_in(&mut self, group: ToastGroup, text: impl Into<String>, kind: ToastKind, action: Option<ToastAction>, duration: f64) {
         let text = text.into();
+        match kind {
+            ToastKind::Success => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Success),
+            ToastKind::Error => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Error),
+            ToastKind::Info => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Notify),
+            ToastKind::Dislike => glint_core::audio::ui_sfx::play(glint_core::audio::ui_sfx::Cue::Warning),
+            ToastKind::Loading => {}
+        }
         let instant = self.settings.reduce_motion || self.headless;
         if group != ToastGroup::None
             && let Some(existing) = self.toasts.iter_mut().rev().find(|t| t.group == group && (!t.closing || t.pop_t > 0.25))

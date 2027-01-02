@@ -16,15 +16,10 @@ fn blizz_noise(p: vec2<f32>) -> f32 {
 }
 
 fn blizz_fbm(p_in: vec2<f32>) -> f32 {
-    var p = p_in;
-    var v = 0.0;
-    var a = 0.52;
-    for (var i = 0; i < 3; i = i + 1) {
-        v = v + a * blizz_noise(p);
-        p = vec2<f32>(p.x * 1.62 - p.y * 1.18, p.x * 1.18 + p.y * 1.62) + vec2<f32>(13.7, 9.2);
-        a = a * 0.5;
-    }
-    return v;
+    let s0 = textureSampleLevel(noise_lut, noise_smp, p_in * (1.0 / 16.0), 0.0);
+    let p2 = vec2<f32>(p_in.x * 2.62 - p_in.y * 1.91, p_in.x * 1.91 + p_in.y * 2.62) + vec2<f32>(27.4, 18.4);
+    let s1 = textureSampleLevel(noise_lut, noise_smp, p2 * (1.0 / 16.0), 0.0).r;
+    return s0.r * 0.52 + s0.a * 0.26 + s1 * 0.13;
 }
 
 fn snowflake_crystal(q_in: vec2<f32>, r2: f32, h1: vec2<f32>, h2: vec2<f32>, size: f32, t: f32, aa: f32, softness: f32) -> f32 {
@@ -255,7 +250,7 @@ fn fs_snow(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         discard;
     }
 
-    let k = max(u.misc.w, 0.5);
+    let k = max(u.misc.w, 0.25);
     let res = max(u.rect.zw, vec2<f32>(1.0));
     let aspect = res.x / res.y;
     let local = (frag.xy - u.rect.xy) / res;

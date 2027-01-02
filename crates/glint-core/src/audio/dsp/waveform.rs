@@ -10,11 +10,37 @@ pub fn waveform(audio: impl Into<AudioData>, hint: &LoadHint, n: usize) -> Resul
     let (channels, rate) = (track.channels.max(1), track.rate.max(1));
     let block_frames = (rate as usize / 100).max(1);
     let block = block_frames * channels;
+    let mut chunk: Vec<f32> = Vec::with_capacity(block);
+    let inv_ch = 1.0 / channels as f32;
+
+    let sum_sq_chunk = |samples: &[f32]| -> (f64, usize) {
+        if channels == 2 {
+            let frames = samples.len() / 2;
+            (crate::zerolang_dsp::stereo_sum_sq_f32(samples, frames), frames)
+        } else if channels == 1 {
+            let mut sum = 0.0f64;
+            for &s in samples {
+                sum += f64::from(s * s);
+            }
+            (sum, samples.len())
+        } else {
+            let mut sum = 0.0f64;
+            let mut frames = 0usize;
+            for fr in samples.chunks_exact(channels) {
+                let mut acc = 0.0f32;
+                for &s in fr {
+                    acc += s;
+                }
+                let m = acc * inv_ch;
+                sum += f64::from(m * m);
+                frames += 1;
+            }
+            (sum, frames)
+        }
+    };
 
     let slices: Vec<f32> = if let Some(total_frames) = track.duration.map(|d| (d.as_secs_f64() * f64::from(rate)).round() as u64).filter(|&f| f > 0) {
         let mut buckets: Vec<(f64, u32, f32)> = vec![(0.0, 0, 0.0); n];
-        let (mut sum, mut frame, mut count) = (0.0f64, 0.0f32, 0usize);
-        let mut in_block = 0usize;
         let mut frames_seen = 0u64;
         let mut any = false;
         let mut push_block = |rms: f32, at_frame: u64| {
@@ -25,25 +51,25 @@ pub fn waveform(audio: impl Into<AudioData>, hint: &LoadHint, n: usize) -> Resul
             b.2 = b.2.max(rms);
             any = true;
         };
-        for (i, s) in track.samples().enumerate() {
-            frame += s;
-            if (i + 1) % channels == 0 {
-                let m = frame / channels as f32;
-                sum += f64::from(m * m);
-                count += 1;
-                frames_seen += 1;
-                frame = 0.0;
-            }
-            in_block += 1;
-            if in_block == block {
-                let rms = (sum / count.max(1) as f64).sqrt() as f32;
-                push_block(rms, frames_seen.saturating_sub((count / 2) as u64));
-                (sum, count, in_block) = (0.0, 0, 0);
+        for s in track.samples() {
+            chunk.push(s);
+            if chunk.len() == block {
+                let (sum, cnt) = sum_sq_chunk(&chunk);
+                frames_seen += cnt as u64;
+                if cnt > 0 {
+                    let rms = (sum / cnt as f64).sqrt() as f32;
+                    push_block(rms, frames_seen.saturating_sub((cnt / 2) as u64));
+                }
+                chunk.clear();
             }
         }
-        if count > 0 {
-            let rms = (sum / count as f64).sqrt() as f32;
-            push_block(rms, frames_seen.saturating_sub((count / 2) as u64));
+        if !chunk.is_empty() {
+            let (sum, cnt) = sum_sq_chunk(&chunk);
+            frames_seen += cnt as u64;
+            if cnt > 0 {
+                let rms = (sum / cnt as f64).sqrt() as f32;
+                push_block(rms, frames_seen.saturating_sub((cnt / 2) as u64));
+            }
         }
         if !any {
             return Err(AudioError::Decode("the audio has no samples".into()));
@@ -62,8 +88,9 @@ pub fn waveform(audio: impl Into<AudioData>, hint: &LoadHint, n: usize) -> Resul
     } else {
         let mut blocks: Vec<(f32, f32)> = Vec::new();
         let mut stride = 1usize;
-        let (mut sum, mut frame, mut count) = (0.0f64, 0.0f32, 0usize);
-        let mut in_block = 0usize;
+        let mut sum = 0.0f64;
+        let mut count = 0usize;
+        let mut in_blocks = 0usize;
         let push = |blocks: &mut Vec<(f32, f32)>, stride: &mut usize, rms: f32| {
             blocks.push((rms, rms));
             if blocks.len() >= MAX_UNKNOWN_BLOCKS {
@@ -77,19 +104,26 @@ pub fn waveform(audio: impl Into<AudioData>, hint: &LoadHint, n: usize) -> Resul
                 *stride = stride.saturating_mul(2);
             }
         };
-        for (i, s) in track.samples().enumerate() {
-            frame += s;
-            if (i + 1) % channels == 0 {
-                let m = frame / channels as f32;
-                sum += f64::from(m * m);
-                count += 1;
-                frame = 0.0;
+        for s in track.samples() {
+            chunk.push(s);
+            if chunk.len() == block {
+                let (s_sq, cnt) = sum_sq_chunk(&chunk);
+                sum += s_sq;
+                count += cnt;
+                in_blocks += 1;
+                chunk.clear();
+                if in_blocks >= stride {
+                    if count > 0 {
+                        push(&mut blocks, &mut stride, (sum / count as f64).sqrt() as f32);
+                    }
+                    (sum, count, in_blocks) = (0.0, 0, 0);
+                }
             }
-            in_block += 1;
-            if in_block == block.saturating_mul(stride) {
-                push(&mut blocks, &mut stride, (sum / count.max(1) as f64).sqrt() as f32);
-                (sum, count, in_block) = (0.0, 0, 0);
-            }
+        }
+        if !chunk.is_empty() {
+            let (s_sq, cnt) = sum_sq_chunk(&chunk);
+            sum += s_sq;
+            count += cnt;
         }
         if count > 0 {
             push(&mut blocks, &mut stride, (sum / count as f64).sqrt() as f32);

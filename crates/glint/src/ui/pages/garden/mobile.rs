@@ -180,7 +180,7 @@ pub(super) fn mobile_garden(s: &State, page_w: f32, stage_h: f32, wave_on: bool,
     let stay = page_alpha.clamp(0.0, 1.0);
 
     let top_pad = kit::safe_top() + kit::MOBILE_TOP_H + 2.0;
-    let bot_pad = kit::MOBILE_NAV_H + kit::safe_bottom() + 12.0;
+    let bot_pad = kit::MOBILE_NAV_H + kit::MOBILE_NAV_LIFT + kit::safe_bottom() + 12.0;
     let avail_h = (stage_h - top_pad - bot_pad).max(320.0);
     let compact_h = avail_h < 520.0;
 

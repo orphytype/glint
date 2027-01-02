@@ -72,6 +72,13 @@ impl State {
 
     pub fn mark_settings_dirty(&mut self) {
         self.settings_dirty_at = Some(self.now);
+        glint_core::audio::ui_sfx::configure(
+            !self.headless && self.settings.ui_sounds,
+            self.settings.ui_sound_theme,
+            self.settings.ui_sound_level,
+            self.settings.ui_sound_typing,
+            self.settings.output_device.as_deref(),
+        );
     }
 
     fn sync_settings_fields(&mut self) {

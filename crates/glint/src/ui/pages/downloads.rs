@@ -426,11 +426,7 @@ pub(super) fn downloads(s: &State, w: f32) -> El {
             format!("{}: {}", S::DownloadInProgress.get(lang), active_ids.len())
         }
     } else if total_done == 0 {
-        if lang == Lang::Ru {
-            "Треки, сохранённые для прослушивания офлайн".to_owned()
-        } else {
-            "Tracks saved for offline listening".to_owned()
-        }
+        String::new()
     } else if total_secs >= 60 {
         format!("{} · {}", lang.tracks(total_done), format_listen_hours(total_secs, lang))
     } else {
@@ -575,9 +571,12 @@ pub(super) fn downloads(s: &State, w: f32) -> El {
 
     let top_block = if mobile {
         let tab_strip = kit::tab_strip("dlm-tabs", tabs, active_idx);
-        let mut head_col = col().key("dlm-top-m").w_full().gap(12.0).child(
-            row().key("dlm-head-m").w_full().gap(12.0).items_center().child(label(summary_text, th::BODY, th::text2()).grow(1.0).min_w(0.0).truncate()).child(right_actions),
-        );
+        let mut head_col = col().key("dlm-top-m").w_full().gap(12.0);
+        if !summary_text.is_empty() || total_done > 0 || !active_ids.is_empty() || !failed_ids.is_empty() {
+            head_col = head_col.child(
+                row().key("dlm-head-m").w_full().gap(12.0).items_center().child(label(summary_text, th::BODY, th::text2()).grow(1.0).min_w(0.0).truncate()).child(right_actions),
+            );
+        }
         if total_done > 0 {
             let play_tracks = Arc::clone(&groups.done_tracks);
             let shuf_tracks = Arc::clone(&groups.done_tracks);

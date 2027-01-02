@@ -17,12 +17,12 @@ use crate::ui::icons;
 use crate::ui::kit::{self, BAR_GAP, BAR_H, RAIL_W, TITLE_H, label};
 use crate::ui::np::icons as ni;
 
-const NAV_BTN: f32 = 38.0;
-const NAV_GAP: f32 = 4.0;
-const PINNED_BTN: f32 = 34.0;
-const NAV_GLYPH: f32 = 18.5;
+const NAV_BTN: f32 = 46.0;
+const NAV_GAP: f32 = 6.0;
+const PINNED_BTN: f32 = 40.0;
+const NAV_GLYPH: f32 = 21.5;
 const FOOT_BTN: f32 = BAR_H * 0.5;
-const BAR_COVER: f32 = 48.0;
+const BAR_COVER: f32 = 54.0;
 fn nav_plate(on: bool) -> El {
     let r = 11.0;
     if on {
@@ -510,16 +510,16 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
         .child(now_text);
 
     let bad = t.clone();
-    let t_btn: f32 = if narrow { 28.0 } else { 30.0 };
-    let t_skip: f32 = if narrow { 30.0 } else { 32.0 };
-    let t_play: f32 = if narrow { 30.0 } else { 32.0 };
-    let t_glyph = if narrow { 15.0 } else { 15.5 };
+    let t_btn: f32 = if narrow { 34.0 } else { 36.0 };
+    let t_skip: f32 = if narrow { 36.0 } else { 38.0 };
+    let t_play: f32 = if narrow { 38.0 } else { 40.0 };
+    let t_glyph = if narrow { 17.0 } else { 18.0 };
     let core = row()
         .gap(if narrow { 3.0 } else { 6.0 })
         .items_center()
         .child(shuffle_btn_sized(s, t_btn, t_glyph))
         .child(kit::skip_btn(s, false, "prev", &ni::PREV, t_glyph + 1.5, t_skip, th::text()))
-        .child(kit::bar_play_btn(s, t_play, if narrow { 13.5 } else { 14.5 }))
+        .child(kit::bar_play_btn(s, t_play, if narrow { 14.5 } else { 15.5 }))
         .child(kit::skip_btn(s, true, "next", &ni::NEXT, t_glyph + 1.5, t_skip, th::text()))
         .child(repeat_btn_sized(s, t_btn, t_glyph));
     let mut transport = row()
@@ -552,7 +552,7 @@ fn playing(s: &State, width: f32, vis: f32) -> El {
     }
 
     let rbtn = RIGHT_BTN;
-    let rglyph = 17.0;
+    let rglyph = 18.0;
     let mut room = side_w - (rbtn + RIGHT_GAP);
     let mut take = |w: f32| {
         let fits = room >= w + RIGHT_GAP;
@@ -690,7 +690,7 @@ fn volume_inline(s: &State) -> El {
     row().key("vol-inline-row").gap(2.0).pr(4.0).items_center().child(speaker).child(volume_slider(s, "vol-inline", 60.0))
 }
 
-const RIGHT_BTN: f32 = 34.0;
+const RIGHT_BTN: f32 = 36.0;
 const RIGHT_GAP: f32 = 4.0;
 const VOL_SLIDER_W: f32 = 60.0 + 2.0 + 4.0;
 

@@ -80,65 +80,11 @@ impl Thumb {
 }
 
 fn shrink(w: u32, h: u32, rgba: &[u8], n: u32) -> Vec<u8> {
-    let mut out = vec![0u8; (n * n * 4) as usize];
-    for ty in 0..n {
-        let (y0, y1) = (ty * h / n, ((ty + 1) * h / n).max(ty * h / n + 1).min(h));
-        for tx in 0..n {
-            let (x0, x1) = (tx * w / n, ((tx + 1) * w / n).max(tx * w / n + 1).min(w));
-            let mut acc = [0u32; 4];
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    let i = ((y * w + x) * 4) as usize;
-                    for c in 0..4 {
-                        acc[c] += u32::from(rgba[i + c]);
-                    }
-                }
-            }
-            let cnt = ((y1 - y0) * (x1 - x0)).max(1);
-            let o = ((ty * n + tx) * 4) as usize;
-            for c in 0..4 {
-                out[o + c] = (acc[c] / cnt) as u8;
-            }
-        }
-    }
-    out
+    crate::fx::zerolang_kernels::shrink_rgba(w, h, rgba, n)
 }
 
 fn melt(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
-    let (w, h) = (w as usize, h as usize);
-    let mut a: Vec<f32> = rgba.iter().map(|&v| f32::from(v)).collect();
-    let mut b = vec![0.0f32; a.len()];
-    const R: isize = 4;
-    for _ in 0..3 {
-        for (along, across, step_along, step_across) in [(w, h, 4, w * 4), (h, w, w * 4, 4)] {
-            for j in 0..across {
-                for i in 0..along {
-                    let mut acc = [0.0f32; 4];
-                    for d in -R..=R {
-                        let k = (i as isize + d).clamp(0, along as isize - 1) as usize;
-                        let o = j * step_across + k * step_along;
-                        for c in 0..4 {
-                            acc[c] += a[o + c];
-                        }
-                    }
-                    let o = j * step_across + i * step_along;
-                    for c in 0..4 {
-                        b[o + c] = acc[c] / (2 * R + 1) as f32;
-                    }
-                }
-            }
-            std::mem::swap(&mut a, &mut b);
-        }
-    }
-    let mut out = vec![0u8; a.len()];
-    for (px, o) in a.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<4>().0.iter_mut()) {
-        let grey = px[0] * 0.2126 + px[1] * 0.7152 + px[2] * 0.0722;
-        for c in 0..3 {
-            o[c] = (grey + (px[c] - grey) * 1.25).round().clamp(0.0, 255.0) as u8;
-        }
-        o[3] = 255;
-    }
-    out
+    crate::fx::zerolang_kernels::melt_rgba(w, h, rgba)
 }
 
 pub struct Decoded {
@@ -481,73 +427,7 @@ impl ArtCache {
         e.stage_bg = Some((light, px.clone()));
         drop(g);
         let mut rgba = melt(t.width, t.height, &t.rgba);
-        let bg = [canvas[0] * 255.0, canvas[1] * 255.0, canvas[2] * 255.0];
-        let mut luma_sum = 0.0f32;
-        let mut max_luma = 0.0f32;
-        let px_count = (rgba.len() / 4).max(1) as f32;
-        for chunk in rgba.as_chunks::<4>().0 {
-            let l = (0.2126 * f32::from(chunk[0]) + 0.7152 * f32::from(chunk[1]) + 0.0722 * f32::from(chunk[2])) / 255.0;
-            luma_sum += l;
-            if l > max_luma {
-                max_luma = l;
-            }
-        }
-        let avg_luma = (luma_sum / px_count).clamp(0.02, 1.0);
-        if light {
-            let alpha = 0.38f32;
-            let sat = 1.24f32;
-            for chunk in rgba.as_chunks_mut::<4>().0 {
-                let r = f32::from(chunk[0]);
-                let g = f32::from(chunk[1]);
-                let b = f32::from(chunk[2]);
-                let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                let src = [(grey + (r - grey) * sat).clamp(0.0, 255.0), (grey + (g - grey) * sat).clamp(0.0, 255.0), (grey + (b - grey) * sat).clamp(0.0, 255.0)];
-                for c in 0..3 {
-                    chunk[c] = (bg[c] * (1.0 - alpha) + src[c] * alpha).round().clamp(0.0, 255.0) as u8;
-                }
-                chunk[3] = 255;
-            }
-        } else {
-            // Keep rich colors vivid while smoothly rolling off bright/white cover regions so
-            // white lyrics and controls always keep crisp contrast on top.
-            let target_luma = if avg_luma > 0.55 {
-                0.18
-            } else if avg_luma < 0.16 {
-                0.20
-            } else {
-                0.22
-            };
-            let peak_cap = (0.52 / max_luma.max(0.05)).clamp(0.24, 1.65);
-            let gain = (target_luma / avg_luma).clamp(0.18, peak_cap);
-            let sat = 1.32f32;
-            let floor_mix = 0.14f32;
-            const KNEE: f32 = 0.26;
-            const CEIL: f32 = 0.39;
-            for chunk in rgba.as_chunks_mut::<4>().0 {
-                let r = f32::from(chunk[0]) * gain;
-                let g = f32::from(chunk[1]) * gain;
-                let b = f32::from(chunk[2]) * gain;
-                let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                let l = (grey / 255.0).max(0.0);
-                let roll = if l > KNEE {
-                    let excess = l - KNEE;
-                    let span = CEIL - KNEE;
-                    (KNEE + span * (excess / (excess + span))) / l
-                } else {
-                    1.0
-                };
-                let sat_rgb = [
-                    ((grey + (r - grey) * sat) * roll).clamp(0.0, 255.0),
-                    ((grey + (g - grey) * sat) * roll).clamp(0.0, 255.0),
-                    ((grey + (b - grey) * sat) * roll).clamp(0.0, 255.0),
-                ];
-                for c in 0..3 {
-                    let v = bg[c] * floor_mix + sat_rgb[c] * (1.0 - floor_mix);
-                    chunk[c] = v.round().clamp(0.0, 255.0) as u8;
-                }
-                chunk[3] = 255;
-            }
-        }
+        crate::graphics::zerolang_kernels::soft_stage_rgba(&mut rgba, canvas, light);
         px.set(t.width, t.height, rgba);
         Some(px)
     }
